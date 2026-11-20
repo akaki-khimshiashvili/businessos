@@ -1,58 +1,107 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# BusinessOS
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Order manager for small Georgian shops that sell on Instagram, Facebook, WhatsApp and Viber.
+Mobile-first installable web app (PWA). Georgian by default, English available. Light and dark mode.
 
-## About Laravel
+**Status:** Milestone 1 (foundation and custom auth) is done. Orders, products and money screens are placeholders until their milestones.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Stack
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- PHP 8.3+ (developed on 8.5), Laravel 13
+- PostgreSQL 17, Redis 7 (production queues/cache), Mailpit (dev email)
+- Inertia.js v3 + React 19 + TypeScript + Tailwind CSS 4
+- Pest 4, Larastan (level 6), Laravel Pint, Playwright (browser test)
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Requirements
 
-## Learning Laravel
+- Docker Desktop (runs Postgres, Redis and Mailpit, or the whole stack)
+- For running PHP on the host: PHP 8.3+ with `pdo_pgsql`, `intl`, `zip`, `sodium`, `curl`; Composer 2; Node 22
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Setup
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### Option A: everything in Docker (one command)
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+cp .env.example .env
+docker compose --profile app build
+docker compose run --rm app composer install
+docker compose run --rm app php artisan key:generate
+docker compose --profile app up -d          # app migrates on start
+docker compose exec app php artisan db:seed
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+App: http://localhost:8000 · Mailpit (all outgoing email): http://localhost:8025
 
-## Contributing
+### Option B: services in Docker, PHP and Node on the host (faster on Windows)
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```bash
+cp .env.example .env
+docker compose up -d                 # postgres (port 5433), redis, mailpit
+composer install
+npm install
+php artisan key:generate
+php artisan migrate --seed
+composer run dev                      # server, queue worker, logs and Vite together
+```
 
-## Code of Conduct
+Postgres is published on **5433**, not 5432, so it does not clash with a locally installed Postgres.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### Demo accounts (from the seeder)
 
-## Security Vulnerabilities
+| Role  | Email          | Password        |
+|-------|----------------|-----------------|
+| Owner | owner@demo.ge  | Demo-Shop-2026  |
+| Staff | staff@demo.ge  | Demo-Staff-2026 |
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Logging in from a new device asks for a 6-digit code sent by email. Open Mailpit to read it.
 
-## License
+## Environment keys
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Key | Purpose |
+|-----|---------|
+| `APP_LOCALE` / `APP_FALLBACK_LOCALE` | `ka` default UI language, `en` fallback |
+| `APP_TIMEZONE` | `Asia/Tbilisi` |
+| `HASH_DRIVER` | `argon2id` for password hashing |
+| `DB_*` | PostgreSQL connection |
+| `SESSION_DRIVER=database` | Required for "sign out of all devices" |
+| `SESSION_SECURE_COOKIE` | Set `true` in production (HTTPS) |
+| `QUEUE_CONNECTION` | `database` locally, `redis` in production |
+| `MAIL_*` | SMTP. Mailpit in dev, real provider in production |
+| `AUTH_LOGIN_CODE` | `true`: ask for an emailed code on devices that are not trusted yet |
+| `AUTH_TRUSTED_DEVICE_DAYS` | How long a device skips the code (default 30) |
+| `FILESYSTEM_DISK`, `AWS_*` | Private file storage (local in dev, S3-compatible in production) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | AI order extraction (milestone 3) |
+
+## Running
+
+- **Queue worker:** `php artisan queue:work` (all emails are queued; codes won't arrive without it)
+- **Scheduler:** `php artisan schedule:work` locally, or cron `* * * * * php artisan schedule:run` in production
+
+## Tests and checks
+
+```bash
+vendor/bin/pest                 # feature + unit tests (uses the businessos_testing database)
+vendor/bin/phpstan analyse      # Larastan level 6
+vendor/bin/pint                 # code style
+npm run typecheck               # TypeScript
+npx playwright test             # browser happy path; needs the app, queue worker and Mailpit running
+```
+
+## How auth works
+
+- **Register** creates the owner, the shop and the owner membership in one transaction, then confirms the email with a 6-digit code.
+- **Log in** with email or phone (any common Georgian format) plus password. On a device that isn't trusted yet, a 6-digit code is emailed. No SMS is used anywhere in auth.
+- **Codes** are stored as HMAC hashes. They expire after 5 minutes and die after 5 wrong tries. Resending has a 60 s cooldown, with at most 5 codes per hour.
+- **Lockout** after 10 wrong passwords (15 min). Rate limits apply per identifier+IP and per IP.
+- **Password reset** uses a one-time link (token hashed in the DB, 60 min). A reset signs out every session and trusted device.
+- **Staff invites** go by email (the link is mailed) or by phone (the owner shares the link on WhatsApp or Viber).
+- **Audit:** every login, failure, lockout, code, reset and invite is written to `auth_events`.
+
+## Multi-tenancy
+
+Every shop-owned model uses `App\Models\Concerns\BelongsToShop`:
+
+- Queries are limited to the current shop. They **throw** if no shop is set; they never fall back to unscoped.
+- New rows get the current shop id. Writing into another shop is refused.
+- The current shop comes from the session, validated against the user's memberships. It is resolved before route-model binding.
+- Owner-only areas (money, team, shop settings) are enforced by policies, and the UI also hides them.
