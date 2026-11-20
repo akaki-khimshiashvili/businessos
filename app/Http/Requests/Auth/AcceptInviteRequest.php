@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Http\Requests\Auth;
+
+use App\Http\Requests\Concerns\NormalizesContactFields;
+use App\Rules\GeorgianMobile;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
+
+/**
+ * Signed-in users accept with one tap; guests create their account in the same step.
+ */
+class AcceptInviteRequest extends FormRequest
+{
+    use NormalizesContactFields;
+
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->normalizeContactFields();
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        if ($this->user() !== null) {
+            return [];
+        }
+
+        return [
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'string', 'email:rfc', 'max:255', Rule::unique('users', 'email')],
+            'phone' => ['required', 'string', new GeorgianMobile, Rule::unique('users', 'phone')],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'email.unique' => __('An account with this email already exists. Log in to accept the invite.'),
+            'phone.unique' => __('An account with this phone already exists. Log in to accept the invite.'),
+        ];
+    }
+}

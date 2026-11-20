@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Services\Auth;
+
+use App\Enums\AuthEventType;
+use App\Enums\ShopRole;
+use App\Models\Shop;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+class RegistrationService
+{
+    public function __construct(private AuthEventLogger $events) {}
+
+    /**
+     * Creates the owner account, their shop and the owner membership in one transaction.
+     *
+     * @param  array{name: string, email: string, phone: string, password: string, shop_name: string, locale: string}  $data
+     * @return array{user: User, shop: Shop}
+     */
+    public function registerOwner(array $data): array
+    {
+        [$user, $shop] = DB::transaction(function () use ($data): array {
+            $user = User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'phone' => $data['phone'],
+                'password' => $data['password'],
+                'locale' => $data['locale'],
+            ]);
+
+            $shop = Shop::create([
+                'name' => $data['shop_name'],
+                'phone' => $data['phone'],
+            ]);
+
+            $shop->addMember($user, ShopRole::Owner);
+
+            return [$user, $shop];
+        });
+
+        $this->events->log(AuthEventType::Registered, $user, $user->email, [], $shop->id);
+
+        return ['user' => $user, 'shop' => $shop];
+    }
+}

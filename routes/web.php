@@ -1,7 +1,77 @@
 <?php
 
+use App\Http\Controllers\AppPagesController;
+use App\Http\Controllers\Auth\EmailVerificationController;
+use App\Http\Controllers\Auth\InviteAcceptanceController;
+use App\Http\Controllers\Auth\LoginCodeController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\PreferencesController;
+use App\Http\Controllers\ShopSettingsController;
+use App\Http\Controllers\TeamController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
+/*
+|--------------------------------------------------------------------------
+| Guests
+|--------------------------------------------------------------------------
+*/
+Route::middleware('guest')->group(function (): void {
+    Route::get('/register', [RegisterController::class, 'create'])->name('register');
+    Route::post('/register', [RegisterController::class, 'store'])->middleware('throttle:10,1');
+
+    Route::get('/login', [LoginController::class, 'create'])->name('login');
+    Route::post('/login', [LoginController::class, 'store']);
+
+    Route::get('/login/code', [LoginCodeController::class, 'create'])->name('login.code');
+    Route::post('/login/code', [LoginCodeController::class, 'store'])->middleware('throttle:20,1');
+    Route::post('/login/code/resend', [LoginCodeController::class, 'resend'])->middleware('throttle:6,1')->name('login.code.resend');
+
+    Route::get('/forgot-password', [PasswordResetController::class, 'create'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'store'])->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
+    Route::post('/reset-password/{token}', [PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
+});
+
+/* Invites work for guests (create an account) and signed-in users (join with one tap). */
+Route::get('/invite/{token}', [InviteAcceptanceController::class, 'show'])->name('invites.show');
+Route::post('/invite/{token}', [InviteAcceptanceController::class, 'store'])->middleware('throttle:10,1')->name('invites.accept');
+
+Route::patch('/preferences', [PreferencesController::class, 'update'])->middleware('throttle:30,1')->name('preferences.update');
+
+/*
+|--------------------------------------------------------------------------
+| Signed in
+|--------------------------------------------------------------------------
+*/
+Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+    Route::post('/logout/all', [LoginController::class, 'destroyAll'])->middleware('throttle:5,1')->name('logout.all');
+
+    Route::get('/verify-email', [EmailVerificationController::class, 'show'])->name('verification.notice');
+    Route::post('/verify-email', [EmailVerificationController::class, 'store'])->middleware('throttle:20,1')->name('verification.verify');
+    Route::post('/verify-email/resend', [EmailVerificationController::class, 'resend'])->middleware('throttle:6,1')->name('verification.resend');
+
+    Route::middleware('verified.email')->group(function (): void {
+        Route::get('/no-shop', [AppPagesController::class, 'noShop'])->name('no-shop');
+
+        Route::middleware('shop')->group(function (): void {
+            Route::get('/', [AppPagesController::class, 'home'])->name('home');
+            Route::get('/orders', [AppPagesController::class, 'orders'])->name('orders.index');
+            Route::get('/orders/new', [AppPagesController::class, 'newOrder'])->name('orders.create');
+            Route::get('/products', [AppPagesController::class, 'products'])->name('products.index');
+            Route::get('/money', [AppPagesController::class, 'money'])->name('money.index');
+            Route::get('/more', [AppPagesController::class, 'more'])->name('more');
+            Route::get('/account', [AppPagesController::class, 'account'])->name('account');
+
+            Route::get('/team', [TeamController::class, 'index'])->name('team.index');
+            Route::post('/team/invites', [TeamController::class, 'storeInvite'])->middleware('throttle:20,1')->name('team.invites.store');
+            Route::delete('/team/invites/{invite}', [TeamController::class, 'destroyInvite'])->name('team.invites.destroy');
+            Route::delete('/team/members/{member}', [TeamController::class, 'destroyMember'])->name('team.members.destroy');
+
+            Route::get('/settings/shop', [ShopSettingsController::class, 'edit'])->name('settings.shop');
+            Route::put('/settings/shop', [ShopSettingsController::class, 'update'])->name('settings.shop.update');
+        });
+    });
 });

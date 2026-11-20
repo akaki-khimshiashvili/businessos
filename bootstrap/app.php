@@ -1,9 +1,16 @@
 <?php
 
+use App\Http\Middleware\EnsureEmailVerified;
+use App\Http\Middleware\EnsureShopMember;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ResolveCurrentShop;
+use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,7 +19,23 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->web(append: [
+            SecurityHeaders::class,
+            SetLocale::class,
+            ResolveCurrentShop::class,
+            HandleInertiaRequests::class,
+        ]);
+
+        // Tenant scope must exist before route-model binding loads shop-owned models.
+        $middleware->prependToPriorityList(SubstituteBindings::class, ResolveCurrentShop::class);
+
+        $middleware->alias([
+            'shop' => EnsureShopMember::class,
+            'verified.email' => EnsureEmailVerified::class,
+        ]);
+
+        $middleware->redirectGuestsTo(fn () => route('login'));
+        $middleware->redirectUsersTo(fn () => route('orders.index'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
