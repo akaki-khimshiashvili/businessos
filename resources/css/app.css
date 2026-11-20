@@ -1,9 +1,291 @@
 @import 'tailwindcss';
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
+@source '../views';
+@source '../js';
 
-@theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+/* Theme is resolved to data-theme="light|dark" by an inline script before first paint. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* ------------------------------------------------------------------
+   Design tokens
+   ------------------------------------------------------------------ */
+:root {
+    color-scheme: light;
+
+    --canvas: #f5f5f7;
+    --surface: #ffffff;
+    --surface-2: #eeeef1;
+    --surface-3: #e4e4e9;
+    --line: rgb(0 0 0 / 0.08);
+    --separator: rgb(60 60 67 / 0.16);
+
+    --fg: #1d1d1f;
+    --fg-2: #5e5e66;
+    --fg-3: #8e8e96;
+
+    --accent: #5746e5;
+    --accent-hover: #4a39d6;
+    --accent-fg: #ffffff;
+    --accent-soft: rgb(87 70 229 / 0.1);
+
+    --success: #1a8f4c;
+    --success-soft: rgb(26 143 76 / 0.12);
+    --warning: #b25f00;
+    --warning-soft: rgb(230 140 0 / 0.14);
+    --danger: #d4251c;
+    --danger-soft: rgb(212 37 28 / 0.1);
+
+    /* Translucent chrome (tab bar, sheets' grabber area) */
+    --material: rgb(249 249 251 / 0.74);
+    --material-edge: rgb(255 255 255 / 0.6);
+    --scrim: rgb(0 0 0 / 0.32);
+
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 1px 1px rgb(0 0 0 / 0.02);
+    --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.04);
+    --shadow-sheet: 0 -8px 40px rgb(0 0 0 / 0.12);
+
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+    --tabbar-height: 3.5rem;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-top: env(safe-area-inset-top, 0px);
+}
+
+:root[data-theme='dark'] {
+    color-scheme: dark;
+
+    --canvas: #000000;
+    --surface: #1c1c1e;
+    --surface-2: #2c2c2e;
+    --surface-3: #3a3a3c;
+    --line: rgb(255 255 255 / 0.08);
+    --separator: rgb(84 84 88 / 0.5);
+
+    --fg: #f5f5f7;
+    --fg-2: #aeaeb5;
+    --fg-3: #7c7c84;
+
+    --accent: #8b7dff;
+    --accent-hover: #9d91ff;
+    --accent-fg: #0b0820;
+    --accent-soft: rgb(139 125 255 / 0.16);
+
+    --success: #34c46a;
+    --success-soft: rgb(52 196 106 / 0.16);
+    --warning: #ffb340;
+    --warning-soft: rgb(255 179 64 / 0.16);
+    --danger: #ff6b61;
+    --danger-soft: rgb(255 107 97 / 0.16);
+
+    --material: rgb(28 28 30 / 0.72);
+    --material-edge: rgb(255 255 255 / 0.06);
+    --scrim: rgb(0 0 0 / 0.56);
+
+    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
+    --shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.5);
+    --shadow-sheet: 0 0 0 1px rgb(255 255 255 / 0.06), 0 -12px 40px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+    --font-sans: 'Inter Variable', 'Noto Sans Georgian Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+    --color-canvas: var(--canvas);
+    --color-surface: var(--surface);
+    --color-surface-2: var(--surface-2);
+    --color-surface-3: var(--surface-3);
+    --color-line: var(--line);
+    --color-separator: var(--separator);
+    --color-fg: var(--fg);
+    --color-fg-2: var(--fg-2);
+    --color-fg-3: var(--fg-3);
+    --color-accent: var(--accent);
+    --color-accent-hover: var(--accent-hover);
+    --color-accent-fg: var(--accent-fg);
+    --color-accent-soft: var(--accent-soft);
+    --color-success: var(--success);
+    --color-success-soft: var(--success-soft);
+    --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
+    --color-danger: var(--danger);
+    --color-danger-soft: var(--danger-soft);
+
+    --shadow-card: var(--shadow-card);
+    --shadow-raised: var(--shadow-raised);
+    --shadow-sheet: var(--shadow-sheet);
+
+    --ease-out-strong: var(--ease-out);
+    --ease-in-out-strong: var(--ease-in-out);
+    --ease-drawer: var(--ease-drawer);
+
+    /* Type scale: size / leading / tracking chosen per size (tight when large, open when small). */
+    --text-large-title: 1.875rem;
+    --text-large-title--line-height: 1.15;
+    --text-large-title--letter-spacing: -0.022em;
+    --text-large-title--font-weight: 700;
+    --text-title: 1.375rem;
+    --text-title--line-height: 1.25;
+    --text-title--letter-spacing: -0.017em;
+    --text-title--font-weight: 650;
+    --text-headline: 1.0625rem;
+    --text-headline--line-height: 1.4;
+    --text-headline--letter-spacing: -0.008em;
+    --text-headline--font-weight: 600;
+    --text-body: 1rem;
+    --text-body--line-height: 1.5;
+    --text-body--letter-spacing: -0.003em;
+    --text-callout: 0.9375rem;
+    --text-callout--line-height: 1.45;
+    --text-footnote: 0.8125rem;
+    --text-footnote--line-height: 1.4;
+    --text-footnote--letter-spacing: 0.002em;
+    --text-caption: 0.75rem;
+    --text-caption--line-height: 1.35;
+    --text-caption--letter-spacing: 0.01em;
+}
+
+/* ------------------------------------------------------------------
+   Base
+   ------------------------------------------------------------------ */
+@layer base {
+    html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+        -webkit-tap-highlight-color: transparent;
+        transition: background-color 200ms ease;
+    }
+
+    body {
+        @apply bg-canvas font-sans text-body text-fg antialiased;
+        font-optical-sizing: auto;
+        min-height: 100dvh;
+        overscroll-behavior-y: none;
+    }
+
+    /* Georgian has tall ascenders and descenders: give body text more room. */
+    :lang(ka) body {
+        line-height: 1.6;
+    }
+
+    button,
+    [role='button'],
+    a {
+        touch-action: manipulation;
+    }
+
+    button {
+        cursor: pointer;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    ::selection {
+        background: var(--accent-soft);
+    }
+
+    input,
+    select,
+    textarea {
+        /* 16px minimum stops iOS from zooming on focus. */
+        font-size: max(16px, 1em);
+    }
+}
+
+/* ------------------------------------------------------------------
+   Utilities
+   ------------------------------------------------------------------ */
+
+/* Press feedback on pointer-down; instant, subtle, never from scale(0). */
+@utility pressable {
+    transition:
+        transform 160ms var(--ease-out),
+        background-color 150ms ease,
+        color 150ms ease,
+        opacity 150ms ease;
+
+    &:active:not(:disabled) {
+        transform: scale(0.97);
+    }
+}
+
+/* Translucent floating chrome; content scrolls underneath. */
+@utility material {
+    background: var(--material);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+}
+
+@utility safe-bottom {
+    padding-bottom: var(--safe-bottom);
+}
+
+@utility safe-top {
+    padding-top: var(--safe-top);
+}
+
+@utility no-scrollbar {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+/* Enter animation for freshly mounted content (interruptible transition, not keyframes). */
+@utility enter-fade {
+    transition:
+        opacity 220ms var(--ease-out),
+        transform 220ms var(--ease-out);
+
+    @starting-style {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+/* ------------------------------------------------------------------
+   Accessibility preferences
+   ------------------------------------------------------------------ */
+/* Reduced motion keeps gentle opacity fades but removes movement. */
+@media (prefers-reduced-motion: reduce) {
+    .pressable:active:not(:disabled) {
+        transform: none;
+        opacity: 0.7;
+    }
+
+    .enter-fade {
+        @starting-style {
+            transform: none;
+        }
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .material {
+        background: var(--surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
+@media (prefers-contrast: more) {
+    :root {
+        --line: rgb(0 0 0 / 0.3);
+        --separator: rgb(0 0 0 / 0.4);
+        --fg-2: #3a3a40;
+        --material: var(--surface);
+    }
+
+    :root[data-theme='dark'] {
+        --line: rgb(255 255 255 / 0.35);
+        --separator: rgb(255 255 255 / 0.4);
+        --fg-2: #d4d4da;
+        --material: var(--surface);
+    }
 }

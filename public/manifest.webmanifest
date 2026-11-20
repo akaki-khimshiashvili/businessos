@@ -1,0 +1,20 @@
+{
+    "name": "BusinessOS",
+    "short_name": "BusinessOS",
+    "description": "შეკვეთები, კურიერი და ფული ერთ ადგილას",
+    "lang": "ka",
+    "start_url": "/orders",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait",
+    "background_color": "#f5f5f7",
+    "theme_color": "#5746e5",
+    "icons": [
+        { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ],
+    "shortcuts": [
+        { "name": "ახალი შეკვეთა", "short_name": "ახალი", "url": "/orders/new", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    ]
+}

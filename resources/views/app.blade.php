@@ -1,0 +1,42 @@
+@php
+    $themePreference = auth()->user()?->theme?->value ?? request()->cookie('theme') ?? 'system';
+    $themePreference = in_array($themePreference, ['system', 'light', 'dark'], true) ? $themePreference : 'system';
+@endphp
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-theme-preference="{{ $themePreference }}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+        <meta name="color-scheme" content="light dark">
+        <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="default">
+        <meta name="apple-mobile-web-app-title" content="BusinessOS">
+
+        <link rel="manifest" href="/manifest.webmanifest">
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+
+        {{-- Resolve the theme before first paint so dark mode never flashes white. --}}
+        <script nonce="{{ Vite::cspNonce() }}">
+            (function () {
+                var root = document.documentElement;
+                var pref = root.dataset.themePreference;
+                try { pref = localStorage.getItem('bos-theme') || pref; } catch (e) {}
+                var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                root.dataset.theme = dark ? 'dark' : 'light';
+            })();
+        </script>
+
+        @routes(nonce: Vite::cspNonce())
+        @viteReactRefresh
+        @vite(['resources/css/app.css', 'resources/js/app.tsx'])
+        <x-inertia::head>
+            <title>{{ config('app.name') }}</title>
+        </x-inertia::head>
+    </head>
+    <body>
+        <x-inertia::app />
+    </body>
+</html>
