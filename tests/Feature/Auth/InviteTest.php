@@ -1,0 +1,157 @@
+<?php
+
+use App\Enums\ShopRole;
+use App\Mail\InviteMail;
+use App\Models\Invite;
+use App\Models\Scopes\ShopScope;
+use App\Models\User;
+use Illuminate\Support\Facades\Mail;
+use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(fn () => Mail::fake());
+
+function createdInviteToken($response): string
+{
+    $url = session('inertia.flash_data.inviteUrl') ?? $response->getSession()?->get('inertia.flash_data')['inviteUrl'] ?? null;
+
+    if ($url === null) {
+        // Fall back to whatever key Inertia used for flash data.
+        foreach (session()->all() as $value) {
+            if (is_array($value) && isset($value['inviteUrl'])) {
+                $url = $value['inviteUrl'];
+            }
+        }
+    }
+
+    expect($url)->toBeString();
+
+    return basename(parse_url($url, PHP_URL_PATH));
+}
+
+it('lets the owner invite by email and mails the link', function () {
+    [$owner, $shop] = ownerWithShop();
+
+    $this->actingAs($owner)->post('/team/invites', ['channel' => 'email', 'email' => 'Staff@Example.com'])->assertSessionHasNoErrors();
+
+    $invite = Invite::withoutGlobalScope(ShopScope::class)->sole();
+    expect($invite->shop_id)->toBe($shop->id)->and($invite->email)->toBe('staff@example.com')->and($invite->role)->toBe(ShopRole::Staff);
+    Mail::assertQueued(InviteMail::class, fn ($mail) => $mail->hasTo('staff@example.com'));
+});
+
+it('creates a shareable link for a phone invite without sending any SMS or email', function () {
+    [$owner] = ownerWithShop();
+
+    $response = $this->actingAs($owner)->post('/team/invites', ['channel' => 'phone', 'phone' => '577 00 11 22'])->assertSessionHasNoErrors();
+
+    expect(Invite::withoutGlobalScope(ShopScope::class)->sole()->phone)->toBe('+995577001122');
+    expect(createdInviteToken($response))->toHaveLength(48);
+    Mail::assertNothingQueued();
+});
+
+it('does not let staff invite anyone', function () {
+    [, $shop] = ownerWithShop();
+    $staff = staffOf($shop);
+
+    $this->actingAs($staff)->post('/team/invites', ['channel' => 'email', 'email' => 'x@example.com'])->assertForbidden();
+    $this->actingAs($staff)->get('/team')->assertForbidden();
+    expect(Invite::withoutGlobalScope(ShopScope::class)->count())->toBe(0);
+});
+
+it('refuses to invite someone already on the team', function () {
+    [$owner, $shop] = ownerWithShop();
+    staffOf($shop, ['email' => 'already@example.com']);
+
+    $this->actingAs($owner)->post('/team/invites', ['channel' => 'email', 'email' => 'already@example.com'])->assertSessionHasErrors('email');
+});
+
+it('lets a new person create an account from an email invite (email counts as verified)', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, fn () => Invite::factory()->withToken('tok-email')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id, 'email' => 'new@example.com']));
+
+    $this->get('/invite/tok-email')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Invite/Accept')->where('shopName', $shop->name));
+
+    $this->post('/invite/tok-email', [
+        'name' => 'Luka',
+        'email' => 'new@example.com',
+        'phone' => '577 12 34 56',
+        'password' => 'Staff-Pass-2026',
+        'password_confirmation' => 'Staff-Pass-2026',
+    ])->assertRedirect(route('orders.index'));
+
+    $user = User::where('email', 'new@example.com')->sole();
+    expect($user->hasVerifiedEmail())->toBeTrue()
+        ->and($user->memberships()->sole()->role)->toBe(ShopRole::Staff)
+        ->and($user->memberships()->sole()->shop_id)->toBe($shop->id);
+    $this->assertAuthenticatedAs($user);
+});
+
+it('sends a phone-invite signup to email verification', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, fn () => Invite::factory()->withToken('tok-phone')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id, 'email' => null, 'phone' => '+995577123456']));
+
+    $this->post('/invite/tok-phone', [
+        'name' => 'Ana',
+        'email' => 'ana@example.com',
+        'phone' => '577 12 34 56',
+        'password' => 'Staff-Pass-2026',
+        'password_confirmation' => 'Staff-Pass-2026',
+    ])->assertRedirect(route('verification.notice'));
+
+    expect(User::where('email', 'ana@example.com')->sole()->hasVerifiedEmail())->toBeFalse();
+});
+
+it('lets an existing signed-in user join with one tap', function () {
+    [$owner, $shop] = ownerWithShop();
+    [$otherOwner] = ownerWithShop();
+    inShop($shop, fn () => Invite::factory()->withToken('tok-existing')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id]));
+
+    $this->actingAs($otherOwner)->post('/invite/tok-existing')->assertRedirect(route('orders.index'));
+
+    expect($otherOwner->memberships()->where('shop_id', $shop->id)->sole()->role)->toBe(ShopRole::Staff)
+        ->and(session('current_shop_id'))->toBe($shop->id);
+});
+
+it('works only once', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, fn () => Invite::factory()->withToken('tok-once')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id]));
+    [$first] = ownerWithShop();
+    [$second] = ownerWithShop();
+
+    $this->actingAs($first)->post('/invite/tok-once')->assertRedirect();
+    $this->actingAs($second)->post('/invite/tok-once')->assertSessionHasErrors('invite');
+
+    expect($second->memberships()->where('shop_id', $shop->id)->exists())->toBeFalse();
+});
+
+it('rejects expired and revoked invites', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, function () use ($owner, $shop): void {
+        Invite::factory()->expired()->withToken('tok-expired')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id]);
+        Invite::factory()->withToken('tok-revoked')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id])->forceFill(['revoked_at' => now()])->save();
+    });
+
+    $this->get('/invite/tok-expired')->assertInertia(fn (Assert $page) => $page->component('Invite/Invalid'));
+    $this->get('/invite/tok-revoked')->assertInertia(fn (Assert $page) => $page->component('Invite/Invalid'));
+    $this->get('/invite/made-up')->assertInertia(fn (Assert $page) => $page->component('Invite/Invalid'));
+});
+
+it('lets the owner cancel an invite', function () {
+    [$owner, $shop] = ownerWithShop();
+    $invite = inShop($shop, fn () => Invite::factory()->withToken('tok-cancel')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id]));
+
+    $this->actingAs($owner)->delete("/team/invites/{$invite->id}")->assertRedirect();
+
+    $this->get('/invite/tok-cancel')->assertInertia(fn (Assert $page) => $page->component('Invite/Invalid'));
+});
+
+it('lets the owner remove staff but not themselves', function () {
+    [$owner, $shop] = ownerWithShop();
+    $staff = staffOf($shop);
+    $staffMembership = $staff->memberships()->sole();
+    $ownerMembership = $owner->memberships()->sole();
+
+    $this->actingAs($owner)->delete("/team/members/{$ownerMembership->id}")->assertForbidden();
+    $this->actingAs($owner)->delete("/team/members/{$staffMembership->id}")->assertRedirect();
+
+    expect($staff->memberships()->count())->toBe(0);
+});

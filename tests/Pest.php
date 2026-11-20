@@ -1,50 +1,72 @@
 <?php
 
+use App\Enums\AuthCodePurpose;
+use App\Mail\AuthCodeMail;
+use App\Models\Shop;
+use App\Models\User;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /*
 |--------------------------------------------------------------------------
 | Test Case
 |--------------------------------------------------------------------------
-|
-| The closure you provide to your test functions is always bound to a specific PHPUnit test
-| case class. By default, that class is "PHPUnit\Framework\TestCase". Of course, you may
-| need to change it using the "pest()" function to bind different classes or traits.
-|
 */
 
 pest()->extend(TestCase::class)
- // ->use(RefreshDatabase::class)
+    ->use(RefreshDatabase::class)
     ->in('Feature');
 
 /*
 |--------------------------------------------------------------------------
-| Expectations
+| Helpers
 |--------------------------------------------------------------------------
-|
-| When you're writing tests, you often need to check that values meet certain conditions. The
-| "expect()" function gives you access to a set of "expectations" methods that you can use
-| to assert different things. Of course, you may extend the Expectation API at any time.
-|
 */
 
-expect()->extend('toBeOne', function () {
-    return $this->toBe(1);
-});
-
-/*
-|--------------------------------------------------------------------------
-| Functions
-|--------------------------------------------------------------------------
-|
-| While Pest is very powerful out-of-the-box, you may have some testing code specific to your
-| project that you don't want to repeat in every file. Here you can also expose helpers as
-| global functions to help you to reduce the number of lines of code in your test files.
-|
-*/
-
-function something()
+/**
+ * A verified owner with their own shop.
+ *
+ * @return array{0: User, 1: Shop}
+ */
+function ownerWithShop(array $attributes = []): array
 {
-    // ..
+    $shop = Shop::factory()->create();
+    $owner = User::factory()->owner($shop)->create($attributes);
+
+    return [$owner, $shop];
+}
+
+function staffOf(Shop $shop, array $attributes = []): User
+{
+    return User::factory()->staffOf($shop)->create($attributes);
+}
+
+/**
+ * The most recent emailed code of the given purpose (requires Mail::fake()).
+ */
+function lastEmailedCode(?AuthCodePurpose $purpose = null): string
+{
+    $code = null;
+
+    Mail::assertQueued(AuthCodeMail::class, function (AuthCodeMail $mail) use (&$code, $purpose): bool {
+        if ($purpose === null || $mail->purpose === $purpose) {
+            $code = $mail->code;
+        }
+
+        return true;
+    });
+
+    expect($code)->not->toBeNull();
+
+    return $code;
+}
+
+/**
+ * Run a callback as if the given shop were the current one (for setting up tenant-scoped data).
+ */
+function inShop(Shop $shop, callable $callback): mixed
+{
+    return app(CurrentShop::class)->runAs($shop, $callback);
 }
