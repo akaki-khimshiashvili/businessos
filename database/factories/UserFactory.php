@@ -2,6 +2,9 @@
 
 namespace Database\Factories;
 
+use App\Enums\ShopRole;
+use App\Enums\Theme;
+use App\Models\Shop;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -27,8 +30,11 @@ class UserFactory extends Factory
         return [
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
+            'phone' => '+9955'.fake()->unique()->numerify('########'),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
+            'locale' => 'en',
+            'theme' => Theme::System,
             'remember_token' => Str::random(10),
         ];
     }
@@ -41,5 +47,23 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
         ]);
+    }
+
+    /**
+     * A user who owns a fresh shop.
+     */
+    public function owner(?Shop $shop = null): static
+    {
+        return $this->afterCreating(function (User $user) use ($shop): void {
+            ($shop ?? Shop::factory()->create())->addMember($user, ShopRole::Owner);
+        });
+    }
+
+    /**
+     * A staff member of the given shop.
+     */
+    public function staffOf(Shop $shop): static
+    {
+        return $this->afterCreating(fn (User $user) => $shop->addMember($user, ShopRole::Staff));
     }
 }

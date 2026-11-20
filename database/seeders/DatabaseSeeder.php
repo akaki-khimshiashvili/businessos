@@ -2,24 +2,47 @@
 
 namespace Database\Seeders;
 
+use App\Enums\ShopRole;
+use App\Models\Shop;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
     /**
-     * Seed the application's database.
+     * Demo shop with an owner and a staff member.
+     * Products, customers and orders are added to this seeder in later milestones.
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $shop = Shop::query()->firstOrCreate(
+            ['name' => 'ნინოს ბუტიკი'],
+            ['phone' => '+995555000111', 'city' => 'თბილისი', 'address' => 'ვაჟა-ფშაველას გამზ. 12', 'settings' => []],
+        );
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        $owner = User::query()->firstOrCreate(
+            ['email' => 'owner@demo.ge'],
+            [
+                'name' => 'ნინო ბერიძე',
+                'phone' => '+995555000111',
+                'password' => 'Demo-Shop-2026',
+                'locale' => 'ka',
+                'email_verified_at' => now(),
+            ],
+        );
+
+        $staff = User::query()->firstOrCreate(
+            ['email' => 'staff@demo.ge'],
+            [
+                'name' => 'ლუკა კაპანაძე',
+                'phone' => '+995577000222',
+                'password' => 'Demo-Staff-2026',
+                'locale' => 'ka',
+                'email_verified_at' => now(),
+            ],
+        );
+
+        $shop->addMember($owner, ShopRole::Owner);
+        $shop->addMember($staff, ShopRole::Staff);
     }
 }
