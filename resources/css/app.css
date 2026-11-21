@@ -44,6 +44,21 @@
     --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.04);
     --shadow-sheet: 0 -8px 40px rgb(0 0 0 / 0.12);
 
+    /* Chart series (validated pair: CVD-safe in both modes). Text never uses these. */
+    --chart-revenue: #5746e5;
+    --chart-profit: #1baf7a;
+    --chart-grid: rgb(0 0 0 / 0.08);
+
+    /* Glass panels (dashboard). Fill is a gradient so it reads as glass even without backdrop blur. */
+    --glass-fill: linear-gradient(180deg, rgb(255 255 255 / 0.82) 0%, rgb(255 255 255 / 0.62) 100%);
+    --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 0 0 1px rgb(20 16 60 / 0.06), 0 1px 2px rgb(20 16 60 / 0.04), 0 18px 40px -18px rgb(40 30 120 / 0.22);
+    --glass-well: rgb(20 16 60 / 0.035);
+    --glass-well-edge: rgb(20 16 60 / 0.06);
+    --ambient:
+        radial-gradient(55% 45% at 12% 0%, rgb(87 70 229 / 0.14), transparent 70%),
+        radial-gradient(45% 40% at 96% 12%, rgb(27 175 122 / 0.12), transparent 70%),
+        radial-gradient(60% 45% at 50% 105%, rgb(255 159 10 / 0.08), transparent 70%);
+
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -86,6 +101,19 @@
     --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
     --shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.5);
     --shadow-sheet: 0 0 0 1px rgb(255 255 255 / 0.06), 0 -12px 40px rgb(0 0 0 / 0.6);
+
+    --chart-revenue: #8b7dff;
+    --chart-profit: #199e70;
+    --chart-grid: rgb(255 255 255 / 0.1);
+
+    --glass-fill: linear-gradient(180deg, rgb(52 56 62 / 0.6) 0%, rgb(26 28 32 / 0.6) 100%);
+    --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 48px -20px rgb(0 0 0 / 0.8);
+    --glass-well: rgb(0 0 0 / 0.28);
+    --glass-well-edge: rgb(255 255 255 / 0.05);
+    --ambient:
+        radial-gradient(55% 45% at 10% 0%, rgb(139 125 255 / 0.2), transparent 70%),
+        radial-gradient(45% 40% at 96% 10%, rgb(25 158 112 / 0.18), transparent 70%),
+        radial-gradient(60% 45% at 50% 105%, rgb(255 159 10 / 0.07), transparent 70%);
 }
 
 @theme inline {
@@ -110,6 +138,9 @@
     --color-warning-soft: var(--warning-soft);
     --color-danger: var(--danger);
     --color-danger-soft: var(--danger-soft);
+    --color-chart-revenue: var(--chart-revenue);
+    --color-chart-profit: var(--chart-profit);
+    --color-chart-grid: var(--chart-grid);
 
     --shadow-card: var(--shadow-card);
     --shadow-raised: var(--shadow-raised);
@@ -238,6 +269,53 @@
 }
 
 /* Enter animation for freshly mounted content (interruptible transition, not keyframes). */
+/* Glass panel: gradient fill, bright top edge (light catching the material), fine ring, deep soft shadow. */
+@utility glass {
+    background: var(--glass-fill);
+    box-shadow: var(--glass-shadow);
+
+    /* Real backdrop blur only where it is cheap: desktop with a mouse. Phones get the same look from the fill. */
+    @media (hover: hover) and (pointer: fine) {
+        -webkit-backdrop-filter: blur(24px) saturate(150%);
+        backdrop-filter: blur(24px) saturate(150%);
+    }
+}
+
+/* A recessed area inside a glass panel. */
+@utility glass-well {
+    background: var(--glass-well);
+    box-shadow: inset 0 0 0 1px var(--glass-well-edge);
+}
+
+/* Soft colored light behind the dashboard, so the glass has something to refract. */
+@utility ambient {
+    background: var(--ambient);
+}
+
+/* Glossy app-icon tile. Set --gloss to the tile color. */
+@utility gloss-icon {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    color: #fff;
+    background: linear-gradient(160deg, color-mix(in oklab, var(--gloss) 72%, white) 0%, var(--gloss) 48%, color-mix(in oklab, var(--gloss) 72%, black) 100%);
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.5),
+        inset 0 -3px 8px rgb(0 0 0 / 0.18),
+        0 0 0 1px color-mix(in oklab, var(--gloss) 75%, black),
+        0 8px 20px -6px color-mix(in oklab, var(--gloss) 65%, transparent);
+
+    /* Sheen across the top half, like light on a glazed surface. */
+    &::after {
+        content: '';
+        position: absolute;
+        inset: 0 0 50% 0;
+        z-index: -1;
+        border-radius: inherit;
+        background: linear-gradient(180deg, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0));
+    }
+}
+
 @utility enter-fade {
     transition:
         opacity 220ms var(--ease-out),
@@ -267,10 +345,15 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-    .material {
+    .material,
+    .glass {
         background: var(--surface);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
+    }
+
+    .ambient {
+        background: none;
     }
 }
 

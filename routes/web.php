@@ -7,7 +7,12 @@ use App\Http\Controllers\Auth\LoginCodeController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\PreferencesController;
+use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductImportController;
 use App\Http\Controllers\ShopSettingsController;
 use App\Http\Controllers\TeamController;
 use Illuminate\Support\Facades\Route;
@@ -60,8 +65,26 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/', [AppPagesController::class, 'home'])->name('home');
             Route::get('/orders', [AppPagesController::class, 'orders'])->name('orders.index');
             Route::get('/orders/new', [AppPagesController::class, 'newOrder'])->name('orders.create');
-            Route::get('/products', [AppPagesController::class, 'products'])->name('products.index');
-            Route::get('/money', [AppPagesController::class, 'money'])->name('money.index');
+
+            Route::get('/products/import', [ProductImportController::class, 'create'])->name('products.import.create');
+            Route::post('/products/import', [ProductImportController::class, 'store'])->middleware('throttle:10,1')->name('products.import.store');
+            Route::get('/products/import/{import}', [ProductImportController::class, 'show'])->name('products.import.show');
+            Route::put('/products/import/{import}', [ProductImportController::class, 'update'])->middleware('throttle:10,1')->name('products.import.update');
+            Route::delete('/products/import/{import}', [ProductImportController::class, 'destroy'])->name('products.import.destroy');
+            Route::get('/products/{product}/image', [ProductController::class, 'image'])->middleware('signed')->name('products.image');
+            Route::resource('products', ProductController::class)->except('show');
+
+            Route::resource('customers', CustomerController::class);
+            Route::get('/money', [MoneyController::class, 'index'])->name('money.index');
+            Route::get('/money/expenses', [ExpenseController::class, 'index'])->name('money.expenses');
+            Route::post('/money/expenses', [ExpenseController::class, 'store'])->name('money.expenses.store');
+            Route::put('/money/expenses/{expense}', [ExpenseController::class, 'update'])->name('money.expenses.update');
+            Route::delete('/money/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('money.expenses.destroy');
+            Route::post('/money/recurring', [ExpenseController::class, 'storeRecurring'])->name('money.recurring.store');
+            Route::put('/money/recurring/{recurringExpense}', [ExpenseController::class, 'updateRecurring'])->name('money.recurring.update');
+            Route::delete('/money/recurring/{recurringExpense}', [ExpenseController::class, 'destroyRecurring'])->name('money.recurring.destroy');
+            Route::post('/money/recurring/{recurringExpense}/paid', [ExpenseController::class, 'markPaid'])->name('money.recurring.paid');
+            Route::post('/money/recurring/{recurringExpense}/skip', [ExpenseController::class, 'skip'])->name('money.recurring.skip');
             Route::get('/more', [AppPagesController::class, 'more'])->name('more');
             Route::get('/account', [AppPagesController::class, 'account'])->name('account');
 

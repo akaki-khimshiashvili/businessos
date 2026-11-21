@@ -1,0 +1,89 @@
+import { useForm } from '@inertiajs/react';
+import type { FormEvent } from 'react';
+import { PageHeader } from '@/Components/PageHeader';
+import { Button } from '@/Components/ui/Button';
+import { TextArea } from '@/Components/ui/TextArea';
+import { TextField } from '@/Components/ui/TextField';
+import { useT } from '@/lib/i18n';
+
+interface EditableCustomer {
+    id: number;
+    name: string;
+    /** Without the +995 prefix, formatted "555 12 34 56". */
+    phone: string;
+    instagram_handle: string;
+    facebook_id: string;
+    city: string;
+    address: string;
+    notes: string;
+}
+
+export default function CustomerEdit({ customer }: { customer: EditableCustomer | null }) {
+    const t = useT();
+    const isNew = customer === null;
+
+    const form = useForm({
+        name: customer?.name ?? '',
+        phone: customer?.phone ?? '',
+        instagram_handle: customer?.instagram_handle ?? '',
+        facebook_id: customer?.facebook_id ?? '',
+        city: customer?.city ?? '',
+        address: customer?.address ?? '',
+        notes: customer?.notes ?? '',
+    });
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+
+        if (isNew) {
+            form.post(route('customers.store'), { preserveScroll: true });
+        } else {
+            form.put(route('customers.update', customer.id), { preserveScroll: true });
+        }
+    };
+
+    return (
+        <>
+            <PageHeader title={isNew ? t('New customer') : t('Edit customer')} />
+
+            <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
+                <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+                    <TextField label={t('Name')} autoComplete="off" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} error={form.errors.name} autoFocus={isNew} />
+                    <TextField
+                        label={t('Mobile phone')}
+                        type="tel"
+                        inputMode="tel"
+                        prefix="+995"
+                        placeholder="555 12 34 56"
+                        value={form.data.phone}
+                        onChange={(e) => form.setData('phone', e.target.value)}
+                        error={form.errors.phone}
+                        hint={t('Orders find this customer by phone.')}
+                    />
+                    <TextField
+                        label={t('Instagram')}
+                        prefix="@"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        value={form.data.instagram_handle}
+                        onChange={(e) => form.setData('instagram_handle', e.target.value)}
+                        error={form.errors.instagram_handle}
+                    />
+                </section>
+
+                <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+                    <h2 className="text-headline text-fg">{t('Delivery')}</h2>
+                    <TextField label={t('City')} autoComplete="address-level2" value={form.data.city} onChange={(e) => form.setData('city', e.target.value)} error={form.errors.city} />
+                    <TextField label={t('Address')} autoComplete="street-address" value={form.data.address} onChange={(e) => form.setData('address', e.target.value)} error={form.errors.address} />
+                    <TextArea label={t('Notes')} value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} error={form.errors.notes} placeholder={t('e.g. Call before delivery')} />
+                </section>
+
+                <div className="flex justify-end">
+                    <Button type="submit" loading={form.processing} disabled={!isNew && !form.isDirty} className="w-full sm:w-auto sm:min-w-40">
+                        {isNew ? t('Add customer') : t('Save')}
+                    </Button>
+                </div>
+            </form>
+        </>
+    );
+}

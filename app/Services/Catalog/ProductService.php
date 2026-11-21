@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Services\Catalog;
+
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Support\Tenancy\CurrentShop;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+
+/**
+ * Saves a product together with its variants in one transaction, and manages its private image.
+ */
+class ProductService
+{
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @param  list<array{id: int|null, size: string|null, color: string|null, stock_qty: int}>  $variants
+     */
+    public function save(Product $product, array $attributes, array $variants, ?UploadedFile $image = null, bool $removeImage = false): Product
+    {
+        $oldImage = $product->image_path;
+
+        DB::transaction(function () use ($product, $attributes, $variants, $image, $removeImage): void {
+            $product->fill($attributes);
+
+            if ($image !== null) {
+                $product->image_path = $image->storeAs(
+                    'products/'.($product->shop_id ?? app(CurrentShop::class)->id()),
+                    Str::uuid()->toString().'.'.$image->extension(),
+                    ['disk' => config('filesystems.default'), 'visibility' => 'private'],
+                ) ?: null;
+            } elseif ($removeImage) {
+                $product->image_path = null;
+            }
+
+            $product->save();
+            $this->syncVariants($product, $variants);
+        });
+
+        if ($oldImage !== null && $oldImage !== $product->image_path) {
+            Storage::disk(config('filesystems.default'))->delete($oldImage);
+        }
+
+        return $product;
+    }
+
+    public function delete(Product $product): void
+    {
+        $image = $product->image_path;
+        $product->delete();
+
+        if ($image !== null) {
+            Storage::disk(config('filesystems.default'))->delete($image);
+        }
+    }
+
+    /**
+     * Short-lived signed link to the private image.
+     */
+    public static function imageUrl(Product $product): ?string
+    {
+        if ($product->image_path === null) {
+            return null;
+        }
+
+        return URL::temporarySignedRoute('products.image', now()->addMinutes(30), [
+            'product' => $product->id,
+            'v' => substr(md5($product->image_path), 0, 8),
+        ]);
+    }
+
+    /**
+     * Keep variants that are still listed (matched by id), create new ones, delete the rest.
+     *
+     * @param  list<array{id: int|null, size: string|null, color: string|null, stock_qty: int}>  $variants
+     */
+    private function syncVariants(Product $product, array $variants): void
+    {
+        $existing = $product->variants()->get()->keyBy('id');
+        $keep = [];
+
+        foreach ($variants as $data) {
+            $variant = $data['id'] !== null ? $existing->get($data['id']) : null;
+            $fields = ['size' => $data['size'], 'color' => $data['color'], 'stock_qty' => $data['stock_qty']];
+
+            if ($variant instanceof ProductVariant) {
+                $variant->update($fields);
+            } else {
+                $variant = $product->variants()->create($fields);
+            }
+
+            $keep[] = $variant->id;
+        }
+
+        $product->variants()->whereNotIn('id', $keep)->delete();
+    }
+}

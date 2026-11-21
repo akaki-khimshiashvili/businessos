@@ -18,7 +18,7 @@ it('gives owners access to money, team and shop settings', function () {
 it('never lets a page prop shadow the shared shop and role', function () {
     [$owner] = ownerWithShop();
 
-    foreach (['/orders', '/orders/new', '/products', '/money', '/more', '/account', '/team', '/settings/shop'] as $path) {
+    foreach (['/orders', '/orders/new', '/products', '/products/create', '/products/import', '/customers', '/customers/create', '/money', '/more', '/account', '/team', '/settings/shop'] as $path) {
         $this->actingAs($owner)->get($path)->assertInertia(fn (Assert $page) => $page->where('shop.role', 'owner'));
     }
 });
@@ -50,7 +50,7 @@ it('lets staff use the everyday screens', function () {
     [, $shop] = ownerWithShop();
     $staff = staffOf($shop);
 
-    foreach (['/orders', '/orders/new', '/products', '/more', '/account'] as $path) {
+    foreach (['/orders', '/orders/new', '/products', '/products/create', '/customers', '/customers/create', '/more', '/account'] as $path) {
         $this->actingAs($staff)->get($path)->assertOk();
     }
 });

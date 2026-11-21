@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { LogOut, ShieldCheck, Store, Users } from 'lucide-react';
+import { Contact, LogOut, ShieldCheck, Store, Users } from 'lucide-react';
 import { PageHeader } from '@/Components/PageHeader';
 import { LanguageSwitcher, ThemeSwitcher } from '@/Components/Preferences';
 import { Group, Row } from '@/Components/ui/Group';
@@ -29,6 +29,10 @@ export default function MoreIndex() {
                         </p>
                     </div>
                 </div>
+
+                <Group>
+                    <Row icon={<Contact />} iconTint="bg-accent" label={t('Customers')} detail={t('Phones, addresses, refused deliveries')} href={route('customers.index')} />
+                </Group>
 
                 {(can.manageShop || can.manageTeam) && (
                     <Group title={t('Shop')}>

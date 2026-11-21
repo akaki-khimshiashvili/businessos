@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ClipboardList, Ellipsis, Package, Plus, Wallet, type LucideIcon } from 'lucide-react';
+import { ClipboardList, Ellipsis, Package, Plus, Users, Wallet, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { LogoMark } from '@/Components/Logo';
 import { cn } from '@/lib/cn';
@@ -12,6 +12,8 @@ interface NavItem {
     icon: LucideIcon;
     active: boolean;
     primary?: boolean;
+    /** Sidebar only; on phones it lives under More so the tab bar keeps five items. */
+    desktopOnly?: boolean;
 }
 
 function useNavItems(): NavItem[] {
@@ -22,9 +24,10 @@ function useNavItems(): NavItem[] {
     const items: NavItem[] = [
         { key: 'orders', label: t('Orders'), href: route('orders.index'), icon: ClipboardList, active: is('orders.index', 'orders.show') },
         { key: 'products', label: t('Products'), href: route('products.index'), icon: Package, active: is('products.*') },
+        { key: 'customers', label: t('Customers'), href: route('customers.index'), icon: Users, active: is('customers.*'), desktopOnly: true },
         { key: 'new', label: t('New'), href: route('orders.create'), icon: Plus, active: is('orders.create'), primary: true },
         { key: 'money', label: t('Money'), href: route('money.index'), icon: Wallet, active: is('money.*') },
-        { key: 'more', label: t('More'), href: route('more'), icon: Ellipsis, active: is('more', 'team.*', 'settings.*', 'account') },
+        { key: 'more', label: t('More'), href: route('more'), icon: Ellipsis, active: is('more', 'customers.*', 'team.*', 'settings.*', 'account') },
     ];
 
     // Staff never see money (cost prices, profit).
@@ -39,6 +42,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const items = useNavItems();
     const { shop, auth } = usePage().props;
     const t = useT();
+    // Dashboards use the whole desktop width; forms and lists stay at a comfortable reading width.
+    const wide = route().current('money.*');
 
     return (
         <div className="min-h-dvh lg:flex">
@@ -82,7 +87,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </aside>
 
             <main className="min-w-0 flex-1 pb-[calc(var(--tabbar-height)+var(--safe-bottom)+1.5rem)] lg:pb-10">
-                <div className="mx-auto w-full max-w-3xl px-4 sm:px-6 lg:px-10">{children}</div>
+                <div className={cn('mx-auto w-full px-4 sm:px-6 lg:px-10', wide ? 'max-w-[1600px] 2xl:px-14' : 'max-w-3xl')}>{children}</div>
             </main>
 
             {/* Phone tab bar: translucent material, content scrolls underneath. */}
@@ -91,7 +96,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 className="material safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[var(--material-edge)] lg:hidden"
             >
                 <ul className="mx-auto flex h-[var(--tabbar-height)] max-w-lg items-stretch">
-                    {items.map((item) => (
+                    {items.filter((item) => !item.desktopOnly).map((item) => (
                         <li key={item.key} className="flex flex-1">
                             {item.primary ? (
                                 <Link href={item.href} aria-label={t('New order')} className="flex flex-1 items-center justify-center">

@@ -5,12 +5,11 @@ namespace App\Http\Controllers;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Screens of the app shell. Orders, products and money get their real content in later milestones.
+ * Screens of the app shell. Orders get their real content in a later milestone.
  */
 class AppPagesController extends Controller
 {
@@ -27,18 +26,6 @@ class AppPagesController extends Controller
     public function newOrder(): Response
     {
         return Inertia::render('Orders/Create');
-    }
-
-    public function products(): Response
-    {
-        return Inertia::render('Products/Index');
-    }
-
-    public function money(CurrentShop $currentShop): Response
-    {
-        Gate::authorize('viewFinancials', $currentShop->get());
-
-        return Inertia::render('Money/Index');
     }
 
     public function more(): Response

@@ -3,7 +3,7 @@
 Order manager for small Georgian shops that sell on Instagram, Facebook, WhatsApp and Viber.
 Mobile-first installable web app (PWA). Georgian by default, English available. Light and dark mode.
 
-**Status:** Milestone 1 (foundation and custom auth) is done. Orders, products and money screens are placeholders until their milestones.
+**Status:** Milestones 1 (foundation and custom auth) and 2 (products, Excel/CSV import, customers) are done. The Money screen (profit, revenue chart, cash on delivery, turnover limit) and Expenses (one-off and recurring costs with next payment dates) are built ahead of milestone 6. Order screens come in milestones 3–4; the demo shop already has seeded orders.
 
 ## Stack
 
@@ -48,6 +48,8 @@ Postgres is published on **5433**, not 5432, so it does not clash with a locally
 
 ### Demo accounts (from the seeder)
 
+The seeder also fills the demo shop with 20 products (sizes, colors, stock), 50 customers (a few often refuse deliveries), about 6 months of orders, and expenses with 8 recurring costs.
+
 | Role  | Email          | Password        |
 |-------|----------------|-----------------|
 | Owner | owner@demo.ge  | Demo-Shop-2026  |
@@ -74,7 +76,7 @@ Logging in from a new device asks for a 6-digit code sent by email. Open Mailpit
 
 ## Running
 
-- **Queue worker:** `php artisan queue:work` (all emails are queued; codes won't arrive without it)
+- **Queue worker:** `php artisan queue:work` (emails and product imports are queued; codes won't arrive and imports won't finish without it)
 - **Scheduler:** `php artisan schedule:work` locally, or cron `* * * * * php artisan schedule:run` in production
 
 ## Tests and checks

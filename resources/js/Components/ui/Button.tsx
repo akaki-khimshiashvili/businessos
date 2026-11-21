@@ -63,7 +63,7 @@ export function Button({ variant, size, fullWidth, loading = false, icon, classN
     );
 }
 
-type LinkButtonProps = InertiaLinkProps & {
+type LinkButtonProps = Omit<InertiaLinkProps, 'size'> & {
     variant?: Variant;
     size?: Size;
     fullWidth?: boolean;

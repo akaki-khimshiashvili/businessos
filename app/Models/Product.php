@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToShop;
+use Database\Factories\ProductFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property int $id
+ * @property int $shop_id
+ * @property string $name
+ * @property string|null $sku
+ * @property int $cost_price Tetri
+ * @property int $sell_price Tetri
+ * @property string|null $image_path
+ * @property bool $is_active
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
+ * @property-read int|null $variants_sum_stock_qty
+ */
+#[Fillable(['shop_id', 'name', 'sku', 'cost_price', 'sell_price', 'image_path', 'is_active'])]
+class Product extends Model
+{
+    /** @use HasFactory<ProductFactory> */
+    use BelongsToShop, HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'cost_price' => 'integer',
+            'sell_price' => 'integer',
+            'is_active' => 'boolean',
+        ];
+    }
+
+    /**
+     * @return HasMany<ProductVariant, $this>
+     */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class)->orderBy('id');
+    }
+
+    /**
+     * Name or SKU contains the search text (case-insensitive).
+     *
+     * @param  Builder<Product>  $query
+     */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        $term = trim((string) $term);
+
+        if ($term === '') {
+            return;
+        }
+
+        $like = '%'.addcslashes(mb_strtolower($term), '%_\\').'%';
+
+        $query->where(function (Builder $query) use ($like): void {
+            $query->whereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(sku) like ?', [$like]);
+        });
+    }
+}

@@ -11,7 +11,7 @@ class DatabaseSeeder extends Seeder
 {
     /**
      * Demo shop with an owner and a staff member.
-     * Products, customers and orders are added to this seeder in later milestones.
+     * Then its catalog, customers and ~6 months of orders and expenses.
      */
     public function run(): void
     {
@@ -44,5 +44,8 @@ class DatabaseSeeder extends Seeder
 
         $shop->addMember($owner, ShopRole::Owner);
         $shop->addMember($staff, ShopRole::Staff);
+
+        $this->callWith(CatalogSeeder::class, ['shop' => $shop]);
+        $this->callWith(DemoActivitySeeder::class, ['shop' => $shop, 'owner' => $owner, 'staff' => $staff]);
     }
 }

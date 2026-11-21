@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToShop;
+use Database\Factories\ProductVariantFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A sellable size/color combination of a product. A product without sizes or colors has one variant with both empty.
+ *
+ * @property int $id
+ * @property int $shop_id
+ * @property int $product_id
+ * @property string|null $size
+ * @property string|null $color
+ * @property int $stock_qty
+ */
+#[Fillable(['shop_id', 'product_id', 'size', 'color', 'stock_qty'])]
+class ProductVariant extends Model
+{
+    /** @use HasFactory<ProductVariantFactory> */
+    use BelongsToShop, HasFactory;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'stock_qty' => 'integer',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Product, $this>
+     */
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
+
+    public function matches(?string $size, ?string $color): bool
+    {
+        return mb_strtolower((string) $this->size) === mb_strtolower((string) $size)
+            && mb_strtolower((string) $this->color) === mb_strtolower((string) $color);
+    }
+}

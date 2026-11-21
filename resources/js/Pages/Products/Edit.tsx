@@ -1,0 +1,371 @@
+import { router, useForm } from '@inertiajs/react';
+import { ImagePlus, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { PageHeader } from '@/Components/PageHeader';
+import { Button } from '@/Components/ui/Button';
+import { Stepper } from '@/Components/ui/Stepper';
+import { TextField } from '@/Components/ui/TextField';
+import { Toggle } from '@/Components/ui/Toggle';
+import { cn } from '@/lib/cn';
+import { useLocale, useT } from '@/lib/i18n';
+import { formatGel, parseGel } from '@/lib/money';
+
+interface EditableProduct {
+    id: number;
+    name: string;
+    sku: string | null;
+    sellPrice: string;
+    costPrice: string | null;
+    isActive: boolean;
+    imageUrl: string | null;
+    variants: { id: number; size: string; color: string; stockQty: number }[];
+}
+
+interface Props {
+    product: EditableProduct | null;
+    showCost: boolean;
+    canDelete?: boolean;
+}
+
+interface VariantRow {
+    key: string;
+    id: number | null;
+    size: string;
+    color: string;
+    stock_qty: number;
+}
+
+type FormData = {
+    name: string;
+    sku: string;
+    sell_price: string;
+    cost_price: string;
+    is_active: boolean;
+    image: File | null;
+    remove_image: boolean;
+    variants: VariantRow[];
+};
+
+const QUICK_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+
+let keySeed = 0;
+const newKey = () => `new-${++keySeed}`;
+
+export default function ProductEdit({ product, showCost, canDelete = false }: Props) {
+    const t = useT();
+    const locale = useLocale();
+    const isNew = product === null;
+
+    const form = useForm<FormData>({
+        name: product?.name ?? '',
+        sku: product?.sku ?? '',
+        sell_price: product?.sellPrice ?? '',
+        cost_price: product?.costPrice ?? '',
+        is_active: product?.isActive ?? true,
+        image: null,
+        remove_image: false,
+        variants: product?.variants.length
+            ? product.variants.map((variant) => ({ key: `v-${variant.id}`, id: variant.id, size: variant.size, color: variant.color, stock_qty: variant.stockQty }))
+            : [{ key: newKey(), id: null, size: '', color: '', stock_qty: 0 }],
+    });
+
+    const errors = form.errors as Record<string, string | undefined>;
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+
+        form.transform((data) => ({
+            ...data,
+            ...(isNew ? {} : { _method: 'put' }),
+            ...(showCost ? {} : { cost_price: undefined }),
+            is_active: data.is_active ? 1 : 0,
+            remove_image: data.remove_image ? 1 : 0,
+            variants: data.variants.map(({ id, size, color, stock_qty }) => ({ id: id ?? '', size, color, stock_qty })),
+        }));
+
+        form.post(isNew ? route('products.store') : route('products.update', product.id), { forceFormData: true, preserveScroll: true });
+    };
+
+    const setVariant = (index: number, patch: Partial<VariantRow>) => {
+        form.setData(
+            'variants',
+            form.data.variants.map((variant, i) => (i === index ? { ...variant, ...patch } : variant)),
+        );
+    };
+
+    const removeVariant = (index: number) => {
+        form.setData(
+            'variants',
+            form.data.variants.filter((_, i) => i !== index),
+        );
+    };
+
+    const addVariant = (size = '') => {
+        const rows = form.data.variants;
+        // Turn the single blank row into the first size instead of leaving an empty line behind.
+        const blankFirst = rows.length === 1 && rows[0].size === '' && rows[0].color === '' && rows[0].id === null;
+        const color = rows[rows.length - 1]?.color ?? '';
+        const row = { key: newKey(), id: null, size, color: blankFirst ? '' : color, stock_qty: 0 };
+
+        form.setData('variants', blankFirst && size !== '' ? [{ ...rows[0], size }] : [...rows, row]);
+    };
+
+    const usedSizes = new Set(form.data.variants.map((variant) => variant.size.trim().toUpperCase()));
+    const totalStock = form.data.variants.reduce((sum, variant) => sum + variant.stock_qty, 0);
+
+    const margin = useMemo(() => {
+        const sell = parseGel(form.data.sell_price);
+        const cost = parseGel(form.data.cost_price);
+
+        if (!showCost || sell === null || cost === null || sell === 0) {
+            return null;
+        }
+
+        return { profit: sell - cost, percent: Math.round(((sell - cost) / sell) * 100) };
+    }, [form.data.sell_price, form.data.cost_price, showCost]);
+
+    const destroy = () => {
+        if (product && window.confirm(t('Delete :name? This cannot be undone.', { name: product.name }))) {
+            router.delete(route('products.destroy', product.id));
+        }
+    };
+
+    return (
+        <>
+            <PageHeader title={isNew ? t('New product') : t('Edit product')} />
+
+            <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
+                <Card>
+                    <div className="flex items-start gap-4">
+                        <PhotoPicker
+                            currentUrl={form.data.remove_image ? null : (product?.imageUrl ?? null)}
+                            file={form.data.image}
+                            onPick={(file) => form.setData((data) => ({ ...data, image: file, remove_image: false }))}
+                            onRemove={() => form.setData((data) => ({ ...data, image: null, remove_image: true }))}
+                            error={errors.image}
+                        />
+                        <div className="flex min-w-0 flex-1 flex-col gap-4">
+                            <TextField
+                                label={t('Product name')}
+                                value={form.data.name}
+                                onChange={(e) => form.setData('name', e.target.value)}
+                                error={errors.name}
+                                placeholder={t('e.g. Summer dress')}
+                                autoFocus={isNew}
+                            />
+                        </div>
+                    </div>
+                    <TextField
+                        label={t('SKU (optional)')}
+                        value={form.data.sku}
+                        onChange={(e) => form.setData('sku', e.target.value)}
+                        error={errors.sku}
+                        autoCapitalize="characters"
+                        hint={t('Your own product code. Helps match Excel imports.')}
+                    />
+                </Card>
+
+                <Card title={t('Price')}>
+                    <div className={cn('grid gap-4', showCost && 'sm:grid-cols-2')}>
+                        <TextField
+                            label={t('Selling price')}
+                            inputMode="decimal"
+                            value={form.data.sell_price}
+                            onChange={(e) => form.setData('sell_price', e.target.value)}
+                            error={errors.sell_price}
+                            placeholder="0"
+                            trailing={<Currency />}
+                        />
+                        {showCost && (
+                            <TextField
+                                label={t('Cost price')}
+                                inputMode="decimal"
+                                value={form.data.cost_price}
+                                onChange={(e) => form.setData('cost_price', e.target.value)}
+                                error={errors.cost_price}
+                                placeholder="0"
+                                trailing={<Currency />}
+                                hint={t('Only owners see this.')}
+                            />
+                        )}
+                    </div>
+                    {margin && (
+                        <p className={cn('rounded-xl px-4 py-3 text-callout', margin.profit >= 0 ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger')}>
+                            {t('Profit per item: :amount (:percent%)', { amount: formatGel(margin.profit, locale), percent: margin.percent })}
+                        </p>
+                    )}
+                </Card>
+
+                <Card
+                    title={t('Sizes, colors and stock')}
+                    aside={<span className="text-footnote text-fg-3 tabular-nums">{t(':count in stock', { count: totalStock })}</span>}
+                >
+                    <div className="flex flex-wrap gap-2" role="group" aria-label={t('Add a size')}>
+                        {QUICK_SIZES.map((size) => (
+                            <button
+                                key={size}
+                                type="button"
+                                disabled={usedSizes.has(size)}
+                                onClick={() => addVariant(size)}
+                                className="pressable h-9 min-w-11 rounded-full bg-surface-2 px-3.5 text-footnote font-semibold text-fg-2 hover:text-fg disabled:bg-accent-soft disabled:text-accent disabled:opacity-100"
+                            >
+                                {size}
+                            </button>
+                        ))}
+                    </div>
+
+                    <ul className="flex flex-col gap-3">
+                        {form.data.variants.map((variant, index) => (
+                            <li key={variant.key} className="enter-fade grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]">
+                                <TextField
+                                    label={t('Size')}
+                                    value={variant.size}
+                                    onChange={(e) => setVariant(index, { size: e.target.value })}
+                                    error={errors[`variants.${index}.size`]}
+                                    placeholder={t('Size')}
+                                    className="[&_label]:sr-only sm:[&_label]:not-sr-only"
+                                />
+                                <TextField
+                                    label={t('Color')}
+                                    value={variant.color}
+                                    onChange={(e) => setVariant(index, { color: e.target.value })}
+                                    error={errors[`variants.${index}.color`]}
+                                    placeholder={t('Color')}
+                                    className="[&_label]:sr-only sm:[&_label]:not-sr-only"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => removeVariant(index)}
+                                    disabled={form.data.variants.length === 1}
+                                    className="pressable mt-0.5 flex size-11 items-center justify-center rounded-full text-fg-3 hover:bg-danger-soft hover:text-danger disabled:invisible sm:order-last sm:mt-[1.85rem]"
+                                    aria-label={t('Remove this variant')}
+                                >
+                                    <X className="size-4.5" />
+                                </button>
+                                <div className="col-span-3 flex items-center justify-between gap-3 sm:col-span-1 sm:mt-[1.6rem] sm:block">
+                                    <span className="text-footnote font-medium text-fg-2 sm:sr-only">{t('Stock')}</span>
+                                    <Stepper
+                                        label={t('Stock')}
+                                        value={variant.stock_qty}
+                                        onChange={(value) => setVariant(index, { stock_qty: value })}
+                                        invalid={Boolean(errors[`variants.${index}.stock_qty`])}
+                                    />
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                    {errors.variants && <p className="text-footnote text-danger">{errors.variants}</p>}
+
+                    <Button variant="ghost" size="sm" onClick={() => addVariant()} icon={<Plus className="size-4" />} className="self-start">
+                        {t('Add variant')}
+                    </Button>
+                </Card>
+
+                <Card>
+                    <Toggle
+                        checked={form.data.is_active}
+                        onChange={(checked) => form.setData('is_active', checked)}
+                        label={t('Available for orders')}
+                        description={t('Turn off to hide it without deleting.')}
+                    />
+                </Card>
+
+                <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    {canDelete ? (
+                        <Button variant="danger-soft" onClick={destroy} icon={<Trash2 className="size-4.5" />}>
+                            {t('Delete product')}
+                        </Button>
+                    ) : (
+                        <span />
+                    )}
+                    <Button type="submit" loading={form.processing} disabled={!isNew && !form.isDirty} className="sm:min-w-40">
+                        {isNew ? t('Add product') : t('Save')}
+                    </Button>
+                </div>
+            </form>
+        </>
+    );
+}
+
+function Card({ title, aside, children }: { title?: string; aside?: ReactNode; children: ReactNode }) {
+    return (
+        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+            {title && (
+                <div className="flex items-baseline justify-between gap-3">
+                    <h2 className="text-headline text-fg">{title}</h2>
+                    {aside}
+                </div>
+            )}
+            {children}
+        </section>
+    );
+}
+
+function Currency() {
+    return (
+        <span className="pr-4 text-body text-fg-3 select-none" aria-hidden="true">
+            ₾
+        </span>
+    );
+}
+
+function PhotoPicker({ currentUrl, file, onPick, onRemove, error }: { currentUrl: string | null; file: File | null; onPick: (file: File) => void; onRemove: () => void; error?: string }) {
+    const t = useT();
+    const input = useRef<HTMLInputElement>(null);
+    const [preview, setPreview] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!file) {
+            setPreview(null);
+
+            return;
+        }
+
+        const url = URL.createObjectURL(file);
+        setPreview(url);
+
+        return () => URL.revokeObjectURL(url);
+    }, [file]);
+
+    const shown = preview ?? currentUrl;
+
+    return (
+        <div className="flex shrink-0 flex-col items-center gap-1.5">
+            <button
+                type="button"
+                onClick={() => input.current?.click()}
+                className={cn(
+                    'pressable relative flex size-24 items-center justify-center overflow-hidden rounded-2xl bg-surface-2 text-fg-3 hover:text-fg-2',
+                    error && 'ring-2 ring-danger',
+                )}
+                aria-label={shown ? t('Change photo') : t('Add photo')}
+            >
+                {shown ? <img src={shown} alt="" className="size-full object-cover" /> : <ImagePlus className="size-7" />}
+            </button>
+            <input
+                ref={input}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                tabIndex={-1}
+                onChange={(event) => {
+                    const picked = event.target.files?.[0];
+
+                    if (picked) {
+                        onPick(picked);
+                    }
+
+                    event.target.value = '';
+                }}
+            />
+            {shown ? (
+                <button type="button" onClick={onRemove} className="text-footnote text-danger hover:underline">
+                    {t('Remove')}
+                </button>
+            ) : (
+                <span className="text-footnote text-fg-3">{t('Photo')}</span>
+            )}
+            {error && <span className="max-w-24 text-center text-caption text-danger">{error}</span>}
+        </div>
+    );
+}
