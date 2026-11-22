@@ -9,10 +9,11 @@ use App\Http\Requests\Inbox\StoreChatRequest;
 use App\Http\Requests\Inbox\UpdateChatRequest;
 use App\Models\ChatConversation;
 use App\Models\Customer;
-use App\Services\Chat\ChatAnalyzer;
+use App\Services\Chat\ChatIntake;
 use App\Services\Chat\ChatPresenter;
 use App\Services\Chat\LeadCapture;
 use App\Services\Chat\SampleChats;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -96,32 +97,16 @@ class ChatInboxController extends Controller
         ]);
     }
 
-    public function store(StoreChatRequest $request, ChatAnalyzer $analyzer, LeadCapture $leads): RedirectResponse
+    public function store(StoreChatRequest $request, ChatIntake $intake, CurrentShop $currentShop): RedirectResponse
     {
-        $transcript = trim($request->string('transcript')->toString());
-        $analysis = $analyzer->analyze($transcript);
-        $channel = OrderChannel::from($request->string('channel')->toString());
+        $conversation = $intake->receive(
+            $currentShop->get() ?? abort(404),
+            $request->string('transcript')->toString(),
+            OrderChannel::from($request->string('channel')->toString()),
+            $request->user(),
+        );
 
-        // Whoever wrote is kept as a customer or potential customer, even if they only asked a question.
-        $customer = $leads->capture($channel, $analysis->buyerName, $analysis->phone, $analysis->city, $analysis->address);
-
-        $conversation = ChatConversation::create([
-            'customer_id' => $customer?->id,
-            'created_by' => $request->user()?->id,
-            'channel' => $channel,
-            'status' => ChatStatus::Open,
-            'intent' => $analysis->intent,
-            'tags' => array_map(fn (ChatIntent $tag): string => $tag->value, $analysis->tags),
-            'confidence' => $analysis->confidence,
-            'analyzer' => $analyzer->name(),
-            'buyer_name' => $analysis->buyerName,
-            'language' => $analysis->language,
-            'transcript' => $transcript,
-            'messages' => $analysis->messages,
-            'extracted' => $analysis->extracted(),
-        ]);
-
-        Inertia::flash('success', __('Chat sorted into “:tab”.', ['tab' => __(ucfirst($analysis->intent->section()))]));
+        Inertia::flash('success', __('Chat sorted into “:tab”.', ['tab' => __(ucfirst($conversation->intent->section()))]));
 
         return redirect()->route('inbox.show', $conversation);
     }

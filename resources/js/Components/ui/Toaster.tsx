@@ -1,13 +1,29 @@
 import { router } from '@inertiajs/react';
-import { CircleAlert, CircleCheck } from 'lucide-react';
+import { Bell, CircleAlert, CircleCheck } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { spring } from '@/lib/motion';
 
 interface Toast {
     id: number;
-    kind: 'success' | 'error';
+    kind: 'success' | 'error' | 'notification';
     message: string;
+    /** Notifications: a second line, and where tapping the toast goes. */
+    detail?: string;
+    href?: string;
+}
+
+export interface NotificationToast {
+    message: string;
+    detail?: string;
+    href?: string;
+}
+
+const TOAST_EVENT = 'bos:toast';
+
+/** Show a toast from outside the server flash flow (e.g. a live notification). */
+export function showToast(toast: NotificationToast) {
+    window.dispatchEvent(new CustomEvent<NotificationToast>(TOAST_EVENT, { detail: toast }));
 }
 
 const DURATION_MS = 3500;
@@ -38,6 +54,17 @@ export function Toaster() {
                 setToasts((current) => [...current, ...incoming].slice(-3));
             }
         });
+    }, []);
+
+    useEffect(() => {
+        const onToast = (event: Event) => {
+            const { message, detail, href } = (event as CustomEvent<NotificationToast>).detail;
+            setToasts((current) => [...current, { id: nextId.current++, kind: 'notification' as const, message, detail, href }].slice(-3));
+        };
+
+        window.addEventListener(TOAST_EVENT, onToast);
+
+        return () => window.removeEventListener(TOAST_EVENT, onToast);
     }, []);
 
     const dismiss = (id: number) => setToasts((current) => current.filter((toast) => toast.id !== id));
@@ -93,8 +120,30 @@ function ToastItem({ toast, onDismiss, reduceMotion }: { toast: Toast; onDismiss
             role={toast.kind === 'error' ? 'alert' : 'status'}
             className="material pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-2xl px-4 py-3 shadow-raised"
         >
-            {toast.kind === 'success' ? <CircleCheck className="size-5 shrink-0 text-success" /> : <CircleAlert className="size-5 shrink-0 text-danger" />}
-            <p className="text-callout font-medium text-fg">{toast.message}</p>
+            {toast.kind === 'success' ? (
+                <CircleCheck className="size-5 shrink-0 text-success" />
+            ) : toast.kind === 'error' ? (
+                <CircleAlert className="size-5 shrink-0 text-danger" />
+            ) : (
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft text-accent">
+                    <Bell className="size-4.5" strokeWidth={2.2} />
+                </span>
+            )}
+            {toast.href ? (
+                <button
+                    type="button"
+                    className="flex min-w-0 flex-1 flex-col text-left"
+                    onClick={() => {
+                        router.visit(toast.href as string);
+                        onDismiss();
+                    }}
+                >
+                    <span className="text-callout font-semibold text-fg">{toast.message}</span>
+                    {toast.detail && <span className="line-clamp-1 text-footnote text-fg-2">{toast.detail}</span>}
+                </button>
+            ) : (
+                <p className="text-callout font-medium text-fg">{toast.message}</p>
+            )}
         </motion.div>
     );
 }

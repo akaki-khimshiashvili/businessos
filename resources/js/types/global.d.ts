@@ -20,12 +20,39 @@ export interface AuthUser {
     emailVerified: boolean;
 }
 
+export type NotificationKind = 'chat' | 'stock' | 'expense';
+
+/** One entry in the bell, already worded in the reader's language. */
+export interface NotificationItem {
+    id: string;
+    kind: NotificationKind;
+    /** Chats: the topic, for the icon and color. */
+    intent: 'order' | 'size' | 'price' | 'stock' | 'delivery' | 'return' | 'info' | null;
+    /** Stock: running low or sold out. */
+    level: 'low' | 'out' | null;
+    title: string;
+    body: string;
+    url: string;
+    /** Payments: the amount in tetri. */
+    amount: number | null;
+    read: boolean;
+    createdAt: string;
+}
+
+/** What a live `notification.created` broadcast carries. */
+export interface NotificationBroadcast {
+    shopId: number;
+    item: NotificationItem;
+}
+
 export interface SharedProps {
     [key: string]: unknown;
     app: { name: string; locale: Locale; locales: Locale[] };
     auth: { user: AuthUser | null };
     shop: { id: number; name: string; role: ShopRole } | null;
     can: { manageShop: boolean; manageTeam: boolean; viewFinancials: boolean };
+    /** Live: refreshed by Reverb whenever a notification arrives. Null outside a shop. */
+    notifications: { unread: number; items: NotificationItem[] } | null;
     translations: Record<string, string>;
 }
 

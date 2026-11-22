@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ExpenseFrequency $frequency
  * @property CarbonImmutable $starts_on
  * @property CarbonImmutable $next_due_on
+ * @property CarbonImmutable|null $due_notified_on The due date the owner was last reminded about
  * @property CarbonImmutable|null $ends_on
  * @property bool $is_active
  * @property string|null $note
@@ -44,6 +45,7 @@ class RecurringExpense extends Model
             'amount' => 'integer',
             'starts_on' => 'immutable_date',
             'next_due_on' => 'immutable_date',
+            'due_notified_on' => 'immutable_date',
             'ends_on' => 'immutable_date',
             'is_active' => 'boolean',
         ];

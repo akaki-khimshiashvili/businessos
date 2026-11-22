@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Models\User;
+use App\Services\Notifications\NotificationPresenter;
+use Illuminate\Bus\Queueable;
+use Illuminate\Notifications\Messages\BroadcastMessage;
+use Illuminate\Notifications\Notification;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\App;
+use Illuminate\Support\Traits\Localizable;
+
+/**
+ * A notification that belongs to one shop. It is stored (so the bell remembers it) and broadcast
+ * on the person's private channel, where the shared `notifications` prop listens for it.
+ *
+ * The stored data is language-neutral; NotificationPresenter turns it into text in the reader's language.
+ */
+abstract class ShopNotification extends Notification
+{
+    use Localizable, Queueable;
+
+    /** The broadcast name the live `notifications` prop listens for. */
+    public const BROADCAST_NAME = 'notification.created';
+
+    public function __construct(public readonly int $shopId) {}
+
+    /**
+     * What happened, without any text: kind, ids and the facts the message is built from.
+     *
+     * @return array<string, mixed>
+     */
+    abstract public function toArray(object $notifiable): array;
+
+    /**
+     * @return list<string>
+     */
+    public function via(object $notifiable): array
+    {
+        return ['database', 'broadcast'];
+    }
+
+    public function broadcastAs(): string
+    {
+        return self::BROADCAST_NAME;
+    }
+
+    /**
+     * Sent after the surrounding transaction commits, so the live refresh never reads a row that is not there yet.
+     */
+    public function toBroadcast(object $notifiable): BroadcastMessage
+    {
+        $locale = $notifiable instanceof User ? $notifiable->locale : App::getLocale();
+
+        $item = $this->withLocale(
+            $locale,
+            fn (): array => app(NotificationPresenter::class)->present($this->id, $this->toArray($notifiable), null, Carbon::now()),
+        );
+
+        return (new BroadcastMessage(['shopId' => $this->shopId, 'item' => $item]))->afterCommit();
+    }
+}

@@ -11,6 +11,7 @@ use App\Http\Controllers\ChatInboxController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\MoneyController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PreferencesController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImportController;
@@ -94,6 +95,9 @@ Route::middleware('auth')->group(function (): void {
             Route::delete('/money/recurring/{recurringExpense}', [ExpenseController::class, 'destroyRecurring'])->name('money.recurring.destroy');
             Route::post('/money/recurring/{recurringExpense}/paid', [ExpenseController::class, 'markPaid'])->name('money.recurring.paid');
             Route::post('/money/recurring/{recurringExpense}/skip', [ExpenseController::class, 'skip'])->name('money.recurring.skip');
+            Route::get('/notifications/{notification}', [NotificationController::class, 'open'])->whereUuid('notification')->name('notifications.open');
+            Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+
             Route::get('/more', [AppPagesController::class, 'more'])->name('more');
             Route::get('/account', [AppPagesController::class, 'account'])->name('account');
 

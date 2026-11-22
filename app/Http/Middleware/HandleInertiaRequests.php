@@ -3,8 +3,12 @@
 namespace App\Http\Middleware;
 
 use App\Enums\Locale;
+use App\Notifications\ShopNotification;
+use App\Services\Notifications\NotificationPresenter;
 use App\Support\Tenancy\CurrentShop;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -57,6 +61,12 @@ class HandleInertiaRequests extends Middleware
                 'manageTeam' => $isOwner,
                 'viewFinancials' => $isOwner,
             ],
+            'notifications' => $user === null || $shop === null ? null : Inertia::live(
+                fn (): array => app(NotificationPresenter::class)->feed($user, $shop),
+                on: ShopNotification::BROADCAST_NAME,
+                // Laravel's default notification channel for a user (authorized in routes/channels.php).
+                channel: new PrivateChannel('App.Models.User.'.$user->id),
+            ),
             'translations' => fn (): array => $this->translations(app()->getLocale()),
         ];
     }

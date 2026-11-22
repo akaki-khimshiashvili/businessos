@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/Components/Logo";
+import { NotificationBell } from "@/Components/notifications/NotificationBell";
+import { useLiveNotifications } from "@/Components/notifications/useLiveNotifications";
 import { GlossIcon, type GlossTone } from "@/Components/ui/Glass";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
@@ -21,6 +23,8 @@ interface NavItem {
     href: string;
     icon: LucideIcon;
     active: boolean;
+    /** Phone tab bar only: pages that live under this tab there but have their own sidebar item on desktop. */
+    activeOnPhone?: boolean;
     primary?: boolean;
     /** Sidebar only; on phones it lives under More so the tab bar keeps five items. */
     desktopOnly?: boolean;
@@ -90,7 +94,8 @@ function useNavItems(): NavItem[] {
             label: t("More"),
             href: route("more"),
             icon: Ellipsis,
-            active: is(
+            active: is("more", "team.*", "settings.*", "account"),
+            activeOnPhone: is(
                 "more",
                 "inbox.*",
                 "customers.*",
@@ -114,15 +119,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const items = useNavItems();
     const { shop, auth } = usePage().props;
     const t = useT();
+    useLiveNotifications();
 
     return (
         <div className="min-h-dvh lg:flex">
             {/* Desktop sidebar: a floating glass widget, inset from the window edges. */}
             <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 p-4 lg:flex">
                 <div className="glass flex w-full flex-col rounded-[28px] p-3">
-                    <div className="glass-well mb-4 flex items-center gap-3 rounded-[20px] p-3">
+                    <div className="glass-well mb-4 flex items-center gap-3 rounded-[20px] p-3 pr-1.5">
                         <LogoMark className="size-9" />
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                             <p className="truncate text-callout font-semibold text-fg">
                                 {shop?.name}
                             </p>
@@ -132,6 +138,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                     : t("Staff")}
                             </p>
                         </div>
+                        <NotificationBell />
                     </div>
                     <nav className="flex flex-col gap-1" aria-label={t("Main")}>
                         {items.map((item) =>
@@ -219,11 +226,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                     <Link
                                         href={item.href}
                                         aria-current={
-                                            item.active ? "page" : undefined
+                                            (item.activeOnPhone ?? item.active) ? "page" : undefined
                                         }
                                         className={cn(
                                             "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium tracking-[0.01em] max-[359px]:text-[0.625rem] max-[359px]:tracking-normal",
-                                            item.active
+                                            (item.activeOnPhone ?? item.active)
                                                 ? "text-accent"
                                                 : "text-fg-3",
                                         )}
@@ -231,7 +238,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                         <item.icon
                                             className="size-6"
                                             strokeWidth={
-                                                item.active ? 2.2 : 1.8
+                                                (item.activeOnPhone ?? item.active) ? 2.2 : 1.8
                                             }
                                         />
                                         <span className="max-w-full truncate px-1">

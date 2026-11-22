@@ -9,6 +9,7 @@
         "php": "^8.3",
         "inertiajs/inertia-laravel": "^3.7",
         "laravel/framework": "^13.17",
+        "laravel/reverb": "^1.14",
         "laravel/tinker": "^3.0",
         "openspout/openspout": "^5.15",
         "tightenco/ziggy": "^2.7"

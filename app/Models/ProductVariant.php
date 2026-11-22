@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToShop;
+use App\Observers\ProductVariantObserver;
 use Database\Factories\ProductVariantFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $stock_qty
  */
 #[Fillable(['shop_id', 'product_id', 'size', 'color', 'stock_qty'])]
+#[ObservedBy(ProductVariantObserver::class)]
 class ProductVariant extends Model
 {
     /** @use HasFactory<ProductVariantFactory> */

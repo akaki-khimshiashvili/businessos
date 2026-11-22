@@ -3,10 +3,20 @@ import '@fontsource-variable/noto-sans-georgian';
 import '../css/app.css';
 
 import { createInertiaApp } from '@inertiajs/react';
+import { echo } from '@inertiajs/react/echo';
+import { configureEcho } from '@laravel/echo-react';
 import { Toaster } from '@/Components/ui/Toaster';
 import AppShell from '@/Layouts/AppShell';
 import AuthLayout from '@/Layouts/AuthLayout';
+import { authorizeChannel } from '@/lib/realtime';
 import { watchSystemTheme } from '@/lib/theme';
+
+// Realtime (Laravel Reverb). Private channels are authorized with the session cookie, read fresh on every
+// subscribe, so a login that rotates the CSRF token never breaks the socket.
+configureEcho({
+    broadcaster: 'reverb',
+    authorizer: authorizeChannel,
+});
 
 const AUTH_PAGES = ['Auth/', 'Invite/', 'NoShop'];
 
@@ -23,6 +33,8 @@ createInertiaApp({
         </>
     ),
     progress: { color: 'var(--accent)', delay: 200 },
+    // Live props (the bell) refresh themselves when their broadcast arrives.
+    live: echo(),
 });
 
 watchSystemTheme();

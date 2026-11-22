@@ -19,11 +19,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProductController extends Controller
 {
-    /**
-     * Stock at or below this counts as running low.
-     */
-    private const LOW_STOCK = 3;
-
     public function __construct(private CurrentShop $currentShop) {}
 
     public function index(Request $request): Response
@@ -167,7 +162,7 @@ class ProductController extends Controller
             'sellPrice' => $product->sell_price,
             'costPrice' => $showCost ? $product->cost_price : null,
             'stock' => $stock,
-            'lowStock' => $product->is_active && $stock <= self::LOW_STOCK,
+            'lowStock' => $product->is_active && $stock <= (int) config('businessos.stock.low_threshold'),
             'sizes' => $sizes->take(6)->all(),
             'colorCount' => $colors->count(),
             'imageUrl' => ProductService::imageUrl($product),

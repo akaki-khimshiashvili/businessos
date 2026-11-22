@@ -1,6 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { ChevronLeft } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { NotificationBell } from '@/Components/notifications/NotificationBell';
 import { cn } from '@/lib/cn';
 
 export interface BackLink {
@@ -44,7 +45,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                     scrolled ? 'material border-b border-line' : 'border-b border-transparent',
                 )}
             >
-                {/* Back | title | (empty), so the title stays centred whatever the back label's length. */}
+                {/* Back | title | bell, so the title stays centred whatever the back label's length. */}
                 <div className="grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                     <div className="min-w-0">
                         {back && (
@@ -63,7 +64,9 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                     >
                         {title}
                     </span>
-                    <span aria-hidden="true" />
+                    <div className="-mr-2 flex justify-end">
+                        <NotificationBell />
+                    </div>
                 </div>
             </div>
             <div className="relative flex flex-wrap items-end justify-between gap-x-4 gap-y-3 pt-1 pb-6 lg:pt-10">

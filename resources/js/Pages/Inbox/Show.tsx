@@ -1,12 +1,12 @@
 import { Link, router } from '@inertiajs/react';
 import { Check, CircleCheck, Copy, ExternalLink, MapPin, Phone, RotateCcw, Sparkles, Trash2, TriangleAlert, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChannelLabel, INTENTS, IntentBadge, type ChatChannel, type ChatIntent } from '@/Components/inbox/shared';
+import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent } from '@/Components/inbox/shared';
 import { PageHeader } from '@/Components/PageHeader';
 import { Badge } from '@/Components/ui/Badge';
 import { Button } from '@/Components/ui/Button';
 import { Group, Row } from '@/Components/ui/Group';
-import { Select } from '@/Components/ui/Select';
+import { MenuSelect, type MenuSelectOption } from '@/Components/ui/MenuSelect';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
 import { formatGel } from '@/lib/money';
@@ -233,17 +233,19 @@ function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMo
                 )}
             </div>
 
-            <Select label={t('Wrong topic? Move it')} value={conversation.intent} onChange={(event) => onMove(event.target.value as ChatIntent)}>
-                <option value="order">{t('Orders')}</option>
-                <optgroup label={t('Questions')}>
-                    {INTENTS.filter((intent) => intent.value !== 'order' && intent.value !== 'return').map((intent) => (
-                        <option key={intent.value} value={intent.value}>
-                            {t(intent.label)}
-                        </option>
-                    ))}
-                </optgroup>
-                <option value="return">{t('Returns')}</option>
-            </Select>
+            <MenuSelect<ChatIntent>
+                label={t('Wrong topic? Move it')}
+                value={conversation.intent}
+                onChange={onMove}
+                groups={[
+                    { options: [topicOption('order', t('Orders'))] },
+                    {
+                        label: t('Questions'),
+                        options: INTENTS.filter((intent) => intent.value !== 'order' && intent.value !== 'return').map((intent) => topicOption(intent.value, t(intent.label))),
+                    },
+                    { options: [topicOption('return', t('Returns'))] },
+                ]}
+            />
         </section>
     );
 }
@@ -421,4 +423,11 @@ function BuyerCard({ conversation }: { conversation: ChatDetail }) {
             )}
         </div>
     );
+}
+
+/** A topic as a menu option, with the same icon and color as its chat cards. */
+function topicOption(intent: ChatIntent, label: string): MenuSelectOption<ChatIntent> {
+    const meta = intentMeta(intent);
+
+    return { value: intent, label, icon: meta.icon, tone: meta.tone };
 }

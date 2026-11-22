@@ -2,11 +2,14 @@
 
 namespace App\Providers;
 
+use App\Notifications\ShopDatabaseChannel;
 use App\Rules\NotCommonPassword;
 use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\SimulatedChatAnalyzer;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\DevCommands;
+use Illuminate\Notifications\Channels\DatabaseChannel;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -22,6 +25,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Reads pasted buyer chats. Swap in a real AI implementation of ChatAnalyzer here once an API account exists.
         $this->app->bind(ChatAnalyzer::class, SimulatedChatAnalyzer::class);
+
+        // Stored notifications remember which shop they belong to.
+        $this->app->bind(DatabaseChannel::class, ShopDatabaseChannel::class);
     }
 
     /**
@@ -33,5 +39,9 @@ class AppServiceProvider extends ServiceProvider
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
 
         Password::defaults(fn () => Password::min(8)->max(128)->rules([new NotCommonPassword]));
+
+        // `php artisan dev`: run the scheduler (payment reminders) and pick up broadcasts within a second.
+        DevCommands::artisan('schedule:work', 'scheduler');
+        DevCommands::artisan('queue:listen --tries=1 --timeout=0 --sleep=1', 'queue');
     }
 }

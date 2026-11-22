@@ -579,5 +579,22 @@
     ":name moved back to potential customers.": ":name დაბრუნდა პოტენციურ მომხმარებლებში.",
     "First wrote :date": "პირველად მოგწერათ :date",
     "Load more": "მეტის ჩატვირთვა",
-    "Showing :shown of :total": "ნაჩვენებია :shown / :total"
+    "Showing :shown of :total": "ნაჩვენებია :shown / :total",
+    "Notifications": "შეტყობინებები",
+    "Notifications, :count new": "შეტყობინებები, :count ახალი",
+    "Payments": "გადასახდელები",
+    "Earlier": "ადრე",
+    "Mark all as read": "ყველას წაკითხულად მონიშვნა",
+    "Nothing here yet": "აქ ჯერ არაფერია",
+    "New chats, items running out and payments due will show up here as they happen.": "ახალი ჩატები, დამთავრებადი ნივთები და გადასახდელები აქ გამოჩნდება, როგორც კი მოხდება.",
+    "Update": "განახლება",
+    "New chat from :name": "ახალი ჩატი: :name",
+    "New chat": "ახალი ჩატი",
+    "None left": "აღარ დარჩა",
+    ":count left": "დარჩა :count",
+    ":product is sold out": ":product გაიყიდა",
+    ":product is running low": ":product თავდება",
+    "Overdue: :name": "ვადაგადაცილებული: :name",
+    "Payment due: :name": "გადასახდელია: :name",
+    "Was due on :date": "ვადა იყო :date"
 }

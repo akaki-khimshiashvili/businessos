@@ -1,10 +1,9 @@
 import { InfiniteScroll, Link, router } from '@inertiajs/react';
-import { Check, ChevronRight, CircleCheck, ClipboardPaste, Copy, MessagesSquare, SearchX, TriangleAlert } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Check, ChevronRight, CircleCheck, ClipboardPaste, Copy, MessagesSquare, SearchX, Sparkles, TriangleAlert } from 'lucide-react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
     ChannelLabel,
     INTENTS,
-    IntentBadge,
     PasteChatSheet,
     SECTIONS,
     intentMeta,
@@ -13,15 +12,17 @@ import {
     type InboxSection,
     type SampleChat,
 } from '@/Components/inbox/shared';
+import { NOTIFICATION_EVENT } from '@/Components/notifications/useLiveNotifications';
 import { PageHeader } from '@/Components/PageHeader';
 import { SearchField } from '@/Components/SearchField';
-import { Button } from '@/Components/ui/Button';
+import { Button, LinkButton } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
-import { GlossIcon, ToneDot, type GlossTone } from '@/Components/ui/Glass';
+import { GLOSS, GlossIcon, ToneDot, type GlossTone } from '@/Components/ui/Glass';
 import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
 import { formatGel } from '@/lib/money';
+import type { NotificationBroadcast } from '@/types/global';
 
 type MissingField = 'product' | 'size' | 'color' | 'phone' | 'address';
 type QuestionTopic = Exclude<ChatIntent, 'order' | 'return'>;
@@ -84,6 +85,19 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
             setPasteOpen(true);
             window.history.replaceState(window.history.state, '', route('inbox.index'));
         }
+    }, []);
+
+    // A chat that arrives while the list is open appears in it straight away.
+    useEffect(() => {
+        const onNotification = (event: Event) => {
+            if ((event as CustomEvent<NotificationBroadcast>).detail.item.kind === 'chat') {
+                router.reload({ only: INBOX_PROPS, reset: ['conversations'] });
+            }
+        };
+
+        window.addEventListener(NOTIFICATION_EVENT, onNotification);
+
+        return () => window.removeEventListener(NOTIFICATION_EVENT, onNotification);
     }, []);
 
     const searching = filters.q !== '';
@@ -286,18 +300,37 @@ function TopicFilter({ current, counts, total, onSelect }: { current: QuestionTo
     );
 }
 
-function CardShell({ conversation, children, footer }: { conversation: ChatCardData; children: ReactNode; footer?: ReactNode }) {
+/**
+ * Every chat card reads top to bottom the same way: what kind of chat it is, what the buyer wants in one line,
+ * what they actually wrote, and what to do next.
+ */
+function CardShell({ conversation, children, footer, headline, aside, quiet = false }: { conversation: ChatCardData; children?: ReactNode; footer?: ReactNode; headline?: ReactNode; aside?: ReactNode; quiet?: boolean }) {
     const t = useT();
+    const meta = intentMeta(conversation.intent);
 
     return (
-        <article className="flex h-full flex-col rounded-3xl bg-surface shadow-card">
-            <Link href={route('inbox.show', conversation.id)} className="group flex flex-1 flex-col gap-3 rounded-t-3xl p-4 transition-colors duration-100 last:rounded-b-3xl hover:bg-surface-2/50 sm:p-5">
-                <div className="flex items-center gap-2 text-footnote">
-                    <span className="min-w-0 truncate font-semibold text-fg">{conversation.buyerName ?? t('Buyer')}</span>
-                    <ChannelLabel channel={conversation.channel} className="shrink-0" compact />
-                    <span className="ml-auto shrink-0 text-fg-3">{conversation.createdAt}</span>
+        <article className="flex h-full flex-col rounded-3xl bg-surface shadow-card" style={{ '--tone': GLOSS[meta.tone] } as CSSProperties}>
+            <Link href={route('inbox.show', conversation.id)} className={cn('group flex flex-1 flex-col rounded-t-3xl p-4 transition-colors duration-100 last:rounded-b-3xl hover:bg-surface-2/40 sm:p-5', quiet ? 'gap-2' : 'gap-3.5')}>
+                <div className="flex items-center gap-2.5">
+                    <span
+                        className={cn(
+                            'flex shrink-0 items-center justify-center rounded-[10px] bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)',
+                            quiet ? 'size-7 [&_svg]:size-4' : 'size-8 [&_svg]:size-4.5',
+                        )}
+                        aria-hidden="true"
+                    >
+                        <meta.icon strokeWidth={2.2} />
+                    </span>
+                    <span className="min-w-0 truncate text-footnote font-semibold text-fg-2">{t(meta.label)}</span>
+                    <span className="ml-auto shrink-0 text-footnote text-fg-3 tabular-nums">{conversation.createdAt}</span>
                     <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
                 </div>
+
+                <div className="flex items-start gap-3">
+                    <h3 className={cn('min-w-0 flex-1 text-pretty', quiet ? 'line-clamp-2 text-callout font-medium text-fg-2' : 'text-headline text-fg')}>{headline ?? conversation.summary}</h3>
+                    {aside}
+                </div>
+
                 {children}
             </Link>
             {footer && <div className="flex flex-wrap items-center gap-2 border-t border-separator px-4 py-3 sm:px-5">{footer}</div>}
@@ -305,22 +338,53 @@ function CardShell({ conversation, children, footer }: { conversation: ChatCardD
     );
 }
 
-function Quote({ text }: { text: string }) {
-    return text ? <p className="line-clamp-2 border-l-2 border-separator pl-3 text-footnote text-fg-2">{text}</p> : null;
+/** What the buyer wrote, as an incoming chat bubble, signed with who and where. */
+function BuyerMessage({ conversation }: { conversation: ChatCardData }) {
+    const t = useT();
+
+    if (!conversation.preview) {
+        return null;
+    }
+
+    return (
+        <figure className="flex flex-col items-start gap-1.5">
+            <blockquote className="line-clamp-3 max-w-[92%] rounded-[18px] rounded-tl-md bg-surface-2 px-3.5 py-2.5 text-callout text-fg">{conversation.preview}</blockquote>
+            <figcaption className="flex min-w-0 max-w-full items-center gap-2 px-1 text-footnote text-fg-3">
+                <span className="min-w-0 truncate font-medium text-fg-2">{conversation.buyerName ?? t('Buyer')}</span>
+                <ChannelLabel channel={conversation.channel} className="shrink-0" />
+                {conversation.isRisky && <RiskNote />}
+            </figcaption>
+        </figure>
+    );
+}
+
+/** The ready answer, as an outgoing bubble: the card reads like the chat it will become. */
+function SuggestedReply({ text }: { text: string }) {
+    const t = useT();
+
+    return (
+        <div className="flex flex-col items-end gap-1.5">
+            <span className="inline-flex items-center gap-1 px-1 text-caption font-semibold text-accent">
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                {t('Suggested reply')}
+            </span>
+            <p className="line-clamp-4 max-w-[92%] rounded-[18px] rounded-tr-md bg-accent-soft px-3.5 py-2.5 text-callout whitespace-pre-line text-fg">{text}</p>
+        </div>
+    );
 }
 
 function RiskNote() {
     const t = useT();
 
     return (
-        <span className="inline-flex items-center gap-1 text-footnote font-semibold text-warning">
-            <TriangleAlert className="size-3.5" aria-hidden="true" />
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-caption font-semibold text-warning">
+            <TriangleAlert className="size-3" aria-hidden="true" />
             {t('Often refuses')}
         </span>
     );
 }
 
-/** Orders: is it ready to send, or what is still missing. */
+/** Orders: the amount is the headline number, and the footer says plainly whether it can go out. */
 function OrderCard({ conversation }: { conversation: ChatCardData }) {
     const t = useT();
     const locale = useLocale();
@@ -329,25 +393,26 @@ function OrderCard({ conversation }: { conversation: ChatCardData }) {
     return (
         <CardShell
             conversation={conversation}
+            aside={conversation.total !== null && <span className="shrink-0 text-title text-fg tabular-nums">{formatGel(conversation.total, locale)}</span>}
             footer={
-                <>
-                    {missing.length === 0 ? (
-                        <span className="inline-flex items-center gap-1.5 text-footnote font-semibold text-success">
-                            <CircleCheck className="size-4" aria-hidden="true" />
-                            {t('Ready to send')}
-                        </span>
-                    ) : (
-                        <span className="text-footnote text-warning">
-                            <span className="font-semibold">{t('Still needed')}:</span> {missing.map((field) => t(MISSING_LABELS[field])).join(', ')}
-                        </span>
-                    )}
-                    {conversation.isRisky && <RiskNote />}
-                    {conversation.total !== null && <span className="ml-auto text-callout font-semibold text-fg tabular-nums">{formatGel(conversation.total, locale)}</span>}
-                </>
+                missing.length === 0 ? (
+                    <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-success-soft px-3 text-footnote font-semibold text-success">
+                        <CircleCheck className="size-4" aria-hidden="true" />
+                        {t('Ready to send')}
+                    </span>
+                ) : (
+                    <>
+                        <span className="text-footnote font-semibold text-warning">{t('Still needed')}</span>
+                        {missing.map((field) => (
+                            <span key={field} className="inline-flex h-7 items-center rounded-full bg-warning-soft px-2.5 text-footnote font-medium text-fg">
+                                {t(MISSING_LABELS[field])}
+                            </span>
+                        ))}
+                    </>
+                )
             }
         >
-            <p className="text-callout font-semibold text-fg">{conversation.summary}</p>
-            <Quote text={conversation.preview} />
+            <BuyerMessage conversation={conversation} />
         </CardShell>
     );
 }
@@ -356,6 +421,7 @@ function OrderCard({ conversation }: { conversation: ChatCardData }) {
 function QuestionCard({ conversation }: { conversation: ChatCardData }) {
     const t = useT();
     const [copied, setCopied] = useState(false);
+    const alsoAsks = conversation.tags.filter((tag) => tag !== 'order' && tag !== 'return' && tag !== conversation.intent);
 
     useEffect(() => {
         if (!copied) {
@@ -386,32 +452,21 @@ function QuestionCard({ conversation }: { conversation: ChatCardData }) {
             footer={
                 <>
                     {conversation.reply && (
-                        <Button size="sm" variant="secondary" onClick={copy} icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}>
+                        <Button size="sm" onClick={copy} icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}>
                             {copied ? t('Copied') : t('Copy reply')}
                         </Button>
                     )}
                     <MarkDoneButton id={conversation.id} />
-                    {conversation.isRisky && <RiskNote />}
                 </>
             }
         >
-            <div className="flex flex-wrap items-center gap-2">
-                <IntentBadge intent={conversation.intent} size="sm" />
-                {conversation.tags
-                    .filter((tag) => tag !== 'order' && tag !== 'return')
-                    .map((tag) => (
-                        <span key={tag} className="rounded-full bg-surface-2 px-2 py-0.5 text-caption font-semibold text-fg-2">
-                            + {t(intentMeta(tag).tab)}
-                        </span>
-                    ))}
-            </div>
-            <Quote text={conversation.preview} />
-            {conversation.reply && (
-                <div className="rounded-2xl bg-accent-soft/60 px-3.5 py-3">
-                    <p className="mb-1 text-caption font-semibold text-accent">{t('Suggested reply')}</p>
-                    <p className="line-clamp-4 text-footnote whitespace-pre-line text-fg">{conversation.reply}</p>
-                </div>
+            {alsoAsks.length > 0 && (
+                <p className="-mt-1.5 text-footnote text-fg-2">
+                    <span className="text-fg-3">{t('Also asks about')}:</span> {alsoAsks.map((tag) => t(intentMeta(tag).tab)).join(', ')}
+                </p>
             )}
+            <BuyerMessage conversation={conversation} />
+            {conversation.reply && <SuggestedReply text={conversation.reply} />}
         </CardShell>
     );
 }
@@ -425,27 +480,20 @@ function ReturnCard({ conversation }: { conversation: ChatCardData }) {
             conversation={conversation}
             footer={
                 <>
-                    <Link href={route('inbox.show', conversation.id)} className="inline-flex h-9 items-center rounded-[10px] bg-accent px-3.5 text-footnote font-semibold text-accent-fg hover:bg-accent-hover">
+                    <LinkButton href={route('inbox.show', conversation.id)} size="sm">
                         {t('Open the chat')}
-                    </Link>
+                    </LinkButton>
                     <MarkDoneButton id={conversation.id} />
-                    {conversation.isRisky && <RiskNote />}
                 </>
             }
         >
-            <p className="text-callout font-semibold text-fg">{conversation.summary}</p>
-            <Quote text={conversation.preview} />
+            <BuyerMessage conversation={conversation} />
         </CardShell>
     );
 }
 
 function HandledCard({ conversation }: { conversation: ChatCardData }) {
-    return (
-        <CardShell conversation={conversation}>
-            <IntentBadge intent={conversation.intent} size="sm" />
-            <p className="line-clamp-2 text-footnote text-fg-2">{conversation.summary}</p>
-        </CardShell>
-    );
+    return <CardShell conversation={conversation} quiet />;
 }
 
 function MarkDoneButton({ id }: { id: number }) {

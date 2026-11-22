@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Services\Notifications;
+
+use App\Enums\ChatIntent;
+use App\Models\Shop;
+use App\Models\User;
+use Carbon\CarbonInterface;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Carbon;
+
+/**
+ * Turns stored, language-neutral notification data into what the bell shows, in the reader's language.
+ *
+ * @phpstan-type NotificationItem array{id: string, kind: string, intent: string|null, level: string|null, title: string, body: string, url: string, amount: int|null, read: bool, createdAt: string}
+ */
+class NotificationPresenter
+{
+    /** How many notifications the bell keeps on hand. */
+    public const FEED_SIZE = 30;
+
+    /**
+     * The bell's contents for one person in one shop.
+     *
+     * @return array{unread: int, items: list<NotificationItem>}
+     */
+    public function feed(User $user, Shop $shop): array
+    {
+        $query = $user->notifications()->where('shop_id', $shop->id);
+
+        $items = (clone $query)->latest()->limit(self::FEED_SIZE)->get()
+            ->map(fn (DatabaseNotification $notification): array => $this->present(
+                (string) $notification->id,
+                $notification->data,
+                $notification->read_at,
+                $notification->created_at ?? Carbon::now(),
+            ))
+            ->values()
+            ->all();
+
+        return [
+            'unread' => (clone $query)->whereNull('read_at')->count(),
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return NotificationItem
+     */
+    public function present(string $id, array $data, ?CarbonInterface $readAt, CarbonInterface $createdAt): array
+    {
+        $kind = (string) ($data['kind'] ?? '');
+
+        [$title, $body, $url] = match ($kind) {
+            'chat' => $this->chat($data),
+            'stock' => $this->stock($data),
+            'expense' => $this->expense($data),
+            default => [__('Update'), '', route('home')],
+        };
+
+        return [
+            'id' => $id,
+            'kind' => $kind,
+            'intent' => $kind === 'chat' ? (string) $data['intent'] : null,
+            'level' => $kind === 'stock' ? (string) $data['level'] : null,
+            'title' => $title,
+            'body' => $body,
+            'url' => $url,
+            'amount' => $kind === 'expense' ? (int) $data['amount'] : null,
+            'read' => $readAt !== null,
+            'createdAt' => $createdAt->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{string, string, string}
+     */
+    private function chat(array $data): array
+    {
+        $name = $data['buyerName'] ?? null;
+        $intent = ChatIntent::tryFrom((string) $data['intent']) ?? ChatIntent::Info;
+
+        return [
+            $name ? __('New chat from :name', ['name' => $name]) : __('New chat'),
+            __($intent->label()).(($data['preview'] ?? '') !== '' ? ' · '.$data['preview'] : ''),
+            route('inbox.show', $data['conversationId']),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{string, string, string}
+     */
+    private function stock(array $data): array
+    {
+        $product = (string) $data['productName'];
+        $details = implode(' · ', array_filter([$data['size'] ?? null, $data['color'] ?? null]));
+        $out = $data['level'] === 'out';
+        $amount = $out ? __('None left') : __(':count left', ['count' => (int) $data['quantity']]);
+
+        return [
+            $out ? __(':product is sold out', ['product' => $product]) : __(':product is running low', ['product' => $product]),
+            $details === '' ? $amount : $details.' — '.$amount,
+            route('products.edit', $data['productId']),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{string, string, string}
+     */
+    private function expense(array $data): array
+    {
+        $dueOn = Carbon::parse((string) $data['dueOn']);
+        $overdue = $dueOn->lt(Carbon::today());
+
+        return [
+            $overdue ? __('Overdue: :name', ['name' => $data['name']]) : __('Payment due: :name', ['name' => $data['name']]),
+            $overdue ? __('Was due on :date', ['date' => $dueOn->locale(app()->getLocale())->translatedFormat('j F')]) : __('Due today'),
+            route('money.expenses'),
+        ];
+    }
+}
