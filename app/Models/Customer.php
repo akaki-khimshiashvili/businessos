@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\CustomerStage;
+use App\Enums\OrderChannel;
 use App\Models\Concerns\BelongsToShop;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -15,6 +17,8 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $shop_id
  * @property string $name
+ * @property CustomerStage $stage Lead until they buy
+ * @property OrderChannel|null $source_channel Where a lead first wrote from
  * @property string|null $phone E.164, unique per shop
  * @property string|null $instagram_handle
  * @property string|null $facebook_id
@@ -23,10 +27,11 @@ use Illuminate\Support\Carbon;
  * @property string|null $notes
  * @property int $refused_count Deliveries this customer refused or returned
  * @property int $total_spent Tetri
+ * @property Carbon|null $last_contacted_at Last pasted chat from this person
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
-#[Fillable(['shop_id', 'name', 'phone', 'instagram_handle', 'facebook_id', 'city', 'address', 'notes'])]
+#[Fillable(['shop_id', 'name', 'stage', 'source_channel', 'phone', 'instagram_handle', 'facebook_id', 'city', 'address', 'notes', 'last_contacted_at'])]
 class Customer extends Model
 {
     /** @use HasFactory<CustomerFactory> */
@@ -38,13 +43,25 @@ class Customer extends Model
     public const RISKY_REFUSALS = 2;
 
     /**
+     * People added by hand are customers; chats create leads explicitly.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'stage' => 'customer',
+    ];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
+            'stage' => CustomerStage::class,
+            'source_channel' => OrderChannel::class,
             'refused_count' => 'integer',
             'total_spent' => 'integer',
+            'last_contacted_at' => 'datetime',
         ];
     }
 
@@ -54,6 +71,19 @@ class Customer extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    /**
+     * @return HasMany<ChatConversation, $this>
+     */
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(ChatConversation::class);
+    }
+
+    public function isLead(): bool
+    {
+        return $this->stage === CustomerStage::Lead;
     }
 
     public function isRisky(): bool

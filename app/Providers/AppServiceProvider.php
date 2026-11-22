@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Rules\NotCommonPassword;
+use App\Services\Chat\ChatAnalyzer;
+use App\Services\Chat\SimulatedChatAnalyzer;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\ServiceProvider;
@@ -17,6 +19,9 @@ class AppServiceProvider extends ServiceProvider
     {
         // One instance per request / queued job, reset between them.
         $this->app->scoped(CurrentShop::class);
+
+        // Reads pasted buyer chats. Swap in a real AI implementation of ChatAnalyzer here once an API account exists.
+        $this->app->bind(ChatAnalyzer::class, SimulatedChatAnalyzer::class);
     }
 
     /**

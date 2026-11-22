@@ -1,0 +1,116 @@
+<?php
+
+use App\Enums\ChatIntent;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Shop;
+use App\Services\Chat\ChatAnalysis;
+use App\Services\Chat\SimulatedChatAnalyzer;
+
+/**
+ * @param  list<array{0: string, 1: string|null, 2: int}>  $variants  size, color, stock
+ */
+function catalogProduct(Shop $shop, string $name, int $sellPrice, array $variants): Product
+{
+    return inShop($shop, function () use ($shop, $name, $sellPrice, $variants): Product {
+        $product = Product::factory()->create(['shop_id' => $shop->id, 'name' => $name, 'sku' => null, 'sell_price' => $sellPrice]);
+
+        foreach ($variants as [$size, $color, $stock]) {
+            ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $product->id, 'size' => $size, 'color' => $color, 'stock_qty' => $stock]);
+        }
+
+        return $product;
+    });
+}
+
+function analyze(Shop $shop, string $transcript): ChatAnalysis
+{
+    return inShop($shop, fn () => app(SimulatedChatAnalyzer::class)->analyze($transcript));
+}
+
+it('reads a WhatsApp order with phone, address, product and size', function () {
+    [, $shop] = ownerWithShop();
+    $shop->update(['name' => 'ნინოს ბუტიკი']);
+    $dress = catalogProduct($shop, 'შავი საღამოს კაბა', 11900, [['S', null, 2], ['M', null, 1]]);
+    catalogProduct($shop, 'საზაფხულო კაბა ყვავილებით', 6900, [['M', 'თეთრი', 3]]);
+
+    $analysis = analyze($shop, <<<'TXT'
+        [22/11/2026, 10:14] მარიამ ლომიძე: გამარჯობა, შავი საღამოს კაბა M ზომაში ავიღებ
+        [22/11/2026, 10:15] ნინოს ბუტიკი: გამარჯობა მარიამ! კი, გვაქვს
+        [22/11/2026, 10:16] მარიამ ლომიძე: ჩემი ნომერია 599 12 34 56
+        [22/11/2026, 10:16] მარიამ ლომიძე: მისამართი: თბილისი, პეკინის ქ. 24, ბ. 12
+        TXT);
+
+    expect($analysis->intent)->toBe(ChatIntent::Order)
+        ->and($analysis->buyerName)->toBe('მარიამ ლომიძე')
+        ->and($analysis->phone)->toBe('+995599123456')
+        ->and($analysis->city)->toBe('თბილისი')
+        ->and($analysis->address)->toBe('თბილისი, პეკინის ქ. 24, ბ. 12')
+        ->and($analysis->language)->toBe('ka')
+        ->and($analysis->items)->toHaveCount(1)
+        ->and($analysis->items[0])->toMatchArray(['productId' => $dress->id, 'size' => 'M', 'quantity' => 1])
+        ->and($analysis->messages)->toHaveCount(4)
+        ->and($analysis->messages[1]['fromShop'])->toBeTrue()
+        ->and($analysis->messages[0]['time'])->toBe('10:14');
+});
+
+it('sorts buyer questions by topic', function (string $transcript, ChatIntent $expected) {
+    [, $shop] = ownerWithShop();
+
+    expect(analyze($shop, $transcript)->intent)->toBe($expected);
+})->with([
+    'size' => ['nino.b: რა ზომებია? 165 სმ ვარ, რომელი მომერგება?', ChatIntent::Size],
+    'price' => ['ანა: რა ღირს ეს ჩანთა? ფასი მაინტერესებს', ChatIntent::Price],
+    'stock' => ['ანა: თეთრი კეტები ისევ გაქვთ? მარაგში თუ დარჩა', ChatIntent::Stock],
+    'delivery' => ['გიორგი: ბათუმში თუ აგზავნით? კურიერით რამდენ ხანში მოვა?', ChatIntent::Delivery],
+    'return' => ['თამარ: კეტები პატარაა, შეიძლება გადავცვალო?', ChatIntent::Return],
+    'latin georgian' => ['luka: gamarjoba, ra girs? fasi?', ChatIntent::Price],
+    'english' => ['Sophie: Hi! Do you deliver to Batumi? How long is shipping?', ChatIntent::Delivery],
+    'nothing specific' => ['ლელა: გამარჯობა 🙂', ChatIntent::Info],
+]);
+
+it('ignores what the shop writes when sorting', function () {
+    [, $shop] = ownerWithShop();
+
+    $analysis = analyze($shop, "ნინო: ბათუმში მიტანა როგორ ხდება?\nმე: ფასი 69 ლარია, ფასდაკლებაც გვაქვს");
+
+    expect($analysis->intent)->toBe(ChatIntent::Delivery)
+        ->and($analysis->messages[1]['fromShop'])->toBeTrue();
+});
+
+it('treats unlabelled text as the buyer and keeps multi-line messages together', function () {
+    [, $shop] = ownerWithShop();
+
+    $analysis = analyze($shop, "გამარჯობა\nრა ღირს ჰუდი?");
+
+    expect($analysis->messages)->toHaveCount(1)
+        ->and($analysis->messages[0]['text'])->toBe("გამარჯობა\nრა ღირს ჰუდი?")
+        ->and($analysis->buyerName)->toBeNull();
+});
+
+it('does not read phone digits as a size', function () {
+    [, $shop] = ownerWithShop();
+    catalogProduct($shop, 'კეტები', 14900, [['38', 'თეთრი', 1], ['39', 'თეთრი', 2]]);
+
+    $analysis = analyze($shop, 'ანა: კეტები ავიღებ, ნომერი 599 38 12 40');
+
+    expect($analysis->items[0]['size'])->toBeNull()
+        ->and($analysis->items[0]['color'])->toBe('თეთრი');
+});
+
+it('picks the color variant the buyer names, not a color that is part of the product name', function () {
+    [, $shop] = ownerWithShop();
+    catalogProduct($shop, 'ტყავის ჩანთა', 13900, [['', 'შავი', 2], ['', 'ყავისფერი', 1]]);
+
+    $analysis = analyze($shop, 'ანა: ტყავის ჩანთა ყავისფერი 2 ცალი მინდა');
+
+    expect($analysis->items[0])->toMatchArray(['color' => 'ყავისფერი', 'quantity' => 2]);
+});
+
+it('only looks at the current shop catalog', function () {
+    [, $shop] = ownerWithShop();
+    [, $otherShop] = ownerWithShop();
+    catalogProduct($otherShop, 'ოვერსაიზ ჰუდი', 7900, [['M', null, 3]]);
+
+    expect(analyze($shop, 'ნინო: ოვერსაიზ ჰუდი რა ღირს?')->items)->toBe([]);
+});

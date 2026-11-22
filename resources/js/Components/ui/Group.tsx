@@ -33,7 +33,13 @@ export function Row({ icon, iconTint = 'bg-accent', label, detail, value, href, 
 
     const content = (
         <>
-            {icon && <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg text-white [&>svg]:size-[18px]', iconTint)}>{icon}</span>}
+            {icon && (
+                // Plain icon; the tint is a small dot, not a filled tile.
+                <span className={cn('relative flex size-8 shrink-0 items-center justify-center [&>svg]:size-5 [&>svg]:stroke-[1.8]', danger ? 'text-danger' : 'text-fg-2')}>
+                    {icon}
+                    <span className={cn('absolute top-0.5 right-0.5 size-1.5 rounded-full', iconTint)} aria-hidden="true" />
+                </span>
+            )}
             <span className="flex min-w-0 flex-1 flex-col">
                 <span className={cn('truncate text-callout', danger ? 'text-danger' : 'text-fg')}>{label}</span>
                 {detail && <span className="truncate text-footnote text-fg-3">{detail}</span>}

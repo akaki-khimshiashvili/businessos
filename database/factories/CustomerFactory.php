@@ -2,6 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Enums\CustomerStage;
+use App\Enums\OrderChannel;
 use App\Models\Customer;
 use App\Models\Shop;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -34,6 +36,18 @@ class CustomerFactory extends Factory
             ),
             'notes' => null,
         ];
+    }
+
+    /**
+     * Wrote to the shop but has not bought yet.
+     */
+    public function lead(): static
+    {
+        return $this->state(fn (): array => [
+            'stage' => CustomerStage::Lead,
+            'source_channel' => OrderChannel::Instagram,
+            'last_contacted_at' => now()->subHours(fake()->numberBetween(1, 72)),
+        ]);
     }
 
     public function risky(int $refusals = 2): static

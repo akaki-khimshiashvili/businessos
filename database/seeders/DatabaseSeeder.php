@@ -47,5 +47,6 @@ class DatabaseSeeder extends Seeder
 
         $this->callWith(CatalogSeeder::class, ['shop' => $shop]);
         $this->callWith(DemoActivitySeeder::class, ['shop' => $shop, 'owner' => $owner, 'staff' => $staff]);
+        $this->callWith(ChatInboxSeeder::class, ['shop' => $shop, 'owner' => $owner]);
     }
 }

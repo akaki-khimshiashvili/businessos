@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
-import { Logo } from '@/Components/Logo';
-import { LanguageSwitcher, ThemeSwitcher } from '@/Components/Preferences';
+import type { ReactNode } from "react";
+import { Logo } from "@/Components/Logo";
+import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 
 /**
  * Sign-in, registration, codes and invites. On phones the form sits directly on the canvas;
@@ -17,7 +17,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                 </div>
             </header>
             <main className="flex flex-1 items-start justify-center px-4 pt-8 pb-12 sm:items-center sm:px-6 sm:pt-6">
-                <div className="enter-fade w-full max-w-[26rem] sm:rounded-[28px] sm:bg-surface sm:p-8 sm:shadow-raised">{children}</div>
+                <div className="enter-fade w-full max-w-[26rem] sm:rounded-[28px] sm:bg-surface sm:p-8 sm:shadow-raised">
+                    {children}
+                </div>
             </main>
             <footer className="safe-bottom flex justify-center pb-4 sm:hidden">
                 <ThemeSwitcher className="w-[7.5rem]" />
@@ -26,7 +28,13 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
     );
 }
 
-export function AuthHeading({ title, subtitle }: { title: string; subtitle?: ReactNode }) {
+export function AuthHeading({
+    title,
+    subtitle,
+}: {
+    title: string;
+    subtitle?: ReactNode;
+}) {
     return (
         <div className="mb-7 flex flex-col gap-2">
             <h1 className="text-large-title text-fg">{title}</h1>

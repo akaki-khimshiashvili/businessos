@@ -1,12 +1,24 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
+import { ChevronLeft } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+
+export interface BackLink {
+    href: string;
+    /** The page it goes back to ("Chats", "Customers"), shown next to the arrow. */
+    label: string;
+    /** Only on phones: for pages that are in the desktop sidebar but sit under "More" on phones. */
+    mobileOnly?: boolean;
+}
 
 /**
  * Large title that collapses into a compact translucent bar once you scroll past it.
  * The bar only gets its material and edge when content actually sits underneath.
+ *
+ * Inner pages pass `back`: on phones it sits at the left of the bar and stays reachable while scrolling
+ * (there is no sidebar there); on desktop it is a small link above the title.
  */
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ title, subtitle, actions, back }: { title: string; subtitle?: ReactNode; actions?: ReactNode; back?: BackLink }) {
     const sentinel = useRef<HTMLDivElement>(null);
     const [scrolled, setScrolled] = useState(false);
 
@@ -32,14 +44,40 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
                     scrolled ? 'material border-b border-line' : 'border-b border-transparent',
                 )}
             >
-                <div className="flex h-11 items-center justify-center">
-                    <span className={cn('text-headline text-fg transition-opacity duration-200', scrolled ? 'opacity-100' : 'opacity-0')} aria-hidden={!scrolled}>
+                {/* Back | title | (empty), so the title stays centred whatever the back label's length. */}
+                <div className="grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                    <div className="min-w-0">
+                        {back && (
+                            <Link
+                                href={back.href}
+                                className="pressable -ml-2 flex h-11 max-w-full items-center gap-0.5 rounded-xl pr-2 text-callout font-medium text-accent"
+                            >
+                                <ChevronLeft className="size-6 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                                <span className="truncate">{back.label}</span>
+                            </Link>
+                        )}
+                    </div>
+                    <span
+                        className={cn('max-w-[50vw] truncate text-headline text-fg transition-opacity duration-200', scrolled ? 'opacity-100' : 'opacity-0')}
+                        aria-hidden={!scrolled}
+                    >
                         {title}
                     </span>
+                    <span aria-hidden="true" />
                 </div>
             </div>
-            <div className="relative flex items-end justify-between gap-4 pt-1 pb-6 lg:pt-10">
-                <div className="min-w-0">
+            <div className="relative flex flex-wrap items-end justify-between gap-x-4 gap-y-3 pt-1 pb-6 lg:pt-10">
+                {/* The title keeps at least ~14rem; when the actions do not fit beside it on a phone they drop to their own row. */}
+                <div className="min-w-0 flex-[1_1_14rem]">
+                    {back && !back.mobileOnly && (
+                        <Link
+                            href={back.href}
+                            className="mb-2 hidden items-center gap-1 text-footnote font-semibold text-fg-2 transition-colors duration-100 hover:text-fg lg:inline-flex"
+                        >
+                            <ChevronLeft className="size-4" strokeWidth={2.2} aria-hidden="true" />
+                            {back.label}
+                        </Link>
+                    )}
                     <h1 className="text-large-title text-fg">{title}</h1>
                     {subtitle && <p className="mt-1 text-callout text-fg-2">{subtitle}</p>}
                 </div>

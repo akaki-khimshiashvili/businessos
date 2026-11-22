@@ -102,3 +102,15 @@ it('edits a customer and lets only the owner delete', function () {
 
     expect(inShop($shop, fn () => Customer::count()))->toBe(0);
 });
+
+it('lists customers a page at a time with the total for "Load more"', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, fn () => Customer::factory()->count(25)->create(['shop_id' => $shop->id]));
+
+    $this->actingAs($owner)->get('/customers')->assertInertia(fn (Assert $page) => $page
+        ->has('customers.data', 20)
+        ->where('total', 25));
+
+    $this->actingAs($owner)->get('/customers?page=2')->assertInertia(fn (Assert $page) => $page
+        ->has('customers.data', 5));
+});

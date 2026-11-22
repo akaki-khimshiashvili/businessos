@@ -1,28 +1,31 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
-import { Button } from '@/Components/ui/Button';
-import { PasswordField, TextField } from '@/Components/ui/TextField';
-import { Toggle } from '@/Components/ui/Toggle';
-import { AuthHeading } from '@/Layouts/AuthLayout';
-import { useT } from '@/lib/i18n';
+import { Head, Link, useForm } from "@inertiajs/react";
+import type { FormEvent } from "react";
+import { Button } from "@/Components/ui/Button";
+import { PasswordField, TextField } from "@/Components/ui/TextField";
+import { Toggle } from "@/Components/ui/Toggle";
+import { AuthHeading } from "@/Layouts/AuthLayout";
+import { useT } from "@/lib/i18n";
 
 export default function Login() {
     const t = useT();
-    const form = useForm({ identifier: '', password: '', remember: true });
+    const form = useForm({ identifier: "", password: "", remember: true });
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.post(route('login'), { onFinish: () => form.reset('password') });
+        form.post(route("login"), { onFinish: () => form.reset("password") });
     };
 
     return (
         <>
-            <Head title={t('Log in')} />
-            <AuthHeading title={t('Welcome back')} subtitle={t('Log in to manage your orders.')} />
+            <Head title={t("Log in")} />
+            <AuthHeading
+                title={t("Welcome back")}
+                subtitle={t("Log in to manage your orders.")}
+            />
 
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
                 <TextField
-                    label={t('Email or phone')}
+                    label={t("Email or phone")}
                     name="identifier"
                     autoComplete="username"
                     inputMode="email"
@@ -31,36 +34,52 @@ export default function Login() {
                     spellCheck={false}
                     placeholder="name@example.com · 555 12 34 56"
                     value={form.data.identifier}
-                    onChange={(e) => form.setData('identifier', e.target.value)}
+                    onChange={(e) => form.setData("identifier", e.target.value)}
                     error={form.errors.identifier}
                     autoFocus
                 />
                 <PasswordField
-                    label={t('Password')}
+                    label={t("Password")}
                     name="password"
                     autoComplete="current-password"
                     value={form.data.password}
-                    onChange={(e) => form.setData('password', e.target.value)}
+                    onChange={(e) => form.setData("password", e.target.value)}
                     error={form.errors.password}
                 />
 
                 <div className="flex items-center justify-between gap-3">
-                    <Toggle checked={form.data.remember} onChange={(value) => form.setData('remember', value)} label={t('Stay signed in')} className="flex-1" />
+                    <Toggle
+                        checked={form.data.remember}
+                        onChange={(value) => form.setData("remember", value)}
+                        label={t("Stay signed in")}
+                        className="flex-1"
+                    />
                 </div>
 
-                <Button type="submit" fullWidth loading={form.processing} className="mt-2">
-                    {t('Log in')}
+                <Button
+                    type="submit"
+                    fullWidth
+                    loading={form.processing}
+                    className="mt-2"
+                >
+                    {t("Log in")}
                 </Button>
 
-                <Link href={route('password.request')} className="self-center rounded-md px-2 py-1 text-callout font-medium text-accent hover:underline">
-                    {t('Forgot password?')}
+                <Link
+                    href={route("password.request")}
+                    className="self-center rounded-md px-2 py-1 text-callout font-medium text-accent hover:underline"
+                >
+                    {t("Forgot password?")}
                 </Link>
             </form>
 
             <p className="mt-8 text-center text-callout text-fg-2">
-                {t('New to BusinessOS?')}{' '}
-                <Link href={route('register')} className="font-semibold text-accent hover:underline">
-                    {t('Create a shop')}
+                {t("New to BusinessOS?")}{" "}
+                <Link
+                    href={route("register")}
+                    className="font-semibold text-accent hover:underline"
+                >
+                    {t("Create a shop")}
                 </Link>
             </p>
         </>

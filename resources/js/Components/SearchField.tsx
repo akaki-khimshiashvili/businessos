@@ -12,8 +12,11 @@ interface SearchFieldProps {
     inputMode?: 'search' | 'tel';
 }
 
+/** How long typing must pause before searching. Enter searches immediately. */
+const SEARCH_DELAY_MS = 700;
+
 /**
- * Filters as you type. The input updates instantly; the server request waits for a short pause in typing.
+ * Filters as you type. The input updates instantly; the server request waits for a pause in typing.
  */
 export function SearchField({ value, onSearch, placeholder, className, inputMode = 'search' }: SearchFieldProps) {
     const t = useT();
@@ -34,7 +37,13 @@ export function SearchField({ value, onSearch, placeholder, className, inputMode
             return;
         }
 
-        timer.current = window.setTimeout(() => latest.current(next), 250);
+        // A single letter matches almost everything and is usually the start of a word: wait for more.
+        if (next.trim().length === 1) {
+            return;
+        }
+
+        // Clearing the field resets at once; otherwise wait until typing pauses (people type slowly on phones).
+        timer.current = window.setTimeout(() => latest.current(next), next.trim() === '' ? 0 : SEARCH_DELAY_MS);
     };
 
     return (

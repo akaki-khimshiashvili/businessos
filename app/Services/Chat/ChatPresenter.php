@@ -1,0 +1,414 @@
+<?php
+
+namespace App\Services\Chat;
+
+use App\Enums\ChatIntent;
+use App\Enums\ChatStatus;
+use App\Models\ChatConversation;
+use App\Models\Product;
+use App\Services\Auth\PhoneNormalizer;
+use Illuminate\Database\Eloquent\Collection;
+
+/**
+ * Turns a stored chat analysis into what the inbox shows.
+ *
+ * Stock, prices, the summary and the suggested reply are worked out on every view, not stored,
+ * so they follow the live catalog and the viewer's language. The reply is written in the buyer's language.
+ */
+class ChatPresenter
+{
+    /** @var Collection<int, Product>|null Catalog rows for a whole list page, loaded once by preload(). */
+    private ?Collection $products = null;
+
+    /**
+     * Loads every product the given chats mention in one query, so a list page does not query per card.
+     *
+     * @param  iterable<ChatConversation>  $conversations
+     */
+    public function preload(iterable $conversations): void
+    {
+        $ids = [];
+
+        foreach ($conversations as $conversation) {
+            array_push($ids, ...array_filter(array_column($conversation->extracted['items'], 'productId')));
+        }
+
+        $this->products = Product::query()->with('variants')->whereIn('id', array_unique($ids))->get()->keyBy('id');
+    }
+
+    /**
+     * A card in the inbox. Open orders say what is still missing; open questions carry their answer,
+     * so most of them can be answered straight from the list.
+     *
+     * @return array<string, mixed>
+     */
+    public function listItem(ChatConversation $conversation): array
+    {
+        $buyerMessages = array_values(array_filter($conversation->messages, fn (array $message): bool => ! $message['fromShop']));
+        $lastBuyerText = $buyerMessages === [] ? '' : $buyerMessages[array_key_last($buyerMessages)]['text'];
+        $isOpen = $conversation->status === ChatStatus::Open;
+        $section = $conversation->intent->section();
+
+        $card = [
+            'id' => $conversation->id,
+            'channel' => $conversation->channel->value,
+            'status' => $conversation->status->value,
+            'intent' => $conversation->intent->value,
+            'section' => $section,
+            'tags' => $conversation->tags,
+            'buyerName' => $conversation->buyer_name ?? $conversation->customer->name ?? null,
+            'preview' => mb_strimwidth(preg_replace('/\s+/u', ' ', $lastBuyerText) ?? '', 0, 140, '…'),
+            'summary' => $this->summary($conversation, $conversation->extracted['items']),
+            'itemsCount' => count($conversation->extracted['items']),
+            'hasContact' => $conversation->extracted['phone'] !== null,
+            'isRisky' => $conversation->customer?->isRisky() ?? false,
+            // Already bought before: worth knowing before answering.
+            'isKnownCustomer' => $conversation->customer !== null && ! $conversation->customer->isLead(),
+            'createdAt' => $conversation->created_at->locale(app()->getLocale())->diffForHumans(),
+            'missing' => null,
+            'total' => null,
+            'reply' => null,
+        ];
+
+        if ($isOpen && $section === 'orders') {
+            $items = $this->itemsWithStock($conversation->extracted['items']);
+            $card['missing'] = $this->missing($conversation, $items);
+            $card['total'] = $this->total($items);
+        }
+
+        if ($isOpen && $section === 'questions') {
+            $card['reply'] = $this->reply($conversation, $this->itemsWithStock($conversation->extracted['items']), []);
+        }
+
+        return $card;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function detail(ChatConversation $conversation): array
+    {
+        $items = $this->itemsWithStock($conversation->extracted['items']);
+        $missing = $conversation->intent === ChatIntent::Order ? $this->missing($conversation, $items) : [];
+        $customer = $conversation->customer;
+
+        return [
+            ...$this->listItem($conversation),
+            'confidence' => $conversation->confidence,
+            'analyzer' => $conversation->analyzer,
+            'language' => $conversation->language,
+            'messages' => $conversation->messages,
+            'phone' => PhoneNormalizer::format($conversation->extracted['phone']),
+            'phoneE164' => $conversation->extracted['phone'],
+            'city' => $conversation->extracted['city'],
+            'address' => $conversation->extracted['address'],
+            'items' => $items,
+            'total' => $this->total($items),
+            'missing' => $missing,
+            'reply' => $this->reply($conversation, $items, $missing),
+            'customer' => $customer === null ? null : [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'isRisky' => $customer->isRisky(),
+                'refusedCount' => $customer->refused_count,
+                'isLead' => $customer->isLead(),
+                // How many chats this person has sent: "returning" buyers are worth a closer look.
+                'chatsCount' => $customer->conversations()->count(),
+            ],
+            'transcript' => $conversation->transcript,
+            'date' => $conversation->created_at->locale(app()->getLocale())->translatedFormat('j F, H:i'),
+        ];
+    }
+
+    /**
+     * @param  list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>  $items
+     * @return list<array<string, mixed>>
+     */
+    private function itemsWithStock(array $items): array
+    {
+        $ids = array_values(array_filter(array_column($items, 'productId')));
+        /** @var Collection<int, Product> $products */
+        $products = $this->products ?? Product::query()->with('variants')->whereIn('id', $ids)->get()->keyBy('id');
+
+        return array_map(function (array $item) use ($products): array {
+            $product = $item['productId'] !== null ? $products->get($item['productId']) : null;
+
+            if ($product === null) {
+                return [...$item, 'price' => null, 'stock' => 'missing', 'available' => null, 'sizesInStock' => [], 'hasSizes' => false, 'hasColors' => false];
+            }
+
+            $sizesInStock = $product->variants->where('stock_qty', '>', 0)->pluck('size')->filter()->unique()->values()->all();
+            $hasSizes = $product->variants->pluck('size')->filter()->isNotEmpty();
+            $hasColors = $product->variants->pluck('color')->filter()->unique()->count() > 1;
+
+            $candidates = $product->variants->filter(fn ($variant): bool => ($item['size'] === null || mb_strtolower((string) $variant->size) === mb_strtolower($item['size']))
+                && ($item['color'] === null || mb_strtolower((string) $variant->color) === mb_strtolower($item['color'])));
+
+            $available = (int) $candidates->sum('stock_qty');
+            $pinned = (! $hasSizes || $item['size'] !== null) && (! $hasColors || $item['color'] !== null);
+
+            $stock = match (true) {
+                $available === 0 => 'out',
+                ! $pinned => 'choose',
+                $available < $item['quantity'] => 'low',
+                default => 'in',
+            };
+
+            return [
+                ...$item,
+                'name' => $product->name,
+                'price' => $product->sell_price,
+                'stock' => $stock,
+                'available' => $available,
+                'sizesInStock' => $sizesInStock,
+                'hasSizes' => $hasSizes,
+                'hasColors' => $hasColors,
+            ];
+        }, $items);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     */
+    private function total(array $items): ?int
+    {
+        $priced = array_filter($items, fn (array $item): bool => $item['price'] !== null);
+
+        return $priced === [] ? null : array_sum(array_map(fn (array $item): int => $item['price'] * $item['quantity'], $priced));
+    }
+
+    /**
+     * What is still needed before the order can be sent.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<string>
+     */
+    private function missing(ChatConversation $conversation, array $items): array
+    {
+        $missing = [];
+
+        if ($items === []) {
+            $missing[] = 'product';
+        }
+
+        if (collect($items)->contains(fn (array $item): bool => $item['hasSizes'] && $item['size'] === null)) {
+            $missing[] = 'size';
+        }
+
+        if (collect($items)->contains(fn (array $item): bool => $item['hasColors'] && $item['color'] === null)) {
+            $missing[] = 'color';
+        }
+
+        if ($conversation->extracted['phone'] === null) {
+            $missing[] = 'phone';
+        }
+
+        if ($conversation->extracted['address'] === null) {
+            $missing[] = 'address';
+        }
+
+        return $missing;
+    }
+
+    /**
+     * One line for the owner, in the viewer's language.
+     *
+     * @param  list<array<string, mixed>>  $items
+     */
+    private function summary(ChatConversation $conversation, array $items): string
+    {
+        $name = $conversation->buyer_name ?? $conversation->customer->name ?? __('The buyer');
+        $products = implode(', ', array_map(fn (array $item): string => $this->itemLabel($item), $items));
+        $replace = ['name' => $name, 'items' => $products];
+
+        return match ($conversation->intent) {
+            ChatIntent::Order => $items === [] ? __(':name wants to place an order.', $replace) : __(':name wants to order :items.', $replace),
+            ChatIntent::Size => $items === [] ? __(':name asks about sizes.', $replace) : __(':name asks about sizes of :items.', $replace),
+            ChatIntent::Price => $items === [] ? __(':name asks about prices.', $replace) : __(':name asks the price of :items.', $replace),
+            ChatIntent::Stock => $items === [] ? __(':name asks what is available.', $replace) : __(':name asks if :items is available.', $replace),
+            ChatIntent::Delivery => __(':name asks about delivery.', $replace),
+            ChatIntent::Return => $items === [] ? __(':name wants to return or exchange an item.', $replace) : __(':name wants to return or exchange :items.', $replace),
+            ChatIntent::Info => __(':name has a question.', $replace),
+        };
+    }
+
+    /**
+     * A ready-to-send reply in the buyer's language. The owner reviews and edits it before sending.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @param  list<string>  $missing
+     */
+    private function reply(ChatConversation $conversation, array $items, array $missing): string
+    {
+        $lang = $conversation->language;
+        $tr = fn (string $key, array $replace = []): string => __($key, $replace, $lang);
+        $lines = [$this->greeting($conversation->buyer_name, $tr)];
+
+        $topics = array_values(array_unique([$conversation->intent, ...array_map(fn (string $tag): ChatIntent => ChatIntent::from($tag), $conversation->tags)], SORT_REGULAR));
+
+        // An order reply already covers price and stock.
+        if ($conversation->intent === ChatIntent::Order) {
+            $topics = [ChatIntent::Order];
+        }
+
+        foreach ($topics as $topic) {
+            array_push($lines, ...$this->replyLines($topic, $conversation, $items, $missing, $tr, $lang));
+        }
+
+        return implode("\n", array_values(array_unique(array_filter($lines))));
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @param  list<string>  $missing
+     * @param  callable(string, array<string, string>=): string  $tr
+     * @return list<string>
+     */
+    private function replyLines(ChatIntent $topic, ChatConversation $conversation, array $items, array $missing, callable $tr, string $lang): array
+    {
+        $lines = [];
+
+        switch ($topic) {
+            case ChatIntent::Order:
+                foreach ($items as $item) {
+                    if ($item['stock'] === 'out') {
+                        $lines[] = $tr(':item is out of stock right now.', ['item' => $this->itemLabel($item)]);
+
+                        if ($item['sizesInStock'] !== []) {
+                            $lines[] = $tr('Available sizes: :sizes.', ['sizes' => implode(', ', $item['sizesInStock'])]);
+                        }
+                    }
+                }
+
+                if ($missing !== []) {
+                    $asks = array_map(fn (string $field): string => $tr(match ($field) {
+                        'product' => 'which item you want',
+                        'size' => 'the size',
+                        'color' => 'the color',
+                        'phone' => 'your phone number',
+                        default => 'the delivery address',
+                    }), $missing);
+
+                    $lines[] = $tr('Thank you for your order! To finish it, please send :missing.', ['missing' => implode(', ', $asks)]);
+
+                    break;
+                }
+
+                $total = $this->total($items);
+                $lines[] = $tr('Thank you for your order! :items, total :total.', [
+                    'items' => implode(', ', array_map(fn (array $item): string => $this->itemLabel($item, true), $items)),
+                    'total' => $total !== null ? $this->gel($total, $lang) : '—',
+                ]);
+                $address = trim(implode(', ', array_filter([$conversation->extracted['address'], $conversation->extracted['city']])));
+                $lines[] = $tr('We will deliver it to :address and confirm the delivery time shortly.', ['address' => $address]);
+
+                break;
+
+            case ChatIntent::Size:
+                if ($items === []) {
+                    $lines[] = $tr('Which item are you asking about? Send a photo or its name and we will tell you the sizes.');
+
+                    break;
+                }
+
+                foreach ($items as $item) {
+                    $lines[] = $item['hasSizes']
+                        ? ($item['sizesInStock'] === [] ? $tr(':item is out of stock right now.', ['item' => $item['name']]) : $tr(':item comes in sizes :sizes.', ['item' => $item['name'], 'sizes' => implode(', ', $item['sizesInStock'])]))
+                        : $tr(':item comes in one size.', ['item' => $item['name']]);
+                }
+
+                $lines[] = $tr('Tell us your usual size, height and weight and we will help you choose.');
+
+                break;
+
+            case ChatIntent::Price:
+                if ($items === []) {
+                    $lines[] = $tr('Which item are you asking about? Send a photo and we will tell you the price.');
+
+                    break;
+                }
+
+                foreach ($items as $item) {
+                    if ($item['price'] !== null) {
+                        $lines[] = $tr(':item costs :price.', ['item' => $item['name'], 'price' => $this->gel($item['price'], $lang)]);
+                    }
+                }
+
+                break;
+
+            case ChatIntent::Stock:
+                if ($items === []) {
+                    $lines[] = $tr('Which item are you looking for? Send a photo and we will check.');
+
+                    break;
+                }
+
+                foreach ($items as $item) {
+                    $lines[] = match (true) {
+                        $item['stock'] === 'out' || $item['stock'] === 'missing' => $tr('Sorry, :item is out of stock right now. We can message you when it is back.', ['item' => $this->itemLabel($item)]),
+                        $item['hasSizes'] && $item['size'] === null => $tr('Yes, :item is available in sizes :sizes.', ['item' => $item['name'], 'sizes' => implode(', ', $item['sizesInStock'])]),
+                        default => $tr('Yes, :item is available.', ['item' => $this->itemLabel($item)]),
+                    };
+                }
+
+                break;
+
+            case ChatIntent::Delivery:
+                $city = $conversation->extracted['city'];
+                $lines[] = $city !== null
+                    ? $tr('Yes, we deliver to :city. We will tell you the delivery price and time.', ['city' => $city])
+                    : $tr('We deliver all over Georgia. Tell us your city and we will tell you the delivery price and time.');
+
+                break;
+
+            case ChatIntent::Return:
+                $lines[] = $tr('We are sorry about that! Please send a photo of the item and your order number, and we will arrange a return or exchange.');
+
+                break;
+
+            case ChatIntent::Info:
+                $lines[] = $tr('Thank you for your message! How can we help you?');
+
+                break;
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  callable(string, array<string, string>=): string  $tr
+     */
+    private function greeting(?string $buyerName, callable $tr): string
+    {
+        // Greet by first name, but not by an Instagram handle ("nino.b_92").
+        $firstName = $buyerName !== null && preg_match('/^[\p{L}\-]+(\s|$)/u', $buyerName) === 1 && preg_match('/[._\d]/', $buyerName) !== 1
+            ? explode(' ', $buyerName)[0]
+            : null;
+
+        return $firstName !== null ? $tr('Hello, :name!', ['name' => $firstName]) : $tr('Hello!');
+    }
+
+    /**
+     * "შავი საღამოს კაბა (M, შავი)", with "× 2" when asked for.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private function itemLabel(array $item, bool $withQuantity = false): string
+    {
+        $details = array_filter([$item['size'], $item['color']]);
+        $label = $item['name'].($details === [] ? '' : ' ('.implode(', ', $details).')');
+
+        return $withQuantity && $item['quantity'] > 1 ? $label.' × '.$item['quantity'] : $label;
+    }
+
+    /**
+     * Same format as the app's formatGel(): "1 250 ₾", "25,50 ₾" (ka), "25.50 ₾" (en).
+     */
+    private function gel(int $tetri, string $lang): string
+    {
+        $lari = intdiv($tetri, 100);
+        $rest = $tetri % 100;
+
+        return number_format($lari, 0, '', "\u{202F}").($rest === 0 ? '' : ($lang === 'ka' ? ',' : '.').str_pad((string) $rest, 2, '0', STR_PAD_LEFT)).' ₾';
+    }
+}

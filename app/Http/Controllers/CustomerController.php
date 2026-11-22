@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CustomerStage;
 use App\Http\Requests\Customers\SaveCustomerRequest;
+use App\Models\ChatConversation;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Services\Auth\PhoneNormalizer;
@@ -10,24 +12,33 @@ use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class CustomerController extends Controller
 {
+    /**
+     * People shown at first and added per "Load more": enough to scan, small enough to load fast on a phone.
+     */
+    public const PER_PAGE = 20;
+
     public function index(Request $request): Response
     {
         Gate::authorize('viewAny', Customer::class);
 
         $search = trim($request->string('q')->toString());
         $riskyOnly = $request->boolean('risky');
+        $leadsOnly = ! $riskyOnly && $request->string('stage')->toString() === CustomerStage::Lead->value;
 
         $customers = Customer::query()
             ->search($search)
             ->when($riskyOnly, fn ($query) => $query->where('refused_count', '>=', Customer::RISKY_REFUSALS))
+            // Potential customers: whoever wrote most recently first, so follow-ups are at the top.
+            ->when($leadsOnly, fn ($query) => $query->where('stage', CustomerStage::Lead)->orderByRaw('last_contacted_at desc nulls last'))
             ->orderBy('name')
             ->orderBy('id')
-            ->paginate(30)
+            ->paginate(self::PER_PAGE)
             ->withQueryString()
             ->through(fn (Customer $customer): array => [
                 'id' => $customer->id,
@@ -37,12 +48,17 @@ class CustomerController extends Controller
                 'city' => $customer->city,
                 'refusedCount' => $customer->refused_count,
                 'isRisky' => $customer->isRisky(),
+                'isLead' => $customer->isLead(),
+                'lastContact' => $customer->last_contacted_at?->locale(app()->getLocale())->diffForHumans(),
             ]);
 
         return Inertia::render('Customers/Index', [
             'customers' => Inertia::scroll($customers),
-            'filters' => ['q' => $search, 'risky' => $riskyOnly],
-            'hasAnyCustomers' => $search === '' && ! $riskyOnly ? $customers->total() > 0 : Customer::query()->exists(),
+            'filters' => ['q' => $search, 'risky' => $riskyOnly, 'leads' => $leadsOnly],
+            // For "Showing 20 of 54" under the list.
+            'total' => $customers->total(),
+            'leadCount' => Customer::query()->where('stage', CustomerStage::Lead)->count(),
+            'hasAnyCustomers' => $search === '' && ! $riskyOnly && ! $leadsOnly ? $customers->total() > 0 : Customer::query()->exists(),
         ]);
     }
 
@@ -81,6 +97,9 @@ class CustomerController extends Controller
                 'notes' => $customer->notes,
                 'refusedCount' => $customer->refused_count,
                 'isRisky' => $customer->isRisky(),
+                'isLead' => $customer->isLead(),
+                'sourceChannel' => $customer->source_channel?->value,
+                'lastContact' => $customer->last_contacted_at?->locale(app()->getLocale())->diffForHumans(),
                 'totalSpent' => $shop !== null && ($request->user()?->can('viewFinancials', $shop) ?? false) ? $customer->total_spent : null,
                 'since' => $customer->created_at->locale(app()->getLocale())->translatedFormat('j F Y'),
             ],
@@ -98,6 +117,19 @@ class CustomerController extends Controller
                     'itemsCount' => (int) $order->items_count,
                 ])->all(),
             'ordersCount' => $customer->orders()->count(),
+            // What they wrote about: every pasted chat from this person, newest first.
+            'chats' => $customer->conversations()
+                ->latest()
+                ->limit(20)
+                ->get()
+                ->map(fn (ChatConversation $chat): array => [
+                    'id' => $chat->id,
+                    'intent' => $chat->intent->value,
+                    'status' => $chat->status->value,
+                    'channel' => $chat->channel->value,
+                    'preview' => mb_strimwidth(collect($chat->messages)->reject(fn (array $message): bool => $message['fromShop'])->pluck('text')->last() ?? '', 0, 120, '…'),
+                    'date' => $chat->created_at->locale(app()->getLocale())->diffForHumans(),
+                ])->all(),
             'canEdit' => $request->user()?->can('update', $customer) ?? false,
             'canDelete' => $request->user()?->can('delete', $customer) ?? false,
         ]);
@@ -129,6 +161,21 @@ class CustomerController extends Controller
         Inertia::flash('success', __('Saved.'));
 
         return redirect()->route('customers.show', $customer);
+    }
+
+    /**
+     * A potential customer bought (or the owner wants to treat them as a customer), or the other way round.
+     */
+    public function updateStage(Request $request, Customer $customer): RedirectResponse
+    {
+        Gate::authorize('update', $customer);
+
+        $stage = CustomerStage::from($request->validate(['stage' => ['required', Rule::enum(CustomerStage::class)]])['stage']);
+        $customer->update(['stage' => $stage]);
+
+        Inertia::flash('success', $stage === CustomerStage::Customer ? __(':name is now a customer.', ['name' => $customer->name]) : __(':name moved back to potential customers.', ['name' => $customer->name]));
+
+        return back();
     }
 
     public function destroy(Customer $customer): RedirectResponse

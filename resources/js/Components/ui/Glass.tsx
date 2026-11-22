@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn';
 /** Gloss colors for icon tiles. Identity only; chart series keep their own validated tokens. */
 export const GLOSS = {
     green: '#16a36b',
-    violet: '#5746e5',
+    steel: '#7088b0',
     amber: '#f59e0b',
     blue: '#2a78d6',
     rose: '#e0457b',
@@ -19,22 +19,61 @@ export function GlassPanel({ children, className, as: Tag = 'section' }: { child
     return <Tag className={cn('glass flex flex-col rounded-[28px] p-5 sm:p-6', className)}>{children}</Tag>;
 }
 
-/** Glossy icon tile, like an app icon. */
-export function GlossIcon({ tone, size = 'md', children, className }: { tone: GlossTone; size?: 'sm' | 'md' | 'lg'; children: ReactNode; className?: string }) {
+/**
+ * A plain line icon with a small colored dot: the color identifies the item without a filled tile.
+ *
+ * - static (default): quiet icon, dot shows the color.
+ * - interactive: sits in a `group` row; the icon brightens and the dot grows on hover.
+ * - active: the icon takes the color and the dot gets a soft halo.
+ */
+export function GlossIcon({
+    tone,
+    size = 'md',
+    children,
+    className,
+    active = false,
+    interactive = false,
+}: {
+    tone: GlossTone;
+    size?: 'sm' | 'md' | 'lg';
+    children: ReactNode;
+    className?: string;
+    active?: boolean;
+    interactive?: boolean;
+}) {
     const sizes = {
-        sm: 'size-8 rounded-[10px] [&>svg]:size-4',
-        md: 'size-10 rounded-xl [&>svg]:size-5',
-        lg: 'size-14 rounded-[18px] [&>svg]:size-7',
+        sm: 'size-7 [&_svg]:size-[18px]',
+        md: 'size-9 [&_svg]:size-5',
+        lg: 'size-12 [&_svg]:size-7',
     };
 
     return (
-        <span className={cn('gloss-icon flex shrink-0 items-center justify-center', sizes[size], className)} style={{ '--gloss': GLOSS[tone] } as CSSProperties} aria-hidden="true">
-            {children}
+        <span className={cn('relative flex shrink-0 items-center justify-center', sizes[size], className)} style={{ '--tone': GLOSS[tone] } as CSSProperties} aria-hidden="true">
+            <span
+                className={cn(
+                    'contents [&>svg]:transition-colors [&>svg]:duration-150',
+                    active ? '[&>svg]:text-(--tone)' : interactive ? '[&>svg]:text-fg-3 group-hover:[&>svg]:text-fg' : '[&>svg]:text-fg-2',
+                )}
+            >
+                {children}
+            </span>
+            <span
+                className={cn(
+                    'absolute top-0.5 right-0.5 rounded-full bg-(--tone) transition-[transform,box-shadow] duration-200 ease-out',
+                    size === 'lg' ? 'size-2' : 'size-1.5',
+                    active ? 'scale-125 shadow-[0_0_0_3px_color-mix(in_oklab,var(--tone)_22%,transparent)]' : interactive && 'group-hover:scale-125',
+                )}
+            />
         </span>
     );
 }
 
-/** Panel heading: glossy icon + label (+ optional trailing action). */
+/** A colored dot on its own, for labels and filter chips. */
+export function ToneDot({ tone, className }: { tone: GlossTone; className?: string }) {
+    return <span className={cn('size-2 shrink-0 rounded-full', className)} style={{ background: GLOSS[tone] }} aria-hidden="true" />;
+}
+
+/** Panel heading: icon with its color dot + label (+ optional trailing action). */
 export function PanelHeader({ icon, tone, title, trailing }: { icon: ReactNode; tone: GlossTone; title: ReactNode; trailing?: ReactNode }) {
     return (
         <div className="flex items-center gap-3">

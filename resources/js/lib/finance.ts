@@ -8,7 +8,7 @@ export type OrderChannel = 'instagram' | 'facebook' | 'whatsapp' | 'viber' | 'ph
 export const CATEGORIES: Record<ExpenseCategory, { label: string; icon: LucideIcon; tint: string }> = {
     ads: { label: 'Ads', icon: Megaphone, tint: 'bg-[#d62976]' },
     packaging: { label: 'Packaging', icon: Package, tint: 'bg-[#ff9f0a]' },
-    rent: { label: 'Rent', icon: Home, tint: 'bg-[#5746e5]' },
+    rent: { label: 'Rent', icon: Home, tint: 'bg-[#7088b0]' },
     salaries: { label: 'Salaries', icon: Users, tint: 'bg-[#30b0c7]' },
     delivery: { label: 'Delivery', icon: Truck, tint: 'bg-[#34c759]' },
     subscriptions: { label: 'Subscriptions', icon: Repeat, tint: 'bg-[#af52de]' },

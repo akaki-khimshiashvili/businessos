@@ -1,9 +1,9 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { Store } from 'lucide-react';
-import type { FormEvent } from 'react';
-import { Button, LinkButton } from '@/Components/ui/Button';
-import { PasswordField, TextField } from '@/Components/ui/TextField';
-import { useT } from '@/lib/i18n';
+import { Head, Link, useForm, usePage } from "@inertiajs/react";
+import { Store } from "lucide-react";
+import type { FormEvent } from "react";
+import { Button, LinkButton } from "@/Components/ui/Button";
+import { PasswordField, TextField } from "@/Components/ui/TextField";
+import { useT } from "@/lib/i18n";
 
 interface Props {
     token: string;
@@ -14,103 +14,164 @@ interface Props {
     alreadyMember: boolean;
 }
 
-export default function Accept({ token, shopName, inviterName, email, phone, alreadyMember }: Props) {
+export default function Accept({
+    token,
+    shopName,
+    inviterName,
+    email,
+    phone,
+    alreadyMember,
+}: Props) {
     const t = useT();
     const { auth } = usePage().props;
     const form = useForm({
-        name: '',
-        email: email ?? '',
-        phone: phone?.replace(/^\+995/, '') ?? '',
-        password: '',
-        password_confirmation: '',
+        name: "",
+        email: email ?? "",
+        phone: phone?.replace(/^\+995/, "") ?? "",
+        password: "",
+        password_confirmation: "",
     });
     const errors = form.errors as Record<string, string | undefined>;
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.post(route('invites.accept', token), { onFinish: () => form.reset('password', 'password_confirmation') });
+        form.post(route("invites.accept", token), {
+            onFinish: () => form.reset("password", "password_confirmation"),
+        });
     };
 
     return (
         <>
-            <Head title={t('Join :shop', { shop: shopName })} />
+            <Head title={t("Join :shop", { shop: shopName })} />
 
             <div className="mb-7 flex flex-col items-center gap-3 text-center">
                 <div className="flex size-14 items-center justify-center rounded-[18px] bg-accent-soft text-accent">
                     <Store className="size-7" />
                 </div>
-                <h1 className="text-title text-fg">{t('Join :shop', { shop: shopName })}</h1>
-                <p className="text-callout text-fg-2">{t(':name invited you to help run the shop on BusinessOS.', { name: inviterName })}</p>
+                <h1 className="text-title text-fg">
+                    {t("Join :shop", { shop: shopName })}
+                </h1>
+                <p className="text-callout text-fg-2">
+                    {t(
+                        ":name invited you to help run the shop on BusinessOS.",
+                        { name: inviterName },
+                    )}
+                </p>
             </div>
 
             {errors.invite && (
-                <p role="alert" className="mb-4 rounded-xl bg-danger-soft p-3 text-callout text-danger">
+                <p
+                    role="alert"
+                    className="mb-4 rounded-xl bg-danger-soft p-3 text-callout text-danger"
+                >
                     {errors.invite}
                 </p>
             )}
 
             {auth.user ? (
                 alreadyMember ? (
-                    <LinkButton href={route('orders.index')} fullWidth>
-                        {t('You are already on this team. Open the app')}
+                    <LinkButton href={route("orders.index")} fullWidth>
+                        {t("You are already on this team. Open the app")}
                     </LinkButton>
                 ) : (
                     <form onSubmit={submit} className="flex flex-col gap-3">
-                        <p className="text-center text-footnote text-fg-3">{t('Signed in as :email', { email: auth.user.email })}</p>
-                        <Button type="submit" fullWidth loading={form.processing}>
-                            {t('Join the team')}
+                        <p className="text-center text-footnote text-fg-3">
+                            {t("Signed in as :email", {
+                                email: auth.user.email,
+                            })}
+                        </p>
+                        <Button
+                            type="submit"
+                            fullWidth
+                            loading={form.processing}
+                        >
+                            {t("Join the team")}
                         </Button>
                     </form>
                 )
             ) : (
                 <>
-                    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-                        <TextField label={t('Your name')} autoComplete="name" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} error={form.errors.name} autoFocus />
+                    <form
+                        onSubmit={submit}
+                        className="flex flex-col gap-4"
+                        noValidate
+                    >
                         <TextField
-                            label={t('Email')}
+                            label={t("Your name")}
+                            autoComplete="name"
+                            value={form.data.name}
+                            onChange={(e) =>
+                                form.setData("name", e.target.value)
+                            }
+                            error={form.errors.name}
+                            autoFocus
+                        />
+                        <TextField
+                            label={t("Email")}
                             type="email"
                             inputMode="email"
                             autoComplete="email"
                             autoCapitalize="none"
                             value={form.data.email}
-                            onChange={(e) => form.setData('email', e.target.value)}
+                            onChange={(e) =>
+                                form.setData("email", e.target.value)
+                            }
                             error={form.errors.email}
-                            hint={t('We send login codes here.')}
+                            hint={t("We send login codes here.")}
                         />
                         <TextField
-                            label={t('Mobile phone')}
+                            label={t("Mobile phone")}
                             type="tel"
                             inputMode="tel"
                             autoComplete="tel-national"
                             prefix="+995"
                             placeholder="555 12 34 56"
                             value={form.data.phone}
-                            onChange={(e) => form.setData('phone', e.target.value)}
+                            onChange={(e) =>
+                                form.setData("phone", e.target.value)
+                            }
                             error={form.errors.phone}
                         />
                         <PasswordField
-                            label={t('Password')}
+                            label={t("Password")}
                             autoComplete="new-password"
-                            hint={t('At least 8 characters. Avoid common passwords.')}
+                            hint={t(
+                                "At least 8 characters. Avoid common passwords.",
+                            )}
                             value={form.data.password}
-                            onChange={(e) => form.setData('password', e.target.value)}
+                            onChange={(e) =>
+                                form.setData("password", e.target.value)
+                            }
                             error={form.errors.password}
                         />
                         <PasswordField
-                            label={t('Repeat password')}
+                            label={t("Repeat password")}
                             autoComplete="new-password"
                             value={form.data.password_confirmation}
-                            onChange={(e) => form.setData('password_confirmation', e.target.value)}
+                            onChange={(e) =>
+                                form.setData(
+                                    "password_confirmation",
+                                    e.target.value,
+                                )
+                            }
                             error={form.errors.password_confirmation}
                         />
-                        <Button type="submit" fullWidth loading={form.processing} className="mt-2">
-                            {t('Create account and join')}
+                        <Button
+                            type="submit"
+                            fullWidth
+                            loading={form.processing}
+                            className="mt-2"
+                        >
+                            {t("Create account and join")}
                         </Button>
                     </form>
                     <p className="mt-8 text-center text-callout text-fg-2">
-                        {t('Already have an account?')}{' '}
-                        <Link href={route('login')} className="font-semibold text-accent hover:underline">
-                            {t('Log in')}
+                        {t("Already have an account?")}{" "}
+                        <Link
+                            href={route("login")}
+                            className="font-semibold text-accent hover:underline"
+                        >
+                            {t("Log in")}
                         </Link>
                     </p>
                 </>

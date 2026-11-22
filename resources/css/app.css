@@ -12,21 +12,22 @@
 :root {
     color-scheme: light;
 
-    --canvas: #f5f5f7;
+    /* Matte greys with a faint cool cast; the accent is graphite, not a hue. */
+    --canvas: #eceef1;
     --surface: #ffffff;
-    --surface-2: #eeeef1;
-    --surface-3: #e4e4e9;
-    --line: rgb(0 0 0 / 0.08);
-    --separator: rgb(60 60 67 / 0.16);
+    --surface-2: #f1f2f4;
+    --surface-3: #e5e7eb;
+    --line: rgb(16 20 28 / 0.08);
+    --separator: rgb(16 20 28 / 0.12);
 
-    --fg: #1d1d1f;
-    --fg-2: #5e5e66;
-    --fg-3: #8e8e96;
+    --fg: #16181d;
+    --fg-2: #555a64;
+    --fg-3: #6f747e;
 
-    --accent: #5746e5;
-    --accent-hover: #4a39d6;
+    --accent: #262a31;
+    --accent-hover: #383d46;
     --accent-fg: #ffffff;
-    --accent-soft: rgb(87 70 229 / 0.1);
+    --accent-soft: rgb(38 42 49 / 0.08);
 
     --success: #1a8f4c;
     --success-soft: rgb(26 143 76 / 0.12);
@@ -36,28 +37,27 @@
     --danger-soft: rgb(212 37 28 / 0.1);
 
     /* Translucent chrome (tab bar, sheets' grabber area) */
-    --material: rgb(249 249 251 / 0.74);
+    --material: rgb(246 247 249 / 0.78);
     --material-edge: rgb(255 255 255 / 0.6);
-    --scrim: rgb(0 0 0 / 0.32);
+    --scrim: rgb(10 12 16 / 0.36);
 
-    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 1px 1px rgb(0 0 0 / 0.02);
-    --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.04);
-    --shadow-sheet: 0 -8px 40px rgb(0 0 0 / 0.12);
+    --shadow-card: 0 1px 2px rgb(16 20 28 / 0.05), 0 0 0 1px rgb(16 20 28 / 0.04);
+    --shadow-raised: 0 8px 24px rgb(16 20 28 / 0.1), 0 2px 6px rgb(16 20 28 / 0.05);
+    --shadow-sheet: 0 -8px 40px rgb(16 20 28 / 0.14);
 
     /* Chart series (validated pair: CVD-safe in both modes). Text never uses these. */
-    --chart-revenue: #5746e5;
-    --chart-profit: #1baf7a;
-    --chart-grid: rgb(0 0 0 / 0.08);
+    --chart-revenue: #4a5a78;
+    --chart-profit: #1b9e6e;
+    --chart-grid: rgb(16 20 28 / 0.08);
 
-    /* Glass panels (dashboard). Fill is a gradient so it reads as glass even without backdrop blur. */
-    --glass-fill: linear-gradient(180deg, rgb(255 255 255 / 0.82) 0%, rgb(255 255 255 / 0.62) 100%);
-    --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 0 0 1px rgb(20 16 60 / 0.06), 0 1px 2px rgb(20 16 60 / 0.04), 0 18px 40px -18px rgb(40 30 120 / 0.22);
-    --glass-well: rgb(20 16 60 / 0.035);
-    --glass-well-edge: rgb(20 16 60 / 0.06);
-    --ambient:
-        radial-gradient(55% 45% at 12% 0%, rgb(87 70 229 / 0.14), transparent 70%),
-        radial-gradient(45% 40% at 96% 12%, rgb(27 175 122 / 0.12), transparent 70%),
-        radial-gradient(60% 45% at 50% 105%, rgb(255 159 10 / 0.08), transparent 70%);
+    /* Matte panels: an opaque top-lit gradient rather than tinted glass. */
+    --glass-fill: linear-gradient(180deg, rgb(255 255 255 / 0.94) 0%, rgb(248 249 251 / 0.9) 100%);
+    --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 0 0 1px rgb(16 20 28 / 0.06), 0 1px 2px rgb(16 20 28 / 0.04), 0 18px 40px -20px rgb(16 20 28 / 0.18);
+    --glass-well: rgb(16 20 28 / 0.04);
+    --glass-well-edge: rgb(16 20 28 / 0.06);
+    /* Dot grid behind every page. */
+    --dots: rgb(16 20 28 / 0.1);
+    --ambient: radial-gradient(60% 45% at 15% 0%, rgb(120 140 175 / 0.14), transparent 70%);
 
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -71,21 +71,22 @@
 :root[data-theme='dark'] {
     color-scheme: dark;
 
-    --canvas: #000000;
-    --surface: #1c1c1e;
-    --surface-2: #2c2c2e;
-    --surface-3: #3a3a3c;
-    --line: rgb(255 255 255 / 0.08);
-    --separator: rgb(84 84 88 / 0.5);
+    /* Matte charcoal panels over a steel-blue night; the accent is a pale ice grey with dark text. */
+    --canvas: #0f1114;
+    --surface: #1a1c20;
+    --surface-2: #24262b;
+    --surface-3: #2f3238;
+    --line: rgb(255 255 255 / 0.06);
+    --separator: rgb(255 255 255 / 0.08);
 
-    --fg: #f5f5f7;
-    --fg-2: #aeaeb5;
-    --fg-3: #7c7c84;
+    --fg: #f2f3f5;
+    --fg-2: #a6aab3;
+    --fg-3: #868b95;
 
-    --accent: #8b7dff;
-    --accent-hover: #9d91ff;
-    --accent-fg: #0b0820;
-    --accent-soft: rgb(139 125 255 / 0.16);
+    --accent: #c9d4ea;
+    --accent-hover: #dbe3f2;
+    --accent-fg: #14161b;
+    --accent-soft: rgb(201 212 234 / 0.12);
 
     --success: #34c46a;
     --success-soft: rgb(52 196 106 / 0.16);
@@ -94,26 +95,28 @@
     --danger: #ff6b61;
     --danger-soft: rgb(255 107 97 / 0.16);
 
-    --material: rgb(28 28 30 / 0.72);
+    --material: rgb(24 26 30 / 0.8);
     --material-edge: rgb(255 255 255 / 0.06);
-    --scrim: rgb(0 0 0 / 0.56);
+    --scrim: rgb(4 5 8 / 0.62);
 
-    --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
-    --shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.5);
+    /* Cards are lit from above: a hairline highlight on the top edge, a soft drop below. */
+    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.35);
+    --shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.55);
     --shadow-sheet: 0 0 0 1px rgb(255 255 255 / 0.06), 0 -12px 40px rgb(0 0 0 / 0.6);
 
-    --chart-revenue: #8b7dff;
-    --chart-profit: #199e70;
-    --chart-grid: rgb(255 255 255 / 0.1);
+    --chart-revenue: #b8c6e3;
+    --chart-profit: #2fae78;
+    --chart-grid: rgb(255 255 255 / 0.08);
 
-    --glass-fill: linear-gradient(180deg, rgb(52 56 62 / 0.6) 0%, rgb(26 28 32 / 0.6) 100%);
-    --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 48px -20px rgb(0 0 0 / 0.8);
-    --glass-well: rgb(0 0 0 / 0.28);
+    --glass-fill: linear-gradient(180deg, rgb(33 35 40 / 0.94) 0%, rgb(22 24 28 / 0.94) 100%);
+    --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.05), 0 24px 48px -24px rgb(0 0 0 / 0.75);
+    --glass-well: rgb(0 0 0 / 0.22);
     --glass-well-edge: rgb(255 255 255 / 0.05);
+    --dots: rgb(200 212 235 / 0.07);
+    /* Faint steel light from the upper corners only; nothing along the bottom. */
     --ambient:
-        radial-gradient(55% 45% at 10% 0%, rgb(139 125 255 / 0.2), transparent 70%),
-        radial-gradient(45% 40% at 96% 10%, rgb(25 158 112 / 0.18), transparent 70%),
-        radial-gradient(60% 45% at 50% 105%, rgb(255 159 10 / 0.07), transparent 70%);
+        radial-gradient(45% 45% at 0% 0%, rgb(48 66 98 / 0.22), transparent 70%),
+        radial-gradient(40% 40% at 100% 0%, rgb(70 84 110 / 0.16), transparent 70%);
 }
 
 @theme inline {
@@ -192,6 +195,27 @@
         font-optical-sizing: auto;
         min-height: 100dvh;
         overscroll-behavior-y: none;
+        /* Georgian words are long; on a narrow phone a word that does not fit its box wraps instead of spilling out. */
+        overflow-wrap: break-word;
+    }
+
+    /* Behind every page: faint steel light from the top corners (before) and an even dot grid (after).
+       Both stay put while content scrolls. */
+    body::before,
+    body::after {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+    }
+
+    body::before {
+        background: var(--ambient);
+    }
+
+    body::after {
+        background: radial-gradient(circle at center, var(--dots) 1px, transparent 1.4px) 0 0 / 22px 22px;
     }
 
     /* Georgian has tall ascenders and descenders: give body text more room. */
@@ -292,29 +316,6 @@
     background: var(--ambient);
 }
 
-/* Glossy app-icon tile. Set --gloss to the tile color. */
-@utility gloss-icon {
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    color: #fff;
-    background: linear-gradient(160deg, color-mix(in oklab, var(--gloss) 72%, white) 0%, var(--gloss) 48%, color-mix(in oklab, var(--gloss) 72%, black) 100%);
-    box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.5),
-        inset 0 -3px 8px rgb(0 0 0 / 0.18),
-        0 0 0 1px color-mix(in oklab, var(--gloss) 75%, black),
-        0 8px 20px -6px color-mix(in oklab, var(--gloss) 65%, transparent);
-
-    /* Sheen across the top half, like light on a glazed surface. */
-    &::after {
-        content: '';
-        position: absolute;
-        inset: 0 0 50% 0;
-        z-index: -1;
-        border-radius: inherit;
-        background: linear-gradient(180deg, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0));
-    }
-}
 
 @utility enter-fade {
     transition:
@@ -352,7 +353,8 @@
         backdrop-filter: none;
     }
 
-    .ambient {
+    .ambient,
+    body::before {
         background: none;
     }
 }

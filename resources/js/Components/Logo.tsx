@@ -5,10 +5,10 @@ export function LogoMark({ className }: { className?: string }) {
     return (
         <svg viewBox="0 0 32 32" className={cn('size-8', className)} aria-hidden="true">
             <rect width="32" height="32" rx="9" className="fill-accent" />
-            <rect x="7" y="7" width="10" height="10" rx="3" fill="white" />
-            <rect x="19" y="7" width="6" height="10" rx="2.5" fill="white" fillOpacity="0.55" />
-            <rect x="7" y="19" width="6" height="6" rx="2.5" fill="white" fillOpacity="0.55" />
-            <rect x="15" y="19" width="10" height="6" rx="2.5" fill="white" fillOpacity="0.55" />
+            <rect x="7" y="7" width="10" height="10" rx="3" className="fill-accent-fg" />
+            <rect x="19" y="7" width="6" height="10" rx="2.5" className="fill-accent-fg" fillOpacity="0.55" />
+            <rect x="7" y="19" width="6" height="6" rx="2.5" className="fill-accent-fg" fillOpacity="0.55" />
+            <rect x="15" y="19" width="10" height="6" rx="2.5" className="fill-accent-fg" fillOpacity="0.55" />
         </svg>
     );
 }

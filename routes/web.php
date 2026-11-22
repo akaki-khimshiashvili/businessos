@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\LoginCodeController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\ChatInboxController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\MoneyController;
@@ -66,6 +67,13 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/orders', [AppPagesController::class, 'orders'])->name('orders.index');
             Route::get('/orders/new', [AppPagesController::class, 'newOrder'])->name('orders.create');
 
+            Route::get('/inbox', [ChatInboxController::class, 'index'])->name('inbox.index');
+            Route::post('/inbox', [ChatInboxController::class, 'store'])->middleware('throttle:30,1')->name('inbox.store');
+            Route::get('/inbox/{conversation}', [ChatInboxController::class, 'show'])->name('inbox.show');
+            Route::patch('/inbox/{conversation}', [ChatInboxController::class, 'update'])->name('inbox.update');
+            Route::post('/inbox/{conversation}/customer', [ChatInboxController::class, 'saveCustomer'])->name('inbox.customer');
+            Route::delete('/inbox/{conversation}', [ChatInboxController::class, 'destroy'])->name('inbox.destroy');
+
             Route::get('/products/import', [ProductImportController::class, 'create'])->name('products.import.create');
             Route::post('/products/import', [ProductImportController::class, 'store'])->middleware('throttle:10,1')->name('products.import.store');
             Route::get('/products/import/{import}', [ProductImportController::class, 'show'])->name('products.import.show');
@@ -74,6 +82,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/products/{product}/image', [ProductController::class, 'image'])->middleware('signed')->name('products.image');
             Route::resource('products', ProductController::class)->except('show');
 
+            Route::patch('/customers/{customer}/stage', [CustomerController::class, 'updateStage'])->name('customers.stage');
             Route::resource('customers', CustomerController::class);
             Route::get('/money', [MoneyController::class, 'index'])->name('money.index');
             Route::get('/money/expenses', [ExpenseController::class, 'index'])->name('money.expenses');

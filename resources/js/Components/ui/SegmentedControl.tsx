@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react';
-import { useId, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { spring } from '@/lib/motion';
 
@@ -17,37 +17,85 @@ interface SegmentedControlProps<T extends string> {
     className?: string;
 }
 
-/** The selected pill slides between options; it is rarely used, so the motion earns its place. */
+/**
+ * One pill that glides to the selected option. It is measured from the real button, so options
+ * of different widths (long Georgian labels) work, and it moves on tap instead of waiting for the server.
+ */
 export function SegmentedControl<T extends string>({ value, options, onChange, label, className }: SegmentedControlProps<T>) {
-    const layoutId = useId();
     const reduceMotion = useReducedMotion();
+    const buttons = useRef(new Map<T, HTMLButtonElement>());
+    const [selected, setSelected] = useState(value);
+    const [pill, setPill] = useState<{ x: number; width: number } | null>(null);
+    const hasMeasured = useRef(false);
+
+    // The server's answer wins: follows back/forward navigation and rejected changes.
+    useEffect(() => setSelected(value), [value]);
+
+    useLayoutEffect(() => {
+        const measure = () => {
+            const button = buttons.current.get(selected);
+
+            if (button) {
+                setPill({ x: button.offsetLeft, width: button.offsetWidth });
+            }
+        };
+
+        measure();
+
+        const observer = new ResizeObserver(measure);
+        buttons.current.forEach((button) => observer.observe(button));
+
+        return () => observer.disconnect();
+    }, [selected, options.length]);
+
+    const animateNow = hasMeasured.current && !reduceMotion;
+
+    if (pill) {
+        hasMeasured.current = true;
+    }
 
     return (
-        <div role="radiogroup" aria-label={label} className={cn('flex h-9 rounded-[10px] bg-surface-2 p-0.5', className)}>
+        <div role="radiogroup" aria-label={label} className={cn('relative flex h-9 rounded-[10px] bg-surface-2 p-0.5', className)}>
+            {pill && (
+                <motion.span
+                    aria-hidden="true"
+                    initial={false}
+                    animate={{ x: pill.x - 2, width: pill.width }}
+                    transition={animateNow ? spring.default : { duration: 0 }}
+                    className="absolute inset-y-0.5 left-0.5 rounded-lg bg-surface shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.04)] dark:bg-surface-3"
+                />
+            )}
             {options.map((option) => {
-                const selected = option.value === value;
+                const isSelected = option.value === selected;
 
                 return (
                     <button
                         key={option.value}
+                        ref={(node) => {
+                            if (node) {
+                                buttons.current.set(option.value, node);
+                            } else {
+                                buttons.current.delete(option.value);
+                            }
+                        }}
                         type="button"
                         role="radio"
-                        aria-checked={selected}
+                        aria-checked={isSelected}
                         aria-label={option.ariaLabel}
-                        onClick={() => onChange(option.value)}
+                        onClick={() => {
+                            if (option.value !== selected) {
+                                setSelected(option.value);
+                                onChange(option.value);
+                            }
+                        }}
                         className={cn(
-                            'relative flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-footnote font-semibold transition-colors duration-150',
-                            selected ? 'text-fg' : 'text-fg-2 hover:text-fg',
+                            'relative flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-footnote font-semibold whitespace-nowrap transition-colors duration-150',
+                            isSelected ? 'text-fg' : 'text-fg-2 hover:text-fg',
                         )}
                     >
-                        {selected && (
-                            <motion.span
-                                layoutId={layoutId}
-                                transition={reduceMotion ? { duration: 0 } : spring.default}
-                                className="absolute inset-0 rounded-lg bg-surface shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.04)] dark:bg-surface-3"
-                            />
-                        )}
-                        <span className="relative flex items-center gap-1.5 [&>svg]:size-4">{option.label}</span>
+                        <span className="relative flex min-w-0 items-center gap-1.5 [&>span]:truncate [&>svg]:size-4 [&>svg]:shrink-0">
+                            {typeof option.label === 'string' ? <span>{option.label}</span> : option.label}
+                        </span>
                     </button>
                 );
             })}
