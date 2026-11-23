@@ -106,6 +106,12 @@ class ChatInboxController extends Controller
             $request->user(),
         );
 
+        if ($request->string('then')->toString() === 'order') {
+            Inertia::flash('success', __('Filled in from the chat. Check everything before saving.'));
+
+            return redirect()->route('orders.create', ['chat' => $conversation->id]);
+        }
+
         Inertia::flash('success', __('Chat sorted into “:tab”.', ['tab' => __(ucfirst($conversation->intent->section()))]));
 
         return redirect()->route('inbox.show', $conversation);
@@ -115,7 +121,7 @@ class ChatInboxController extends Controller
     {
         Gate::authorize('view', $conversation);
 
-        $conversation->load('customer');
+        $conversation->load(['customer', 'order']);
 
         return Inertia::render('Inbox/Show', [
             'conversation' => $presenter->detail($conversation),

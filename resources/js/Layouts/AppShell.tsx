@@ -44,7 +44,7 @@ function useNavItems(): NavItem[] {
             label: t("Orders"),
             href: route("orders.index"),
             icon: ClipboardList,
-            active: is("orders.index", "orders.show"),
+            active: is("orders.index", "orders.show", "orders.edit"),
             tone: "blue",
         },
         {
@@ -125,8 +125,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <div className="min-h-dvh lg:flex">
             {/* Desktop sidebar: a floating glass widget, inset from the window edges. */}
             <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 p-4 lg:flex">
-                <div className="glass flex w-full flex-col rounded-[28px] p-3">
-                    <div className="glass-well mb-4 flex items-center gap-3 rounded-[20px] p-3 pr-1.5">
+                <div className="glass flex w-full flex-col gap-3 rounded-[28px] p-3">
+                    <div className="glass-well flex items-center gap-3 rounded-[20px] p-3 pr-1.5">
                         <LogoMark className="size-9" />
                         <div className="min-w-0 flex-1">
                             <p className="truncate text-callout font-semibold text-fg">
@@ -140,21 +140,25 @@ export default function AppShell({ children }: { children: ReactNode }) {
                         </div>
                         <NotificationBell />
                     </div>
+                    {items
+                        .filter((item) => item.primary)
+                        .map((item) => (
+                            <Link
+                                key={item.key}
+                                href={item.href}
+                                className="pressable flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-accent text-callout font-semibold text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_8px_20px_-8px_var(--accent)] hover:bg-accent-hover"
+                            >
+                                <item.icon
+                                    className="size-5"
+                                    strokeWidth={2.4}
+                                />
+                                {t("New order")}
+                            </Link>
+                        ))}
                     <nav className="flex flex-col gap-1" aria-label={t("Main")}>
-                        {items.map((item) =>
-                            item.primary ? (
-                                <Link
-                                    key={item.key}
-                                    href={item.href}
-                                    className="pressable mb-3 flex h-11 items-center justify-center gap-2 rounded-2xl bg-accent text-callout font-semibold text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_8px_20px_-8px_var(--accent)] hover:bg-accent-hover"
-                                >
-                                    <item.icon
-                                        className="size-5"
-                                        strokeWidth={2.4}
-                                    />
-                                    {t("New order")}
-                                </Link>
-                            ) : (
+                        {items
+                            .filter((item) => !item.primary)
+                            .map((item) => (
                                 <Link
                                     key={item.key}
                                     href={item.href}
@@ -184,8 +188,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                         {item.label}
                                     </span>
                                 </Link>
-                            ),
-                        )}
+                            ))}
                     </nav>
                     <div className="mt-auto truncate px-3 pb-1 text-footnote text-fg-3">
                         {auth.user?.email}
@@ -226,7 +229,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                     <Link
                                         href={item.href}
                                         aria-current={
-                                            (item.activeOnPhone ?? item.active) ? "page" : undefined
+                                            (item.activeOnPhone ?? item.active)
+                                                ? "page"
+                                                : undefined
                                         }
                                         className={cn(
                                             "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium tracking-[0.01em] max-[359px]:text-[0.625rem] max-[359px]:tracking-normal",
@@ -238,7 +243,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                         <item.icon
                                             className="size-6"
                                             strokeWidth={
-                                                (item.activeOnPhone ?? item.active) ? 2.2 : 1.8
+                                                (item.activeOnPhone ??
+                                                item.active)
+                                                    ? 2.2
+                                                    : 1.8
                                             }
                                         />
                                         <span className="max-w-full truncate px-1">

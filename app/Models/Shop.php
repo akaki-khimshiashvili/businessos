@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ShopRole;
+use App\Enums\ShopType;
 use Database\Factories\ShopFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -63,5 +64,38 @@ class Shop extends Model
     public function addMember(User $user, ShopRole $role): ShopMember
     {
         return $this->members()->firstOrCreate(['user_id' => $user->id], ['role' => $role]);
+    }
+
+    /**
+     * What the shop sells; "something else" until the owner picks.
+     */
+    public function type(): ShopType
+    {
+        return ShopType::tryFrom((string) ($this->settings['type'] ?? '')) ?? ShopType::Other;
+    }
+
+    /**
+     * Whether the owner has said what the shop sells yet.
+     */
+    public function hasChosenType(): bool
+    {
+        return ShopType::tryFrom((string) ($this->settings['type'] ?? '')) !== null;
+    }
+
+    /**
+     * What a product's two options are called in this shop ("Size" and "Color", "Volume" and "Shade", or the owner's own words),
+     * in the given language. Names the owner typed are used as typed.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public function optionLabels(?string $locale = null): array
+    {
+        $custom = $this->settings['option_labels'] ?? [];
+        [$first, $second] = $this->type()->optionLabels();
+
+        return [
+            is_string($custom[0] ?? null) && trim($custom[0]) !== '' ? trim($custom[0]) : __($first, [], $locale),
+            is_string($custom[1] ?? null) && trim($custom[1]) !== '' ? trim($custom[1]) : __($second, [], $locale),
+        ];
     }
 }

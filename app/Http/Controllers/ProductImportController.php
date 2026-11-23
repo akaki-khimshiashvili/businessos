@@ -66,7 +66,7 @@ class ProductImportController extends Controller
             'original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
             'headers' => $preview['headers'],
             'sample_rows' => $preview['rows'],
-            'mapping' => app(ImportColumnGuesser::class)->guess($preview['headers']),
+            'mapping' => app(ImportColumnGuesser::class)->guess($preview['headers'], $currentShop->get()?->optionLabels() ?? []),
             'status' => ImportStatus::Uploaded,
             'total_rows' => $preview['total'],
         ]);

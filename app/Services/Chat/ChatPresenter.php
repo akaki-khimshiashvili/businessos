@@ -7,6 +7,8 @@ use App\Enums\ChatStatus;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Services\Auth\PhoneNormalizer;
+use App\Support\Money;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -19,6 +21,27 @@ class ChatPresenter
 {
     /** @var Collection<int, Product>|null Catalog rows for a whole list page, loaded once by preload(). */
     private ?Collection $products = null;
+
+    public function __construct(private CurrentShop $currentShop) {}
+
+    /**
+     * Clothes and shoes are bought by fit, so replies talk about sizes and body measurements.
+     * Other shops get neutral wording with their own option names ("volume", "weight", "model").
+     */
+    private function sellsByFit(): bool
+    {
+        return $this->currentShop->get()?->type()->sellsByFit() ?? false;
+    }
+
+    /**
+     * What the shop calls a product's first or second option, lowercased for the middle of a sentence.
+     */
+    private function optionName(int $index, string $lang): string
+    {
+        $labels = $this->currentShop->get()?->optionLabels($lang) ?? [__('Option', [], $lang), __('Color', [], $lang)];
+
+        return mb_strtolower($labels[$index]);
+    }
 
     /**
      * Loads every product the given chats mention in one query, so a list page does not query per card.
@@ -115,6 +138,10 @@ class ChatPresenter
                 // How many chats this person has sent: "returning" buyers are worth a closer look.
                 'chatsCount' => $customer->conversations()->count(),
             ],
+            // The order made from this chat (needs `order` loaded).
+            'order' => $conversation->relationLoaded('order') && $conversation->order !== null
+                ? ['id' => $conversation->order->id, 'number' => $conversation->order->number, 'status' => $conversation->order->status->value]
+                : null,
             'transcript' => $conversation->transcript,
             'date' => $conversation->created_at->locale(app()->getLocale())->translatedFormat('j F, H:i'),
         ];
@@ -275,19 +302,23 @@ class ChatPresenter
                         $lines[] = $tr(':item is out of stock right now.', ['item' => $this->itemLabel($item)]);
 
                         if ($item['sizesInStock'] !== []) {
-                            $lines[] = $tr('Available sizes: :sizes.', ['sizes' => implode(', ', $item['sizesInStock'])]);
+                            $lines[] = $this->sellsByFit()
+                                ? $tr('Available sizes: :sizes.', ['sizes' => implode(', ', $item['sizesInStock'])])
+                                : $tr('Available :option: :values.', ['option' => $this->optionName(0, $lang), 'values' => implode(', ', $item['sizesInStock'])]);
                         }
                     }
                 }
 
                 if ($missing !== []) {
-                    $asks = array_map(fn (string $field): string => $tr(match ($field) {
-                        'product' => 'which item you want',
-                        'size' => 'the size',
-                        'color' => 'the color',
-                        'phone' => 'your phone number',
-                        default => 'the delivery address',
-                    }), $missing);
+                    $asks = array_map(fn (string $field): string => match ($field) {
+                        'size' => $tr('the :option', ['option' => $this->optionName(0, $lang)]),
+                        'color' => $tr('the :option', ['option' => $this->optionName(1, $lang)]),
+                        default => $tr(match ($field) {
+                            'product' => 'which item you want',
+                            'phone' => 'your phone number',
+                            default => 'the delivery address',
+                        }),
+                    }, $missing);
 
                     $lines[] = $tr('Thank you for your order! To finish it, please send :missing.', ['missing' => implode(', ', $asks)]);
 
@@ -297,7 +328,7 @@ class ChatPresenter
                 $total = $this->total($items);
                 $lines[] = $tr('Thank you for your order! :items, total :total.', [
                     'items' => implode(', ', array_map(fn (array $item): string => $this->itemLabel($item, true), $items)),
-                    'total' => $total !== null ? $this->gel($total, $lang) : '—',
+                    'total' => $total !== null ? Money::format($total, $lang) : '—',
                 ]);
                 $address = trim(implode(', ', array_filter([$conversation->extracted['address'], $conversation->extracted['city']])));
                 $lines[] = $tr('We will deliver it to :address and confirm the delivery time shortly.', ['address' => $address]);
@@ -305,19 +336,31 @@ class ChatPresenter
                 break;
 
             case ChatIntent::Size:
+                $byFit = $this->sellsByFit();
+
                 if ($items === []) {
-                    $lines[] = $tr('Which item are you asking about? Send a photo or its name and we will tell you the sizes.');
+                    $lines[] = $byFit
+                        ? $tr('Which item are you asking about? Send a photo or its name and we will tell you the sizes.')
+                        : $tr('Which item are you asking about? Send a photo or its name and we will tell you what we have.');
 
                     break;
                 }
 
                 foreach ($items as $item) {
-                    $lines[] = $item['hasSizes']
-                        ? ($item['sizesInStock'] === [] ? $tr(':item is out of stock right now.', ['item' => $item['name']]) : $tr(':item comes in sizes :sizes.', ['item' => $item['name'], 'sizes' => implode(', ', $item['sizesInStock'])]))
-                        : $tr(':item comes in one size.', ['item' => $item['name']]);
+                    $values = implode(', ', $item['sizesInStock']);
+
+                    $lines[] = match (true) {
+                        ! $item['hasSizes'] => $byFit ? $tr(':item comes in one size.', ['item' => $item['name']]) : $tr(':item comes in one option.', ['item' => $item['name']]),
+                        $item['sizesInStock'] === [] => $tr(':item is out of stock right now.', ['item' => $item['name']]),
+                        $byFit => $tr(':item comes in sizes :sizes.', ['item' => $item['name'], 'sizes' => $values]),
+                        default => $tr(':item comes in :option :values.', ['item' => $item['name'], 'option' => $this->optionName(0, $lang), 'values' => $values]),
+                    };
                 }
 
-                $lines[] = $tr('Tell us your usual size, height and weight and we will help you choose.');
+                // Measurements only help with clothes and shoes.
+                if ($byFit) {
+                    $lines[] = $tr('Tell us your usual size, height and weight and we will help you choose.');
+                }
 
                 break;
 
@@ -330,7 +373,7 @@ class ChatPresenter
 
                 foreach ($items as $item) {
                     if ($item['price'] !== null) {
-                        $lines[] = $tr(':item costs :price.', ['item' => $item['name'], 'price' => $this->gel($item['price'], $lang)]);
+                        $lines[] = $tr(':item costs :price.', ['item' => $item['name'], 'price' => Money::format($item['price'], $lang)]);
                     }
                 }
 
@@ -346,7 +389,9 @@ class ChatPresenter
                 foreach ($items as $item) {
                     $lines[] = match (true) {
                         $item['stock'] === 'out' || $item['stock'] === 'missing' => $tr('Sorry, :item is out of stock right now. We can message you when it is back.', ['item' => $this->itemLabel($item)]),
-                        $item['hasSizes'] && $item['size'] === null => $tr('Yes, :item is available in sizes :sizes.', ['item' => $item['name'], 'sizes' => implode(', ', $item['sizesInStock'])]),
+                        $item['hasSizes'] && $item['size'] === null => $this->sellsByFit()
+                            ? $tr('Yes, :item is available in sizes :sizes.', ['item' => $item['name'], 'sizes' => implode(', ', $item['sizesInStock'])])
+                            : $tr('Yes, :item is available: :values.', ['item' => $item['name'], 'values' => implode(', ', $item['sizesInStock'])]),
                         default => $tr('Yes, :item is available.', ['item' => $this->itemLabel($item)]),
                     };
                 }
@@ -399,16 +444,5 @@ class ChatPresenter
         $label = $item['name'].($details === [] ? '' : ' ('.implode(', ', $details).')');
 
         return $withQuantity && $item['quantity'] > 1 ? $label.' × '.$item['quantity'] : $label;
-    }
-
-    /**
-     * Same format as the app's formatGel(): "1 250 ₾", "25,50 ₾" (ka), "25.50 ₾" (en).
-     */
-    private function gel(int $tetri, string $lang): string
-    {
-        $lari = intdiv($tetri, 100);
-        $rest = $tetri % 100;
-
-        return number_format($lari, 0, '', "\u{202F}").($rest === 0 ? '' : ($lang === 'ka' ? ',' : '.').str_pad((string) $rest, 2, '0', STR_PAD_LEFT)).' ₾';
     }
 }

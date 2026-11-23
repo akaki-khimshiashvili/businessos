@@ -4,15 +4,17 @@ import {
     CheckCircle2,
     CircleAlert,
     FileSpreadsheet,
+    ShieldCheck,
 } from "lucide-react";
 import { useEffect, type FormEvent } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
-import { Select } from "@/Components/ui/Select";
+import { MenuSelect } from "@/Components/ui/MenuSelect";
 import { Spinner } from "@/Components/ui/Spinner";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { useCatalog } from "@/lib/catalog";
 
 type Field =
     "name" | "sku" | "size" | "color" | "stock" | "sell_price" | "cost_price";
@@ -64,13 +66,14 @@ export default function ImportMapping({ import: data, fields }: Props) {
 }
 
 function useFieldLabels(): Record<Field, string> {
+    const catalog = useCatalog();
     const t = useT();
 
     return {
         name: t("Product name"),
         sku: t("SKU"),
-        size: t("Size"),
-        color: t("Color"),
+        size: catalog.first,
+        color: catalog.second,
         stock: t("Stock"),
         sell_price: t("Selling price"),
         cost_price: t("Cost price"),
@@ -121,30 +124,22 @@ function MappingStep({ data, fields }: { data: ImportData; fields: Field[] }) {
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {fields.map((field) => (
-                        <Select
-                            key={field}
-                            label={
-                                field === "name"
-                                    ? `${labels[field]} *`
-                                    : labels[field]
-                            }
-                            value={form.data.mapping[field] ?? ""}
-                            onChange={(event) =>
-                                setColumn(field, event.target.value)
-                            }
-                            error={errors[`mapping.${field}`]}
-                        >
-                            <option value="">
-                                {field === "name"
-                                    ? t("Choose a column")
-                                    : t("Skip")}
-                            </option>
-                            {data.headers.map((header, index) => (
-                                <option key={index} value={index}>
-                                    {header}
-                                </option>
-                            ))}
-                        </Select>
+                        <div key={field} className="flex flex-col gap-1.5">
+                            <MenuSelect<string>
+                                label={field === "name" ? `${labels[field]} *` : labels[field]}
+                                value={form.data.mapping[field] === null ? "" : String(form.data.mapping[field])}
+                                onChange={(value) => setColumn(field, value)}
+                                groups={[
+                                    { options: [{ value: "", label: field === "name" ? t("Choose a column") : t("Skip (not in my file)") }] },
+                                    { label: t("Columns in your file"), options: data.headers.map((header, index) => ({ value: String(index), label: header || t("Column :number", { number: index + 1 }) })) },
+                                ]}
+                            />
+                            {errors[`mapping.${field}`] && (
+                                <p role="alert" className="px-1 text-footnote text-danger">
+                                    {errors[`mapping.${field}`]}
+                                </p>
+                            )}
+                        </div>
                     ))}
                 </div>
                 {errors.mapping && (
@@ -207,6 +202,11 @@ function MappingStep({ data, fields }: { data: ImportData; fields: Field[] }) {
                     {t(":count rows in the file", { count: data.totalRows })}
                 </p>
             </section>
+
+            <p className="flex items-start gap-2.5 rounded-2xl bg-accent-soft p-4 text-footnote text-fg-2">
+                <ShieldCheck className="mt-px size-4.5 shrink-0 text-accent" aria-hidden="true" />
+                {t("New products will be added and existing ones updated (found by SKU, or by name). Stock is set to the numbers in the file, empty cells change nothing, and nothing is deleted.")}
+            </p>
 
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
                 <Button

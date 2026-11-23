@@ -82,13 +82,16 @@ export interface SampleChat {
 /**
  * Paste a chat and let the analyzer sort it. The examples fill the form so the flow can be tried
  * without a real conversation at hand.
+ *
+ * `forOrder`: pasted from the order form, so the chat is saved and the form comes back filled in from it.
  */
-export function PasteChatSheet({ open, onOpenChange, samples }: { open: boolean; onOpenChange: (open: boolean) => void; samples: SampleChat[] }) {
+export function PasteChatSheet({ open, onOpenChange, samples, forOrder = false }: { open: boolean; onOpenChange: (open: boolean) => void; samples: SampleChat[]; forOrder?: boolean }) {
     const t = useT();
     const form = useForm<{ channel: ChatChannel; transcript: string }>({ channel: 'instagram', transcript: '' });
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        form.transform((data) => (forOrder ? { ...data, then: 'order' } : data));
         form.post(route('inbox.store'), { onSuccess: () => form.reset() });
     };
 
@@ -142,7 +145,7 @@ export function PasteChatSheet({ open, onOpenChange, samples }: { open: boolean;
                 </p>
 
                 <Button type="submit" fullWidth loading={form.processing} disabled={form.data.transcript.trim() === ''}>
-                    {t('Sort the chat')}
+                    {forOrder ? t('Fill in the order') : t('Sort the chat')}
                 </Button>
             </form>
         </Sheet>

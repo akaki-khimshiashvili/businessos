@@ -7,6 +7,7 @@ use Database\Factories\OrderEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
@@ -19,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $payload
  * @property int|null $actor_id
  * @property Carbon $created_at
+ * @property-read User|null $actor
  */
 #[Fillable(['shop_id', 'order_id', 'type', 'payload', 'actor_id', 'created_at'])]
 class OrderEvent extends Model
@@ -37,5 +39,13 @@ class OrderEvent extends Model
             'payload' => 'array',
             'created_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function actor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'actor_id');
     }
 }

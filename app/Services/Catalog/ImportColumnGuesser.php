@@ -15,8 +15,11 @@ class ImportColumnGuesser
     private const KEYWORDS = [
         'cost_price' => ['cost', 'purchase', 'buy price', 'თვითღირ', 'შესყიდ', 'себестоим', 'закуп'],
         'sku' => ['sku', 'article', 'barcode', 'code', 'არტიკ', 'კოდი', 'артикул', 'код'],
-        'size' => ['size', 'ზომა', 'размер'],
-        'color' => ['color', 'colour', 'ფერი', 'цвет'],
+        // A product's first option, whatever the shop sells: size, volume, weight… ("Model" only when the shop calls it that:
+        // in other files a "Model" column is usually the product's name.)
+        'size' => ['size', 'ზომა', 'размер', 'volume', 'მოცულ', 'объем', 'объём', 'weight', 'წონ', 'вес', 'option', 'ვარიანტ', 'вариант'],
+        // …and its second: color, shade, material, flavor.
+        'color' => ['color', 'colour', 'ფერი', 'цвет', 'shade', 'ელფერ', 'оттенок', 'material', 'მასალ', 'материал', 'flavor', 'flavour', 'გემო', 'вкус'],
         'stock' => ['stock', 'qty', 'quantity', 'inventory', 'მარაგ', 'რაოდენ', 'ნაშთ', 'количеств', 'остаток', 'наличие'],
         'sell_price' => ['price', 'sell', 'sale', 'ფასი', 'გასაყიდ', 'цена', 'стоимость'],
         'name' => ['name', 'product', 'title', 'item', 'დასახელ', 'სახელ', 'პროდუქ', 'ნივთ', 'название', 'наименование', 'товар'],
@@ -24,14 +27,22 @@ class ImportColumnGuesser
 
     /**
      * @param  list<string>  $headers
+     * @param  array{0?: string, 1?: string}  $optionNames  What the shop calls a product's two options (its own words count too).
      * @return array<string, int|null>
      */
-    public function guess(array $headers): array
+    public function guess(array $headers, array $optionNames = []): array
     {
         $mapping = array_fill_keys(array_keys(self::KEYWORDS), null);
         $taken = [];
+        $keywordsByField = self::KEYWORDS;
 
-        foreach (self::KEYWORDS as $field => $keywords) {
+        foreach (['size' => $optionNames[0] ?? null, 'color' => $optionNames[1] ?? null] as $field => $name) {
+            if (is_string($name) && trim($name) !== '') {
+                array_unshift($keywordsByField[$field], mb_strtolower(trim($name)));
+            }
+        }
+
+        foreach ($keywordsByField as $field => $keywords) {
             foreach ($headers as $index => $header) {
                 if (isset($taken[$index])) {
                     continue;

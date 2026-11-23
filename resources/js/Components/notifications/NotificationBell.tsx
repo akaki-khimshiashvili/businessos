@@ -1,29 +1,45 @@
-import { Link, router, usePage } from '@inertiajs/react';
-import { Bell, BellOff, CalendarClock, CheckCheck, PackageMinus, PackageX, type LucideIcon } from 'lucide-react';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { intentMeta } from '@/Components/inbox/shared';
-import { GLOSS, type GlossTone } from '@/Components/ui/Glass';
-import { Sheet } from '@/Components/ui/Sheet';
-import { cn } from '@/lib/cn';
-import { useLocale, useT } from '@/lib/i18n';
-import { formatGel } from '@/lib/money';
-import type { NotificationItem, NotificationKind } from '@/types/global';
+import { Link, router, usePage } from "@inertiajs/react";
+import {
+    Bell,
+    BellOff,
+    CalendarClock,
+    CheckCheck,
+    PackageMinus,
+    PackageX,
+    type LucideIcon,
+} from "lucide-react";
+import {
+    useEffect,
+    useMemo,
+    useState,
+    type CSSProperties,
+    type ReactNode,
+} from "react";
+import { intentMeta } from "@/Components/inbox/shared";
+import { GLOSS, type GlossTone } from "@/Components/ui/Glass";
+import { Sheet } from "@/Components/ui/Sheet";
+import { cn } from "@/lib/cn";
+import { useLocale, useT } from "@/lib/i18n";
+import { formatGel } from "@/lib/money";
+import type { NotificationItem, NotificationKind } from "@/types/global";
 
-type Filter = 'all' | NotificationKind;
+type Filter = "all" | NotificationKind;
 
 /** Icon and color for an entry: chats use their topic's, so a price question looks the same here as on its card. */
 function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossTone } {
-    if (item.kind === 'chat') {
-        const meta = intentMeta(item.intent ?? 'info');
+    if (item.kind === "chat") {
+        const meta = intentMeta(item.intent ?? "info");
 
         return { icon: meta.icon, tone: meta.tone };
     }
 
-    if (item.kind === 'stock') {
-        return item.level === 'out' ? { icon: PackageX, tone: 'rose' } : { icon: PackageMinus, tone: 'amber' };
+    if (item.kind === "stock") {
+        return item.level === "out"
+            ? { icon: PackageX, tone: "rose" }
+            : { icon: PackageMinus, tone: "amber" };
     }
 
-    return { icon: CalendarClock, tone: 'green' };
+    return { icon: CalendarClock, tone: "green" };
 }
 
 /** "now", "5 min ago", "yesterday", in the reader's language. Re-rendered every minute while the panel is open. */
@@ -38,25 +54,28 @@ function useRelativeTime() {
     }, []);
 
     return useMemo(() => {
-        const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
+        const format = new Intl.RelativeTimeFormat(locale, {
+            numeric: "auto",
+            style: "short",
+        });
 
         return (iso: string) => {
             const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
             const abs = Math.abs(seconds);
 
             if (abs < 45) {
-                return format.format(0, 'second');
+                return format.format(0, "second");
             }
 
             if (abs < 3600) {
-                return format.format(Math.round(seconds / 60), 'minute');
+                return format.format(Math.round(seconds / 60), "minute");
             }
 
             if (abs < 86_400) {
-                return format.format(Math.round(seconds / 3600), 'hour');
+                return format.format(Math.round(seconds / 3600), "hour");
             }
 
-            return format.format(Math.round(seconds / 86_400), 'day');
+            return format.format(Math.round(seconds / 86_400), "day");
         };
     }, [locale, now]);
 }
@@ -81,55 +100,101 @@ export function NotificationBell({ className }: { className?: string }) {
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                aria-label={unread > 0 ? t('Notifications, :count new', { count: unread }) : t('Notifications')}
-                className={cn('pressable relative flex size-10 shrink-0 items-center justify-center rounded-full text-fg-2 hover:bg-fg/5 hover:text-fg', className)}
+                aria-label={
+                    unread > 0
+                        ? t("Notifications, :count new", { count: unread })
+                        : t("Notifications")
+                }
+                className={cn(
+                    "pressable relative flex size-10 shrink-0 items-center justify-center rounded-full text-fg-2 hover:bg-fg/5 hover:text-fg",
+                    className,
+                )}
             >
-                <Bell className="size-5.5" strokeWidth={unread > 0 ? 2.1 : 1.8} aria-hidden="true" />
+                <Bell
+                    className="size-5.5"
+                    strokeWidth={unread > 0 ? 2.1 : 1.8}
+                    aria-hidden="true"
+                />
                 {unread > 0 && (
                     <span
                         key={unread}
                         className="absolute top-1 right-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-danger px-1 text-[0.6875rem] leading-none font-bold text-white tabular-nums shadow-[0_0_0_2px_var(--surface)] transition-transform duration-200 ease-out starting:scale-75 motion-reduce:starting:scale-100"
                     >
-                        {unread > 99 ? '99+' : unread}
+                        {unread > 99 ? "99+" : unread}
                     </span>
                 )}
             </button>
 
-            <Sheet open={open} onOpenChange={setOpen} title={t('Notifications')}>
-                <NotificationPanel items={notifications.items} unread={unread} onNavigate={() => setOpen(false)} />
+            <Sheet
+                open={open}
+                onOpenChange={setOpen}
+                title={t("Notifications")}
+            >
+                <NotificationPanel
+                    items={notifications.items}
+                    unread={unread}
+                    onNavigate={() => setOpen(false)}
+                />
             </Sheet>
         </>
     );
 }
 
-function NotificationPanel({ items, unread, onNavigate }: { items: NotificationItem[]; unread: number; onNavigate: () => void }) {
+function NotificationPanel({
+    items,
+    unread,
+    onNavigate,
+}: {
+    items: NotificationItem[];
+    unread: number;
+    onNavigate: () => void;
+}) {
     const t = useT();
     const { can } = usePage().props;
-    const [filter, setFilter] = useState<Filter>('all');
+    const [filter, setFilter] = useState<Filter>("all");
     const [marking, setMarking] = useState(false);
     const timeAgo = useRelativeTime();
 
     const filters: { value: Filter; label: string }[] = [
-        { value: 'all', label: t('All') },
-        { value: 'chat', label: t('Chats') },
-        { value: 'stock', label: t('Stock') },
-        ...(can.viewFinancials ? [{ value: 'expense' as const, label: t('Payments') }] : []),
+        { value: "all", label: t("All") },
+        { value: "chat", label: t("Chats") },
+        { value: "stock", label: t("Stock") },
+        ...(can.viewFinancials
+            ? [{ value: "expense" as const, label: t("Payments") }]
+            : []),
     ];
 
-    const shown = filter === 'all' ? items : items.filter((item) => item.kind === filter);
+    const shown =
+        filter === "all" ? items : items.filter((item) => item.kind === filter);
     const fresh = shown.filter((item) => !item.read);
     const earlier = shown.filter((item) => item.read);
-    const unreadOf = (value: Filter) => items.filter((item) => !item.read && (value === 'all' || item.kind === value)).length;
+    const unreadOf = (value: Filter) =>
+        items.filter(
+            (item) => !item.read && (value === "all" || item.kind === value),
+        ).length;
 
     const markAllRead = () => {
         setMarking(true);
-        router.post(route('notifications.read-all'), {}, { preserveScroll: true, preserveState: true, only: ['notifications'], onFinish: () => setMarking(false) });
+        router.post(
+            route("notifications.read-all"),
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                only: ["notifications"],
+                onFinish: () => setMarking(false),
+            },
+        );
     };
 
     return (
-        <div className="flex flex-col gap-4 pb-2">
-            <div className="flex items-center gap-2">
-                <div role="group" aria-label={t('Show')} className="no-scrollbar -mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1">
+        <div className="flex h-[min(36rem,calc(92dvh-7.5rem-var(--safe-bottom,0px)))] flex-col gap-3">
+            <div className="shrink-0">
+                <div
+                    role="group"
+                    aria-label={t("Show")}
+                    className="no-scrollbar -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1"
+                >
                     {filters.map((entry) => {
                         const active = filter === entry.value;
                         const count = unreadOf(entry.value);
@@ -141,55 +206,116 @@ function NotificationPanel({ items, unread, onNavigate }: { items: NotificationI
                                 onClick={() => setFilter(entry.value)}
                                 aria-pressed={active}
                                 className={cn(
-                                    'pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-footnote font-semibold ring-1 transition-[background-color,color,box-shadow] duration-150 ring-inset',
-                                    active ? 'bg-fg text-canvas ring-transparent' : 'text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg',
+                                    "pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-footnote font-semibold ring-1 transition-[background-color,color,box-shadow] duration-150 ring-inset",
+                                    active
+                                        ? "bg-fg text-canvas ring-transparent"
+                                        : "text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg",
                                 )}
                             >
                                 {entry.label}
-                                {count > 0 && <span className={cn('tabular-nums', active ? 'opacity-80' : 'text-accent')}>{count}</span>}
+                                {count > 0 && (
+                                    <span
+                                        className={cn(
+                                            "tabular-nums",
+                                            active
+                                                ? "opacity-80"
+                                                : "text-accent",
+                                        )}
+                                    >
+                                        {count}
+                                    </span>
+                                )}
                             </button>
                         );
                     })}
                 </div>
-                {unread > 0 && (
-                    <button
-                        type="button"
-                        onClick={markAllRead}
-                        disabled={marking}
-                        className="pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-footnote font-semibold text-accent hover:bg-accent-soft disabled:opacity-60"
-                    >
-                        <CheckCheck className="size-4" aria-hidden="true" />
-                        <span className="max-sm:sr-only">{t('Mark all as read')}</span>
-                    </button>
-                )}
             </div>
 
-            {shown.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-                    <span className="flex size-12 items-center justify-center rounded-2xl bg-surface-2 text-fg-3">
-                        <BellOff className="size-6" aria-hidden="true" />
-                    </span>
-                    <p className="text-headline text-fg">{t('Nothing here yet')}</p>
-                    <p className="max-w-64 text-footnote text-fg-2">{t('New chats, items running out and payments due will show up here as they happen.')}</p>
-                </div>
-            ) : (
-                <>
-                    {fresh.length > 0 && <Section title={t('New')} items={fresh} timeAgo={timeAgo} onNavigate={onNavigate} />}
-                    {earlier.length > 0 && <Section title={t('Earlier')} items={earlier} timeAgo={timeAgo} onNavigate={onNavigate} />}
-                </>
-            )}
+            <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pb-2">
+                {shown.length === 0 ? (
+                    <div className="my-auto flex flex-col items-center gap-2 px-6 py-10 text-center">
+                        <span className="flex size-12 items-center justify-center rounded-2xl bg-surface-2 text-fg-3">
+                            <BellOff className="size-6" aria-hidden="true" />
+                        </span>
+                        <p className="text-headline text-fg">
+                            {t("Nothing here yet")}
+                        </p>
+                        <p className="max-w-64 text-footnote text-fg-2">
+                            {t(
+                                "New chats, items running out and payments due will show up here as they happen.",
+                            )}
+                        </p>
+                    </div>
+                ) : (
+                    <>
+                        {fresh.length > 0 && (
+                            <Section
+                                title={t("New")}
+                                items={fresh}
+                                timeAgo={timeAgo}
+                                onNavigate={onNavigate}
+                                action={
+                                    unread > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={markAllRead}
+                                            disabled={marking}
+                                            className="pressable -my-1 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-footnote font-semibold text-accent hover:bg-accent-soft disabled:opacity-60"
+                                        >
+                                            <CheckCheck
+                                                className="size-4"
+                                                aria-hidden="true"
+                                            />
+                                            {t("Mark all as read")}
+                                        </button>
+                                    )
+                                }
+                            />
+                        )}
+                        {earlier.length > 0 && (
+                            <Section
+                                title={t("Earlier")}
+                                items={earlier}
+                                timeAgo={timeAgo}
+                                onNavigate={onNavigate}
+                            />
+                        )}
+                    </>
+                )}
+            </div>
         </div>
     );
 }
 
-function Section({ title, items, timeAgo, onNavigate }: { title: string; items: NotificationItem[]; timeAgo: (iso: string) => string; onNavigate: () => void }) {
+function Section({
+    title,
+    items,
+    timeAgo,
+    onNavigate,
+    action,
+}: {
+    title: string;
+    items: NotificationItem[];
+    timeAgo: (iso: string) => string;
+    onNavigate: () => void;
+    action?: ReactNode;
+}) {
     return (
         <section className="flex flex-col gap-1">
-            <h3 className="px-1 pb-1 text-caption font-semibold text-fg-3">{title}</h3>
+            <div className="flex items-center justify-between gap-3 px-1 pb-1">
+                <h3 className="text-caption font-semibold text-fg-3">
+                    {title}
+                </h3>
+                {action}
+            </div>
             <ul className="-mx-2 flex flex-col">
                 {items.map((item) => (
                     <li key={item.id} className="enter-fade">
-                        <Entry item={item} timeAgo={timeAgo} onNavigate={onNavigate} />
+                        <Entry
+                            item={item}
+                            timeAgo={timeAgo}
+                            onNavigate={onNavigate}
+                        />
                     </li>
                 ))}
             </ul>
@@ -197,31 +323,63 @@ function Section({ title, items, timeAgo, onNavigate }: { title: string; items: 
     );
 }
 
-function Entry({ item, timeAgo, onNavigate }: { item: NotificationItem; timeAgo: (iso: string) => string; onNavigate: () => void }) {
+function Entry({
+    item,
+    timeAgo,
+    onNavigate,
+}: {
+    item: NotificationItem;
+    timeAgo: (iso: string) => string;
+    onNavigate: () => void;
+}) {
     const locale = useLocale();
     const look = lookOf(item);
 
     return (
         <Link
-            href={route('notifications.open', item.id)}
+            href={route("notifications.open", item.id)}
             onClick={onNavigate}
             className="flex items-start gap-3 rounded-2xl px-2 py-2.5 transition-colors duration-100 hover:bg-fg/4.5"
-            style={{ '--tone': GLOSS[look.tone] } as CSSProperties}
+            style={{ "--tone": GLOSS[look.tone] } as CSSProperties}
         >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)" aria-hidden="true">
+            <span
+                className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)"
+                aria-hidden="true"
+            >
                 <look.icon className="size-4.5" strokeWidth={2.2} />
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-baseline gap-2">
-                    <span className={cn('min-w-0 flex-1 text-callout text-fg', item.read ? 'font-medium' : 'font-semibold')}>{item.title}</span>
-                    <span className="shrink-0 text-caption text-fg-3 tabular-nums">{timeAgo(item.createdAt)}</span>
+                    <span
+                        className={cn(
+                            "min-w-0 flex-1 text-callout text-fg",
+                            item.read ? "font-medium" : "font-semibold",
+                        )}
+                    >
+                        {item.title}
+                    </span>
+                    <span className="shrink-0 text-caption text-fg-3 tabular-nums">
+                        {timeAgo(item.createdAt)}
+                    </span>
                 </span>
                 <span className="flex items-baseline gap-2">
-                    <span className="line-clamp-2 min-w-0 flex-1 text-footnote text-fg-2">{item.body}</span>
-                    {item.amount !== null && <span className="shrink-0 text-footnote font-semibold text-fg tabular-nums">{formatGel(item.amount, locale)}</span>}
+                    <span className="line-clamp-2 min-w-0 flex-1 text-footnote text-fg-2">
+                        {item.body}
+                    </span>
+                    {item.amount !== null && (
+                        <span className="shrink-0 text-footnote font-semibold text-fg tabular-nums">
+                            {formatGel(item.amount, locale)}
+                        </span>
+                    )}
                 </span>
             </span>
-            <span className={cn('mt-2 size-2 shrink-0 rounded-full', item.read ? 'bg-transparent' : 'bg-accent')} aria-hidden="true" />
+            <span
+                className={cn(
+                    "mt-2 size-2 shrink-0 rounded-full",
+                    item.read ? "bg-transparent" : "bg-accent",
+                )}
+                aria-hidden="true"
+            />
         </Link>
     );
 }

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -35,6 +36,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Customer|null $customer
+ * @property-read Order|null $order
  */
 #[Fillable(['shop_id', 'customer_id', 'created_by', 'channel', 'status', 'intent', 'tags', 'confidence', 'analyzer', 'buyer_name', 'language', 'transcript', 'messages', 'extracted'])]
 class ChatConversation extends Model
@@ -104,5 +106,15 @@ class ChatConversation extends Model
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * The order made from this chat, if any.
+     *
+     * @return HasOne<Order, $this>
+     */
+    public function order(): HasOne
+    {
+        return $this->hasOne(Order::class);
     }
 }

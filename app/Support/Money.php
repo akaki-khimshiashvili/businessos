@@ -65,4 +65,17 @@ class Money
 
         return $tetri % 100 === 0 ? (string) intdiv($tetri, 100) : number_format($tetri / 100, 2, '.', '');
     }
+
+    /**
+     * Tetri for people to read, same format as the app's formatGel(): "1 250 ₾", "25,50 ₾" (ka), "25.50 ₾" (en).
+     */
+    public static function format(int $tetri, ?string $locale = null): string
+    {
+        $locale ??= app()->getLocale();
+        $sign = $tetri < 0 ? '−' : '';
+        $tetri = abs($tetri);
+        $rest = $tetri % 100;
+
+        return $sign.number_format(intdiv($tetri, 100), 0, '', "\u{202F}").($rest === 0 ? '' : ($locale === 'ka' ? ',' : '.').str_pad((string) $rest, 2, '0', STR_PAD_LEFT)).' ₾';
+    }
 }

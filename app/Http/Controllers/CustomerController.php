@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Services\Auth\PhoneNormalizer;
 use App\Support\Tenancy\CurrentShop;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -60,6 +61,41 @@ class CustomerController extends Controller
             'leadCount' => Customer::query()->where('stage', CustomerStage::Lead)->count(),
             'hasAnyCustomers' => $search === '' && ! $riskyOnly && ! $leadsOnly ? $customers->total() > 0 : Customer::query()->exists(),
         ]);
+    }
+
+    /**
+     * Suggestions while typing a buyer into the order form: a few closest matches by name, phone or Instagram.
+     */
+    public function lookup(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', Customer::class);
+
+        $search = trim($request->string('q')->toString());
+
+        if (mb_strlen($search) < 2) {
+            return response()->json(['customers' => []]);
+        }
+
+        $customers = Customer::query()
+            ->search($search)
+            ->orderByDesc('total_spent')
+            ->orderBy('name')
+            ->limit(6)
+            ->get()
+            ->map(fn (Customer $customer): array => [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'phone' => $customer->phone !== null ? substr((string) PhoneNormalizer::format($customer->phone), 5) : '',
+                'phoneDisplay' => PhoneNormalizer::format($customer->phone),
+                'instagram' => $customer->instagram_handle ?? '',
+                'city' => $customer->city ?? '',
+                'address' => $customer->address ?? '',
+                'isRisky' => $customer->isRisky(),
+                'refusedCount' => $customer->refused_count,
+                'isLead' => $customer->isLead(),
+            ])->all();
+
+        return response()->json(['customers' => $customers]);
     }
 
     public function create(): Response
@@ -132,6 +168,7 @@ class CustomerController extends Controller
                 ])->all(),
             'canEdit' => $request->user()?->can('update', $customer) ?? false,
             'canDelete' => $request->user()?->can('delete', $customer) ?? false,
+            'canCreateOrder' => $request->user()?->can('create', Order::class) ?? false,
         ]);
     }
 

@@ -23,6 +23,8 @@ class StoreChatRequest extends FormRequest
         return [
             'channel' => ['required', Rule::enum(OrderChannel::class)->only([OrderChannel::Instagram, OrderChannel::Facebook, OrderChannel::Whatsapp, OrderChannel::Other])],
             'transcript' => ['required', 'string', 'min:3', 'max:20000'],
+            // Pasted from the order form: go back to it, filled in from the chat.
+            'then' => ['nullable', Rule::in(['order'])],
         ];
     }
 

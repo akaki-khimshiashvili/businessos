@@ -1,9 +1,15 @@
-import * as Dialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
-import { AnimatePresence, motion, useDragControls, useReducedMotion, type PanInfo } from 'motion/react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { useT } from '@/lib/i18n';
-import { project, spring } from '@/lib/motion';
+import * as Dialog from "@radix-ui/react-dialog";
+import { X } from "lucide-react";
+import {
+    AnimatePresence,
+    motion,
+    useDragControls,
+    useReducedMotion,
+    type PanInfo,
+} from "motion/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useT } from "@/lib/i18n";
+import { project, spring } from "@/lib/motion";
 
 interface SheetProps {
     open: boolean;
@@ -14,14 +20,18 @@ interface SheetProps {
 }
 
 function useIsDesktop() {
-    const [desktop, setDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches);
+    const [desktop, setDesktop] = useState(
+        () =>
+            typeof window !== "undefined" &&
+            window.matchMedia("(min-width: 640px)").matches,
+    );
 
     useEffect(() => {
-        const query = window.matchMedia('(min-width: 640px)');
+        const query = window.matchMedia("(min-width: 640px)");
         const onChange = () => setDesktop(query.matches);
-        query.addEventListener('change', onChange);
+        query.addEventListener("change", onChange);
 
-        return () => query.removeEventListener('change', onChange);
+        return () => query.removeEventListener("change", onChange);
     }, []);
 
     return desktop;
@@ -31,7 +41,13 @@ function useIsDesktop() {
  * Bottom sheet on phones (drag the grabber down or flick to dismiss), centered dialog on larger screens.
  * It enters and leaves along the same path; the scrim dims the page because a sheet is a modal task.
  */
-export function Sheet({ open, onOpenChange, title, description, children }: SheetProps) {
+export function Sheet({
+    open,
+    onOpenChange,
+    title,
+    description,
+    children,
+}: SheetProps) {
     const t = useT();
     const desktop = useIsDesktop();
     const reduceMotion = useReducedMotion();
@@ -46,8 +62,16 @@ export function Sheet({ open, onOpenChange, title, description, children }: Shee
         }
     };
 
-    const hidden = reduceMotion ? { opacity: 0 } : desktop ? { opacity: 0, scale: 0.96 } : { y: '100%' };
-    const shown = reduceMotion ? { opacity: 1 } : desktop ? { opacity: 1, scale: 1 } : { y: 0 };
+    const hidden = reduceMotion
+        ? { opacity: 0 }
+        : desktop
+          ? { opacity: 0, scale: 0.96 }
+          : { y: "100%" };
+    const shown = reduceMotion
+        ? { opacity: 1 }
+        : desktop
+          ? { opacity: 1, scale: 1 }
+          : { y: 0 };
     const startDrag = (event: React.PointerEvent) => {
         if (!desktop && !reduceMotion) {
             dragControls.start(event);
@@ -70,7 +94,15 @@ export function Sheet({ open, onOpenChange, title, description, children }: Shee
                         </Dialog.Overlay>
                         <Dialog.Content
                             forceMount
-                            {...(description ? {} : { 'aria-describedby': undefined })}
+                            {...(description
+                                ? {}
+                                : { "aria-describedby": undefined })}
+                            onClick={(event) => {
+                                // The full-screen positioning layer sits above the scrim, so a click on the empty area around the panel lands here.
+                                if (event.target === event.currentTarget) {
+                                    onOpenChange(false);
+                                }
+                            }}
                             className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center outline-none sm:items-center sm:p-4"
                         >
                             <motion.div
@@ -79,7 +111,7 @@ export function Sheet({ open, onOpenChange, title, description, children }: Shee
                                 animate={shown}
                                 exit={hidden}
                                 transition={spring.sheet}
-                                drag={desktop || reduceMotion ? false : 'y'}
+                                drag={desktop || reduceMotion ? false : "y"}
                                 dragControls={dragControls}
                                 dragListener={false}
                                 dragConstraints={{ top: 0, bottom: 0 }}
@@ -87,24 +119,40 @@ export function Sheet({ open, onOpenChange, title, description, children }: Shee
                                 onDragEnd={handleDragEnd}
                             >
                                 {!desktop && (
-                                    <div className="flex h-6 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing" onPointerDown={startDrag}>
+                                    <div
+                                        className="flex h-6 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+                                        onPointerDown={startDrag}
+                                    >
                                         <span className="h-[5px] w-9 rounded-full bg-surface-3" />
                                     </div>
                                 )}
-                                <div className="flex touch-none items-start justify-between gap-4 px-5 pt-1 pb-3 sm:touch-auto sm:pt-5" onPointerDown={startDrag}>
+                                <div
+                                    className="flex touch-none items-start justify-between gap-4 px-5 pt-1 pb-3 sm:touch-auto sm:pt-5"
+                                    onPointerDown={startDrag}
+                                >
                                     <div className="flex flex-col gap-1">
-                                        <Dialog.Title className="text-title text-fg">{title}</Dialog.Title>
-                                        {description && <Dialog.Description className="text-callout text-fg-2">{description}</Dialog.Description>}
+                                        <Dialog.Title className="text-title text-fg">
+                                            {title}
+                                        </Dialog.Title>
+                                        {description && (
+                                            <Dialog.Description className="text-callout text-fg-2">
+                                                {description}
+                                            </Dialog.Description>
+                                        )}
                                     </div>
                                     <Dialog.Close
                                         className="pressable -mt-1 -mr-1 flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-fg-2 hover:text-fg"
-                                        aria-label={t('Close')}
-                                        onPointerDown={(e) => e.stopPropagation()}
+                                        aria-label={t("Close")}
+                                        onPointerDown={(e) =>
+                                            e.stopPropagation()
+                                        }
                                     >
                                         <X className="size-4.5" />
                                     </Dialog.Close>
                                 </div>
-                                <div className="overflow-y-auto overscroll-contain px-5 pb-2">{children}</div>
+                                <div className="overflow-y-auto overscroll-contain px-5 pb-2">
+                                    {children}
+                                </div>
                             </motion.div>
                         </Dialog.Content>
                     </Dialog.Portal>

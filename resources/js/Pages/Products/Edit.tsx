@@ -16,6 +16,7 @@ import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
 import { formatGel, parseGel } from "@/lib/money";
+import { useCatalog } from "@/lib/catalog";
 
 interface EditableProduct {
     id: number;
@@ -53,7 +54,7 @@ type FormData = {
     variants: VariantRow[];
 };
 
-const QUICK_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
+
 
 let keySeed = 0;
 const newKey = () => `new-${++keySeed}`;
@@ -66,6 +67,8 @@ export default function ProductEdit({
     const t = useT();
     const locale = useLocale();
     const isNew = product === null;
+    // What the two options are called in this shop ("Size"/"Color", "Volume"/"Shade"…) and its one-tap values.
+    const catalog = useCatalog();
 
     const form = useForm<FormData>({
         name: product?.name ?? "",
@@ -190,11 +193,11 @@ export default function ProductEdit({
     const variantsEditor = (
         <>
             <div
-                className="flex flex-wrap gap-2"
+                className="flex flex-wrap gap-2 empty:hidden"
                 role="group"
-                aria-label={t("Add a size")}
+                aria-label={t("Add :option", { option: catalog.first })}
             >
-                {QUICK_SIZES.map((size) => (
+                {catalog.quickValues.map((size) => (
                     <button
                         key={size}
                         type="button"
@@ -214,23 +217,23 @@ export default function ProductEdit({
                         className="enter-fade grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]"
                     >
                         <TextField
-                            label={t("Size")}
+                            label={catalog.first}
                             value={variant.size}
                             onChange={(e) =>
                                 setVariant(index, { size: e.target.value })
                             }
                             error={errors[`variants.${index}.size`]}
-                            placeholder={t("Size")}
+                            placeholder={catalog.first}
                             className="[&_label]:sr-only sm:[&_label]:not-sr-only"
                         />
                         <TextField
-                            label={t("Color")}
+                            label={catalog.second}
                             value={variant.color}
                             onChange={(e) =>
                                 setVariant(index, { color: e.target.value })
                             }
                             error={errors[`variants.${index}.color`]}
-                            placeholder={t("Color")}
+                            placeholder={catalog.second}
                             className="[&_label]:sr-only sm:[&_label]:not-sr-only"
                         />
                         <button
@@ -344,7 +347,7 @@ export default function ProductEdit({
                     </Card>
 
                     <Card
-                        title={t("Sizes, colors and stock")}
+                        title={t(":first, :second and stock", { first: catalog.first, second: catalog.second.toLocaleLowerCase() })}
                         aside={
                             <span className="text-footnote text-fg-3 tabular-nums">
                                 {t(":count in stock", { count: totalStock })}

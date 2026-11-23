@@ -9,6 +9,7 @@ declare global {
 export type Locale = 'ka' | 'en';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ShopRole = 'owner' | 'staff';
+export type ShopType = 'clothing' | 'shoes' | 'cosmetics' | 'jewelry' | 'electronics' | 'food' | 'home' | 'other';
 
 export interface AuthUser {
     id: number;
@@ -51,6 +52,8 @@ export interface SharedProps {
     auth: { user: AuthUser | null };
     shop: { id: number; name: string; role: ShopRole } | null;
     can: { manageShop: boolean; manageTeam: boolean; viewFinancials: boolean };
+    /** What the shop sells and what a product's two options are called there. Null outside a shop. */
+    catalog: { type: ShopType; typeChosen: boolean; options: [string, string]; quickValues: string[] } | null;
     /** Live: refreshed by Reverb whenever a notification arrives. Null outside a shop. */
     notifications: { unread: number; items: NotificationItem[] } | null;
     translations: Record<string, string>;

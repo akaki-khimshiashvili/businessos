@@ -1,13 +1,15 @@
 import { Link, router } from '@inertiajs/react';
-import { Check, CircleCheck, Copy, ExternalLink, MapPin, Phone, RotateCcw, Sparkles, Trash2, TriangleAlert, UserPlus, UserRound } from 'lucide-react';
+import { Check, ChevronRight, CircleCheck, Copy, ExternalLink, MapPin, Phone, RotateCcw, ShoppingBag, Sparkles, Trash2, TriangleAlert, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent } from '@/Components/inbox/shared';
+import { StatusBadge, type OrderStatus } from '@/Components/orders/shared';
 import { PageHeader } from '@/Components/PageHeader';
 import { Badge } from '@/Components/ui/Badge';
-import { Button } from '@/Components/ui/Button';
+import { Button, LinkButton } from '@/Components/ui/Button';
 import { Group, Row } from '@/Components/ui/Group';
 import { MenuSelect, type MenuSelectOption } from '@/Components/ui/MenuSelect';
 import { cn } from '@/lib/cn';
+import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
 import { formatGel } from '@/lib/money';
 
@@ -46,6 +48,8 @@ interface ChatDetail {
     missing: MissingField[];
     reply: string;
     customer: { id: number; name: string; isRisky: boolean; refusedCount: number; isLead: boolean; chatsCount: number } | null;
+    /** The order made from this chat. */
+    order: { id: number; number: number; status: OrderStatus } | null;
     date: string;
 }
 
@@ -128,6 +132,8 @@ export default function InboxShow({ conversation, canDelete }: { conversation: C
 
                 <div className="contents lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-5">
                     <AnalysisCard conversation={conversation} onMove={(intent) => update({ intent })} />
+
+                    <OrderLink conversation={conversation} />
 
                     {conversation.customer?.isRisky && (
                         <div role="note" className="order-1 flex items-start gap-3 rounded-2xl bg-warning-soft p-4 text-warning lg:order-0">
@@ -252,6 +258,8 @@ function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMo
 
 function ReplyCard({ conversation }: { conversation: ChatDetail }) {
     const t = useT();
+    const catalog = useCatalog();
+    const missingLabel = (field: MissingField) => (field === "size" ? catalog.first : field === "color" ? catalog.second : t(MISSING_LABELS[field]));
     const [reply, setReply] = useState(conversation.reply);
     const [copied, setCopied] = useState(false);
 
@@ -289,7 +297,7 @@ function ReplyCard({ conversation }: { conversation: ChatDetail }) {
                     <div className="flex flex-wrap gap-1.5">
                         {conversation.missing.map((field) => (
                             <Badge key={field} tone="warning" className="bg-surface/70">
-                                {t(MISSING_LABELS[field])}
+                                {missingLabel(field)}
                             </Badge>
                         ))}
                     </div>
@@ -331,6 +339,7 @@ function ReplyCard({ conversation }: { conversation: ChatDetail }) {
 
 function ItemsCard({ items, total }: { items: ChatItem[]; total: number | null }) {
     const t = useT();
+    const catalog = useCatalog();
     const locale = useLocale();
 
     return (
@@ -349,7 +358,7 @@ function ItemsCard({ items, total }: { items: ChatItem[]; total: number | null }
                                 )}
                                 {item.quantity > 1 && <span className="text-fg-3"> × {item.quantity}</span>}
                             </span>
-                            <span className="text-footnote text-fg-3">{[item.size, item.color].filter(Boolean).join(' · ') || t('No size or color given')}</span>
+                            <span className="text-footnote text-fg-3">{[item.size, item.color].filter(Boolean).join(' · ') || t("No :options given", { options: catalog.both.toLocaleLowerCase() })}</span>
                             <StockBadge item={item} />
                         </div>
                         {item.price !== null && <span className="shrink-0 text-callout font-semibold text-fg tabular-nums">{formatGel(item.price * item.quantity, locale)}</span>}
@@ -420,6 +429,54 @@ function BuyerCard({ conversation }: { conversation: ChatDetail }) {
                 <Button variant="secondary" onClick={() => router.post(route('inbox.customer', conversation.id), {}, { preserveScroll: true })} icon={<UserPlus className="size-4.5" />}>
                     {t('Save as potential customer')}
                 </Button>
+            )}
+        </div>
+    );
+}
+
+/**
+ * The step after "I'll take it": a button that opens the order form filled in from this chat,
+ * or, once the order exists, a link to it. Offered prominently for order chats, quietly for the rest.
+ */
+function OrderLink({ conversation }: { conversation: ChatDetail }) {
+    const t = useT();
+    const locale = useLocale();
+
+    if (conversation.order) {
+        return (
+            <Link
+                href={route('orders.show', conversation.order.id)}
+                className="order-1 flex items-center gap-3 rounded-3xl bg-surface p-5 shadow-card transition-colors duration-100 hover:bg-surface-2/60 lg:order-0"
+            >
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-success-soft text-success">
+                    <ShoppingBag className="size-5.5" aria-hidden="true" />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-callout font-semibold text-fg">{t('Order #:number', { number: conversation.order.number })}</span>
+                    <StatusBadge status={conversation.order.status} className="self-start" />
+                </span>
+                <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden="true" />
+            </Link>
+        );
+    }
+
+    const isOrder = conversation.intent === 'order';
+
+    return (
+        <div className={cn('flex flex-col gap-2 lg:order-0', isOrder ? 'order-1' : 'order-5')}>
+            <LinkButton
+                href={route('orders.create', { chat: conversation.id })}
+                variant={isOrder ? 'primary' : 'secondary'}
+                size={isOrder ? 'lg' : 'md'}
+                icon={<ShoppingBag className="size-5" />}
+                fullWidth
+            >
+                {t('Create order')}
+            </LinkButton>
+            {isOrder && conversation.total !== null && (
+                <p className="text-center text-footnote text-fg-3">
+                    {t('Filled in from the chat: :items, :total', { items: t(':count items', { count: conversation.items.length }), total: formatGel(conversation.total, locale) })}
+                </p>
             )}
         </div>
     );

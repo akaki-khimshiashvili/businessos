@@ -202,3 +202,27 @@ it('deletes the old photo when it is removed', function () {
     expect($product->fresh()->image_path)->toBeNull();
     Storage::disk('local')->assertMissing($path);
 });
+
+it('counts and filters products that run low or are sold out, with stock per size', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, function () use ($shop) {
+        Product::factory()->withVariants(['S', 'M'], stock: 5)->create(['shop_id' => $shop->id, 'name' => 'ა ბევრი']);
+        Product::factory()->withVariants(['M'], stock: 2)->create(['shop_id' => $shop->id, 'name' => 'ბ ცოტა']);
+        Product::factory()->withVariants(['L'], stock: 0)->create(['shop_id' => $shop->id, 'name' => 'გ არ არის']);
+        // Hidden products are not on sale, so their stock is never "low" or "out".
+        Product::factory()->inactive()->withVariants(['L'], stock: 0)->create(['shop_id' => $shop->id, 'name' => 'დ დამალული']);
+    });
+
+    $this->actingAs($owner)->get('/products')->assertInertia(fn (Assert $page) => $page
+        ->where('counts', ['all' => 4, 'low' => 1, 'out' => 1])
+        ->where('products.data.0.variants.0.label', fn (string $label): bool => str_starts_with($label, 'S'))
+        ->where('products.data.0.variants.0.stock', 5));
+
+    $this->actingAs($owner)->get('/products?stock=low')->assertInertia(fn (Assert $page) => $page
+        ->has('products.data', 1)
+        ->where('products.data.0.name', 'ბ ცოტა'));
+
+    $this->actingAs($owner)->get('/products?stock=out')->assertInertia(fn (Assert $page) => $page
+        ->has('products.data', 1)
+        ->where('products.data.0.name', 'გ არ არის'));
+});

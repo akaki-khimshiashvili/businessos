@@ -20,6 +20,7 @@ import { EmptyState } from '@/Components/ui/EmptyState';
 import { GLOSS, GlossIcon, ToneDot, type GlossTone } from '@/Components/ui/Glass';
 import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
+import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
 import { formatGel } from '@/lib/money';
 import type { NotificationBroadcast } from '@/types/global';
@@ -387,6 +388,8 @@ function RiskNote() {
 /** Orders: the amount is the headline number, and the footer says plainly whether it can go out. */
 function OrderCard({ conversation }: { conversation: ChatCardData }) {
     const t = useT();
+    const catalog = useCatalog();
+    const missingLabel = (field: MissingField) => (field === "size" ? catalog.first : field === "color" ? catalog.second : t(MISSING_LABELS[field]));
     const locale = useLocale();
     const missing = conversation.missing ?? [];
 
@@ -405,7 +408,7 @@ function OrderCard({ conversation }: { conversation: ChatCardData }) {
                         <span className="text-footnote font-semibold text-warning">{t('Still needed')}</span>
                         {missing.map((field) => (
                             <span key={field} className="inline-flex h-7 items-center rounded-full bg-warning-soft px-2.5 text-footnote font-medium text-fg">
-                                {t(MISSING_LABELS[field])}
+                                {missingLabel(field)}
                             </span>
                         ))}
                     </>

@@ -184,3 +184,19 @@ it('keeps staff out of imports', function () {
     $this->actingAs($staff)->get("/products/import/{$import->id}")->assertForbidden();
     $this->actingAs($staff)->put("/products/import/{$import->id}", ['mapping' => $import->mapping])->assertForbidden();
 });
+
+it('recognises the columns of our template for any kind of shop, and the shop’s own option names', function () {
+    [$owner, $shop] = ownerWithShop();
+    $shop->update(['settings' => ['type' => 'cosmetics']]);
+
+    // The template's header row for a cosmetics shop (volume and shade instead of size and color).
+    $import = uploadImport($this, $owner, "სახელი,არტიკული,მოცულობა,ელფერი,მარაგი,ფასი,თვითღირებულება\nსახის კრემი,CR-05,50 ml,,8,45,20\n");
+
+    expect($import->mapping)->toMatchArray(['name' => 0, 'sku' => 1, 'size' => 2, 'color' => 3, 'stock' => 4, 'sell_price' => 5, 'cost_price' => 6]);
+
+    // An owner who calls the first option "ფორმატი" gets that column picked too.
+    $shop->update(['settings' => ['type' => 'other', 'option_labels' => ['ფორმატი', null]]]);
+    $custom = uploadImport($this, $owner, "სახელი,ფორმატი,მარაგი\nკალენდარი,A4,10\n");
+
+    expect($custom->mapping)->toMatchArray(['name' => 0, 'size' => 1, 'stock' => 2]);
+});

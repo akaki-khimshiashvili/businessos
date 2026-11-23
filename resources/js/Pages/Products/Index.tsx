@@ -1,14 +1,17 @@
-import { InfiniteScroll, Link, router } from "@inertiajs/react";
-import { FileSpreadsheet, Package, Plus, SearchX } from "lucide-react";
+import { InfiniteScroll, Link, router, usePage } from "@inertiajs/react";
+import { Boxes, ChevronRight, FileSpreadsheet, Package, PackageMinus, PackageX, Plus, SearchX, Store, type LucideIcon } from "lucide-react";
+import type { CSSProperties } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { SearchField } from "@/Components/SearchField";
 import { Badge } from "@/Components/ui/Badge";
 import { LinkButton } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
+import { GLOSS, type GlossTone } from "@/Components/ui/Glass";
 import { Spinner } from "@/Components/ui/Spinner";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
 import { formatGel } from "@/lib/money";
+import { useCatalog } from "@/lib/catalog";
 
 export interface ProductListItem {
     id: number;
@@ -20,53 +23,61 @@ export interface ProductListItem {
     lowStock: boolean;
     sizes: string[];
     colorCount: number;
+    /** Every size/color with what is left of it. */
+    variants: { id: number; label: string; stock: number }[];
     imageUrl: string | null;
     isActive: boolean;
 }
 
+type StockFilter = "low" | "out";
+
 interface Props {
     products: { data: ProductListItem[] };
-    filters: { q: string };
+    filters: { q: string; stock: StockFilter | null };
+    counts: { all: number; low: number; out: number };
+    total: number;
+    /** A size at or below this many counts as running low. */
+    lowThreshold: number;
     canImport: boolean;
     hasAnyProducts: boolean;
 }
 
-export default function ProductsIndex({
-    products,
-    filters,
-    canImport,
-    hasAnyProducts,
-}: Props) {
-    const t = useT();
 
-    const search = (q: string) => {
-        router.get(route("products.index"), q ? { q } : {}, {
-            preserveState: true,
-            preserveScroll: true,
-            replace: true,
-            // `reset` alone would reload only the list and leave `filters` stale.
-            only: ["products", "filters", "hasAnyProducts"],
-            reset: ["products"],
-        });
+
+
+/** Columns of the wide-screen rows: product · sizes · price · stock · arrow. */
+const COLUMNS = "md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_7.5rem_6.5rem_1.25rem] md:gap-4";
+
+export default function ProductsIndex({ products, filters, counts, total, lowThreshold, canImport, hasAnyProducts }: Props) {
+    const t = useT();
+    const catalog = useCatalog();
+    const { can } = usePage().props;
+
+    const visit = (next: Partial<Props["filters"]>) => {
+        const merged = { ...filters, ...next };
+
+        router.get(
+            route("products.index"),
+            { ...(merged.q ? { q: merged.q } : {}), ...(merged.stock ? { stock: merged.stock } : {}) },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                // `reset` alone would reload only the list and leave the filters stale.
+                only: ["products", "filters", "counts", "total", "hasAnyProducts"],
+                reset: ["products"],
+            },
+        );
     };
 
     const actions = (
         <>
             {canImport && (
-                <LinkButton
-                    href={route("products.import.create")}
-                    variant="secondary"
-                    size="sm"
-                    icon={<FileSpreadsheet className="size-4" />}
-                >
+                <LinkButton href={route("products.import.create")} variant="secondary" size="sm" icon={<FileSpreadsheet className="size-4" />}>
                     <span className="max-sm:sr-only">{t("Import")}</span>
                 </LinkButton>
             )}
-            <LinkButton
-                href={route("products.create")}
-                size="sm"
-                icon={<Plus className="size-4" strokeWidth={2.5} />}
-            >
+            <LinkButton href={route("products.create")} size="sm" icon={<Plus className="size-4" strokeWidth={2.5} />}>
                 {t("Add")}
             </LinkButton>
         </>
@@ -79,25 +90,14 @@ export default function ProductsIndex({
                 <EmptyState
                     icon={<Package />}
                     title={t("No products yet")}
-                    description={t(
-                        "Add products with sizes, colors and stock, or import them from Excel.",
-                    )}
+                    description={t("Add products with sizes, colors and stock, or import them from Excel.")}
                     action={
                         <div className="flex flex-col items-center gap-3 sm:flex-row">
-                            <LinkButton
-                                href={route("products.create")}
-                                icon={<Plus className="size-4.5" />}
-                            >
+                            <LinkButton href={route("products.create")} icon={<Plus className="size-4.5" />}>
                                 {t("Add product")}
                             </LinkButton>
                             {canImport && (
-                                <LinkButton
-                                    href={route("products.import.create")}
-                                    variant="secondary"
-                                    icon={
-                                        <FileSpreadsheet className="size-4.5" />
-                                    }
-                                >
+                                <LinkButton href={route("products.import.create")} variant="secondary" icon={<FileSpreadsheet className="size-4.5" />}>
                                     {t("Import from Excel")}
                                 </LinkButton>
                             )}
@@ -108,94 +108,200 @@ export default function ProductsIndex({
         );
     }
 
+    const showsCost = products.data.some((product) => product.costPrice !== null);
+
     return (
-        <>
+        <div className="mx-auto w-full max-w-6xl">
             <PageHeader title={t("Products")} actions={actions} />
 
-            <SearchField
-                value={filters.q}
-                onSearch={search}
-                placeholder={t("Search by name or SKU")}
-                className="mb-5 lg:max-w-xl"
-            />
+            {/* Stock at a glance; each tile filters the list (tap again to show everything). */}
+            <div className="mb-4 grid grid-cols-3 gap-2.5">
+                <StockTile icon={Boxes} tone="steel" label={t("All products")} count={counts.all} selected={filters.stock === null} onClick={() => visit({ stock: null })} />
+                <StockTile
+                    icon={PackageMinus}
+                    tone="amber"
+                    label={t("Running low")}
+                    count={counts.low}
+                    selected={filters.stock === "low"}
+                    alert={counts.low > 0}
+                    onClick={() => visit({ stock: filters.stock === "low" ? null : "low" })}
+                />
+                <StockTile
+                    icon={PackageX}
+                    tone="rose"
+                    label={t("Out of stock")}
+                    count={counts.out}
+                    selected={filters.stock === "out"}
+                    alert={counts.out > 0}
+                    onClick={() => visit({ stock: filters.stock === "out" ? null : "out" })}
+                />
+            </div>
+
+            {!catalog.typeChosen && can.manageShop && (
+                <Link
+                    href={route("settings.shop")}
+                    className="pressable mb-4 flex items-center gap-3 rounded-2xl bg-accent-soft p-4 transition-colors hover:bg-accent-soft/70"
+                >
+                    <Store className="size-5 shrink-0 text-accent" aria-hidden="true" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-callout font-semibold text-fg">{t("What do you sell?")}</span>
+                        <span className="text-footnote text-fg-2">
+                            {t("Pick it once so products and orders use the right words: size for clothes, volume for cosmetics, weight for food.")}
+                        </span>
+                    </span>
+                    <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden="true" />
+                </Link>
+            )}
+
+            <SearchField value={filters.q} onSearch={(q) => visit({ q })} placeholder={t("Search by name or SKU")} className="mb-4 lg:max-w-md" />
 
             {products.data.length === 0 ? (
                 <EmptyState
                     icon={<SearchX />}
                     title={t("Nothing found")}
-                    description={t("No products match “:q”.", { q: filters.q })}
+                    description={filters.q ? t("No products match “:q”.", { q: filters.q }) : t("No products here right now.")}
                 />
             ) : (
-                <InfiniteScroll
-                    data="products"
-                    buffer={400}
-                    className="overflow-hidden rounded-2xl bg-surface shadow-card lg:overflow-visible lg:rounded-none lg:bg-transparent lg:shadow-none"
-                    itemsElement="#product-rows"
-                    loading={() => (
-                        <div className="flex justify-center border-t border-separator py-4 text-fg-3">
-                            <Spinner />
-                        </div>
-                    )}
-                >
-                    <ul
-                        id="product-rows"
-                        className="[&>*+*]:border-t [&>*+*]:border-separator lg:grid lg:grid-cols-2 lg:gap-3 lg:[&>*+*]:border-t-0 2xl:grid-cols-3"
+                <div className="overflow-hidden rounded-3xl bg-surface shadow-card">
+                    <div aria-hidden="true" className={cn("hidden border-b border-separator px-5 py-2.5 text-caption font-semibold text-fg-3", COLUMNS)}>
+                        <span className="pl-15">{t("Product")}</span>
+                        <span>{t(":options and stock", { options: catalog.both })}</span>
+                        <span className="text-right">{t("Price")}</span>
+                        <span className="text-right">{t("In stock")}</span>
+                        <span />
+                    </div>
+                    <InfiniteScroll
+                        data="products"
+                        buffer={400}
+                        itemsElement="#product-rows"
+                        loading={() => (
+                            <div className="flex justify-center border-t border-separator py-4 text-fg-3">
+                                <Spinner />
+                            </div>
+                        )}
                     >
-                        {products.data.map((product) => (
-                            <ProductRow key={product.id} product={product} />
-                        ))}
-                    </ul>
-                </InfiniteScroll>
+                        <ul id="product-rows" className="[&>*+*]:border-t [&>*+*]:border-separator">
+                            {products.data.map((product) => (
+                                <ProductRow key={product.id} product={product} showsCost={showsCost} lowThreshold={lowThreshold} />
+                            ))}
+                        </ul>
+                    </InfiniteScroll>
+                </div>
             )}
-        </>
+
+            {products.data.length > 0 && (
+                <p className="mt-3 px-1 text-footnote text-fg-3 tabular-nums">{t("Showing :shown of :total", { shown: products.data.length, total })}</p>
+            )}
+        </div>
     );
 }
 
-function ProductRow({ product }: { product: ProductListItem }) {
+function StockTile({
+    icon: Icon,
+    tone,
+    label,
+    count,
+    selected,
+    alert = false,
+    onClick,
+}: {
+    icon: LucideIcon;
+    tone: GlossTone;
+    label: string;
+    count: number;
+    selected: boolean;
+    alert?: boolean;
+    onClick: () => void;
+}) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-pressed={selected}
+            style={{ "--tone": GLOSS[tone] } as CSSProperties}
+            className={cn(
+                "pressable flex min-w-0 flex-col gap-2 rounded-3xl bg-surface p-3.5 text-left shadow-card ring-inset transition-shadow duration-150 sm:flex-row sm:items-center sm:gap-3 sm:p-4",
+                selected ? "ring-2 ring-(--tone)" : "hover:ring-1 hover:ring-separator",
+            )}
+        >
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
+                <Icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
+            </span>
+            <span className="flex min-w-0 flex-col">
+                <span className={cn("text-title leading-tight tabular-nums", alert ? "text-(--tone)" : "text-fg")}>{count}</span>
+                <span className="truncate text-footnote font-semibold text-fg-2">{label}</span>
+            </span>
+        </button>
+    );
+}
+
+function ProductRow({ product, showsCost, lowThreshold }: { product: ProductListItem; showsCost: boolean; lowThreshold: number }) {
     const t = useT();
     const locale = useLocale();
-
-    const detail = [
-        product.sizes.length > 0 ? product.sizes.join(" · ") : null,
-        product.colorCount > 1
-            ? t(":count colors", { count: product.colorCount })
-            : null,
-        product.sku,
-    ]
-        .filter(Boolean)
-        .join("  ·  ");
+    const margin = product.costPrice !== null && product.sellPrice > 0 ? Math.round(((product.sellPrice - product.costPrice) / product.sellPrice) * 100) : null;
+    // Products without sizes or colors have one blank variant: no chips, just the total.
+    const chips = product.variants.filter((variant) => variant.label !== "");
 
     return (
-        <li className="lg:overflow-hidden lg:rounded-2xl lg:bg-surface lg:shadow-card">
+        <li className="enter-fade">
             <Link
                 href={route("products.edit", product.id)}
                 className={cn(
-                    "flex min-h-[4.5rem] items-center gap-3 px-4 py-3 lg:min-h-24 lg:px-5 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2",
+                    "flex flex-col gap-2.5 px-4 py-3.5 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2 md:items-center md:px-5",
+                    COLUMNS,
                     !product.isActive && "opacity-60",
                 )}
             >
-                <ProductThumb url={product.imageUrl} name={product.name} />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex items-center gap-2">
-                        <span className="truncate text-callout font-medium text-fg">
-                            {product.name}
+                <span className="flex min-w-0 items-center gap-3">
+                    <ProductThumb url={product.imageUrl} name={product.name} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="flex min-w-0 items-center gap-2">
+                            <span className="truncate text-callout font-semibold text-fg">{product.name}</span>
+                            {!product.isActive && <Badge>{t("Hidden")}</Badge>}
                         </span>
-                        {!product.isActive && <Badge>{t("Hidden")}</Badge>}
+                        <span className="truncate text-footnote text-fg-3">{product.sku ?? t("No SKU")}</span>
                     </span>
-                    {detail && (
-                        <span className="truncate text-footnote text-fg-3">
-                            {detail}
-                        </span>
-                    )}
+                    {/* Phones: price and total on the right of the name. */}
+                    <span className="flex shrink-0 flex-col items-end gap-1 md:hidden">
+                        <span className="text-callout font-semibold text-fg tabular-nums">{formatGel(product.sellPrice, locale)}</span>
+                        <StockBadge stock={product.stock} low={product.lowStock} />
+                    </span>
                 </span>
-                <span className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="text-callout font-semibold text-fg tabular-nums">
-                        {formatGel(product.sellPrice, locale)}
-                    </span>
+
+                <span className="flex min-w-0 flex-wrap gap-1.5">
+                    {chips.length === 0 ? (
+                        <span className="hidden text-footnote text-fg-3 md:inline">{t("No options")}</span>
+                    ) : (
+                        chips.slice(0, 8).map((variant) => <VariantChip key={variant.id} label={variant.label} stock={variant.stock} lowThreshold={lowThreshold} />)
+                    )}
+                    {chips.length > 8 && <span className="self-center text-caption text-fg-3">+{chips.length - 8}</span>}
+                </span>
+
+                <span className="hidden flex-col items-end md:flex">
+                    <span className="text-callout font-semibold text-fg tabular-nums">{formatGel(product.sellPrice, locale)}</span>
+                    {showsCost && margin !== null && <span className="text-caption text-fg-3 tabular-nums">{t(":percent% margin", { percent: margin })}</span>}
+                </span>
+
+                <span className="hidden justify-end md:flex">
                     <StockBadge stock={product.stock} low={product.lowStock} />
                 </span>
+
+                <ChevronRight className="hidden size-5 text-fg-3 md:block" aria-hidden="true" />
             </Link>
         </li>
+    );
+}
+
+/** "M 3": a size and what is left of it; amber when running low, struck through and red when gone. */
+function VariantChip({ label, stock, lowThreshold }: { label: string; stock: number; lowThreshold: number }) {
+    const t = useT();
+    const tone = stock <= 0 ? "bg-danger-soft text-danger" : stock <= lowThreshold ? "bg-warning-soft text-warning" : "bg-surface-2 text-fg-2";
+
+    return (
+        <span className={cn("inline-flex h-6 items-center gap-1 rounded-lg px-2 text-caption font-semibold", tone)} title={t(":label: :count in stock", { label, count: stock })}>
+            <span className={cn("max-w-28 truncate", stock <= 0 && "line-through decoration-1")}>{label}</span>
+            <span className="tabular-nums opacity-80">{stock}</span>
+        </span>
     );
 }
 
@@ -206,37 +312,14 @@ export function StockBadge({ stock, low }: { stock: number; low: boolean }) {
         return <Badge tone="danger">{t("Out of stock")}</Badge>;
     }
 
-    return (
-        <Badge tone={low ? "warning" : "neutral"}>
-            {t(":count in stock", { count: stock })}
-        </Badge>
-    );
+    return <Badge tone={low ? "warning" : "neutral"}>{t(":count in stock", { count: stock })}</Badge>;
 }
 
-export function ProductThumb({
-    url,
-    name,
-    className,
-}: {
-    url: string | null;
-    name: string;
-    className?: string;
-}) {
+export function ProductThumb({ url, name, className }: { url: string | null; name: string; className?: string }) {
     return (
-        <span
-            className={cn(
-                "flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-fg-3",
-                className,
-            )}
-        >
+        <span className={cn("flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-fg-3", className)}>
             {url ? (
-                <img
-                    src={url}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="size-full object-cover"
-                />
+                <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
             ) : (
                 <span className="text-headline text-fg-3" aria-hidden="true">
                     {name.slice(0, 1)}

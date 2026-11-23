@@ -17,8 +17,11 @@ import {
     Undo2,
     Wallet,
     Zap,
+    type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useReducedMotion } from "motion/react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { StatusDot } from "@/Components/orders/shared";
 import {
     RevenueChart,
     type RevenuePoint,
@@ -27,6 +30,7 @@ import { PageHeader } from "@/Components/PageHeader";
 import { LinkButton } from "@/Components/ui/Button";
 import {
     Ambient,
+    GLOSS,
     GlassPanel,
     GlossIcon,
     PanelHeader,
@@ -139,7 +143,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
         report.range === "year" ? t("Revenue by month") : t("Revenue by day");
 
     return (
-        <>
+        <div className="mx-auto w-full max-w-6xl">
             <Ambient />
             <PageHeader
                 title={t("Money")}
@@ -156,7 +160,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
             />
 
             {/* Period controls: one row, above everything they filter. */}
-            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="glass rounded-2xl p-1 sm:w-80">
                     <SegmentedControl<Range>
                         label={t("Period")}
@@ -191,383 +195,259 @@ export default function MoneyIndex({ report }: { report: Report }) {
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-12">
-                {/* Hero: profit, and how it is made. */}
-                <GlassPanel className="col-span-2 lg:row-span-2 xl:col-span-4">
-                    <div className="flex items-center gap-4">
-                        <GlossIcon tone="green" size="lg">
-                            <Wallet />
-                        </GlossIcon>
-                        <div className="min-w-0">
-                            <p className="text-callout text-fg-2">
-                                {t("Profit")}
-                            </p>
-                            <Delta
-                                current={summary.profit}
-                                previous={previous.profit}
-                                caption={previousLabel}
-                            />
-                        </div>
-                    </div>
-                    <p
-                        className={cn(
-                            "mt-4 text-[2.75rem] leading-none font-bold tracking-[-0.03em] tabular-nums xl:text-5xl",
-                            summary.profit < 0 ? "text-danger" : "text-fg",
-                        )}
-                    >
-                        {gel(summary.profit)}
-                    </p>
+            <SectionNav />
 
-                    {margin !== null && (
-                        <div className="mt-5">
-                            <div className="flex justify-between text-footnote">
-                                <span className="text-fg-2">
-                                    {t("Profit margin")}
-                                </span>
-                                <span className="font-semibold text-fg tabular-nums">
-                                    {margin}%
-                                </span>
+            <div className="flex flex-col gap-10">
+                {/* 1. Overview: is the shop making money, and how. */}
+                <Section id="overview">
+                    <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
+                        <GlassPanel className="lg:row-span-2">
+                            <div className="flex items-center gap-4">
+                                <GlossIcon tone="green" size="lg">
+                                    <Wallet />
+                                </GlossIcon>
+                                <div className="min-w-0">
+                                    <p className="text-callout text-fg-2">{t("Profit")}</p>
+                                    <Delta current={summary.profit} previous={previous.profit} caption={previousLabel} />
+                                </div>
                             </div>
-                            <div className="glass-well mt-1.5 h-2 overflow-hidden rounded-full">
-                                <div
-                                    className="h-full rounded-full bg-success"
-                                    style={{
-                                        width: `${Math.min(100, Math.max(0, margin))}%`,
-                                    }}
-                                />
-                            </div>
-                        </div>
-                    )}
-
-                    {report.isCurrent && (
-                        <div className="mt-5">
-                            <div className="flex items-center gap-2">
-                                <Zap
-                                    className="size-4 text-fg-3"
-                                    aria-hidden="true"
-                                />
-                                <h3 className="text-footnote font-semibold text-fg-2">
-                                    {t("Right now")}
-                                </h3>
-                            </div>
-                            <div className="mt-2 flex items-baseline justify-between gap-3">
-                                <p className="text-title text-fg tabular-nums">
-                                    {gel(report.today.revenue)}
-                                </p>
-                                <p className="text-footnote text-fg-2">
-                                    {t("Today")} ·{" "}
-                                    {t(":count new orders", {
-                                        count: report.today.orders,
-                                    })}
-                                </p>
-                            </div>
-                            <ul
-                                className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
-                                aria-label={t("Open orders")}
+                            <p
+                                className={cn(
+                                    "mt-4 text-[2.75rem] leading-none font-bold tracking-[-0.03em] tabular-nums xl:text-5xl",
+                                    summary.profit < 0 ? "text-danger" : "text-fg",
+                                )}
                             >
-                                <PipelineChip
-                                    label={t("New")}
-                                    value={report.pipeline.new}
-                                />
-                                <PipelineChip
-                                    label={t("Confirmed")}
-                                    value={report.pipeline.confirmed}
-                                />
-                                <PipelineChip
-                                    label={t("Packed")}
-                                    value={report.pipeline.packed}
-                                />
-                                <PipelineChip
-                                    label={t("Sent")}
-                                    value={report.pipeline.sent}
-                                />
-                            </ul>
-                        </div>
-                    )}
-
-                    {/* Pushes the breakdown to the bottom on tall layouts, but never closer than 1.25rem. */}
-                    <div className="min-h-5 flex-1" aria-hidden="true" />
-                    <dl className="glass-well flex flex-col gap-2.5 rounded-2xl p-4 text-callout">
-                        <BreakdownRow
-                            label={t("Revenue")}
-                            value={gel(summary.revenue)}
-                        />
-                        <BreakdownRow
-                            label={t("Product cost")}
-                            value={`− ${gel(summary.productCost)}`}
-                            muted
-                        />
-                        <BreakdownRow
-                            label={t("Returns (lost delivery)")}
-                            value={`− ${gel(summary.returns)}`}
-                            muted
-                        />
-                        <BreakdownRow
-                            label={
-                                <Link
-                                    href={route("money.expenses")}
-                                    className="text-accent hover:underline"
-                                >
-                                    {t("Expenses")}
-                                </Link>
-                            }
-                            value={`− ${gel(summary.expenses)}`}
-                            muted
-                        />
-                        <div className="border-t border-separator pt-2.5">
-                            <BreakdownRow
-                                label={
-                                    <span className="font-semibold text-fg">
-                                        {t("Profit")}
-                                    </span>
-                                }
-                                value={
-                                    <span className="font-semibold">
-                                        {gel(summary.profit)}
-                                    </span>
-                                }
-                            />
-                        </div>
-                    </dl>
-                </GlassPanel>
-
-                <StatTile
-                    tone="steel"
-                    icon={<TrendingUp />}
-                    label={t("Revenue")}
-                    value={formatGel(summary.revenue, locale, { whole: true })}
-                    footer={
-                        <Delta
-                            current={summary.revenue}
-                            previous={previous.revenue}
-                            compact
-                        />
-                    }
-                />
-                <StatTile
-                    tone="blue"
-                    icon={<ShoppingBag />}
-                    label={t("Orders")}
-                    value={String(summary.orders)}
-                    footer={
-                        <Delta
-                            current={summary.orders}
-                            previous={previous.orders}
-                            compact
-                        />
-                    }
-                />
-                <StatTile
-                    tone="amber"
-                    icon={<Receipt />}
-                    label={t("Average order")}
-                    value={formatGel(summary.averageOrder, locale, {
-                        whole: true,
-                    })}
-                    footer={
-                        <p className="text-footnote text-fg-3">
-                            {t(":count delivered", {
-                                count: summary.delivered,
-                            })}
-                        </p>
-                    }
-                />
-                <StatTile
-                    tone="rose"
-                    icon={<Undo2 />}
-                    label={t("Returns")}
-                    value={`${summary.returnRate.toLocaleString(locale === "ka" ? "ka-GE" : "en-US")}%`}
-                    valueTone={
-                        summary.returnRate >= 15 ? "text-warning" : undefined
-                    }
-                    footer={
-                        <p className="text-footnote text-fg-3">
-                            {t(":count returned, :cancelled cancelled", {
-                                count: summary.returned,
-                                cancelled: summary.cancelled,
-                            })}
-                        </p>
-                    }
-                />
-
-                <GlassPanel className="col-span-2 lg:col-span-4 xl:col-span-8">
-                    <PanelHeader
-                        tone="steel"
-                        icon={<BarChart3 />}
-                        title={chartTitle}
-                    />
-                    <div className="mt-4">
-                        <RevenueChart
-                            key={`${report.range}-${report.offset}`}
-                            points={report.series}
-                            periodLabel={report.label}
-                        />
-                    </div>
-                </GlassPanel>
-
-                <GlassPanel className="col-span-2 xl:col-span-4">
-                    <PanelHeader
-                        tone="green"
-                        icon={<Truck />}
-                        title={t("Cash on delivery")}
-                    />
-                    <p className="mt-4 text-footnote text-fg-3">
-                        {t("Still with couriers")}
-                    </p>
-                    <p className="text-title text-fg tabular-nums">
-                        {gel(report.cod.withCouriers)}
-                    </p>
-                    <p className="text-footnote text-fg-2">
-                        {t("from :count delivered orders", {
-                            count: report.cod.withCouriersOrders,
-                        })}
-                    </p>
-                    <div className="glass-well mt-4 grid grid-cols-2 gap-3 rounded-2xl p-3">
-                        <div>
-                            <p className="text-footnote text-fg-3">
-                                {t("In parcels on the way")}
+                                {gel(summary.profit)}
                             </p>
-                            <p className="text-callout font-semibold text-fg tabular-nums">
-                                {gel(report.cod.inTransit)}
-                            </p>
-                        </div>
-                        <div>
-                            <p className="text-footnote text-fg-3">
-                                {t("Received this period")}
-                            </p>
-                            <p className="text-callout font-semibold text-fg tabular-nums">
-                                {gel(report.cod.receivedInPeriod)}
-                            </p>
-                        </div>
-                    </div>
-                </GlassPanel>
 
-                <TurnoverTile
-                    turnover={report.turnover}
-                    className="xl:col-span-4"
-                />
-
-                <GlassPanel className="col-span-2 xl:col-span-4">
-                    <PanelHeader
-                        tone="amber"
-                        icon={<Clock />}
-                        title={t("Fixed costs")}
-                        trailing={
-                            <Link
-                                href={route("money.expenses")}
-                                className="text-footnote font-medium text-accent hover:underline"
-                            >
-                                {t("Manage")}
-                            </Link>
-                        }
-                    />
-                    <p className="mt-4 text-title text-fg tabular-nums">
-                        {gel(report.fixedCosts.monthly)}
-                        <span className="text-callout font-normal text-fg-3">
-                            {" "}
-                            / {t("month")}
-                        </span>
-                    </p>
-                    {report.fixedCosts.next ? (
-                        <NextPayment next={report.fixedCosts.next} />
-                    ) : (
-                        <p className="mt-2 text-footnote text-fg-3">
-                            {t(
-                                "Add rent, salaries or ads to see what is due next.",
+                            {margin !== null && (
+                                <div className="mt-5">
+                                    <div className="flex justify-between text-footnote">
+                                        <span className="text-fg-2">{t("Profit margin")}</span>
+                                        <span className="font-semibold text-fg tabular-nums">{margin}%</span>
+                                    </div>
+                                    <div className="glass-well mt-1.5 h-2 overflow-hidden rounded-full">
+                                        <div className="h-full rounded-full bg-success" style={{ width: `${Math.min(100, Math.max(0, margin))}%` }} />
+                                    </div>
+                                </div>
                             )}
-                        </p>
-                    )}
-                </GlassPanel>
 
-                <GlassPanel className="col-span-2 xl:col-span-4">
-                    <PanelHeader
-                        tone="blue"
-                        icon={<PieChart />}
-                        title={t("Orders by channel")}
-                    />
-                    <HBars
-                        className="mt-5"
-                        rows={report.channels.map((row) => ({
-                            key: row.channel,
-                            label: t(CHANNEL_LABELS[row.channel]),
-                            value: row.orders,
-                            display: String(row.orders),
-                            detail: gel(row.revenue),
-                        }))}
-                        empty={t("No orders in this period.")}
-                    />
-                </GlassPanel>
+                            {/* Pushes the breakdown to the bottom on tall layouts, but never closer than 1.25rem. */}
+                            <div className="min-h-5 flex-1" aria-hidden="true" />
+                            <dl className="glass-well flex flex-col gap-2.5 rounded-2xl p-4 text-callout">
+                                <BreakdownRow label={t("Revenue")} value={gel(summary.revenue)} />
+                                <BreakdownRow label={t("Product cost")} value={`− ${gel(summary.productCost)}`} muted />
+                                <BreakdownRow label={t("Returns (lost delivery)")} value={`− ${gel(summary.returns)}`} muted />
+                                <BreakdownRow
+                                    label={
+                                        <Link href={route("money.expenses")} className="text-accent hover:underline">
+                                            {t("Expenses")}
+                                        </Link>
+                                    }
+                                    value={`− ${gel(summary.expenses)}`}
+                                    muted
+                                />
+                                <div className="border-t border-separator pt-2.5">
+                                    <BreakdownRow
+                                        label={<span className="font-semibold text-fg">{t("Profit")}</span>}
+                                        value={<span className="font-semibold">{gel(summary.profit)}</span>}
+                                    />
+                                </div>
+                            </dl>
+                        </GlassPanel>
 
-                <GlassPanel className="col-span-2 xl:col-span-4">
-                    <PanelHeader
-                        tone="amber"
-                        icon={<Trophy />}
-                        title={t("Best sellers by profit")}
-                    />
-                    {report.topProducts.length === 0 ? (
-                        <p className="mt-5 text-footnote text-fg-3">
-                            {t("Nothing delivered in this period.")}
-                        </p>
-                    ) : (
-                        <ol className="mt-3 flex flex-col">
-                            {report.topProducts.map((product, index) => (
-                                <li
-                                    key={product.name}
-                                    className="flex items-center gap-3 border-t border-separator py-2.5 first:border-t-0"
+                        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-2 xl:grid-cols-4">
+                            <StatTile
+                                tone="steel"
+                                icon={<TrendingUp />}
+                                label={t("Revenue")}
+                                value={formatGel(summary.revenue, locale, { whole: true })}
+                                footer={<Delta current={summary.revenue} previous={previous.revenue} compact />}
+                            />
+                            <StatTile
+                                tone="blue"
+                                icon={<ShoppingBag />}
+                                label={t("Orders")}
+                                value={String(summary.orders)}
+                                footer={<Delta current={summary.orders} previous={previous.orders} compact />}
+                            />
+                            <StatTile
+                                tone="amber"
+                                icon={<Receipt />}
+                                label={t("Average order")}
+                                value={formatGel(summary.averageOrder, locale, { whole: true })}
+                                footer={<p className="text-footnote text-fg-3">{t(":count delivered", { count: summary.delivered })}</p>}
+                            />
+                            <StatTile
+                                tone="rose"
+                                icon={<Undo2 />}
+                                label={t("Returns")}
+                                value={`${summary.returnRate.toLocaleString(locale === "ka" ? "ka-GE" : "en-US")}%`}
+                                valueTone={summary.returnRate >= 15 ? "text-warning" : undefined}
+                                footer={
+                                    <p className="text-footnote text-fg-3">
+                                        {t(":count returned, :cancelled cancelled", { count: summary.returned, cancelled: summary.cancelled })}
+                                    </p>
+                                }
+                            />
+                        </div>
+
+                        <GlassPanel className="lg:col-span-2">
+                            <PanelHeader tone="steel" icon={<BarChart3 />} title={chartTitle} />
+                            <div className="mt-4">
+                                <RevenueChart key={`${report.range}-${report.offset}`} points={report.series} periodLabel={report.label} />
+                            </div>
+                        </GlassPanel>
+                    </div>
+                </Section>
+
+                {/* 2. Cash and orders: what is happening right now and where the cash is. */}
+                <Section id="cash">
+                    <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
+                        <GlassPanel>
+                            <PanelHeader tone="blue" icon={<Zap />} title={t("Right now")} />
+                            {report.isCurrent && (
+                                <div className="mt-4 flex items-baseline justify-between gap-3">
+                                    <p className="text-title text-fg tabular-nums">{gel(report.today.revenue)}</p>
+                                    <p className="text-footnote text-fg-2">
+                                        {t("Today")} · {t(":count new orders", { count: report.today.orders })}
+                                    </p>
+                                </div>
+                            )}
+                            <p className="mt-4 text-footnote text-fg-3">{t("Open orders")}</p>
+                            <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={t("Open orders")}>
+                                <PipelineChip status="new" label={t("New")} value={report.pipeline.new} />
+                                <PipelineChip status="confirmed" label={t("Confirmed")} value={report.pipeline.confirmed} />
+                                <PipelineChip status="packed" label={t("Packed")} value={report.pipeline.packed} />
+                                <PipelineChip status="sent" label={t("With courier")} value={report.pipeline.sent} />
+                            </ul>
+                        </GlassPanel>
+
+                        <GlassPanel>
+                            <PanelHeader tone="green" icon={<Truck />} title={t("Cash on delivery")} />
+                            <p className="mt-4 text-footnote text-fg-3">{t("Still with couriers")}</p>
+                            <p className="text-title text-fg tabular-nums">{gel(report.cod.withCouriers)}</p>
+                            <p className="text-footnote text-fg-2">{t("from :count delivered orders", { count: report.cod.withCouriersOrders })}</p>
+                            <div className="glass-well mt-4 grid grid-cols-2 gap-3 rounded-2xl p-3">
+                                <div>
+                                    <p className="text-footnote text-fg-3">{t("In parcels on the way")}</p>
+                                    <p className="text-callout font-semibold text-fg tabular-nums">{gel(report.cod.inTransit)}</p>
+                                </div>
+                                <div>
+                                    <p className="text-footnote text-fg-3">{t("Received this period")}</p>
+                                    <p className="text-callout font-semibold text-fg tabular-nums">{gel(report.cod.receivedInPeriod)}</p>
+                                </div>
+                            </div>
+                            {report.cod.withCouriersOrders > 0 && (
+                                <Link
+                                    href={route("orders.index", { status: "all", payment: "with_courier" })}
+                                    className="mt-3 inline-flex items-center gap-1 self-start text-footnote font-semibold text-accent hover:underline"
                                 >
-                                    <span className="glass-well flex size-7 shrink-0 items-center justify-center rounded-lg text-footnote font-semibold text-fg-2 tabular-nums">
-                                        {index + 1}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-callout text-fg">
-                                            {product.name}
-                                        </span>
-                                        <span className="text-footnote text-fg-3">
-                                            {t(
-                                                ":count sold · :amount revenue",
-                                                {
-                                                    count: product.qty,
-                                                    amount: gel(
-                                                        product.revenue,
-                                                    ),
-                                                },
-                                            )}
-                                        </span>
-                                    </span>
-                                    <span className="text-callout font-semibold text-fg tabular-nums">
-                                        {gel(product.profit)}
-                                    </span>
-                                </li>
-                            ))}
-                        </ol>
-                    )}
-                </GlassPanel>
+                                    {t("See these orders")}
+                                    <ChevronRight className="size-4" aria-hidden="true" />
+                                </Link>
+                            )}
+                        </GlassPanel>
+                    </div>
+                </Section>
 
-                <GlassPanel className="col-span-2 lg:col-span-4 xl:col-span-4">
-                    <PanelHeader
-                        tone="rose"
-                        icon={<Landmark />}
-                        title={t("Where the money went")}
-                    />
-                    <HBars
-                        className="mt-5"
-                        rows={report.expensesByCategory.map((row) => ({
-                            key: row.category,
-                            label: t(CATEGORIES[row.category].label),
-                            value: row.amount,
-                            display: gel(row.amount),
-                        }))}
-                        empty={t("No expenses in this period.")}
-                    />
-                </GlassPanel>
+                {/* 3. Sales: where orders come from and what sells. */}
+                <Section id="sales">
+                    <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
+                        <GlassPanel>
+                            <PanelHeader tone="blue" icon={<PieChart />} title={t("Orders by channel")} />
+                            <HBars
+                                className="mt-5"
+                                rows={report.channels.map((row) => ({
+                                    key: row.channel,
+                                    label: t(CHANNEL_LABELS[row.channel]),
+                                    value: row.orders,
+                                    display: String(row.orders),
+                                    detail: gel(row.revenue),
+                                }))}
+                                empty={t("No orders in this period.")}
+                            />
+                        </GlassPanel>
+
+                        <GlassPanel>
+                            <PanelHeader tone="amber" icon={<Trophy />} title={t("Best sellers by profit")} />
+                            {report.topProducts.length === 0 ? (
+                                <p className="mt-5 text-footnote text-fg-3">{t("Nothing delivered in this period.")}</p>
+                            ) : (
+                                <ol className="mt-3 flex flex-col">
+                                    {report.topProducts.map((product, index) => (
+                                        <li key={product.name} className="flex items-center gap-3 border-t border-separator py-2.5 first:border-t-0">
+                                            <span className="glass-well flex size-7 shrink-0 items-center justify-center rounded-lg text-footnote font-semibold text-fg-2 tabular-nums">
+                                                {index + 1}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block truncate text-callout text-fg">{product.name}</span>
+                                                <span className="text-footnote text-fg-3">
+                                                    {t(":count sold · :amount revenue", { count: product.qty, amount: gel(product.revenue) })}
+                                                </span>
+                                            </span>
+                                            <span className="text-callout font-semibold text-fg tabular-nums">{gel(product.profit)}</span>
+                                        </li>
+                                    ))}
+                                </ol>
+                            )}
+                        </GlassPanel>
+                    </div>
+                </Section>
+
+                {/* 4. Costs: what goes out every month and what was spent. */}
+                <Section id="costs">
+                    <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
+                        <GlassPanel>
+                            <PanelHeader
+                                tone="amber"
+                                icon={<Clock />}
+                                title={t("Fixed costs")}
+                                trailing={
+                                    <Link href={route("money.expenses")} className="text-footnote font-medium text-accent hover:underline">
+                                        {t("Manage")}
+                                    </Link>
+                                }
+                            />
+                            <p className="mt-4 text-title text-fg tabular-nums">
+                                {gel(report.fixedCosts.monthly)}
+                                <span className="text-callout font-normal text-fg-3"> / {t("month")}</span>
+                            </p>
+                            {report.fixedCosts.next ? (
+                                <NextPayment next={report.fixedCosts.next} />
+                            ) : (
+                                <p className="mt-2 text-footnote text-fg-3">{t("Add rent, salaries or ads to see what is due next.")}</p>
+                            )}
+                        </GlassPanel>
+
+                        <GlassPanel>
+                            <PanelHeader tone="rose" icon={<Landmark />} title={t("Where the money went")} />
+                            <HBars
+                                className="mt-5"
+                                rows={report.expensesByCategory.map((row) => ({
+                                    key: row.category,
+                                    label: t(CATEGORIES[row.category].label),
+                                    value: row.amount,
+                                    display: gel(row.amount),
+                                }))}
+                                empty={t("No expenses in this period.")}
+                            />
+                        </GlassPanel>
+                    </div>
+                </Section>
+
+                {/* 5. Tax: the yearly turnover limit of the 1% small-business status. */}
+                <Section id="tax">
+                    <TurnoverTile turnover={report.turnover} />
+                </Section>
             </div>
 
-            <p className="mt-6 px-1 text-footnote text-fg-3">
+            <p className="mt-8 px-1 text-footnote text-fg-3">
                 {t(
                     "Revenue counts orders on the day they were delivered. Profit = revenue − product cost − delivery lost on returns − expenses.",
                 )}
             </p>
-        </>
+        </div>
     );
 }
 
@@ -587,7 +467,7 @@ function StatTile({
     valueTone?: string;
 }) {
     return (
-        <GlassPanel className="justify-between gap-4 xl:col-span-2">
+        <GlassPanel className="justify-between gap-4">
             <div className="flex items-center gap-2.5">
                 <GlossIcon tone={tone} size="sm">
                     {icon}
@@ -680,14 +560,119 @@ function BreakdownRow({
     );
 }
 
-function PipelineChip({ label, value }: { label: string; value: number }) {
+/** An open-order count that opens those orders. */
+function PipelineChip({ status, label, value }: { status: "new" | "confirmed" | "packed" | "sent"; label: string; value: number }) {
     return (
-        <li className="glass-well flex flex-col rounded-xl px-3 py-2">
-            <span className="text-headline text-fg tabular-nums">{value}</span>
-            <span className="truncate text-caption text-fg-2" title={label}>
-                {label}
-            </span>
+        <li>
+            <Link
+                href={route("orders.index", { status })}
+                className="glass-well pressable flex flex-col rounded-xl px-3 py-2 transition-colors hover:bg-surface-2"
+            >
+                <span className="flex items-center gap-1.5">
+                    <StatusDot status={status} />
+                    <span className="text-headline text-fg tabular-nums">{value}</span>
+                </span>
+                <span className="truncate text-caption text-fg-2" title={label}>
+                    {label}
+                </span>
+            </Link>
         </li>
+    );
+}
+
+type SectionId = "overview" | "cash" | "sales" | "costs" | "tax";
+
+/** The page's chapters, in reading order. Each has its own color so a glance tells where you are. */
+const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon; tone: GlossTone }[] = [
+    { id: "overview", label: "Overview", hint: "Profit, revenue and orders for the period", icon: Wallet, tone: "green" },
+    { id: "cash", label: "Cash & orders", hint: "Open orders and cash still with couriers", icon: Truck, tone: "teal" },
+    { id: "sales", label: "Sales", hint: "Where orders come from and what sells", icon: TrendingUp, tone: "blue" },
+    { id: "costs", label: "Costs", hint: "Fixed costs and where the money went", icon: Receipt, tone: "rose" },
+    { id: "tax", label: "Tax", hint: "Yearly turnover against the 1% limit", icon: Landmark, tone: "steel" },
+];
+
+/** A chapter of the page: a colored heading, then its panels. */
+function Section({ id, children }: { id: SectionId; children: ReactNode }) {
+    const t = useT();
+    const meta = SECTIONS.find((section) => section.id === id) ?? SECTIONS[0];
+
+    return (
+        <section id={`money-${id}`} aria-labelledby={`money-${id}-title`} className="scroll-mt-36 lg:scroll-mt-24">
+            <div className="mb-3 flex items-center gap-3 px-1" style={{ "--tone": GLOSS[meta.tone] } as CSSProperties}>
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)">
+                    <meta.icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                    <h2 id={`money-${id}-title`} className="text-headline text-fg">
+                        {t(meta.label)}
+                    </h2>
+                    <p className="truncate text-footnote text-fg-3">{t(meta.hint)}</p>
+                </div>
+            </div>
+            {children}
+        </section>
+    );
+}
+
+/**
+ * Jump between the chapters. Stays at the top while scrolling and marks the chapter on screen.
+ * Five equal cells that never scroll sideways: icon over a short label on phones, side by side on wider screens.
+ */
+function SectionNav() {
+    const t = useT();
+    const reduceMotion = useReducedMotion();
+    const [current, setCurrent] = useState<SectionId>("overview");
+
+    useEffect(() => {
+        const nodes = SECTIONS.map((section) => document.getElementById(`money-${section.id}`)).filter((node): node is HTMLElement => node !== null);
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+
+                if (visible) {
+                    setCurrent(visible.target.id.replace("money-", "") as SectionId);
+                }
+            },
+            // The band just under the sticky bar decides which chapter counts as "on screen".
+            { rootMargin: "-25% 0px -60% 0px" },
+        );
+
+        nodes.forEach((node) => observer.observe(node));
+
+        return () => observer.disconnect();
+    }, []);
+
+    const jump = (id: SectionId) => {
+        setCurrent(id);
+        document.getElementById(`money-${id}`)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    };
+
+    return (
+        <nav aria-label={t("Sections")} className="sticky top-[calc(var(--safe-top,0px)+3rem)] z-20 mb-6 lg:top-4">
+            <div className="material grid grid-cols-5 gap-1 rounded-2xl border border-line p-1 shadow-card">
+                {SECTIONS.map((section) => {
+                    const active = section.id === current;
+
+                    return (
+                        <button
+                            key={section.id}
+                            type="button"
+                            onClick={() => jump(section.id)}
+                            aria-current={active ? "true" : undefined}
+                            style={{ "--tone": GLOSS[section.tone] } as CSSProperties}
+                            className={cn(
+                                "pressable flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-caption font-semibold transition-colors duration-150 sm:flex-row sm:gap-2 sm:py-2.5 sm:text-footnote",
+                                active ? "bg-surface text-fg shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-surface-3" : "text-fg-2 hover:bg-surface-2/70 hover:text-fg",
+                            )}
+                        >
+                            <section.icon className={cn("size-4.5 shrink-0", active ? "text-(--tone)" : "text-fg-3")} strokeWidth={2.2} aria-hidden="true" />
+                            <span className="max-w-full truncate">{t(section.label)}</span>
+                        </button>
+                    );
+                })}
+            </div>
+        </nav>
     );
 }
 

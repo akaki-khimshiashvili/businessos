@@ -9,23 +9,13 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Screens of the app shell. Orders get their real content in a later milestone.
+ * Simple screens of the app shell.
  */
 class AppPagesController extends Controller
 {
     public function home(): RedirectResponse
     {
         return redirect()->route('orders.index');
-    }
-
-    public function orders(): Response
-    {
-        return Inertia::render('Orders/Index');
-    }
-
-    public function newOrder(): Response
-    {
-        return Inertia::render('Orders/Create');
     }
 
     public function more(): Response

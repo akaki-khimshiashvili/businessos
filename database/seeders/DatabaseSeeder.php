@@ -17,7 +17,7 @@ class DatabaseSeeder extends Seeder
     {
         $shop = Shop::query()->firstOrCreate(
             ['name' => 'ნინოს ბუტიკი'],
-            ['phone' => '+995555000111', 'city' => 'თბილისი', 'address' => 'ვაჟა-ფშაველას გამზ. 12', 'settings' => []],
+            ['phone' => '+995555000111', 'city' => 'თბილისი', 'address' => 'ვაჟა-ფშაველას გამზ. 12', 'settings' => ['type' => 'clothing']],
         );
 
         $owner = User::query()->firstOrCreate(

@@ -106,7 +106,7 @@ export default function CustomersIndex({
     }
 
     return (
-        <>
+        <div className="mx-auto w-full max-w-6xl">
             <PageHeader back={{ href: route("more"), label: t("More"), mobileOnly: true }} title={t("Customers")} actions={addButton} />
 
             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -176,60 +176,63 @@ export default function CustomersIndex({
                         ) : null
                     }
                 >
-                    <ul
-                        id="customer-rows"
-                        className="overflow-hidden rounded-2xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator lg:grid lg:grid-cols-2 lg:gap-3 lg:overflow-visible lg:rounded-none lg:bg-transparent lg:shadow-none lg:[&>*+*]:border-t-0 2xl:grid-cols-3"
-                    >
-                        {customers.data.map((customer) => (
-                            <li
-                                key={customer.id}
-                                className="lg:overflow-hidden lg:rounded-2xl lg:bg-surface lg:shadow-card"
-                            >
-                                <Link
-                                    href={route("customers.show", customer.id)}
-                                    className="flex min-h-16 items-center gap-3 px-4 py-2.5 lg:min-h-20 lg:px-5 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2"
-                                >
-                                    <Avatar name={customer.name} />
-                                    <span className="flex min-w-0 flex-1 flex-col">
-                                        <span className="flex items-center gap-2">
-                                            <span className="truncate text-callout font-medium text-fg">
-                                                {customer.name}
+                    {/* One list in one card. Wide screens line the details up in columns, like a table. */}
+                    <div className="overflow-hidden rounded-3xl bg-surface shadow-card">
+                        <div
+                            aria-hidden="true"
+                            className="hidden grid-cols-[minmax(0,1.6fr)_10rem_minmax(0,1fr)_minmax(0,1fr)_1.25rem] gap-4 border-b border-separator px-5 py-2.5 text-caption font-semibold text-fg-3 md:grid"
+                        >
+                            <span className="pl-13">{t("Name")}</span>
+                            <span>{t("Phone")}</span>
+                            <span>{t("City")}</span>
+                            <span>Instagram</span>
+                            <span />
+                        </div>
+                        <ul id="customer-rows" className="[&>*+*]:border-t [&>*+*]:border-separator">
+                            {customers.data.map((customer) => (
+                                <li key={customer.id} className="enter-fade">
+                                    <Link
+                                        href={route("customers.show", customer.id)}
+                                        className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2 md:grid md:grid-cols-[minmax(0,1.6fr)_10rem_minmax(0,1fr)_minmax(0,1fr)_1.25rem] md:gap-4 md:px-5"
+                                    >
+                                        <span className="flex min-w-0 flex-1 items-center gap-3">
+                                            <Avatar name={customer.name} />
+                                            <span className="flex min-w-0 flex-col gap-0.5">
+                                                <span className="flex min-w-0 items-center gap-2">
+                                                    <span className="truncate text-callout font-semibold text-fg">{customer.name}</span>
+                                                    {customer.isLead && <LeadBadge />}
+                                                    {customer.isRisky && <RiskBadge count={customer.refusedCount} />}
+                                                </span>
+                                                {/* Phones: the details on one line under the name. */}
+                                                <span className="truncate text-footnote text-fg-3 tabular-nums md:hidden">
+                                                    {[customer.phone, customer.city, customer.instagram ? `@${customer.instagram}` : null].filter(Boolean).join("  ·  ")}
+                                                </span>
+                                                {customer.isLead && customer.lastContact && (
+                                                    <span className="truncate text-caption text-fg-3">{t("Wrote :when", { when: customer.lastContact })}</span>
+                                                )}
                                             </span>
-                                            {customer.isLead && <LeadBadge />}
-                                            {customer.isRisky && (
-                                                <RiskBadge
-                                                    count={
-                                                        customer.refusedCount
-                                                    }
-                                                />
-                                            )}
                                         </span>
-                                        <span className="truncate text-footnote text-fg-3 tabular-nums">
-                                            {[
-                                                customer.isLead && customer.lastContact
-                                                    ? t("Wrote :when", { when: customer.lastContact })
-                                                    : null,
-                                                customer.phone,
-                                                customer.city,
-                                                customer.instagram
-                                                    ? `@${customer.instagram}`
-                                                    : null,
-                                            ]
-                                                .filter(Boolean)
-                                                .join("  ·  ")}
-                                        </span>
-                                    </span>
-                                    <ChevronRight
-                                        className="size-5 shrink-0 text-fg-3"
-                                        aria-hidden="true"
-                                    />
-                                </Link>
-                            </li>
-                        ))}
-                    </ul>
+                                        <Cell value={customer.phone} className="tabular-nums" />
+                                        <Cell value={customer.city} />
+                                        <Cell value={customer.instagram ? `@${customer.instagram}` : null} />
+                                        <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden="true" />
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
                 </InfiniteScroll>
             )}
-        </>
+        </div>
+    );
+}
+
+/** A column of the wide-screen row; a dash when there is nothing to show. */
+function Cell({ value, className }: { value: string | null; className?: string }) {
+    return (
+        <span className={`hidden truncate text-callout md:block ${value ? "text-fg-2" : "text-fg-3"} ${className ?? ""}`}>
+            {value ?? "—"}
+        </span>
     );
 }
 

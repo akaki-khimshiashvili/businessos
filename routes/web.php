@@ -12,6 +12,8 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderStatusController;
 use App\Http\Controllers\PreferencesController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImportController;
@@ -65,8 +67,16 @@ Route::middleware('auth')->group(function (): void {
 
         Route::middleware('shop')->group(function (): void {
             Route::get('/', [AppPagesController::class, 'home'])->name('home');
-            Route::get('/orders', [AppPagesController::class, 'orders'])->name('orders.index');
-            Route::get('/orders/new', [AppPagesController::class, 'newOrder'])->name('orders.create');
+            Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+            Route::get('/orders/new', [OrderController::class, 'create'])->name('orders.create');
+            Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:60,1')->name('orders.store');
+            Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+            Route::get('/orders/{order}/edit', [OrderController::class, 'edit'])->name('orders.edit');
+            Route::put('/orders/{order}', [OrderController::class, 'update'])->name('orders.update');
+            Route::delete('/orders/{order}', [OrderController::class, 'destroy'])->name('orders.destroy');
+            Route::patch('/orders/{order}/status', [OrderStatusController::class, 'update'])->name('orders.status');
+            Route::patch('/orders/{order}/payment', [OrderStatusController::class, 'payment'])->name('orders.payment');
+            Route::patch('/orders/{order}/tracking', [OrderStatusController::class, 'tracking'])->name('orders.tracking');
 
             Route::get('/inbox', [ChatInboxController::class, 'index'])->name('inbox.index');
             Route::post('/inbox', [ChatInboxController::class, 'store'])->middleware('throttle:30,1')->name('inbox.store');
@@ -83,6 +93,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/products/{product}/image', [ProductController::class, 'image'])->middleware('signed')->name('products.image');
             Route::resource('products', ProductController::class)->except('show');
 
+            Route::get('/customers/lookup', [CustomerController::class, 'lookup'])->middleware('throttle:120,1')->name('customers.lookup');
             Route::patch('/customers/{customer}/stage', [CustomerController::class, 'updateStage'])->name('customers.stage');
             Route::resource('customers', CustomerController::class);
             Route::get('/money', [MoneyController::class, 'index'])->name('money.index');

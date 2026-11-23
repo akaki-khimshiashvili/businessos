@@ -9,4 +9,17 @@ enum PaymentType: string
     case PrepaidLink = 'prepaid_link';
     case BankTransfer = 'bank_transfer';
     case Cash = 'cash';
+
+    /**
+     * English label (translation key).
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Cod => 'Cash on delivery',
+            self::PrepaidLink => 'Payment link',
+            self::BankTransfer => 'Bank transfer',
+            self::Cash => 'Cash',
+        };
+    }
 }

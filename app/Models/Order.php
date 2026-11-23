@@ -10,6 +10,7 @@ use App\Enums\PaymentType;
 use App\Models\Concerns\BelongsToShop;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,12 +37,14 @@ use Illuminate\Support\Carbon;
  * @property string|null $city
  * @property string|null $note
  * @property string|null $source_message_id
+ * @property int|null $chat_conversation_id The pasted chat the order was made from
  * @property int|null $created_by
  * @property Carbon|null $delivered_at
  * @property Carbon $created_at
  * @property Carbon $updated_at
+ * @property-read Customer|null $customer
  */
-#[Fillable(['shop_id', 'number', 'customer_id', 'channel', 'status', 'payment_type', 'payment_status', 'subtotal', 'delivery_fee', 'discount', 'total', 'courier', 'tracking_number', 'courier_status', 'delivery_address', 'city', 'note', 'source_message_id', 'created_by', 'delivered_at'])]
+#[Fillable(['shop_id', 'number', 'customer_id', 'channel', 'status', 'payment_type', 'payment_status', 'subtotal', 'delivery_fee', 'discount', 'total', 'courier', 'tracking_number', 'courier_status', 'delivery_address', 'city', 'note', 'source_message_id', 'chat_conversation_id', 'created_by', 'delivered_at'])]
 class Order extends Model
 {
     /** @use HasFactory<OrderFactory> */
@@ -87,6 +90,52 @@ class Order extends Model
      */
     public function events(): HasMany
     {
-        return $this->hasMany(OrderEvent::class)->orderBy('created_at');
+        return $this->hasMany(OrderEvent::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    /**
+     * @return BelongsTo<ChatConversation, $this>
+     */
+    public function conversation(): BelongsTo
+    {
+        return $this->belongsTo(ChatConversation::class, 'chat_conversation_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Matches the order number ("#128", "128"), or the buyer's name, phone or Instagram handle.
+     * Phone search ignores spaces and the +995 prefix, like the customer search.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeSearch(Builder $query, ?string $term): void
+    {
+        $term = trim((string) $term);
+
+        if ($term === '') {
+            return;
+        }
+
+        $number = ltrim($term, '#№ ');
+
+        // "#128" or a short number is an order number; a long run of digits is a phone.
+        if (ctype_digit($number) && strlen($number) <= 6) {
+            $query->where(fn (Builder $query) => $query
+                ->where('number', (int) $number)
+                ->orWhereHas('customer', fn (Builder $customer) => $customer->search($number)));
+
+            return;
+        }
+
+        $query->where(fn (Builder $query) => $query
+            ->whereHas('customer', fn (Builder $customer) => $customer->search($term))
+            ->orWhereRaw('lower(tracking_number) = ?', [mb_strtolower($term)]));
     }
 }

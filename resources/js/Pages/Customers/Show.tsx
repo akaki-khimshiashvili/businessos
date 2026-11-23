@@ -6,6 +6,7 @@ import {
     MessageCircle,
     Pencil,
     Phone,
+    Plus,
     StickyNote,
     Trash2,
     TriangleAlert,
@@ -22,6 +23,7 @@ import { useLocale, useT } from "@/lib/i18n";
 import { formatGel } from "@/lib/money";
 import { Avatar, LeadBadge } from "./Index";
 import { ChannelLabel, IntentBadge, type ChatChannel, type ChatIntent } from "@/Components/inbox/shared";
+import { StatusBadge, type OrderStatus } from "@/Components/orders/shared";
 
 interface CustomerDetail {
     id: number;
@@ -52,15 +54,6 @@ interface CustomerChat {
     date: string;
 }
 
-type OrderStatus =
-    | "new"
-    | "confirmed"
-    | "packed"
-    | "sent"
-    | "delivered"
-    | "returned"
-    | "cancelled";
-
 interface Props {
     customer: CustomerDetail;
     orders: {
@@ -75,33 +68,9 @@ interface Props {
     chats: CustomerChat[];
     canEdit: boolean;
     canDelete: boolean;
+    canCreateOrder: boolean;
 }
 
-const STATUS_BADGES: Record<
-    OrderStatus,
-    {
-        label: string;
-        tone: "neutral" | "accent" | "success" | "warning" | "danger";
-    }
-> = {
-    new: { label: "New", tone: "accent" },
-    confirmed: { label: "Confirmed", tone: "accent" },
-    packed: { label: "Packed", tone: "accent" },
-    sent: { label: "Sent", tone: "neutral" },
-    delivered: { label: "Delivered", tone: "success" },
-    returned: { label: "Returned", tone: "warning" },
-    cancelled: { label: "Cancelled", tone: "neutral" },
-};
-
-function OrderStatusBadge({ status }: { status: OrderStatus }) {
-    const t = useT();
-
-    return (
-        <Badge tone={STATUS_BADGES[status].tone}>
-            {t(STATUS_BADGES[status].label)}
-        </Badge>
-    );
-}
 
 export default function CustomerShow({
     customer,
@@ -110,6 +79,7 @@ export default function CustomerShow({
     chats,
     canEdit,
     canDelete,
+    canCreateOrder,
 }: Props) {
     const t = useT();
     const locale = useLocale();
@@ -139,16 +109,27 @@ export default function CustomerShow({
                 back={{ href: route("customers.index"), label: t("Customers") }}
                 title={customer.name}
                 actions={
-                    canEdit && (
-                        <LinkButton
-                            href={route("customers.edit", customer.id)}
-                            variant="secondary"
-                            size="sm"
-                            icon={<Pencil className="size-4" />}
-                        >
-                            {t("Edit")}
-                        </LinkButton>
-                    )
+                    <>
+                        {canEdit && (
+                            <LinkButton
+                                href={route("customers.edit", customer.id)}
+                                variant="secondary"
+                                size="sm"
+                                icon={<Pencil className="size-4" />}
+                            >
+                                {t("Edit")}
+                            </LinkButton>
+                        )}
+                        {canCreateOrder && (
+                            <LinkButton
+                                href={route("orders.create", { customer: customer.id })}
+                                size="sm"
+                                icon={<Plus className="size-4" strokeWidth={2.5} />}
+                            >
+                                {t("New order")}
+                            </LinkButton>
+                        )}
+                    </>
                 }
             />
 
@@ -364,9 +345,10 @@ export default function CustomerShow({
                             />
                         ) : (
                             orders.map((order) => (
-                                <div
+                                <Link
                                     key={order.id}
-                                    className="flex min-h-14 items-center gap-3 px-4 py-2.5"
+                                    href={route("orders.show", order.id)}
+                                    className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2"
                                 >
                                     <span className="flex min-w-0 flex-1 flex-col">
                                         <span className="text-callout text-fg tabular-nums">
@@ -379,11 +361,11 @@ export default function CustomerShow({
                                             })}
                                         </span>
                                     </span>
-                                    <OrderStatusBadge status={order.status} />
+                                    <StatusBadge status={order.status} />
                                     <span className="w-20 text-right text-callout font-semibold text-fg tabular-nums">
                                         {formatGel(order.total, locale)}
                                     </span>
-                                </div>
+                                </Link>
                             ))
                         )}
                     </div>

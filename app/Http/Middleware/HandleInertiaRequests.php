@@ -56,6 +56,13 @@ class HandleInertiaRequests extends Middleware
                 'name' => $shop->name,
                 'role' => $currentShop->role()?->value,
             ],
+            // What a product's options are called in this shop, so every screen says "Size" or "Volume" alike.
+            'catalog' => $shop === null ? null : fn (): array => [
+                'type' => $shop->type()->value,
+                'typeChosen' => $shop->hasChosenType(),
+                'options' => $shop->optionLabels(),
+                'quickValues' => $shop->type()->quickValues(),
+            ],
             'can' => [
                 'manageShop' => $isOwner,
                 'manageTeam' => $isOwner,

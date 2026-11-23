@@ -9,6 +9,7 @@ use App\Models\ProductVariant;
 use App\Services\Catalog\ProductService;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -19,6 +20,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProductController extends Controller
 {
+    private const STOCK_FILTERS = ['low', 'out'];
+
     public function __construct(private CurrentShop $currentShop) {}
 
     public function index(Request $request): Response
@@ -26,10 +29,10 @@ class ProductController extends Controller
         Gate::authorize('viewAny', Product::class);
 
         $search = trim($request->string('q')->toString());
+        $stockFilter = in_array($request->string('stock')->toString(), self::STOCK_FILTERS, true) ? $request->string('stock')->toString() : null;
         $showCost = $this->canSeeCost($request);
 
-        $products = Product::query()
-            ->search($search)
+        $products = $this->withStockFilter(Product::query()->search($search), $stockFilter)
             ->with('variants:id,product_id,size,color,stock_qty')
             ->withSum('variants', 'stock_qty')
             ->orderByDesc('is_active')
@@ -41,10 +44,38 @@ class ProductController extends Controller
 
         return Inertia::render('Products/Index', [
             'products' => Inertia::scroll($products),
-            'filters' => ['q' => $search],
+            'filters' => ['q' => $search, 'stock' => $stockFilter],
+            // The stock tiles: products on sale, how many run low, how many are gone (within the search).
+            'counts' => [
+                'all' => Product::query()->search($search)->count(),
+                'low' => $this->withStockFilter(Product::query()->search($search), 'low')->count(),
+                'out' => $this->withStockFilter(Product::query()->search($search), 'out')->count(),
+            ],
+            'total' => $products->total(),
+            'lowThreshold' => (int) config('businessos.stock.low_threshold'),
             'canImport' => $request->user()?->can('create', ProductImport::class) ?? false,
-            'hasAnyProducts' => $search === '' ? $products->total() > 0 : Product::query()->exists(),
+            'hasAnyProducts' => $search === '' && $stockFilter === null ? $products->total() > 0 : Product::query()->exists(),
         ]);
+    }
+
+    /**
+     * Products on sale that run low (some left, at most the threshold) or are gone (nothing left).
+     *
+     * @param  Builder<Product>  $query
+     * @return Builder<Product>
+     */
+    private function withStockFilter(Builder $query, ?string $filter): Builder
+    {
+        if ($filter === null) {
+            return $query;
+        }
+
+        $stock = '(select coalesce(sum(stock_qty), 0) from product_variants where product_variants.product_id = products.id)';
+
+        return $query
+            ->where('is_active', true)
+            ->when($filter === 'low', fn (Builder $query) => $query->whereRaw("{$stock} between 1 and ?", [(int) config('businessos.stock.low_threshold')]))
+            ->when($filter === 'out', fn (Builder $query) => $query->whereRaw("{$stock} = 0"));
     }
 
     public function create(Request $request): Response
@@ -164,6 +195,12 @@ class ProductController extends Controller
             'stock' => $stock,
             'lowStock' => $product->is_active && $stock <= (int) config('businessos.stock.low_threshold'),
             'sizes' => $sizes->take(6)->all(),
+            // Each size/color with what is left of it, for the stock chips in the list.
+            'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
+                'id' => $variant->id,
+                'label' => implode(' · ', array_filter([$variant->size, $variant->color])),
+                'stock' => $variant->stock_qty,
+            ])->values()->all(),
             'colorCount' => $colors->count(),
             'imageUrl' => ProductService::imageUrl($product),
             'isActive' => $product->is_active,
