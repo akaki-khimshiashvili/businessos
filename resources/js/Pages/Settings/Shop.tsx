@@ -95,7 +95,7 @@ export default function ShopSettings({ details, presets }: Props) {
                     </div>
                     {form.errors.type && <p className="px-1 text-footnote text-danger">{form.errors.type}</p>}
 
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <TextField
                             label={t("First option of a product")}
                             value={form.data.option_first}
@@ -116,7 +116,7 @@ export default function ShopSettings({ details, presets }: Props) {
                 </Card>
 
                 <Card title={t("Shop")}>
-                    <div className="grid gap-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-5">
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-5">
                         <TextField label={t("Shop name")} value={form.data.name} onChange={(e) => form.setData("name", e.target.value)} error={form.errors.name} />
                         <TextField
                             label={t("Shop phone")}
@@ -140,7 +140,7 @@ export default function ShopSettings({ details, presets }: Props) {
                 </Card>
 
                 <Card title={t("Orders and payments")}>
-                    <div className="grid gap-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-5">
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-5">
                         <TextArea
                             label={t("Bank details for buyers")}
                             rows={3}

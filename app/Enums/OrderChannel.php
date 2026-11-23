@@ -13,4 +13,19 @@ enum OrderChannel: string
     case Viber = 'viber';
     case Phone = 'phone';
     case Other = 'other';
+
+    /**
+     * English label (translation key), same as the app shows.
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Instagram => 'Instagram',
+            self::Facebook => 'Facebook',
+            self::Whatsapp => 'WhatsApp',
+            self::Viber => 'Viber',
+            self::Phone => 'Phone call',
+            self::Other => 'Other',
+        };
+    }
 }

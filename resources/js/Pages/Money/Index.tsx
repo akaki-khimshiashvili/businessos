@@ -7,6 +7,7 @@ import {
     ChevronRight,
     CircleAlert,
     Clock,
+    FileDown,
     Landmark,
     PieChart,
     Receipt,
@@ -20,14 +21,14 @@ import {
     type LucideIcon,
 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { StatusDot } from "@/Components/orders/shared";
 import {
     RevenueChart,
     type RevenuePoint,
 } from "@/Components/charts/RevenueChart";
 import { PageHeader } from "@/Components/PageHeader";
-import { LinkButton } from "@/Components/ui/Button";
+import { LinkButton, buttonClasses } from "@/Components/ui/Button";
 import {
     Ambient,
     GLOSS,
@@ -148,14 +149,25 @@ export default function MoneyIndex({ report }: { report: Report }) {
             <PageHeader
                 title={t("Money")}
                 actions={
-                    <LinkButton
-                        href={route("money.expenses")}
-                        variant="secondary"
-                        size="sm"
-                        icon={<Receipt className="size-4" />}
-                    >
-                        {t("Expenses")}
-                    </LinkButton>
+                    <>
+                        {/* A plain link: the browser downloads the file for the period on screen. */}
+                        <a
+                            href={route("money.export", { range: report.range, offset: report.offset })}
+                            className={buttonClasses("secondary", "sm")}
+                            title={t("Download this period as Excel")}
+                        >
+                            <FileDown className="size-4" aria-hidden="true" />
+                            <span className="max-sm:sr-only">{t("Excel")}</span>
+                        </a>
+                        <LinkButton
+                            href={route("money.expenses")}
+                            variant="secondary"
+                            size="sm"
+                            icon={<Receipt className="size-4" />}
+                        >
+                            {t("Expenses")}
+                        </LinkButton>
+                    </>
                 }
             />
 
@@ -200,7 +212,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
             <div className="flex flex-col gap-10">
                 {/* 1. Overview: is the shop making money, and how. */}
                 <Section id="overview">
-                    <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
                         <GlassPanel className="lg:row-span-2">
                             <div className="flex items-center gap-4">
                                 <GlossIcon tone="green" size="lg">
@@ -213,7 +225,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                             </div>
                             <p
                                 className={cn(
-                                    "mt-4 text-[2.75rem] leading-none font-bold tracking-[-0.03em] tabular-nums xl:text-5xl",
+                                    "mt-4 text-[clamp(2.125rem,9vw,2.75rem)] leading-none font-bold tracking-[-0.03em] tabular-nums xl:text-5xl",
                                     summary.profit < 0 ? "text-danger" : "text-fg",
                                 )}
                             >
@@ -303,7 +315,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
                 {/* 2. Cash and orders: what is happening right now and where the cash is. */}
                 <Section id="cash">
-                    <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 [&>*]:min-w-0">
                         <GlassPanel>
                             <PanelHeader tone="blue" icon={<Zap />} title={t("Right now")} />
                             {report.isCurrent && (
@@ -353,7 +365,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
                 {/* 3. Sales: where orders come from and what sells. */}
                 <Section id="sales">
-                    <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
                         <GlassPanel>
                             <PanelHeader tone="blue" icon={<PieChart />} title={t("Orders by channel")} />
                             <HBars
@@ -397,7 +409,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
                 {/* 4. Costs: what goes out every month and what was spent. */}
                 <Section id="costs">
-                    <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
                         <GlassPanel>
                             <PanelHeader
                                 tone="amber"
@@ -563,7 +575,7 @@ function BreakdownRow({
 /** An open-order count that opens those orders. */
 function PipelineChip({ status, label, value }: { status: "new" | "confirmed" | "packed" | "sent"; label: string; value: number }) {
     return (
-        <li>
+        <li className="min-w-0">
             <Link
                 href={route("orders.index", { status })}
                 className="glass-well pressable flex flex-col rounded-xl px-3 py-2 transition-colors hover:bg-surface-2"
@@ -643,6 +655,21 @@ function SectionNav() {
         return () => observer.disconnect();
     }, []);
 
+    const strip = useRef<HTMLDivElement>(null);
+
+    // Keep the current chapter's tab in view on phones, where the row scrolls sideways.
+    useEffect(() => {
+        const row = strip.current;
+        const tab = row?.querySelector<HTMLElement>(`[data-section="${current}"]`);
+
+        if (!row || !tab || row.scrollWidth <= row.clientWidth) {
+            return;
+        }
+
+        const offset = tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+        row.scrollTo({ left: offset - (row.clientWidth - tab.offsetWidth) / 2, behavior: reduceMotion ? "auto" : "smooth" });
+    }, [current, reduceMotion]);
+
     const jump = (id: SectionId) => {
         setCurrent(id);
         document.getElementById(`money-${id}`)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
@@ -650,19 +677,21 @@ function SectionNav() {
 
     return (
         <nav aria-label={t("Sections")} className="sticky top-[calc(var(--safe-top,0px)+3rem)] z-20 mb-6 lg:top-4">
-            <div className="material grid grid-cols-5 gap-1 rounded-2xl border border-line p-1 shadow-card">
+            {/* Phones: one scrollable row with full labels (five columns would cut Georgian words). Wider: five equal columns. */}
+            <div ref={strip} className="material no-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-line p-1 shadow-card sm:grid sm:grid-cols-5 sm:overflow-visible">
                 {SECTIONS.map((section) => {
                     const active = section.id === current;
 
                     return (
                         <button
                             key={section.id}
+                            data-section={section.id}
                             type="button"
                             onClick={() => jump(section.id)}
                             aria-current={active ? "true" : undefined}
                             style={{ "--tone": GLOSS[section.tone] } as CSSProperties}
                             className={cn(
-                                "pressable flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-caption font-semibold transition-colors duration-150 sm:flex-row sm:gap-2 sm:py-2.5 sm:text-footnote",
+                                "pressable flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-footnote font-semibold whitespace-nowrap transition-colors duration-150 sm:min-w-0 sm:shrink sm:gap-2 sm:px-1",
                                 active ? "bg-surface text-fg shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-surface-3" : "text-fg-2 hover:bg-surface-2/70 hover:text-fg",
                             )}
                         >

@@ -17,6 +17,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Chat\SampleChats;
+use App\Services\Orders\OrderListFilters;
 use App\Services\Orders\OrderPresenter;
 use App\Services\Orders\OrderService;
 use App\Support\Money;
@@ -26,7 +27,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -38,29 +38,19 @@ class OrderController extends Controller
 {
     public const PER_PAGE = 20;
 
-    private const PERIODS = ['today', 'week', 'month'];
-
-    private const PAYMENT_FILTERS = ['awaiting', 'with_courier', 'settled'];
-
     public function __construct(private CurrentShop $currentShop, private OrderPresenter $presenter) {}
 
     public function index(Request $request): Response
     {
         Gate::authorize('viewAny', Order::class);
 
-        $filters = $request->validate([
-            'status' => ['nullable', Rule::in(['active', 'all', ...OrderStatus::values()])],
-            'period' => ['nullable', Rule::in(self::PERIODS)],
-            'courier' => ['nullable', Rule::enum(Courier::class)],
-            'payment' => ['nullable', Rule::in(self::PAYMENT_FILTERS)],
-            'q' => ['nullable', 'string', 'max:100'],
-        ]);
+        $filters = $request->validate(OrderListFilters::rules());
 
         $status = $filters['status'] ?? 'active';
         $search = trim($filters['q'] ?? '');
 
         // Everything but the status: the tiles count within the other filters.
-        $base = fn (): Builder => $this->filtered(Order::query(), $filters, $search);
+        $base = fn (): Builder => OrderListFilters::apply(Order::query(), $filters);
 
         /** @var array<string, int> $counts */
         $counts = $base()->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status')->map(fn ($count): int => (int) $count)->all();
@@ -73,9 +63,7 @@ class OrderController extends Controller
             ->where('payment_status', PaymentStatus::Unpaid)
             ->count();
 
-        $orders = $base()
-            ->when($status === 'active', fn (Builder $query) => $query->whereIn('status', OrderStatus::open()))
-            ->when(! in_array($status, ['active', 'all'], true), fn (Builder $query) => $query->where('status', $status))
+        $orders = OrderListFilters::applyStatus($base(), $status)
             ->with(['customer', 'items'])
             ->latest()
             ->latest('id')
@@ -201,31 +189,6 @@ class OrderController extends Controller
         Inertia::flash('success', __('Order #:number deleted.', ['number' => $order->number]));
 
         return redirect()->route('orders.index');
-    }
-
-    /**
-     * @param  Builder<Order>  $query
-     * @param  array<string, mixed>  $filters
-     * @return Builder<Order>
-     */
-    private function filtered(Builder $query, array $filters, string $search): Builder
-    {
-        $now = now();
-
-        return $query
-            ->search($search)
-            ->when(($filters['period'] ?? null) !== null, fn (Builder $query) => $query->where('created_at', '>=', match ($filters['period']) {
-                'today' => $now->copy()->startOfDay(),
-                'week' => $now->copy()->subDays(6)->startOfDay(),
-                default => $now->copy()->subDays(29)->startOfDay(),
-            }))
-            ->when(($filters['courier'] ?? null) !== null, fn (Builder $query) => $query->where('courier', $filters['courier']))
-            ->when(($filters['payment'] ?? null) !== null, fn (Builder $query) => match ($filters['payment']) {
-                // Transfers and payment links still to arrive.
-                'awaiting' => $query->where('payment_type', '!=', PaymentType::Cod)->where('payment_status', PaymentStatus::Unpaid),
-                'with_courier' => $query->where('payment_status', PaymentStatus::CodCollectedByCourier),
-                default => $query->whereIn('payment_status', [PaymentStatus::Paid, PaymentStatus::CodReceived]),
-            });
     }
 
     /**

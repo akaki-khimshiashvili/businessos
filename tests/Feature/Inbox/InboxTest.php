@@ -188,3 +188,15 @@ it('rejects an empty paste and unknown channels', function () {
     $this->actingAs($owner)->post('/inbox', ['channel' => 'whatsapp', 'transcript' => ''])->assertSessionHasErrors('transcript');
     $this->actingAs($owner)->post('/inbox', ['channel' => 'telegram', 'transcript' => 'გამარჯობა'])->assertSessionHasErrors('channel');
 });
+
+it('shares how many chats of the current shop are still open on every page', function () {
+    [$owner, $shop] = ownerWithShop();
+    [, $otherShop] = ownerWithShop();
+    inShop($shop, function () use ($shop) {
+        ChatConversation::factory()->count(2)->create(['shop_id' => $shop->id]);
+        ChatConversation::factory()->done()->create(['shop_id' => $shop->id]);
+    });
+    inShop($otherShop, fn () => ChatConversation::factory()->create(['shop_id' => $otherShop->id]));
+
+    $this->actingAs($owner)->get('/orders')->assertInertia(fn (Assert $page) => $page->where('openChats', 2));
+});

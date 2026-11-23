@@ -209,13 +209,13 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
     );
 }
 
-/** The four piles: a scrolling chip row on phones, a glass side widget with hints on desktop. */
+/** The four piles: a 2×2 grid of pills on phones (all visible, nothing scrolls off screen), a glass side widget with hints on desktop. */
 function SectionNav({ current, counts, onSelect }: { current: InboxSection | null; counts: Props['counts']; onSelect: (section: InboxSection) => void }) {
     const t = useT();
 
     return (
-        <nav aria-label={t('Sections')} className="no-scrollbar -mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:glass lg:sticky lg:top-6 lg:mx-0 lg:overflow-visible lg:rounded-[28px] lg:p-2">
-            <ul className="flex gap-2 lg:flex-col lg:gap-1">
+        <nav aria-label={t('Sections')} className="lg:glass lg:sticky lg:top-6 lg:rounded-[28px] lg:p-2">
+            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:flex-col lg:gap-1">
                 {SECTIONS.map((section) => {
                     const active = current === section.value;
                     const count = counts[section.value];
@@ -223,14 +223,14 @@ function SectionNav({ current, counts, onSelect }: { current: InboxSection | nul
                     const isWork = section.value !== 'done';
 
                     return (
-                        <li key={section.value} className={cn('shrink-0', section.value === 'done' && 'lg:mt-2 lg:border-t lg:border-separator lg:pt-2')}>
+                        <li key={section.value} className={cn('min-w-0', section.value === 'done' && 'lg:mt-2 lg:border-t lg:border-separator lg:pt-2')}>
                             <button
                                 type="button"
                                 onClick={() => onSelect(section.value)}
                                 aria-current={active ? 'page' : undefined}
                                 className={cn(
-                                    'group pressable flex h-10 w-full items-center gap-2 rounded-full px-3.5 text-footnote font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] duration-150',
-                                    'lg:h-auto lg:gap-2.5 lg:rounded-2xl lg:px-2 lg:py-2 lg:text-left lg:whitespace-normal',
+                                    'group pressable flex h-11 w-full items-center gap-1.5 rounded-full px-3 text-left text-footnote font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] duration-150',
+                                    'lg:h-auto lg:gap-2.5 lg:rounded-2xl lg:px-2 lg:py-2 lg:whitespace-normal',
                                     active
                                         ? 'bg-fg text-canvas lg:bg-surface/85 lg:text-fg lg:shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0_0_1px_var(--glass-well-edge)] lg:dark:bg-white/7'
                                         : 'bg-surface text-fg-2 shadow-card hover:text-fg lg:bg-transparent lg:shadow-none lg:hover:bg-fg/4.5',
@@ -240,14 +240,16 @@ function SectionNav({ current, counts, onSelect }: { current: InboxSection | nul
                                 <GlossIcon tone={section.tone} size="md" active={active} interactive className="hidden lg:flex">
                                     <section.icon strokeWidth={active ? 2.2 : 1.8} />
                                 </GlossIcon>
-                                <span className="flex min-w-0 flex-col lg:flex-1">
-                                    <span className="lg:text-callout lg:font-semibold">{t(section.label)}</span>
+                                <span className="flex min-w-0 flex-1 flex-col">
+                                    <span className="truncate lg:text-callout lg:font-semibold lg:whitespace-normal">{t(section.label)}</span>
                                     <span className="hidden truncate text-footnote font-normal text-fg-3 lg:block">{t(section.hint)}</span>
                                 </span>
                                 {count > 0 && (
                                     <span
                                         className={cn(
-                                            'min-w-5 rounded-full px-1.5 text-center text-caption font-semibold tabular-nums lg:min-w-6 lg:py-0.5',
+                                            'min-w-5 shrink-0 rounded-full px-1.5 text-center text-caption font-semibold tabular-nums lg:min-w-6 lg:py-0.5',
+                                            // Phones: the handled count is history, not work; dropping it keeps the label whole in a half-width pill.
+                                            !isWork && 'max-lg:hidden',
                                             active && !isWork && 'bg-canvas/20 lg:bg-surface-2 lg:text-fg-2',
                                             active && isWork && 'bg-canvas/20 lg:bg-accent lg:text-accent-fg',
                                             !active && (isWork ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-3'),
@@ -274,7 +276,7 @@ function TopicFilter({ current, counts, total, onSelect }: { current: QuestionTo
     ];
 
     return (
-        <div role="group" aria-label={t('Question topic')} className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0">
+        <div role="group" aria-label={t('Question topic')} className="flex flex-wrap gap-1.5">
             {chips
                 .filter((chip) => chip.value === null || chip.count > 0 || chip.value === current)
                 .map((chip) => {
@@ -287,12 +289,12 @@ function TopicFilter({ current, counts, total, onSelect }: { current: QuestionTo
                             onClick={() => onSelect(chip.value)}
                             aria-pressed={active}
                             className={cn(
-                                'pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-footnote font-semibold ring-1 transition-[background-color,color,box-shadow] duration-150 ring-inset',
+                                'pressable inline-flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-footnote font-semibold ring-1 transition-[background-color,color,box-shadow] duration-150 ring-inset',
                                 active ? 'bg-fg text-canvas ring-transparent' : 'text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg',
                             )}
                         >
                             {chip.tone && <ToneDot tone={chip.tone} className="size-1.5" />}
-                            {chip.label}
+                            <span className="truncate">{chip.label}</span>
                             <span className="tabular-nums opacity-70">{chip.count}</span>
                         </button>
                     );

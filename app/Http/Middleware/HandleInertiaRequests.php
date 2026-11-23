@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\ChatStatus;
 use App\Enums\Locale;
+use App\Models\ChatConversation;
 use App\Notifications\ShopNotification;
 use App\Services\Notifications\NotificationPresenter;
 use App\Support\Tenancy\CurrentShop;
@@ -68,6 +70,8 @@ class HandleInertiaRequests extends Middleware
                 'manageTeam' => $isOwner,
                 'viewFinancials' => $isOwner,
             ],
+            // Buyer chats still waiting to be handled: a badge on the Chats shortcut, so they are never out of sight on phones.
+            'openChats' => $shop === null ? null : fn (): int => ChatConversation::query()->where('status', ChatStatus::Open)->count(),
             'notifications' => $user === null || $shop === null ? null : Inertia::live(
                 fn (): array => app(NotificationPresenter::class)->feed($user, $shop),
                 on: ShopNotification::BROADCAST_NAME,

@@ -121,7 +121,7 @@ export default function ProductImport({ recent }: { recent: RecentImport[] }) {
 
             <div className="flex flex-col gap-6">
                 {/* 1–2–3: the whole process at a glance. */}
-                <ol className="grid gap-2.5 sm:grid-cols-3">
+                <ol className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     <Step number={1} title={t("Prepare the file")} text={t("One row per product, or per size/color of a product. Use our template if you like.")} />
                     <Step number={2} title={t("Upload it")} text={t("Then check which column is which. Nothing is saved yet.")} />
                     <Step number={3} title={t("Import")} text={t("New products are added, existing ones updated. You see the result right away.")} />
@@ -218,7 +218,7 @@ export default function ProductImport({ recent }: { recent: RecentImport[] }) {
                 {/* What an import does, in plain words. */}
                 <section className="flex flex-col gap-3">
                     <h2 className="px-1 text-headline text-fg">{t("What happens when you import")}</h2>
-                    <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <Rule
                             icon={PackagePlus}
                             tone="green"

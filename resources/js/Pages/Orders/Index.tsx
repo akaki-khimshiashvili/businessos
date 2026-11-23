@@ -1,5 +1,5 @@
 import { InfiniteScroll, router } from '@inertiajs/react';
-import { Banknote, ChevronDown, ClipboardList, MessageSquareText, Plus, SearchX, X } from 'lucide-react';
+import { Banknote, ChevronDown, ClipboardList, FileDown, MessageSquareText, Plus, SearchX, X } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { COURIERS, OrderRow, STATUSES, StatusDot, type Courier, type OrderCardData, type OrderStatus } from '@/Components/orders/shared';
 import { OrderProgress } from '@/Components/orders/OrderProgress';
@@ -7,7 +7,7 @@ import { FilterMenu, type FilterMenuOption } from '@/Components/ui/FilterMenu';
 import { GLOSS } from '@/Components/ui/Glass';
 import { PageHeader } from '@/Components/PageHeader';
 import { SearchField } from '@/Components/SearchField';
-import { Button, LinkButton } from '@/Components/ui/Button';
+import { Button, LinkButton, buttonClasses } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
@@ -84,14 +84,30 @@ export default function OrdersIndex({ filters, counts, hasAnyOrders, list, total
     // Delivered, returned, cancelled or all: chosen in the "Status" menu (the open steps are the tiles).
     const finishedStatus = !OPEN_STEPS.includes(filters.status as OrderStatus) && filters.status !== 'active' ? filters.status : null;
 
+    // The export downloads the same orders the list shows.
+    const exportQuery = {
+        status: filters.status,
+        ...(filters.period ? { period: filters.period } : {}),
+        ...(filters.courier ? { courier: filters.courier } : {}),
+        ...(filters.payment ? { payment: filters.payment } : {}),
+        ...(filters.q ? { q: filters.q } : {}),
+    };
+
     const header = (
         <PageHeader
             title={t('Orders')}
             actions={
                 hasAnyOrders && (
-                    <LinkButton href={route('orders.create')} size="sm" icon={<Plus className="size-4" strokeWidth={2.5} />}>
-                        {t('New order')}
-                    </LinkButton>
+                    <>
+                        {/* A plain link: the browser downloads the file instead of Inertia visiting it. */}
+                        <a href={route('orders.export', exportQuery)} className={buttonClasses('secondary', 'sm')} title={t('Download the list as Excel')}>
+                            <FileDown className="size-4" aria-hidden="true" />
+                            <span className="max-sm:sr-only">{t('Excel')}</span>
+                        </a>
+                        <LinkButton href={route('orders.create')} size="sm" icon={<Plus className="size-4" strokeWidth={2.5} />}>
+                            {t('New order')}
+                        </LinkButton>
+                    </>
                 )
             }
         />

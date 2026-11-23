@@ -10,6 +10,7 @@ import {
     type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { ChatCountBadge } from "@/Components/inbox/ChatsShortcut";
 import { LogoMark } from "@/Components/Logo";
 import { NotificationBell } from "@/Components/notifications/NotificationBell";
 import { useLiveNotifications } from "@/Components/notifications/useLiveNotifications";
@@ -30,11 +31,13 @@ interface NavItem {
     desktopOnly?: boolean;
     /** Gloss color of the sidebar icon tile. */
     tone?: GlossTone;
+    /** Count shown at the end of the sidebar item (open chats). */
+    badge?: number;
 }
 
 function useNavItems(): NavItem[] {
     const t = useT();
-    const { can } = usePage().props;
+    const { can, openChats } = usePage().props;
     const is = (...names: string[]) =>
         names.some((name) => route().current(name));
 
@@ -55,6 +58,7 @@ function useNavItems(): NavItem[] {
             active: is("inbox.*"),
             desktopOnly: true,
             tone: "steel",
+            badge: openChats ?? 0,
         },
         {
             key: "products",
@@ -187,6 +191,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                     <span className="truncate">
                                         {item.label}
                                     </span>
+                                    <ChatCountBadge
+                                        count={item.badge ?? 0}
+                                        className="ml-auto"
+                                    />
                                 </Link>
                             ))}
                     </nav>
@@ -211,7 +219,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     {items
                         .filter((item) => !item.desktopOnly)
                         .map((item) => (
-                            <li key={item.key} className="flex min-w-0 flex-1">
+                            <li key={item.key} className={cn("flex min-w-0", item.primary ? "w-14 shrink-0 min-[360px]:w-16" : "flex-1")}>
                                 {item.primary ? (
                                     <Link
                                         href={item.href}
@@ -234,7 +242,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                                 : undefined
                                         }
                                         className={cn(
-                                            "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium tracking-[0.01em] max-[359px]:text-[0.625rem] max-[359px]:tracking-normal",
+                                            "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[clamp(0.625rem,2.8vw,0.6875rem)] font-medium min-[400px]:tracking-[0.01em]",
                                             (item.activeOnPhone ?? item.active)
                                                 ? "text-accent"
                                                 : "text-fg-3",
@@ -249,7 +257,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                                     : 1.8
                                             }
                                         />
-                                        <span className="max-w-full truncate px-1">
+                                        <span className="max-w-full truncate px-0.5">
                                             {item.label}
                                         </span>
                                     </Link>

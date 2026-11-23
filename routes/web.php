@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\ChatInboxController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\ExportController;
 use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
@@ -69,6 +70,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/', [AppPagesController::class, 'home'])->name('home');
             Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
             Route::get('/orders/new', [OrderController::class, 'create'])->name('orders.create');
+            Route::get('/orders/export', [ExportController::class, 'orders'])->middleware('throttle:10,1')->name('orders.export');
             Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:60,1')->name('orders.store');
             Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
             Route::get('/orders/{order}/edit', [OrderController::class, 'edit'])->name('orders.edit');
@@ -97,6 +99,7 @@ Route::middleware('auth')->group(function (): void {
             Route::patch('/customers/{customer}/stage', [CustomerController::class, 'updateStage'])->name('customers.stage');
             Route::resource('customers', CustomerController::class);
             Route::get('/money', [MoneyController::class, 'index'])->name('money.index');
+            Route::get('/money/export', [ExportController::class, 'money'])->middleware('throttle:10,1')->name('money.export');
             Route::get('/money/expenses', [ExpenseController::class, 'index'])->name('money.expenses');
             Route::post('/money/expenses', [ExpenseController::class, 'store'])->name('money.expenses.store');
             Route::put('/money/expenses/{expense}', [ExpenseController::class, 'update'])->name('money.expenses.update');

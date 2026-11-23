@@ -24,4 +24,12 @@ enum ExpenseCategory: string
     {
         return array_map(fn (self $case): string => $case->value, self::cases());
     }
+
+    /**
+     * English label (translation key), same as the app shows ("Ads", "Subscriptions").
+     */
+    public function label(): string
+    {
+        return ucfirst($this->value);
+    }
 }

@@ -268,15 +268,16 @@ export function OrderRow({
             </div>
 
             {/* Phones: badges and the next-step button share a line. Wide screens: each is its own column. */}
-            <div className="flex items-center justify-between gap-2 md:contents">
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {/* When the badges and the button do not fit side by side, the button drops to its own line instead of overlapping. */}
+            <div className="flex flex-wrap items-center justify-between gap-2 md:contents">
+            <div className="flex max-w-full flex-wrap items-center gap-1.5 md:min-w-0">
                 <StatusBadge status={order.status} />
                 <PaymentHint order={order} />
             </div>
 
             <span className="hidden text-right text-callout font-semibold text-fg tabular-nums md:block">{formatGel(order.total, locale)}</span>
 
-            <div className="flex shrink-0 items-center justify-end gap-1">
+            <div className="ml-auto flex max-w-full shrink-0 items-center justify-end gap-1">
                 {onAdvance && order.next ? (
                     <button
                         type="button"
@@ -286,7 +287,7 @@ export function OrderRow({
                         className="pressable relative z-10 inline-flex h-9 items-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] px-3.5 text-footnote font-semibold text-(--tone) hover:bg-[color-mix(in_oklab,var(--tone)_22%,transparent)] disabled:opacity-60"
                     >
                         {advancing ? <Spinner /> : <ArrowRight className="size-4" aria-hidden="true" />}
-                        <span className="max-w-36 truncate">{t(STATUSES[order.next].action)}</span>
+                        <span className="max-w-[min(16rem,60vw)] truncate md:max-w-36">{t(STATUSES[order.next].action)}</span>
                     </button>
                 ) : null}
                 {onToggle && (

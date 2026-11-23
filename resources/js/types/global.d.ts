@@ -54,6 +54,8 @@ export interface SharedProps {
     can: { manageShop: boolean; manageTeam: boolean; viewFinancials: boolean };
     /** What the shop sells and what a product's two options are called there. Null outside a shop. */
     catalog: { type: ShopType; typeChosen: boolean; options: [string, string]; quickValues: string[] } | null;
+    /** Buyer chats not yet handled in the current shop. Null outside a shop. */
+    openChats: number | null;
     /** Live: refreshed by Reverb whenever a notification arrives. Null outside a shop. */
     notifications: { unread: number; items: NotificationItem[] } | null;
     translations: Record<string, string>;

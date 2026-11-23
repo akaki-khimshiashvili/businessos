@@ -329,7 +329,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                     </Section>
 
                     <Section title={t('Delivery')}>
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <TextField label={t('City')} autoComplete="address-level2" value={form.data.city} onChange={(event) => form.setData('city', event.target.value)} error={errors.city} />
                             <MenuSelect<Courier | ''>
                                 label={t('Courier')}
@@ -518,7 +518,7 @@ function BuyerFields({ form, onChoose, errors }: { form: ReturnType<typeof useFo
 
     return (
         <div className="flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <TextField
                     label={t('Name')}
                     autoComplete="off"
