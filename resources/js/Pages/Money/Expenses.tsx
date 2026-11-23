@@ -254,7 +254,7 @@ export default function Expenses({
                                     </h2>
                                 </div>
                                 <div>
-                                    <p className="truncate text-callout font-medium text-fg">
+                                    <p className="line-clamp-2 text-callout font-medium text-fg">
                                         {next.name}
                                     </p>
                                     <p className="text-title leading-tight text-fg tabular-nums">
@@ -319,7 +319,7 @@ export default function Expenses({
                                                     }
                                                     className="flex min-w-0 flex-1 flex-col text-left"
                                                 >
-                                                    <span className="truncate text-callout text-fg">
+                                                    <span className="line-clamp-2 text-callout text-fg">
                                                         {item.name}
                                                     </span>
                                                     <span
@@ -411,10 +411,10 @@ export default function Expenses({
                                                 category={schedule.category}
                                             />
                                             <span className="flex min-w-0 flex-1 flex-col">
-                                                <span className="truncate text-callout text-fg">
+                                                <span className="line-clamp-2 text-callout text-fg">
                                                     {schedule.name}
                                                 </span>
-                                                <span className="truncate text-footnote text-fg-3">
+                                                <span className="line-clamp-2 text-footnote text-fg-3">
                                                     {schedule.isActive
                                                         ? t(
                                                               ":frequency · next :date",

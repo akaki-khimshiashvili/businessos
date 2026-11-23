@@ -80,7 +80,7 @@ export function PanelHeader({ icon, tone, title, trailing }: { icon: ReactNode; 
             <GlossIcon tone={tone} size="sm">
                 {icon}
             </GlossIcon>
-            <h2 className="min-w-0 flex-1 truncate text-callout font-semibold text-fg">{title}</h2>
+            <h2 className="line-clamp-2 min-w-0 flex-1 text-callout leading-snug font-semibold text-fg">{title}</h2>
             {trailing}
         </div>
     );

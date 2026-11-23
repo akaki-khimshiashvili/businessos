@@ -220,7 +220,7 @@ function StockTile({
             aria-pressed={selected}
             style={{ "--tone": GLOSS[tone] } as CSSProperties}
             className={cn(
-                "pressable flex min-w-0 flex-col gap-2 rounded-3xl bg-surface p-3.5 text-left shadow-card ring-inset transition-shadow duration-150 sm:flex-row sm:items-center sm:gap-3 sm:p-4",
+                "pressable flex min-w-0 flex-col gap-2 rounded-3xl bg-surface p-3 text-left shadow-card ring-inset transition-shadow duration-150 sm:flex-row sm:items-center sm:gap-3 sm:p-4",
                 selected ? "ring-2 ring-(--tone)" : "hover:ring-1 hover:ring-separator",
             )}
         >
@@ -229,7 +229,8 @@ function StockTile({
             </span>
             <span className="flex min-w-0 flex-col">
                 <span className={cn("text-title leading-tight tabular-nums", alert ? "text-(--tone)" : "text-fg")}>{count}</span>
-                <span className="truncate text-footnote font-semibold text-fg-2">{label}</span>
+                {/* Phones: a third of the width, so the label may take two lines rather than being cut. */}
+                <span className="line-clamp-2 text-caption leading-snug font-semibold text-fg-2 sm:line-clamp-1 sm:text-footnote">{label}</span>
             </span>
         </button>
     );
@@ -255,8 +256,8 @@ function ProductRow({ product, showsCost, lowThreshold }: { product: ProductList
                 <span className="flex min-w-0 items-center gap-3">
                     <ProductThumb url={product.imageUrl} name={product.name} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="flex min-w-0 items-center gap-2">
-                            <span className="truncate text-callout font-semibold text-fg">{product.name}</span>
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="line-clamp-2 text-callout font-semibold text-fg">{product.name}</span>
                             {!product.isActive && <Badge>{t("Hidden")}</Badge>}
                         </span>
                         <span className="truncate text-footnote text-fg-3">{product.sku ?? t("No SKU")}</span>

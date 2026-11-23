@@ -177,7 +177,19 @@ export function StatusSteps({
                             </span>
                             <span className={cn('h-0.5 flex-1 rounded-full', index === FLOW.length - 1 ? 'opacity-0' : index < reached ? 'bg-(--tone)' : 'bg-surface-3')} />
                         </div>
-                        <span className={cn('max-w-full truncate px-0.5 text-caption', done ? 'font-semibold text-fg' : 'text-fg-3', pickable && 'group-hover/step:text-fg')}>{t(meta.label)}</span>
+                        {/* Phones: five labels cannot fit, so only the current step is spelled out (whole, not cut); the rest stay for screen readers. */}
+                        <span
+                            className={cn(
+                                'max-w-full truncate px-0.5 text-caption',
+                                done ? 'font-semibold text-fg' : 'text-fg-3',
+                                pickable && 'group-hover/step:text-fg',
+                                current ? 'max-sm:max-w-none max-sm:overflow-visible' : 'max-sm:sr-only',
+                                current && index === 0 && 'max-sm:self-start',
+                                current && index === FLOW.length - 1 && 'max-sm:self-end',
+                            )}
+                        >
+                            {t(meta.label)}
+                        </span>
                     </>
                 );
 

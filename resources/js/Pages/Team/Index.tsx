@@ -95,7 +95,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays }: Props) {
                         <Row
                             key={member.id}
                             label={
-                                <span className="flex items-center gap-2">
+                                <span className="flex flex-wrap items-center gap-x-2">
                                     {member.name}
                                     {member.isYou && (
                                         <span className="text-fg-3">

@@ -41,8 +41,8 @@ export function Row({ icon, iconTint = 'bg-accent', label, detail, value, href, 
                 </span>
             )}
             <span className="flex min-w-0 flex-1 flex-col">
-                <span className={cn('truncate text-callout', danger ? 'text-danger' : 'text-fg')}>{label}</span>
-                {detail && <span className="truncate text-footnote text-fg-3">{detail}</span>}
+                <span className={cn('line-clamp-2 text-callout', danger ? 'text-danger' : 'text-fg')}>{label}</span>
+                {detail && <span className="line-clamp-2 text-footnote text-fg-3">{detail}</span>}
             </span>
             {value && <span className="shrink-0 text-callout text-fg-3">{value}</span>}
             {trailing}

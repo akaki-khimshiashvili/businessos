@@ -252,7 +252,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                                 <BreakdownRow label={t("Returns (lost delivery)")} value={`− ${gel(summary.returns)}`} muted />
                                 <BreakdownRow
                                     label={
-                                        <Link href={route("money.expenses")} className="text-accent hover:underline">
+                                        <Link href={route("money.expenses")} className="hit-area text-accent hover:underline">
                                             {t("Expenses")}
                                         </Link>
                                     }
@@ -353,7 +353,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                             {report.cod.withCouriersOrders > 0 && (
                                 <Link
                                     href={route("orders.index", { status: "all", payment: "with_courier" })}
-                                    className="mt-3 inline-flex items-center gap-1 self-start text-footnote font-semibold text-accent hover:underline"
+                                    className="hit-area mt-3 inline-flex items-center gap-1 self-start text-footnote font-semibold text-accent hover:underline"
                                 >
                                     {t("See these orders")}
                                     <ChevronRight className="size-4" aria-hidden="true" />
@@ -393,7 +393,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                                                 {index + 1}
                                             </span>
                                             <span className="min-w-0 flex-1">
-                                                <span className="block truncate text-callout text-fg">{product.name}</span>
+                                                <span className="line-clamp-2 text-callout text-fg">{product.name}</span>
                                                 <span className="text-footnote text-fg-3">
                                                     {t(":count sold · :amount revenue", { count: product.qty, amount: gel(product.revenue) })}
                                                 </span>
@@ -416,7 +416,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                                 icon={<Clock />}
                                 title={t("Fixed costs")}
                                 trailing={
-                                    <Link href={route("money.expenses")} className="text-footnote font-medium text-accent hover:underline">
+                                    <Link href={route("money.expenses")} className="hit-area text-footnote font-medium text-accent hover:underline">
                                         {t("Manage")}
                                     </Link>
                                 }
@@ -484,7 +484,7 @@ function StatTile({
                 <GlossIcon tone={tone} size="sm">
                     {icon}
                 </GlossIcon>
-                <h2 className="min-w-0 truncate text-footnote font-semibold text-fg-2">
+                <h2 className="line-clamp-2 min-w-0 text-footnote leading-snug font-semibold text-fg-2">
                     {label}
                 </h2>
             </div>
@@ -618,7 +618,7 @@ function Section({ id, children }: { id: SectionId; children: ReactNode }) {
                     <h2 id={`money-${id}-title`} className="text-headline text-fg">
                         {t(meta.label)}
                     </h2>
-                    <p className="truncate text-footnote text-fg-3">{t(meta.hint)}</p>
+                    <p className="text-footnote text-fg-3">{t(meta.hint)}</p>
                 </div>
             </div>
             {children}

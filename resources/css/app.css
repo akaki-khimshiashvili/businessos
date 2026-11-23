@@ -286,6 +286,17 @@
     padding-top: var(--safe-top);
 }
 
+/* Small inline links and buttons: an invisible larger touch area (about 44px tall) without changing the layout. */
+@utility hit-area {
+    position: relative;
+
+    &::after {
+        content: '';
+        position: absolute;
+        inset: -0.75rem -0.375rem;
+    }
+}
+
 @utility no-scrollbar {
     scrollbar-width: none;
 

@@ -137,7 +137,7 @@ export function RevenueChart({ points, periodLabel }: Props) {
                 </div>
             )}
 
-            <button type="button" onClick={() => setAsTable((value) => !value)} className="self-start text-footnote font-medium text-accent hover:underline">
+            <button type="button" onClick={() => setAsTable((value) => !value)} className="hit-area self-start text-footnote font-medium text-accent hover:underline">
                 {asTable ? t('Show chart') : t('Show as table')}
             </button>
         </div>

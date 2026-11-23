@@ -63,11 +63,11 @@ export function IntentBadge({ intent, size = 'md' }: { intent: ChatIntent; size?
     const meta = intentMeta(intent);
 
     return (
-        <span className={cn('inline-flex items-center gap-1.5 font-semibold text-fg', size === 'sm' ? 'text-footnote' : 'text-callout')}>
+        <span className={cn('inline-flex max-w-full min-w-0 items-center gap-1.5 font-semibold text-fg', size === 'sm' ? 'text-footnote' : 'text-callout')}>
             <GlossIcon tone={meta.tone} size="sm" active className={size === 'sm' ? 'size-5 [&_svg]:size-4' : undefined}>
                 <meta.icon strokeWidth={2} />
             </GlossIcon>
-            {t(meta.label)}
+            <span className="min-w-0 truncate">{t(meta.label)}</span>
         </span>
     );
 }

@@ -125,8 +125,8 @@ export default function CustomersIndex({
                         {
                             value: "leads",
                             label: (
-                                <span className="flex items-center gap-1.5">
-                                    <span className="truncate">{t("Potential")}</span>
+                                <span className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
+                                    <span>{t("Potential")}</span>
                                     {leadCount > 0 && (
                                         <span className="shrink-0 rounded-full bg-accent px-1.5 text-caption text-accent-fg tabular-nums">
                                             {leadCount}
@@ -137,7 +137,7 @@ export default function CustomersIndex({
                         },
                         { value: "risky", label: t("Often refuse") },
                     ]}
-                    className="h-11 sm:w-auto sm:shrink-0 sm:[&>button]:flex-auto sm:[&>button]:px-4"
+                    className="min-h-11 sm:w-auto sm:shrink-0 sm:[&>button]:flex-auto sm:[&>button]:px-4"
                 />
             </div>
 
@@ -198,8 +198,9 @@ export default function CustomersIndex({
                                         <span className="flex min-w-0 flex-1 items-center gap-3">
                                             <Avatar name={customer.name} />
                                             <span className="flex min-w-0 flex-col gap-0.5">
-                                                <span className="flex min-w-0 items-center gap-2">
-                                                    <span className="truncate text-callout font-semibold text-fg">{customer.name}</span>
+                                                {/* The badge drops under the name when both do not fit, so the name is never squeezed. */}
+                                                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                                                    <span className="max-w-full truncate text-callout font-semibold text-fg">{customer.name}</span>
                                                     {customer.isLead && <LeadBadge />}
                                                     {customer.isRisky && <RiskBadge count={customer.refusedCount} />}
                                                 </span>

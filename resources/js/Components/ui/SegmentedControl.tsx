@@ -55,7 +55,7 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
     }
 
     return (
-        <div role="radiogroup" aria-label={label} className={cn('relative flex h-9 rounded-[10px] bg-surface-2 p-0.5', className)}>
+        <div role="radiogroup" aria-label={label} className={cn('relative flex min-h-9 rounded-[10px] bg-surface-2 p-0.5', className)}>
             {pill && (
                 <motion.span
                     aria-hidden="true"
@@ -89,11 +89,12 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
                             }
                         }}
                         className={cn(
-                            'relative flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-footnote font-semibold whitespace-nowrap transition-colors duration-150',
+                            'relative flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-center text-footnote leading-tight font-semibold transition-colors duration-150 sm:px-3',
                             isSelected ? 'text-fg' : 'text-fg-2 hover:text-fg',
                         )}
                     >
-                        <span className="relative flex min-w-0 items-center gap-1.5 [&>span]:truncate [&>svg]:size-4 [&>svg]:shrink-0">
+                        {/* A label that does not fit its segment wraps to a second line (the control grows) instead of being cut. */}
+                        <span className="relative flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 [overflow-wrap:normal] [&>span]:line-clamp-2 [&>svg]:size-4 [&>svg]:shrink-0">
                             {typeof option.label === 'string' ? <span>{option.label}</span> : option.label}
                         </span>
                     </button>

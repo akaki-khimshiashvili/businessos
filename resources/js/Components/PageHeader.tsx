@@ -59,8 +59,9 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                             </Link>
                         )}
                     </div>
+                    {/* Takes no width until it shows, so the back label has the whole bar while the large title is on screen. */}
                     <span
-                        className={cn('max-w-[50vw] truncate text-headline text-fg transition-opacity duration-200', scrolled ? 'opacity-100' : 'opacity-0')}
+                        className={cn('truncate text-headline text-fg transition-opacity duration-200', scrolled ? 'max-w-[44vw] opacity-100' : 'max-w-0 opacity-0')}
                         aria-hidden={!scrolled}
                     >
                         {title}

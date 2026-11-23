@@ -193,7 +193,7 @@ function NotificationPanel({
                 <div
                     role="group"
                     aria-label={t("Show")}
-                    className="no-scrollbar -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1"
+                    className="flex min-w-0 flex-wrap gap-1.5"
                 >
                     {filters.map((entry) => {
                         const active = filter === entry.value;

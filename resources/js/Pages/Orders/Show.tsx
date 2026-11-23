@@ -231,7 +231,7 @@ function MessageCard({ order, hasPaymentDetails, canEditShop }: { order: OrderDe
                             role="radio"
                             aria-checked={language === lang}
                             onClick={() => setLanguage(lang)}
-                            className={cn('h-7 rounded-lg px-2.5 text-caption font-semibold transition-colors', language === lang ? 'bg-surface text-fg shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-surface-3' : 'text-fg-2 hover:text-fg')}
+                            className={cn('hit-area h-8 rounded-lg px-3 text-caption font-semibold transition-colors', language === lang ? 'bg-surface text-fg shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-surface-3' : 'text-fg-2 hover:text-fg')}
                         >
                             {lang === 'ka' ? 'ქარ' : 'EN'}
                         </button>

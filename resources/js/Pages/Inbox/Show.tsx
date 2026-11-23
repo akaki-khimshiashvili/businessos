@@ -350,7 +350,7 @@ function ItemsCard({ items, total }: { items: ChatItem[]; total: number | null }
                         <div className="flex min-w-0 flex-1 flex-col gap-1">
                             <span className="text-callout font-medium text-fg">
                                 {item.productId !== null ? (
-                                    <Link href={route('products.edit', item.productId)} className="hover:text-accent">
+                                    <Link href={route('products.edit', item.productId)} className="hit-area hover:text-accent">
                                         {item.name}
                                     </Link>
                                 ) : (
