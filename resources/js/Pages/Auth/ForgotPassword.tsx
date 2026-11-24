@@ -53,7 +53,7 @@ export default function ForgotPassword() {
             </form>
 
             <p className="mt-8 text-center">
-                <Link
+                <Link prefetch
                     href={route("login")}
                     className="text-callout font-semibold text-accent hover:underline"
                 >

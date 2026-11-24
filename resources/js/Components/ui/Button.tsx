@@ -72,7 +72,7 @@ type LinkButtonProps = Omit<InertiaLinkProps, 'size'> & {
 
 export function LinkButton({ variant, size, fullWidth, icon, className, children, ...props }: LinkButtonProps) {
     return (
-        <Link className={buttonClasses(variant, size, fullWidth, typeof className === 'string' ? className : undefined)} {...props}>
+        <Link prefetch={!props.method || props.method === 'get'} className={buttonClasses(variant, size, fullWidth, typeof className === 'string' ? className : undefined)} {...props}>
             {icon}
             {children}
         </Link>

@@ -606,7 +606,7 @@ function ItemsCard({ items, total }: { items: ChatItem[]; total: number | null }
                         <div className="flex min-w-0 flex-1 flex-col gap-1">
                             <span className="text-callout font-medium text-fg">
                                 {item.productId !== null ? (
-                                    <Link href={route('products.edit', item.productId)} className="hit-area hover:text-accent">
+                                    <Link prefetch href={route('products.edit', item.productId)} className="hit-area hover:text-accent">
                                         {item.name}
                                     </Link>
                                 ) : (
@@ -700,7 +700,7 @@ function OrderLink({ conversation }: { conversation: ChatDetail }) {
 
     if (conversation.order) {
         return (
-            <Link
+            <Link prefetch
                 href={route('orders.show', conversation.order.id)}
                 className="order-1 flex items-center gap-3 rounded-3xl bg-surface p-5 shadow-card transition-colors duration-100 hover:bg-surface-2/60 lg:order-0"
             >

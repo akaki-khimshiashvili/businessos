@@ -65,7 +65,7 @@ export default function Login() {
                     {t("Log in")}
                 </Button>
 
-                <Link
+                <Link prefetch
                     href={route("password.request")}
                     className="self-center rounded-md px-2 py-1 text-callout font-medium text-accent hover:underline"
                 >
@@ -75,7 +75,7 @@ export default function Login() {
 
             <p className="mt-8 text-center text-callout text-fg-2">
                 {t("New to BusinessOS?")}{" "}
-                <Link
+                <Link prefetch
                     href={route("register")}
                     className="font-semibold text-accent hover:underline"
                 >

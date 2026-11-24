@@ -143,7 +143,7 @@ export default function VerifyCode({
                         : t("Send a new code")}
                 </Button>
                 {isLogin ? (
-                    <Link
+                    <Link prefetch
                         href={route("login")}
                         className="rounded-md px-2 py-1 text-footnote text-fg-3 hover:text-fg"
                     >

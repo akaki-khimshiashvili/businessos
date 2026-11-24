@@ -57,7 +57,7 @@ export function Row({ icon, iconTint = 'bg-accent', label, detail, value, href, 
 
     if (href) {
         return (
-            <Link href={href} method={method} as={method === 'post' ? 'button' : 'a'} className={classes}>
+            <Link href={href} method={method} as={method === 'post' ? 'button' : 'a'} prefetch={method !== 'post'} className={classes}>
                 {content}
             </Link>
         );

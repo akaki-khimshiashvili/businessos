@@ -310,7 +310,7 @@ export default function CustomerShow({
                         <ul className="overflow-hidden rounded-2xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
                             {chats.map((chat) => (
                                 <li key={chat.id}>
-                                    <Link
+                                    <Link prefetch
                                         href={route("inbox.show", chat.id)}
                                         className="flex flex-col gap-1.5 px-4 py-3 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2"
                                     >
@@ -345,7 +345,7 @@ export default function CustomerShow({
                             />
                         ) : (
                             orders.map((order) => (
-                                <Link
+                                <Link prefetch
                                     key={order.id}
                                     href={route("orders.show", order.id)}
                                     className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2"

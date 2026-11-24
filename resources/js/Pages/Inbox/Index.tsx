@@ -107,7 +107,7 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
     useEffect(() => () => window.clearTimeout(reloadTimer.current), []);
 
     const connectNudge = !hasConnections && can.manageShop && (
-        <Link
+        <Link prefetch
             href={route('settings.channels')}
             className="pressable lift flex items-center gap-3.5 rounded-3xl bg-surface p-4 shadow-card hover:shadow-raised sm:p-5"
         >
@@ -367,7 +367,7 @@ function CardShell({ conversation, children, footer, headline, aside, quiet = fa
 
     return (
         <article className="flex h-full flex-col rounded-3xl bg-surface shadow-card" style={{ '--tone': GLOSS[meta.tone] } as CSSProperties}>
-            <Link href={route('inbox.show', conversation.id)} className={cn('group flex flex-1 flex-col rounded-t-3xl p-4 transition-colors duration-100 last:rounded-b-3xl hover:bg-surface-2/40 sm:p-5', quiet ? 'gap-2' : 'gap-3.5')}>
+            <Link prefetch href={route('inbox.show', conversation.id)} className={cn('group flex flex-1 flex-col rounded-t-3xl p-4 transition-colors duration-100 last:rounded-b-3xl hover:bg-surface-2/40 sm:p-5', quiet ? 'gap-2' : 'gap-3.5')}>
                 <div className="flex items-center gap-2.5">
                     <span
                         className={cn(

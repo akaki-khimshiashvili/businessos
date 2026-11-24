@@ -3,7 +3,7 @@ import '@fontsource-variable/noto-sans-georgian';
 import '@fontsource-variable/noto-serif-georgian';
 import '../css/app.css';
 
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import { echo } from '@inertiajs/react/echo';
 import { configureEcho } from '@laravel/echo-react';
 import { Toaster } from '@/Components/ui/Toaster';
@@ -34,11 +34,24 @@ createInertiaApp({
         </>
     ),
     progress: { color: 'var(--accent)', delay: 200 },
+    // Prefetched pages open instantly. Fresh for 20s; after that (up to 5 min) the saved copy still shows at once
+    // and is refreshed in the background. Hovering for a moment is enough to start loading.
+    defaults: {
+        prefetch: { cacheFor: ['20s', '5m'], hoverDelay: 60 },
+    },
     // Live props (the bell) refresh themselves when their broadcast arrives.
     live: echo(),
 });
 
 watchSystemTheme();
+
+// Anything that changes data (saving, sending, marking done) makes prefetched pages out of date: forget them,
+// so the next page shows what was just done instead of a copy from before.
+router.on('finish', (event) => {
+    if (event.detail.visit.method !== 'get' && event.detail.visit.completed) {
+        router.flushAll();
+    }
+});
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
     window.addEventListener('load', () => {

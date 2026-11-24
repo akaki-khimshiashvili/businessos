@@ -229,7 +229,7 @@ function ProductRow({ product, showsCost, lowThreshold }: { product: ProductList
 
     return (
         <li className="enter-fade">
-            <Link
+            <Link prefetch
                 href={route("products.edit", product.id)}
                 className={cn(
                     "flex flex-col gap-2.5 px-4 py-3.5 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2 md:items-center md:px-5",

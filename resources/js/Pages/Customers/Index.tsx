@@ -191,7 +191,7 @@ export default function CustomersIndex({
                         <ul id="customer-rows" className="[&>*+*]:border-t [&>*+*]:border-separator">
                             {customers.data.map((customer) => (
                                 <li key={customer.id} className="enter-fade">
-                                    <Link
+                                    <Link prefetch
                                         href={route("customers.show", customer.id)}
                                         className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2 md:grid md:grid-cols-[minmax(0,1.6fr)_10rem_minmax(0,1fr)_minmax(0,1fr)_1.25rem] md:gap-4 md:px-5"
                                     >

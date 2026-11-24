@@ -33,7 +33,7 @@ export function ChatsShortcut({ className }: { className?: string }) {
     const here = route().current('inbox.*');
 
     return (
-        <Link
+        <Link prefetch
             href={route('inbox.index')}
             aria-label={count > 0 ? t('Chats, :count waiting', { count }) : t('Chats')}
             aria-current={here ? 'page' : undefined}

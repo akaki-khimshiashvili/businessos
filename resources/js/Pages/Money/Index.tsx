@@ -252,7 +252,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                                 <BreakdownRow label={t("Returns (lost delivery)")} value={`− ${gel(summary.returns)}`} muted />
                                 <BreakdownRow
                                     label={
-                                        <Link href={route("money.expenses")} className="hit-area text-accent hover:underline">
+                                        <Link prefetch href={route("money.expenses")} className="hit-area text-accent hover:underline">
                                             {t("Expenses")}
                                         </Link>
                                     }
@@ -351,7 +351,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                                 </div>
                             </div>
                             {report.cod.withCouriersOrders > 0 && (
-                                <Link
+                                <Link prefetch
                                     href={route("orders.index", { status: "all", payment: "with_courier" })}
                                     className="hit-area mt-3 inline-flex items-center gap-1 self-start text-footnote font-semibold text-accent hover:underline"
                                 >
@@ -416,7 +416,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                                 icon={<Clock />}
                                 title={t("Fixed costs")}
                                 trailing={
-                                    <Link href={route("money.expenses")} className="hit-area text-footnote font-medium text-accent hover:underline">
+                                    <Link prefetch href={route("money.expenses")} className="hit-area text-footnote font-medium text-accent hover:underline">
                                         {t("Manage")}
                                     </Link>
                                 }
@@ -576,7 +576,7 @@ function BreakdownRow({
 function PipelineChip({ status, label, value }: { status: "new" | "confirmed" | "packed" | "sent"; label: string; value: number }) {
     return (
         <li className="min-w-0">
-            <Link
+            <Link prefetch
                 href={route("orders.index", { status })}
                 className="glass-well pressable flex flex-col rounded-xl px-3 py-2 transition-colors hover:bg-surface-2"
             >

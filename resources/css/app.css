@@ -63,7 +63,7 @@
         radial-gradient(50% 40% at 8% -5%, rgb(110 140 200 / 0.2), transparent 70%),
         radial-gradient(40% 35% at 55% -10%, rgb(80 190 180 / 0.1), transparent 70%),
         radial-gradient(45% 40% at 100% 0%, rgb(150 130 210 / 0.12), transparent 70%);
-    --grain-opacity: 0.035;
+    --grain-opacity: 0.022;
 
     /* Scrollbars: a quiet pill that firms up under the pointer. */
     --scrollbar-thumb: rgb(16 20 28 / 0.18);
@@ -132,7 +132,7 @@
         radial-gradient(48% 45% at 0% 0%, rgb(56 80 128 / 0.3), transparent 70%),
         radial-gradient(38% 32% at 55% -8%, rgb(40 120 120 / 0.12), transparent 70%),
         radial-gradient(42% 42% at 100% 0%, rgb(92 80 140 / 0.2), transparent 70%);
-    --grain-opacity: 0.05;
+    --grain-opacity: 0.03;
 
     --scrollbar-thumb: rgb(255 255 255 / 0.14);
     --scrollbar-thumb-hover: rgb(255 255 255 / 0.26);
@@ -258,7 +258,8 @@
         pointer-events: none;
         opacity: var(--grain-opacity);
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-        mix-blend-mode: overlay;
+        /* A plain translucent layer, not a blend mode: a full-screen blend is re-composited on every scroll frame. */
+        contain: strict;
     }
 
     /* ---------- Scrollbars ----------
@@ -481,12 +482,8 @@
 @utility glass {
     background: var(--glass-fill);
     box-shadow: var(--glass-shadow);
-
-    /* Real backdrop blur only where it is cheap: desktop with a mouse. Phones get the same look from the fill. */
-    @media (hover: hover) and (pointer: fine) {
-        -webkit-backdrop-filter: blur(24px) saturate(150%);
-        backdrop-filter: blur(24px) saturate(150%);
-    }
+    /* No backdrop blur: the fill is ~94% opaque, so a blur would be invisible yet recomputed for every panel while
+       scrolling. Real blur stays on the translucent chrome (tab bar, sticky header), where it shows. */
 }
 
 /* A recessed area inside a glass panel. */

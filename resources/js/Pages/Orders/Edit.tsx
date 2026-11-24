@@ -241,7 +241,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                             <Sparkles className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden="true" />
                             <p className="text-footnote text-fg-2">
                                 {t('Filled in from :name’s chat. Check everything before saving.', { name: fromChat.buyerName ?? t('the buyer') })}{' '}
-                                <Link href={route('inbox.show', fromChat.id)} className="font-semibold text-accent underline-offset-2 hover:underline">
+                                <Link prefetch href={route('inbox.show', fromChat.id)} className="font-semibold text-accent underline-offset-2 hover:underline">
                                     {t('Open the chat')}
                                 </Link>
                             </p>

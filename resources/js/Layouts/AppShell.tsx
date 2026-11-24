@@ -150,6 +150,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                             <Link
                                 key={item.key}
                                 href={item.href}
+                                prefetch="hover"
                                 className="pressable sheen flex h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-accent text-callout font-semibold text-accent-fg hover:bg-accent-hover"
                             >
                                 <item.icon
@@ -166,6 +167,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                 <Link
                                     key={item.key}
                                     href={item.href}
+                                    prefetch={["mount", "hover"]}
                                     aria-current={
                                         item.active ? "page" : undefined
                                     }
@@ -223,6 +225,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                 {item.primary ? (
                                     <Link
                                         href={item.href}
+                                        prefetch="hover"
                                         aria-label={t("New order")}
                                         className="flex flex-1 items-center justify-center"
                                     >
@@ -236,6 +239,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                 ) : (
                                     <Link
                                         href={item.href}
+                                        prefetch={["mount", "hover"]}
                                         aria-current={
                                             (item.activeOnPhone ?? item.active)
                                                 ? "page"

@@ -263,7 +263,7 @@ function MessageCard({ order, hasPaymentDetails, canEditShop }: { order: OrderDe
                 <p className="rounded-2xl bg-warning-soft p-3.5 text-footnote text-warning">
                     {t('Your bank details are not saved yet.')}{' '}
                     {canEditShop && (
-                        <Link href={route('settings.shop')} className="font-semibold underline underline-offset-2">
+                        <Link prefetch href={route('settings.shop')} className="font-semibold underline underline-offset-2">
                             {t('Add them in Shop details')}
                         </Link>
                     )}

@@ -82,7 +82,9 @@ class HandleInertiaRequests extends Middleware
                 // Laravel's default notification channel for a user (authorized in routes/channels.php).
                 channel: new PrivateChannel('App.Models.User.'.$user->id),
             ),
-            'translations' => fn (): array => $this->translations(app()->getLocale()),
+            // The whole dictionary (~160 KB) travels once: the browser keeps it, and later visits skip it.
+            // Keyed by language, so switching language fetches the other one.
+            'translations' => Inertia::once(fn (): array => $this->translations(app()->getLocale()))->as('translations.'.app()->getLocale()),
         ];
     }
 

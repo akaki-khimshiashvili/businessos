@@ -252,7 +252,7 @@ export function OrderRow({
 
     return (
         <div className="group relative flex flex-col gap-2 px-4 py-3.5 transition-colors duration-100 hover:bg-surface-2/50 md:grid md:grid-cols-[3rem_minmax(0,1fr)_10.5rem_6rem_13.5rem] md:items-center md:gap-4 md:py-3">
-            <Link href={route('orders.show', order.id)} className="absolute inset-0" aria-label={t('Order #:number, :name', { number: order.number, name: order.customerName })} />
+            <Link prefetch href={route('orders.show', order.id)} className="absolute inset-0" aria-label={t('Order #:number, :name', { number: order.number, name: order.customerName })} />
 
             {/* Status icon (wide screens): the order's step at a glance, in its color. */}
             <span

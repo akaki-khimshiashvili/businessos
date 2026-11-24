@@ -61,18 +61,29 @@ class ChatInboxController extends Controller
             'questions' => $questionTopics,
             default => [],
         };
-        $count = fn (string $section): int => ChatConversation::query()->inSection($section, $aiEnabled, $intentsOf($section))->count();
+        // Every pile and question topic from one grouped query, sorted with the same rules as ChatConversation::section().
+        $counts = array_fill_keys(self::SECTIONS, 0) + ['topics' => []];
+        $groups = ChatConversation::query()
+            ->selectRaw('status, intent, handoff_reason is not null as handed_off, (channel_connection_id is not null and handler = ?) as by_ai, count(*) as aggregate', [ChatConversation::HANDLER_AI])
+            // By position: the same expressions as above, without binding the handler twice.
+            ->groupByRaw('1, 2, 3, 4')
+            ->toBase()
+            ->get();
 
-        $counts = [
-            ...collect(self::SECTIONS)->mapWithKeys(fn (string $section): array => [$section => $count($section)])->all(),
-            'topics' => ChatConversation::query()
-                ->inSection('questions', $aiEnabled, $questionTopics)
-                ->selectRaw('intent, count(*) as aggregate')
-                ->groupBy('intent')
-                ->pluck('aggregate', 'intent')
-                ->map(fn ($count): int => (int) $count)
-                ->all(),
-        ];
+        foreach ($groups as $group) {
+            $section = match (true) {
+                $group->status === ChatStatus::Done->value => 'done',
+                (bool) $group->handed_off => 'person',
+                $aiEnabled && (bool) $group->by_ai => 'ai',
+                default => (ChatIntent::tryFrom($group->intent) ?? ChatIntent::Info)->section(),
+            };
+
+            $counts[$section] += (int) $group->aggregate;
+
+            if ($section === 'questions') {
+                $counts['topics'][$group->intent] = ($counts['topics'][$group->intent] ?? 0) + (int) $group->aggregate;
+            }
+        }
 
         // Waiting for the team (the assistant's own chats are not).
         $waiting = $counts['person'] + $counts['orders'] + $counts['questions'] + $counts['returns'];
@@ -102,7 +113,7 @@ class ChatInboxController extends Controller
             'resultCount' => $search !== '' ? $conversations->total() : null,
             'counts' => $counts,
             'openCount' => $waiting,
-            'hasAnyChats' => ChatConversation::query()->exists(),
+            'hasAnyChats' => array_sum(array_intersect_key($counts, array_flip(self::SECTIONS))) > 0,
             'aiEnabled' => $aiEnabled,
             'samples' => array_map(fn (array $sample): array => [...$sample, 'label' => __($sample['label'])], SampleChats::all()),
             'hasConnections' => ChannelConnection::query()->exists(),

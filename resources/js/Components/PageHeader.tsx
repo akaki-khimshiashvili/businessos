@@ -50,7 +50,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                 <div className="grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                     <div className="min-w-0">
                         {back && (
-                            <Link
+                            <Link prefetch
                                 href={back.href}
                                 className="pressable -ml-2 flex h-11 max-w-full items-center gap-0.5 rounded-xl pr-2 text-callout font-medium text-accent"
                             >
@@ -76,7 +76,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                 {/* The title keeps at least ~14rem; when the actions do not fit beside it on a phone they drop to their own row. */}
                 <div className="min-w-0 flex-[1_1_14rem]">
                     {back && !back.mobileOnly && (
-                        <Link
+                        <Link prefetch
                             href={back.href}
                             className="mb-2 hidden items-center gap-1 text-footnote font-semibold text-fg-2 transition-colors duration-100 hover:text-fg lg:inline-flex"
                         >

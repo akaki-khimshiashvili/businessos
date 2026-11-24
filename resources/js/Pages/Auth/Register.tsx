@@ -108,7 +108,7 @@ export default function Register() {
 
             <p className="mt-8 text-center text-callout text-fg-2">
                 {t("Already have an account?")}{" "}
-                <Link
+                <Link prefetch
                     href={route("login")}
                     className="font-semibold text-accent hover:underline"
                 >
