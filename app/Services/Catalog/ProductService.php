@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
  */
 class ProductService
 {
-    public function __construct(private ShopTypeDetector $shopType) {}
+    public function __construct(private ShopTypeDetector $shopType, private ProductPhotoMatcher $photos) {}
 
     /**
      * @param  array<string, mixed>  $attributes
@@ -46,6 +46,11 @@ class ProductService
 
         if ($oldImage !== null && $oldImage !== $product->image_path) {
             Storage::disk(config('filesystems.default'))->delete($oldImage);
+        }
+
+        // A new or removed photo: refresh its fingerprint, so buyers' photos of it can be recognised.
+        if ($oldImage !== $product->image_path) {
+            $this->photos->remember($product);
         }
 
         $this->shopType->refresh($product->shop);

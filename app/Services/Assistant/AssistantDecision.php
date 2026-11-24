@@ -10,7 +10,10 @@ use App\Enums\HandoffReason;
  */
 final readonly class AssistantDecision
 {
-    public function __construct(public ?string $reply, public ?HandoffReason $handoff = null) {}
+    /**
+     * @param  string|null  $tag  What the reply is for (e.g. "which_item"), remembered on the message so it is not asked twice
+     */
+    public function __construct(public ?string $reply, public ?HandoffReason $handoff = null, public ?string $tag = null) {}
 
     public static function answer(string $reply): self
     {

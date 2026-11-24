@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { Bot, Check, ChevronRight, CircleCheck, Clock, Copy, ExternalLink, Hand, MapPin, Paperclip, Phone, RotateCcw, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
+import { Bot, Check, ChevronRight, CircleCheck, Clock, Copy, ExternalLink, Hand, ImageIcon, MapPin, MessageCircle, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
 import { StatusBadge, type OrderStatus } from '@/Components/orders/shared';
@@ -15,6 +15,19 @@ import { formatGel } from '@/lib/money';
 
 type StockState = 'in' | 'low' | 'out' | 'choose' | 'missing';
 type Attachment = 'image' | 'video' | 'audio' | 'file' | 'sticker';
+
+type ContextKind = 'story_reply' | 'story_mention' | 'post_share' | 'reel_share' | 'ad' | 'post' | 'comment';
+
+/** Same wording as the server's ChatPresenter::CONTEXT_LABELS. */
+const CONTEXT_LABELS: Record<ContextKind, string> = {
+    story_reply: 'Replied to your story',
+    story_mention: 'Mentioned you in a story',
+    post_share: 'Shared your post',
+    reel_share: 'Shared your reel',
+    ad: 'Came from your ad',
+    post: 'Came from your post',
+    comment: 'Commented on your post',
+};
 
 const ATTACHMENT_LABELS: Record<Attachment, string> = {
     image: 'Photo',
@@ -47,12 +60,28 @@ interface ChatDetail {
     summary: string;
     confidence: number;
     analyzer: string;
-    messages: { author: string | null; fromShop: boolean; text: string; time: string | null; attachment?: Attachment; sentBy?: string; byAssistant?: boolean }[];
+    messages: {
+        author: string | null;
+        fromShop: boolean;
+        text: string;
+        time: string | null;
+        attachment?: Attachment;
+        sentBy?: string;
+        byAssistant?: boolean;
+        /** A comment under a post (not a direct message). */
+        comment?: boolean;
+        /** Saved photos, videos, voice notes and files; url is a short-lived private link (null when it could not be saved). */
+        media?: { id: string; type: Attachment; url: string | null }[];
+        /** What the message answers: a story, a shared post or reel, an ad, the post a comment is under. */
+        context?: { kind: ContextKind; title: string | null; caption: string | null; permalink: string | null; imageUrl: string | null };
+        /** The product(s) recognised in the photo or post. */
+        recognised?: { by: 'photo' | 'post'; names: string[] } | null;
+    }[];
     /** Imported threads: messages before this index are history (an earlier request). */
     requestFrom: number;
     isImported: boolean;
     /** How a reply reaches the buyer. */
-    reach: { canSend: boolean; account: string | null; windowClosed: boolean; disconnected: boolean; isDemo: boolean };
+    reach: { canSend: boolean; viaComment: boolean; account: string | null; windowClosed: boolean; disconnected: boolean; isDemo: boolean };
     phone: string | null;
     phoneE164: string | null;
     city: string | null;
@@ -279,25 +308,47 @@ function MessageGroup({ messages }: { messages: Message[] }) {
                 {messages.map((message, index) => {
                     const isFirst = index === 0;
                     const isLast = index === messages.length - 1;
+                    const media = message.media ?? [];
+                    // A file that could not be saved still says what it was.
+                    const unsavedLabel = message.attachment && !media.some((item) => item.url) ? message.attachment : null;
 
                     return (
-                        <p
-                            key={index}
-                            className={cn(
-                                'rounded-[22px] px-4.5 py-3 text-body leading-relaxed whitespace-pre-line',
-                                mine ? 'sheen bg-accent text-accent-fg' : 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]',
-                                // The corner nearest the speaker tightens through a run of bubbles, like a messenger.
-                                mine ? [!isFirst && 'rounded-tr-lg', !isLast && 'rounded-br-lg', isLast && 'rounded-br-md'] : [!isFirst && 'rounded-tl-lg', !isLast && 'rounded-bl-lg', isLast && 'rounded-bl-md'],
+                        <div key={index} className={cn('flex max-w-full flex-col gap-1.5', mine ? 'items-end' : 'items-start')}>
+                            {message.context && <ContextCard context={message.context} />}
+                            {media.some((item) => item.url) && <MediaStrip media={media} />}
+                            {(message.text !== '' || unsavedLabel) && (
+                                <p
+                                    className={cn(
+                                        'rounded-[22px] px-4.5 py-3 text-body leading-relaxed whitespace-pre-line',
+                                        mine ? 'sheen bg-accent text-accent-fg' : 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]',
+                                        // The corner nearest the speaker tightens through a run of bubbles, like a messenger.
+                                        mine ? [!isFirst && 'rounded-tr-lg', !isLast && 'rounded-br-lg', isLast && 'rounded-br-md'] : [!isFirst && 'rounded-tl-lg', !isLast && 'rounded-bl-lg', isLast && 'rounded-bl-md'],
+                                    )}
+                                >
+                                    {message.comment && (
+                                        <span className="mb-1 flex items-center gap-1.5 text-footnote font-semibold text-fg-2">
+                                            <MessageCircle className="size-3.5" aria-hidden="true" />
+                                            {t('Comment')}
+                                        </span>
+                                    )}
+                                    {unsavedLabel && (
+                                        <span className={cn('flex items-center gap-1.5 text-footnote font-semibold', message.text !== '' && 'mb-1', mine ? 'text-accent-fg/80' : 'text-fg-2')}>
+                                            <Paperclip className="size-3.5" aria-hidden="true" />
+                                            {t(ATTACHMENT_LABELS[unsavedLabel])}
+                                        </span>
+                                    )}
+                                    {message.text}
+                                </p>
                             )}
-                        >
-                            {message.attachment && (
-                                <span className={cn('flex items-center gap-1.5 text-footnote font-semibold', message.text !== '' && 'mb-1', mine ? 'text-accent-fg/80' : 'text-fg-2')}>
-                                    <Paperclip className="size-3.5" aria-hidden="true" />
-                                    {t(ATTACHMENT_LABELS[message.attachment])}
+                            {message.recognised && message.recognised.names.length > 0 && (
+                                <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-caption font-semibold text-success">
+                                    <ScanSearch className="size-3.5 shrink-0" aria-hidden="true" />
+                                    <span className="truncate">
+                                        {message.recognised.by === 'photo' ? t('Recognised in the photo') : t('From the post')}: {message.recognised.names.join(', ')}
+                                    </span>
                                 </span>
                             )}
-                            {message.text}
-                        </p>
+                        </div>
                     );
                 })}
             </div>
@@ -353,6 +404,74 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
     }
 
     return null;
+}
+
+/** What the message answers: a story, a shared post or reel, an ad, or the post a comment is under. */
+function ContextCard({ context }: { context: NonNullable<Message['context']> }) {
+    const t = useT();
+    const text = context.title ?? context.caption;
+
+    return (
+        <div className="flex w-72 max-w-full items-center gap-3 rounded-2xl bg-surface p-2 shadow-[inset_0_0_0_1px_var(--line)]">
+            {context.imageUrl ? (
+                <a href={context.imageUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                    <img src={context.imageUrl} alt="" loading="lazy" decoding="async" className="size-14 rounded-xl object-cover" />
+                </a>
+            ) : (
+                <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg-3" aria-hidden="true">
+                    <ImageIcon className="size-5" />
+                </span>
+            )}
+            <div className="min-w-0 flex-1">
+                <p className="text-caption font-semibold text-fg-2">{t(CONTEXT_LABELS[context.kind])}</p>
+                {text && <p className="line-clamp-2 text-footnote text-fg">{text}</p>}
+                {context.permalink && (
+                    <a href={context.permalink} target="_blank" rel="noopener noreferrer" className="hit-area mt-0.5 inline-flex items-center gap-1 text-caption font-semibold text-accent hover:underline">
+                        {t('Open post')}
+                        <ExternalLink className="size-3" aria-hidden="true" />
+                    </a>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/** Photos, videos, voice notes and files, shown the way they were sent. Pictures load lazily: long chats stay fast. */
+function MediaStrip({ media }: { media: NonNullable<Message['media']> }) {
+    const t = useT();
+
+    return (
+        <div className="flex max-w-full flex-wrap gap-1.5">
+            {media.map((item) => {
+                if (!item.url) {
+                    return null;
+                }
+
+                if (item.type === 'image' || item.type === 'sticker') {
+                    return (
+                        <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="pressable block overflow-hidden rounded-2xl shadow-[inset_0_0_0_1px_var(--line)]">
+                            <img src={item.url} alt={t('Photo')} loading="lazy" decoding="async" className={cn('object-cover', item.type === 'sticker' ? 'size-28 object-contain' : 'max-h-72 w-56 sm:w-64')} />
+                        </a>
+                    );
+                }
+
+                if (item.type === 'video') {
+                    return <video key={item.id} src={item.url} controls preload="metadata" className="max-h-80 w-64 rounded-2xl bg-black" />;
+                }
+
+                if (item.type === 'audio') {
+                    return <audio key={item.id} src={item.url} controls preload="none" className="w-64 max-w-full" />;
+                }
+
+                return (
+                    <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-footnote font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3">
+                        <Paperclip className="size-4" aria-hidden="true" />
+                        {t('File')}
+                    </a>
+                );
+            })}
+        </div>
+    );
 }
 
 function Card({ title, aside, children, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
@@ -536,6 +655,12 @@ function Composer({ conversation, done, onStatus }: { conversation: ChatDetail; 
                 <p role="alert" className="flex items-start gap-2 rounded-2xl bg-danger-soft px-3.5 py-2.5 text-footnote text-danger">
                     <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     {sendError}
+                </p>
+            )}
+            {reach.viaComment && (
+                <p className="flex items-start gap-2 px-1 text-footnote text-fg-3">
+                    <MessageCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    {t('They wrote a comment, not a message: your reply goes to them privately, and a short “we sent you a message” appears under the comment.')}
                 </p>
             )}
             {reach.windowClosed && (

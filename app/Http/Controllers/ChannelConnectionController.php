@@ -44,6 +44,9 @@ class ChannelConnectionController extends Controller
                 'chatsCount' => $connection->conversations()->count(),
             ])->all(),
             'aiReplies' => $this->currentShop->get()?->aiRepliesEnabled() ?? false,
+            // The assistant's first message: the owner's own (null = not written), and the built-in one shown as the placeholder.
+            'aiIntro' => $this->currentShop->get()?->assistantIntro(),
+            'aiIntroDefault' => __('Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $this->currentShop->get()?->name]),
             'configured' => [
                 'facebook' => $this->meta->isConfigured(ChannelProvider::Facebook),
                 'instagram' => $this->meta->isConfigured(ChannelProvider::Instagram),
@@ -143,6 +146,21 @@ class ChannelConnectionController extends Controller
 
         $shop->update(['settings' => [...($shop->settings ?? []), 'ai_replies' => (bool) $enabled]]);
         Inertia::flash('success', $enabled ? __('The assistant now answers new messages.') : __('The assistant is off. Your team answers every chat.'));
+
+        return back();
+    }
+
+    /**
+     * The assistant's first message to buyers. Empty puts the built-in introduction back.
+     */
+    public function assistantIntro(Request $request): RedirectResponse
+    {
+        $shop = $this->currentShop->get();
+        Gate::authorize('update', $shop);
+        $intro = trim((string) $request->validate(['intro' => ['nullable', 'string', 'max:600']])['intro']);
+
+        $shop->update(['settings' => [...($shop->settings ?? []), 'ai_intro' => $intro !== '' ? $intro : null]]);
+        Inertia::flash('success', $intro !== '' ? __('First message saved.') : __('The built-in first message is back.'));
 
         return back();
     }

@@ -4,6 +4,7 @@ namespace App\Services\Channels;
 
 use App\Enums\ChannelProvider;
 use App\Models\ChannelConnection;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
@@ -21,9 +22,13 @@ use Illuminate\Support\Facades\Http;
  */
 class MetaClient
 {
-    private const FACEBOOK_SCOPES = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement'];
+    /* Messages, plus comments under the Page's posts (read them, answer privately and publicly). */
+    private const FACEBOOK_SCOPES = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content', 'pages_manage_engagement'];
 
-    private const INSTAGRAM_SCOPES = ['instagram_business_basic', 'instagram_business_manage_messages'];
+    private const INSTAGRAM_SCOPES = ['instagram_business_basic', 'instagram_business_manage_messages', 'instagram_business_manage_comments'];
+
+    /** Largest photo, video, voice note or file kept from a chat. */
+    public const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
 
     /**
      * Whether the Meta app keys for this provider are in the environment.
@@ -92,9 +97,13 @@ class MetaClient
      */
     public function profile(ChannelConnection $connection, string $buyerId): array
     {
-        $response = $connection->provider === ChannelProvider::Facebook
-            ? $this->graph($connection)->get($buyerId, ['fields' => 'first_name,last_name'])
-            : $this->graph($connection)->get($buyerId, ['fields' => 'name,username']);
+        try {
+            $response = $connection->provider === ChannelProvider::Facebook
+                ? $this->graph($connection)->get($buyerId, ['fields' => 'first_name,last_name'])
+                : $this->graph($connection)->get($buyerId, ['fields' => 'name,username']);
+        } catch (ConnectionException) {
+            return ['name' => null, 'username' => null];
+        }
 
         if ($response->failed()) {
             return ['name' => null, 'username' => null];
@@ -129,6 +138,102 @@ class MetaClient
         }
 
         return $response->json('message_id');
+    }
+
+    /**
+     * Answers a comment with a private message to its writer (Meta allows one, within 7 days of the comment).
+     * Returns the buyer's messaging id (on Facebook it differs from the commenter's id) and the message id.
+     *
+     * @return array{recipientId: string, mid: string}
+     *
+     * @throws MetaApiException
+     */
+    public function privateReply(ChannelConnection $connection, string $commentId, string $text): array
+    {
+        $path = $connection->provider === ChannelProvider::Facebook ? $connection->external_id.'/messages' : 'me/messages';
+        $response = $this->graph($connection)->post($path, ['recipient' => ['comment_id' => $commentId], 'message' => ['text' => $text]]);
+
+        if ($response->failed() || ! is_string($response->json('message_id'))) {
+            throw MetaApiException::fromResponse($response, 'answer the comment');
+        }
+
+        return ['recipientId' => (string) $response->json('recipient_id'), 'mid' => (string) $response->json('message_id')];
+    }
+
+    /**
+     * A short public answer under the comment ("we sent you a message").
+     *
+     * @throws MetaApiException
+     */
+    public function replyToComment(ChannelConnection $connection, string $commentId, string $text): void
+    {
+        $path = $connection->provider === ChannelProvider::Facebook ? $commentId.'/comments' : $commentId.'/replies';
+        $response = $this->graph($connection)->post($path, ['message' => $text]);
+
+        if ($response->failed()) {
+            throw MetaApiException::fromResponse($response, 'reply under the comment');
+        }
+    }
+
+    /**
+     * What a post, reel or story is: its caption, link and picture. Best effort (stories expire, some posts are not shared).
+     *
+     * @return array{caption: string|null, permalink: string|null, imageUrl: string|null}|null
+     */
+    public function postInfo(ChannelConnection $connection, ?string $mediaId, ?string $postId): ?array
+    {
+        try {
+            $response = $this->postResponse($connection, $mediaId, $postId);
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        if ($response === null || $response->failed()) {
+            return null;
+        }
+
+        return [
+            'caption' => $response->json('caption') ?? $response->json('message'),
+            'permalink' => $response->json('permalink') ?? $response->json('permalink_url'),
+            // A video's picture is its thumbnail.
+            'imageUrl' => $response->json('media_type') === 'VIDEO' ? $response->json('thumbnail_url') : ($response->json('media_url') ?? $response->json('full_picture')),
+        ];
+    }
+
+    private function postResponse(ChannelConnection $connection, ?string $mediaId, ?string $postId): ?Response
+    {
+        return match (true) {
+            $connection->provider === ChannelProvider::Instagram && $mediaId !== null => $this->graph($connection)->get($mediaId, ['fields' => 'caption,permalink,media_url,thumbnail_url,media_type']),
+            $connection->provider === ChannelProvider::Facebook && $postId !== null => $this->graph($connection)->get($postId, ['fields' => 'message,permalink_url,full_picture']),
+            default => null,
+        };
+    }
+
+    /**
+     * Downloads a picture or file Meta links to (its links expire, so chats keep their own copy). Null when too big or gone.
+     *
+     * @return array{bytes: string, mime: string}|null
+     */
+    public function download(string $url): ?array
+    {
+        if (! str_starts_with($url, 'https://')) {
+            return null;
+        }
+
+        try {
+            $response = Http::timeout(20)->get($url);
+        } catch (ConnectionException) {
+            // Unreachable or timed out: the chat keeps the message without its copy of the file.
+            return null;
+        }
+
+        $bytes = $response->successful() ? $response->body() : '';
+
+        if ($bytes === '' || strlen($bytes) > self::MAX_MEDIA_BYTES) {
+            return null;
+        }
+
+        return ['bytes' => $bytes, 'mime' => strtok((string) $response->header('Content-Type'), ';') ?: 'application/octet-stream'];
     }
 
     /**
@@ -183,7 +288,7 @@ class MetaClient
 
         foreach ($pages->json('data') as $page) {
             $subscribe = Http::post("{$base}/{$page['id']}/subscribed_apps", [
-                'subscribed_fields' => 'messages,message_echoes',
+                'subscribed_fields' => 'messages,message_echoes,feed',
                 'access_token' => $page['access_token'],
             ]);
             $this->ensure($subscribe, "subscribe “{$page['name']}” to messages", 'success');
@@ -228,7 +333,7 @@ class MetaClient
         $me = Http::get("{$base}/me", ['fields' => 'user_id,username,name', 'access_token' => $token]);
         $this->ensure($me, 'read your Instagram account', 'user_id');
 
-        $subscribe = Http::post("{$base}/me/subscribed_apps?".http_build_query(['subscribed_fields' => 'messages', 'access_token' => $token]));
+        $subscribe = Http::post("{$base}/me/subscribed_apps?".http_build_query(['subscribed_fields' => 'messages,comments', 'access_token' => $token]));
         $this->ensure($subscribe, 'subscribe your Instagram account to messages', 'success');
 
         return [

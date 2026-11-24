@@ -10,6 +10,7 @@ use App\Events\ChatUpdated;
 use App\Jobs\AnswerChatAutomatically;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
+use App\Models\Product;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Notifications\NewChatNotification;
@@ -38,6 +39,7 @@ class ChannelMessageIngestor
         private LeadCapture $leads,
         private CurrentShop $currentShop,
         private MetaClient $meta,
+        private MessageEnricher $enricher,
     ) {}
 
     /**
@@ -77,12 +79,20 @@ class ChannelMessageIngestor
             ->where('external_thread_id', $incoming->buyerId)
             ->exists();
 
-        // Asked once per buyer, and outside the transaction: it is a network call.
-        $profile ??= $exists || $connection->is_demo ? null : $this->meta->profile($connection, $incoming->buyerId);
+        // Meta delivers some messages twice: skip before downloading anything.
+        if ($exists && $this->alreadyHas($connection, $incoming)) {
+            return ChatConversation::query()->where('channel_connection_id', $connection->id)->where('external_thread_id', $incoming->buyerId)->firstOrFail();
+        }
+
+        // Asked once per buyer, and outside the transaction: it is a network call. Comments say who wrote them.
+        $profile ??= $incoming->profile ?? ($exists || $connection->is_demo ? null : $this->meta->profile($connection, $incoming->buyerId));
+
+        // Photos, the post or story it answers, and which product it is about (network calls too).
+        $extras = $incoming->fromShop ? null : $this->enricher->enrich($connection, $incoming);
 
         $aiEnabled = $shop->aiRepliesEnabled();
 
-        [$conversation, $changed, $startedRequest] = DB::transaction(function () use ($connection, $incoming, $profile, $aiEnabled): array {
+        [$conversation, $changed, $startedRequest] = DB::transaction(function () use ($connection, $incoming, $profile, $aiEnabled, $extras): array {
             $conversation = ChatConversation::query()
                 ->where('channel_connection_id', $connection->id)
                 ->where('external_thread_id', $incoming->buyerId)
@@ -95,7 +105,7 @@ class ChannelMessageIngestor
             }
 
             $startsRequest = ! $incoming->fromShop && (! $conversation->exists || $conversation->status === ChatStatus::Done);
-            $this->append($conversation, $connection, $incoming, $startsRequest);
+            $this->append($conversation, $connection, $incoming, $startsRequest, $extras);
 
             // Typed by someone in the Meta apps (not sent from here): a person is answering, so the assistant steps back.
             if ($incoming->fromShop && $aiEnabled && $conversation->exists && $conversation->isAnsweredByAi()
@@ -159,7 +169,22 @@ class ChannelMessageIngestor
         ]);
     }
 
-    private function append(ChatConversation $conversation, ChannelConnection $connection, IncomingMessage $incoming, bool $startsRequest): void
+    /**
+     * Whether this message is already in the buyer's chat (checked without loading it).
+     */
+    private function alreadyHas(ChannelConnection $connection, IncomingMessage $incoming): bool
+    {
+        return ChatConversation::query()
+            ->where('channel_connection_id', $connection->id)
+            ->where('external_thread_id', $incoming->buyerId)
+            ->whereRaw('messages::text like ?', ['%"mid":'.json_encode($incoming->mid).'%'])
+            ->exists();
+    }
+
+    /**
+     * @param  array{media: list<array<string, mixed>>, context: array<string, mixed>|null, productIds: list<int>, matchedBy: string|null}|null  $extras
+     */
+    private function append(ChatConversation $conversation, ChannelConnection $connection, IncomingMessage $incoming, bool $startsRequest, ?array $extras = null): void
     {
         $messages = $conversation->messages;
         $author = $incoming->fromShop ? $connection->name : $conversation->buyer_name;
@@ -178,13 +203,21 @@ class ChannelMessageIngestor
             'mid' => $incoming->mid,
             'at' => $incoming->sentAt->toIso8601String(),
             'attachment' => $incoming->attachment,
+            'media' => ($extras['media'] ?? []) ?: null,
+            'context' => $extras['context'] ?? null,
+            'comment' => $incoming->isComment() ?: null,
+            'productIds' => ($extras['productIds'] ?? []) ?: null,
+            'matchedBy' => $extras['matchedBy'] ?? null,
         ], fn (mixed $value, string $key): bool => $value !== null || in_array($key, ['author', 'time'], true), ARRAY_FILTER_USE_BOTH);
 
         $conversation->messages = $messages;
         $conversation->transcript = ltrim($conversation->transcript."\n".($author ?? '').': '.($incoming->text !== '' ? $incoming->text : '['.$incoming->attachment.']'));
         $conversation->last_message_at = $incoming->sentAt;
 
-        if (! $incoming->fromShop) {
+        // A direct message opens Meta's 24-hour window; a comment can be answered privately for 7 days instead.
+        if ($incoming->isComment()) {
+            $conversation->pending_comment = ['id' => (string) $incoming->commentId, 'at' => $incoming->sentAt->toIso8601String()];
+        } elseif (! $incoming->fromShop) {
             $conversation->last_buyer_message_at = $incoming->sentAt;
         }
     }
@@ -195,8 +228,15 @@ class ChannelMessageIngestor
     private function analyse(ChatConversation $conversation, bool $startsRequest): void
     {
         $messages = array_values(array_filter($conversation->currentMessages(), fn (array $message): bool => $message['text'] !== ''));
+        $hinted = $this->hintedProducts($conversation);
 
         if ($messages === []) {
+            // Only a photo or a story reaction so far: someone pointing at an item usually wants to know if it is there.
+            $conversation->intent = ChatIntent::Stock;
+            $conversation->tags = $hinted === [] ? [] : [ChatIntent::Price->value];
+            $conversation->confidence = $hinted === [] ? 0 : 60;
+            $conversation->extracted = [...$conversation->extracted, 'items' => $hinted];
+
             return;
         }
 
@@ -211,11 +251,37 @@ class ChannelMessageIngestor
 
         $conversation->language = $analysis->language;
         $conversation->analyzer = $this->analyzer->name();
-        $conversation->extracted = $analysis->extracted();
+        $extracted = $analysis->extracted();
+
+        // "Price?" under a post, or a photo: the words name no product, the post or the picture does.
+        if ($extracted['items'] === [] && $hinted !== []) {
+            $extracted['items'] = $hinted;
+        }
+
+        $conversation->extracted = $extracted;
 
         // Everyone who writes is kept as a customer or potential customer; new details fill blanks only.
         $customer = $this->leads->capture($conversation->channel, $conversation->buyer_name, $analysis->phone, $analysis->city, $analysis->address);
         $conversation->customer_id ??= $customer?->id;
+    }
+
+    /**
+     * Products the current request points at through a photo or a post, as order items.
+     *
+     * @return list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>
+     */
+    private function hintedProducts(ChatConversation $conversation): array
+    {
+        $ids = collect($conversation->currentMessages())->pluck('productIds')->flatten()->filter()->unique()->values()->all();
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return Product::query()->whereIn('id', $ids)->get(['id', 'name'])
+            ->map(fn (Product $product): array => ['productId' => $product->id, 'name' => $product->name, 'size' => null, 'color' => null, 'quantity' => 1])
+            ->values()
+            ->all();
     }
 
     private function preview(IncomingMessage $incoming): string

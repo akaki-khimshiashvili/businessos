@@ -9,6 +9,7 @@ use App\Models\ChatConversation;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -18,6 +19,9 @@ use Illuminate\Support\Str;
  * Meta then delivers the same message back as an "echo". It carries the id stored here, so it is not added twice;
  * and if the echo is faster than this, the echo's copy is completed instead. Demo connections skip Meta entirely.
  * A person answering takes the chat over from the assistant.
+ *
+ * A buyer who only commented under a post (no direct message in the last 24 hours) is answered with Meta's private reply
+ * to that comment. Any answered comment also gets a short public reply ("we sent you a message").
  */
 class ChannelReplySender
 {
@@ -33,10 +37,11 @@ class ChannelReplySender
 
     /**
      * @param  User|null  $sender  The person sending; null for the assistant
+     * @param  string|null  $assistantTag  What an assistant message was for (e.g. "which_item"), so it is not asked twice
      *
      * @throws MetaApiException When Meta refuses (expired login, closed 24-hour window, missing permission)
      */
-    public function send(ChatConversation $conversation, string $text, ?User $sender, bool $byAssistant = false): void
+    public function send(ChatConversation $conversation, string $text, ?User $sender, bool $byAssistant = false, ?string $assistantTag = null): void
     {
         $connection = $conversation->channelConnection;
 
@@ -47,10 +52,18 @@ class ChannelReplySender
         // Meta may echo the message back before the send call returns: this is how the echo is recognised as ours.
         Cache::put(self::sentKey($conversation->id, $text), true, now()->addMinutes(5));
 
+        $comment = $conversation->answerableComment();
+        $viaComment = ! $conversation->dmWindowOpen() && $comment !== null;
+        $recipientId = null;
+
         try {
-            $mid = $connection->is_demo
-                ? 'demo-'.Str::uuid()->toString()
-                : $this->meta->send($connection, (string) $conversation->external_thread_id, $text);
+            if ($connection->is_demo) {
+                $mid = 'demo-'.Str::uuid()->toString();
+            } elseif ($viaComment) {
+                ['recipientId' => $recipientId, 'mid' => $mid] = $this->meta->privateReply($connection, $comment['id'], $text);
+            } else {
+                $mid = $this->meta->send($connection, (string) $conversation->external_thread_id, $text);
+            }
         } catch (MetaApiException $exception) {
             // An expired or revoked login shows up on the Connected accounts page until the owner reconnects.
             if ($exception->isExpiredLogin()) {
@@ -60,10 +73,15 @@ class ChannelReplySender
             throw $exception;
         }
 
-        DB::transaction(function () use ($conversation, $connection, $text, $sender, $byAssistant, $mid): void {
+        // Others reading the post see the comment was answered. Best effort: the private answer already went out.
+        if ($comment !== null) {
+            $this->replyPublicly($connection, $comment['id'], $conversation->language);
+        }
+
+        DB::transaction(function () use ($conversation, $connection, $text, $sender, $byAssistant, $assistantTag, $mid, $comment, $recipientId): void {
             $conversation = ChatConversation::query()->lockForUpdate()->findOrFail($conversation->id);
             $messages = $conversation->messages;
-            $details = array_filter(['sentBy' => $sender?->name, 'byAssistant' => $byAssistant ?: null]);
+            $details = array_filter(['sentBy' => $sender?->name, 'byAssistant' => $byAssistant ?: null, 'assistantTag' => $assistantTag]);
             $echoed = array_search($mid, array_map(fn (array $message): ?string => $message['mid'] ?? null, $messages), true);
 
             if ($echoed !== false) {
@@ -84,6 +102,17 @@ class ChannelReplySender
             $conversation->messages = $messages;
             $conversation->last_message_at = now();
 
+            if ($comment !== null) {
+                $conversation->pending_comment = null;
+            }
+
+            // On Facebook, a commenter and the same person in Messenger have different ids: further messages from them
+            // arrive under the Messenger id, so the chat follows it (unless that person already has a chat of their own).
+            if ($recipientId !== null && $recipientId !== '' && $recipientId !== $conversation->external_thread_id
+                && ! ChatConversation::query()->where('channel_connection_id', $conversation->channel_connection_id)->where('external_thread_id', $recipientId)->exists()) {
+                $conversation->external_thread_id = $recipientId;
+            }
+
             // A person answering while the assistant is on: it steps back for this chat.
             if (! $byAssistant && $conversation->isAnsweredByAi() && $conversation->shop?->aiRepliesEnabled() === true) {
                 $conversation->handOff(HandoffReason::TakenOver);
@@ -93,6 +122,19 @@ class ChannelReplySender
         });
 
         ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+    }
+
+    private function replyPublicly(ChannelConnection $connection, string $commentId, string $language): void
+    {
+        if ($connection->is_demo) {
+            return;
+        }
+
+        try {
+            $this->meta->replyToComment($connection, $commentId, __('We sent you a private message 💌', [], $language));
+        } catch (MetaApiException $exception) {
+            Log::info('Public reply under a comment failed', ['connection' => $connection->id, 'error' => $exception->getMessage()]);
+        }
     }
 
     private static function sentKey(int $conversationId, string $text): string

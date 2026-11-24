@@ -11,6 +11,7 @@ use App\Models\Shop;
 use App\Notifications\ChatHandoffNotification;
 use App\Services\Assistant\AssistantDecision;
 use App\Services\Assistant\ChatAssistant;
+use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Support\Tenancy\CurrentShop;
@@ -69,7 +70,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
             if ($text !== '') {
                 try {
-                    $sender->send($conversation, $text, sender: null, byAssistant: true);
+                    $sender->send($conversation, $text, sender: null, byAssistant: true, assistantTag: $decision->tag);
                 } catch (MetaApiException $exception) {
                     Log::warning('Assistant reply failed', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
                     $this->handOff($conversation, HandoffReason::Failed);
@@ -111,7 +112,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         $reply = $decision->reply;
 
         if ($reply !== null && ! $introduced) {
-            $parts[] = __('Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $shop->name], $language);
+            $parts[] = $this->introduction($shop, $language);
             // The introduction already says hello: drop the answer's own greeting line.
             $reply = preg_replace('/^\s*(გამარჯობა|გაგიმარჯოთ|hello|hi|hey|здравствуйте|привет)[\p{L}\s]*[!.,]*\s*\n/iu', '', $reply, 1) ?? $reply;
         }
@@ -123,6 +124,23 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         }
 
         return trim(implode("\n\n", array_filter($parts, fn (?string $part): bool => $part !== null && trim($part) !== '')));
+    }
+
+    /**
+     * The owner's own first message, or the built-in one. Buyers must always learn how to reach a person (Meta requires it),
+     * so an own message that does not say it gets one short line added.
+     */
+    private function introduction(Shop $shop, string $language): string
+    {
+        $custom = $shop->assistantIntro();
+
+        if ($custom === null) {
+            return __('Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $shop->name], $language);
+        }
+
+        return RuleBasedChatAssistant::mentionsPerson($custom)
+            ? $custom
+            : $custom."\n".__('Write “operator” any time to talk to a person.', [], $language);
     }
 
     private function handOff(ChatConversation $conversation, HandoffReason $reason): void

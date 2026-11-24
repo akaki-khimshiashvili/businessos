@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int $cost_price Tetri
  * @property int $sell_price Tetri
  * @property string|null $image_path
+ * @property string|null $image_hash Fingerprint of the photo (see ImageFingerprint)
  * @property bool $is_active
  * @property Carbon $created_at
  * @property Carbon $updated_at

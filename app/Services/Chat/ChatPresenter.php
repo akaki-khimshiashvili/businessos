@@ -11,6 +11,7 @@ use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\URL;
 
 /**
  * Turns a stored chat analysis into what the inbox shows.
@@ -22,6 +23,17 @@ class ChatPresenter
 {
     /** @var Collection<int, Product>|null Catalog rows for a whole list page, loaded once by preload(). */
     private ?Collection $products = null;
+
+    /** What a message answers, for labels (translation keys). */
+    public const CONTEXT_LABELS = [
+        'story_reply' => 'Replied to your story',
+        'story_mention' => 'Mentioned you in a story',
+        'post_share' => 'Shared your post',
+        'reel_share' => 'Shared your reel',
+        'ad' => 'Came from your ad',
+        'post' => 'Came from your post',
+        'comment' => 'Commented on your post',
+    ];
 
     public function __construct(private CurrentShop $currentShop) {}
 
@@ -69,7 +81,7 @@ class ChatPresenter
     public function listItem(ChatConversation $conversation): array
     {
         $buyerMessages = array_values(array_filter($conversation->messages, fn (array $message): bool => ! $message['fromShop']));
-        $lastBuyerText = $buyerMessages === [] ? '' : $buyerMessages[array_key_last($buyerMessages)]['text'];
+        $lastBuyerText = $buyerMessages === [] ? '' : $this->previewText($buyerMessages[array_key_last($buyerMessages)]);
         $isOpen = $conversation->status === ChatStatus::Open;
         $section = $conversation->section($this->aiEnabled());
 
@@ -194,14 +206,76 @@ class ChatPresenter
     {
         $locale = app()->getLocale();
 
-        return array_map(function (array $message) use ($locale): array {
+        $productNames = $this->productNames($conversation);
+
+        return array_map(function (array $message) use ($locale, $conversation, $productNames): array {
             if (isset($message['at'])) {
                 $at = Carbon::parse($message['at'])->timezone(config('app.timezone'))->locale($locale);
                 $message['time'] = $at->isToday() ? $at->format('H:i') : $at->translatedFormat($at->isCurrentYear() ? 'j M, H:i' : 'j M Y, H:i');
             }
 
+            // Saved photos and files open through short-lived private links; never the stored path itself.
+            $message['media'] = array_map(fn (array $media): array => [
+                'id' => $media['id'],
+                'type' => $media['type'],
+                'url' => $media['path'] !== null ? $this->mediaUrl($conversation, $media['id']) : null,
+            ], $message['media'] ?? []);
+
+            if (isset($message['context'])) {
+                $context = $message['context'];
+                $message['context'] = [
+                    'kind' => $context['kind'],
+                    'title' => $context['title'] ?? null,
+                    'caption' => $context['caption'] ?? null,
+                    'permalink' => $context['permalink'] ?? null,
+                    'imageUrl' => isset($context['imagePath']) ? $this->mediaUrl($conversation, 'context-'.$message['mid']) : null,
+                ];
+            }
+
+            // What the photo or post was recognised as.
+            $message['recognised'] = isset($message['productIds'])
+                ? ['by' => $message['matchedBy'] ?? 'post', 'names' => array_values(array_filter(array_map(fn (int $id): ?string => $productNames[$id] ?? null, $message['productIds'])))]
+                : null;
+
+            unset($message['productIds'], $message['matchedBy']);
+
             return $message;
         }, $conversation->messages);
+    }
+
+    /**
+     * A message in one line for the list: its words, or what it is when it has none (a photo, a story reply…).
+     *
+     * @param  array<string, mixed>  $message
+     */
+    private function previewText(array $message): string
+    {
+        if (($message['text'] ?? '') !== '') {
+            return ($message['comment'] ?? false) ? '💬 '.$message['text'] : $message['text'];
+        }
+
+        return match (true) {
+            isset($message['context']['kind']) => '↩︎ '.__(self::CONTEXT_LABELS[$message['context']['kind']] ?? 'Message'),
+            ($message['attachment'] ?? null) === 'image' => '📷 '.__('Photo'),
+            ($message['attachment'] ?? null) === 'video' => '🎬 '.__('Video'),
+            ($message['attachment'] ?? null) === 'audio' => '🎙 '.__('Voice message'),
+            default => '📎 '.__('File'),
+        };
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function productNames(ChatConversation $conversation): array
+    {
+        $ids = collect($conversation->messages)->pluck('productIds')->flatten()->filter()->unique()->all();
+
+        return $ids === [] ? [] : Product::query()->whereIn('id', $ids)->pluck('name', 'id')->all();
+    }
+
+    private function mediaUrl(ChatConversation $conversation, string $mediaId): string
+    {
+        return URL::temporarySignedRoute('inbox.media', now()->addMinutes(30), ['conversation' => $conversation->id, 'media' => $mediaId]);
     }
 
     /**
@@ -216,6 +290,8 @@ class ChatPresenter
 
         return [
             'canSend' => $canSend,
+            // Answered as a private reply to their comment (they have not written a direct message in the last 24 hours).
+            'viaComment' => $canSend && ! $conversation->dmWindowOpen(),
             'account' => $connection?->name,
             // Imported, but the buyer's last message is older than Meta allows replies to.
             'windowClosed' => $connection !== null && $connection->isActive() && ! $canSend,

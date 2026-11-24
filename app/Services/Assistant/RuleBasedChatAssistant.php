@@ -16,6 +16,8 @@ use App\Services\Chat\ChatPresenter;
  */
 class RuleBasedChatAssistant implements ChatAssistant
 {
+    private const WHICH_ITEM = 'which_item';
+
     /** Below this, the analyzer is guessing: better a person than a wrong answer. */
     private const MIN_CONFIDENCE = 35;
 
@@ -33,12 +35,19 @@ class RuleBasedChatAssistant implements ChatAssistant
 
     public function decide(ChatConversation $conversation): AssistantDecision
     {
-        if ($this->asksForPerson($this->latestBuyerText($conversation))) {
+        if (self::mentionsPerson($this->latestBuyerText($conversation))) {
             return AssistantDecision::handOff(HandoffReason::Requested);
         }
 
         if ($conversation->intent === ChatIntent::Return) {
             return AssistantDecision::handOff(HandoffReason::Return);
+        }
+
+        // A photo, story or post the products could not be matched to: ask once which item it is, then pass it on.
+        if ($this->pointsAtUnknownItem($conversation)) {
+            return $this->alreadyAsked($conversation, self::WHICH_ITEM)
+                ? AssistantDecision::handOff(HandoffReason::Unsure)
+                : new AssistantDecision(__('Thank you! Which item is it? Write its name, or send a link or a screenshot of the post.', [], $conversation->language), tag: self::WHICH_ITEM);
         }
 
         if ($conversation->confidence < self::MIN_CONFIDENCE) {
@@ -53,6 +62,51 @@ class RuleBasedChatAssistant implements ChatAssistant
         }
 
         return trim($reply) === '' ? AssistantDecision::handOff(HandoffReason::Unsure) : AssistantDecision::answer($reply);
+    }
+
+    /**
+     * The buyer just showed something (a photo, a story, a shared post) and no product was recognised in it or in the words.
+     */
+    private function pointsAtUnknownItem(ChatConversation $conversation): bool
+    {
+        if ($conversation->extracted['items'] !== []) {
+            return false;
+        }
+
+        foreach ($this->latestBuyerMessages($conversation) as $message) {
+            $showsPicture = collect($message['media'] ?? [])->contains(fn (array $media): bool => in_array($media['type'], ['image', 'sticker', 'video'], true));
+
+            if ($showsPicture || in_array($message['context']['kind'] ?? null, ['story_reply', 'story_mention', 'post_share', 'reel_share'], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function alreadyAsked(ChatConversation $conversation, string $tag): bool
+    {
+        return collect($conversation->currentMessages())->contains(fn (array $message): bool => ($message['assistantTag'] ?? null) === $tag);
+    }
+
+    /**
+     * The buyer's messages since the shop last wrote.
+     *
+     * @return list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, assistantTag?: string}>
+     */
+    private function latestBuyerMessages(ChatConversation $conversation): array
+    {
+        $messages = [];
+
+        foreach (array_reverse($conversation->currentMessages()) as $message) {
+            if ($message['fromShop']) {
+                break;
+            }
+
+            $messages[] = $message;
+        }
+
+        return $messages;
     }
 
     /**
@@ -73,8 +127,13 @@ class RuleBasedChatAssistant implements ChatAssistant
         return mb_strtolower(implode("\n", $texts));
     }
 
-    private function asksForPerson(string $text): bool
+    /**
+     * Whether a text talks about reaching a person: a buyer asking for one, or an introduction telling them how.
+     */
+    public static function mentionsPerson(string $text): bool
     {
+        $text = mb_strtolower($text);
+
         foreach (self::PERSON_WORDS as $word) {
             if (preg_match('/(?<!\p{L})'.preg_quote($word, '/').'/u', $text) === 1) {
                 return true;

@@ -240,3 +240,47 @@ it('lets only the owner switch the assistant on', function () {
 
     expect($shop->fresh()->aiRepliesEnabled())->toBeTrue();
 });
+
+/*
+| The owner's own first message.
+*/
+
+it('introduces itself with the owner’s own first message, used as written', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => 'სალამი! ნინოს ბუტიკის ბოტი ვარ. ოპერატორთან დასაკავშირებლად დაწერეთ „ოპერატორი“.'])->assertSessionHasNoErrors();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(sentToBuyer()[0])
+        ->toStartWith('სალამი! ნინოს ბუტიკის ბოტი ვარ.')
+        ->not->toContain('ავტომატური ასისტენტი')
+        ->and(substr_count(sentToBuyer()[0], 'ოპერატორი'))->toBe(1);
+});
+
+it('adds how to reach a person when the owner’s message does not say it', function () {
+    [$owner, , $connection] = shopWithAssistant();
+    $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => 'სალამი, მადლობა რომ მოგვწერეთ!'])->assertSessionHasNoErrors();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(sentToBuyer()[0])->toStartWith("სალამი, მადლობა რომ მოგვწერეთ!\nადამიანთან სასაუბროდ ნებისმიერ დროს მომწერეთ „ოპერატორი“.");
+});
+
+it('goes back to the built-in first message when the owner clears theirs, and shows it as the placeholder', function () {
+    [$owner, $shop] = shopWithAssistant();
+    $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => 'სალამი!']);
+
+    $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => '   '])->assertSessionHasNoErrors();
+
+    expect($shop->fresh()->assistantIntro())->toBeNull();
+    $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn (Assert $page) => $page
+        ->where('aiIntro', null)
+        ->where('aiIntroDefault', fn (string $text) => str_contains($text, $shop->name)));
+});
+
+it('lets only the owner change the first message, and keeps it short', function () {
+    [$owner, $shop] = shopWithAssistant();
+
+    $this->actingAs(staffOf($shop))->put('/settings/channels/assistant/intro', ['intro' => 'სალამი'])->assertForbidden();
+    $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => str_repeat('ა', 601)])->assertSessionHasErrors('intro');
+});

@@ -23,10 +23,12 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Buyer chats (imported from connected accounts, or pasted), sorted into piles by what the buyer wants.
@@ -183,6 +185,33 @@ class ChatInboxController extends Controller
         }
 
         return back();
+    }
+
+    /**
+     * A photo, video, voice note or file from the chat (or the picture of the post it answers), from private storage.
+     * Reached through short-lived signed links only.
+     */
+    public function media(ChatConversation $conversation, string $media): StreamedResponse
+    {
+        Gate::authorize('view', $conversation);
+
+        $path = null;
+
+        foreach ($conversation->messages as $message) {
+            if ($media === 'context-'.($message['mid'] ?? '')) {
+                $path = $message['context']['imagePath'] ?? null;
+            }
+
+            foreach ($message['media'] ?? [] as $item) {
+                if ($item['id'] === $media) {
+                    $path = $item['path'];
+                }
+            }
+        }
+
+        abort_if($path === null || ! Storage::disk(config('filesystems.default'))->exists($path), 404);
+
+        return Storage::disk(config('filesystems.default'))->response($path, null, ['Cache-Control' => 'private, max-age=1800']);
     }
 
     /**

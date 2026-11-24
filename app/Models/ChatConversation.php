@@ -42,11 +42,12 @@ use Illuminate\Support\Carbon;
  * @property string|null $buyer_name
  * @property string $language Language the buyer writes in: ka or en
  * @property string $transcript The pasted text, as is
- * @property list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool}> $messages
+ * @property list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, assistantTag?: string}> $messages
  * @property int $request_from Index of the first message of the current request
  * @property Carbon|null $request_started_at
  * @property Carbon|null $last_message_at
- * @property Carbon|null $last_buyer_message_at
+ * @property Carbon|null $last_buyer_message_at Last direct message from the buyer (opens Meta's 24-hour window)
+ * @property array{id: string, at: string}|null $pending_comment The buyer's latest unanswered comment (a private reply is allowed for 7 days)
  * @property array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>} $extracted
  * @property Carbon $created_at
  * @property Carbon $updated_at
@@ -56,7 +57,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'shop_id', 'customer_id', 'created_by', 'channel_connection_id', 'external_thread_id', 'channel', 'status', 'handler', 'handoff_reason', 'handoff_at', 'intent', 'tags', 'confidence',
-    'analyzer', 'buyer_name', 'language', 'transcript', 'messages', 'request_from', 'request_started_at', 'last_message_at', 'last_buyer_message_at', 'extracted',
+    'analyzer', 'buyer_name', 'language', 'transcript', 'messages', 'request_from', 'request_started_at', 'last_message_at', 'last_buyer_message_at', 'pending_comment', 'extracted',
 ])]
 class ChatConversation extends Model
 {
@@ -81,6 +82,7 @@ class ChatConversation extends Model
             'request_started_at' => 'datetime',
             'last_message_at' => 'datetime',
             'last_buyer_message_at' => 'datetime',
+            'pending_comment' => 'array',
             'extracted' => 'array',
         ];
     }
@@ -190,6 +192,9 @@ class ChatConversation extends Model
     /** Meta's standard messaging window: replies through the API are allowed this long after the buyer's last message. */
     public const REPLY_WINDOW_HOURS = 24;
 
+    /** A comment can be answered with one private message for this long. */
+    public const COMMENT_REPLY_DAYS = 7;
+
     public function isImported(): bool
     {
         return $this->channel_connection_id !== null;
@@ -200,15 +205,33 @@ class ChatConversation extends Model
      */
     public function canReplyInApp(): bool
     {
-        return $this->channelConnection?->isActive() === true
-            && $this->last_buyer_message_at !== null
-            && $this->last_buyer_message_at->gt(now()->subHours(self::REPLY_WINDOW_HOURS));
+        return $this->channelConnection?->isActive() === true && ($this->dmWindowOpen() || $this->answerableComment() !== null);
+    }
+
+    /**
+     * The buyer wrote a direct message within Meta's 24-hour window.
+     */
+    public function dmWindowOpen(): bool
+    {
+        return $this->last_buyer_message_at !== null && $this->last_buyer_message_at->gt(now()->subHours(self::REPLY_WINDOW_HOURS));
+    }
+
+    /**
+     * The buyer's unanswered comment that can still get a private reply.
+     *
+     * @return array{id: string, at: string}|null
+     */
+    public function answerableComment(): ?array
+    {
+        $comment = $this->pending_comment;
+
+        return $comment !== null && Carbon::parse($comment['at'])->gt(now()->subDays(self::COMMENT_REPLY_DAYS)) ? $comment : null;
     }
 
     /**
      * The messages of the current request (an imported thread keeps everything before it as history).
      *
-     * @return list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool}>
+     * @return list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, assistantTag?: string}>
      */
     public function currentMessages(): array
     {

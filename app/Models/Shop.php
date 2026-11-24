@@ -84,6 +84,16 @@ class Shop extends Model
     }
 
     /**
+     * The assistant's first message to a buyer, as the owner wrote it; null uses the built-in introduction.
+     */
+    public function assistantIntro(): ?string
+    {
+        $intro = trim((string) ($this->settings['ai_intro'] ?? ''));
+
+        return $intro !== '' ? $intro : null;
+    }
+
+    /**
      * Whether the owner overrode the detected type by picking one themselves.
      */
     public function hasManualType(): bool

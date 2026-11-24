@@ -1,9 +1,10 @@
-import { router } from "@inertiajs/react";
-import { Bot, Camera, CircleAlert, Clock, Hand, MessagesSquare, Plug, Send, Unplug } from "lucide-react";
+import { router, useForm } from "@inertiajs/react";
+import { Bot, Camera, CircleAlert, Clock, Hand, MessageSquareText, MessagesSquare, Plug, RotateCcw, Send, Unplug } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { Badge } from "@/Components/ui/Badge";
 import { Button } from "@/Components/ui/Button";
+import { TextArea } from "@/Components/ui/TextArea";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
@@ -28,12 +29,16 @@ interface Props {
     configured: Record<Provider, boolean>;
     /** Whether the AI assistant answers buyers (off by default). */
     aiReplies: boolean;
+    /** The assistant's first message as the owner wrote it; null = the built-in one. */
+    aiIntro: string | null;
+    /** The built-in first message, shown as the placeholder. */
+    aiIntroDefault: string;
 }
 
 /**
  * Connected accounts: log in with Meta once, and new Messenger / Instagram messages arrive in Chats by themselves.
  */
-export default function ChannelSettings({ connections, configured, aiReplies }: Props) {
+export default function ChannelSettings({ connections, configured, aiReplies, aiIntro, aiIntroDefault }: Props) {
     const t = useT();
 
     return (
@@ -62,7 +67,7 @@ export default function ChannelSettings({ connections, configured, aiReplies }: 
                     />
                 </div>
 
-                <AssistantCard enabled={aiReplies} hasConnections={connections.length > 0} />
+                <AssistantCard enabled={aiReplies} hasConnections={connections.length > 0} intro={aiIntro} introDefault={aiIntroDefault} />
 
                 <section className="grid grid-cols-1 gap-3 rounded-3xl bg-surface p-5 shadow-card sm:grid-cols-3 sm:gap-5 sm:p-6">
                     <Fact icon={<MessagesSquare />} title={t("One chat per person")}>
@@ -83,7 +88,7 @@ export default function ChannelSettings({ connections, configured, aiReplies }: 
 /**
  * The owner's switch for the AI assistant, with what it does and when it hands over, in plain words.
  */
-function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConnections: boolean }) {
+function AssistantCard({ enabled, hasConnections, intro, introDefault }: { enabled: boolean; hasConnections: boolean; intro: string | null; introDefault: string }) {
     const t = useT();
 
     const toggle = (next: boolean) => router.put(route("settings.channels.assistant"), { enabled: next }, { preserveScroll: true });
@@ -121,7 +126,76 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
                     {t("When a buyer asks for a person, an order is ready to confirm, or there is a return or problem, the chat moves to “Needs a person” and your team is notified.")}
                 </Fact>
             </div>
+
+            <IntroForm intro={intro} introDefault={introDefault} />
         </section>
+    );
+}
+
+/**
+ * The assistant's first message. Empty shows (and sends) the built-in one, so the placeholder is always the real fallback.
+ */
+function IntroForm({ intro, introDefault }: { intro: string | null; introDefault: string }) {
+    const t = useT();
+    const form = useForm({ intro: intro ?? "" });
+    const saved = intro ?? "";
+    const changed = form.data.intro.trim() !== saved;
+
+    const save = (value: string) => {
+        form.transform(() => ({ intro: value }));
+        form.put(route("settings.channels.assistant.intro"), {
+            preserveScroll: true,
+            onSuccess: () => form.setDefaults({ intro: value.trim() }),
+        });
+    };
+
+    return (
+        <form
+            className="flex flex-col gap-3 border-t border-separator pt-5"
+            onSubmit={(event) => {
+                event.preventDefault();
+                save(form.data.intro);
+            }}
+        >
+            <div className="flex items-center gap-2">
+                <MessageSquareText className="size-4.5 text-accent" aria-hidden="true" />
+                <h3 className="text-callout font-semibold text-fg">{t("First message to buyers")}</h3>
+                {saved === "" && <Badge className="ml-auto">{t("Built-in")}</Badge>}
+            </div>
+
+            <TextArea
+                label={t("What the assistant says the first time it answers someone")}
+                value={form.data.intro}
+                onChange={(event) => form.setData("intro", event.target.value)}
+                placeholder={introDefault}
+                maxLength={600}
+                rows={3}
+                error={form.errors.intro}
+            />
+            <p className="-mt-1 px-1 text-footnote text-fg-3">
+                {t("Leave it empty to use the text shown in grey. If your text does not say how to reach a person, a short line about writing “operator” is added.")}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+                <Button type="submit" size="sm" loading={form.processing} disabled={!changed}>
+                    {t("Save message")}
+                </Button>
+                {saved !== "" && (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<RotateCcw className="size-4" />}
+                        onClick={() => {
+                            form.setData("intro", "");
+                            save("");
+                        }}
+                    >
+                        {t("Use the built-in message")}
+                    </Button>
+                )}
+                <span className="ml-auto text-caption text-fg-3 tabular-nums">{form.data.intro.length}/600</span>
+            </div>
+        </form>
     );
 }
 

@@ -87,6 +87,7 @@ Route::middleware('auth')->group(function (): void {
             Route::patch('/inbox/{conversation}', [ChatInboxController::class, 'update'])->name('inbox.update');
             Route::post('/inbox/{conversation}/customer', [ChatInboxController::class, 'saveCustomer'])->name('inbox.customer');
             Route::post('/inbox/{conversation}/reply', [ChatInboxController::class, 'reply'])->middleware('throttle:30,1')->name('inbox.reply');
+            Route::get('/inbox/{conversation}/media/{media}', [ChatInboxController::class, 'media'])->middleware('signed')->name('inbox.media');
             Route::post('/inbox/{conversation}/take-over', [ChatInboxController::class, 'takeOver'])->name('inbox.take-over');
             Route::delete('/inbox/{conversation}', [ChatInboxController::class, 'destroy'])->name('inbox.destroy');
 
@@ -131,6 +132,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/settings/channels/{provider}/callback', [ChannelConnectionController::class, 'callback'])->name('settings.channels.callback');
             Route::delete('/settings/channels/{connection}', [ChannelConnectionController::class, 'destroy'])->name('settings.channels.destroy');
             Route::put('/settings/channels/assistant', [ChannelConnectionController::class, 'assistant'])->name('settings.channels.assistant');
+            Route::put('/settings/channels/assistant/intro', [ChannelConnectionController::class, 'assistantIntro'])->name('settings.channels.assistant.intro');
         });
     });
 });

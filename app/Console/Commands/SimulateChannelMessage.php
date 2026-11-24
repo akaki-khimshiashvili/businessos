@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Console\Commands\Concerns\PicksDemoShop;
 use App\Enums\ChannelProvider;
 use App\Models\ChannelConnection;
+use App\Models\Product;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Services\Channels\ChannelMessageIngestor;
@@ -15,6 +16,7 @@ use App\Support\Tenancy\CurrentShop;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 #[Signature('channels:simulate
@@ -23,6 +25,10 @@ use Illuminate\Support\Str;
     {--from= : Buyer name or Instagram handle; the same name continues the same thread}
     {--text= : What the buyer writes}
     {--reply : The message comes from the shop instead (as if answered in the Instagram/Messenger app)}
+    {--photo= : Attach a photo: a file path, or product:ID to send that product\'s own photo}
+    {--story : The message is a reply to a story (the photo, if any, is the story)}
+    {--comment : The message is a comment under a post instead of a direct message}
+    {--caption= : Caption of the post the comment is under, e.g. the product name}
     {--sample= : Play a sample chat instead, e.g. order, size, price}')]
 #[Description('Demo without a Meta app: a message arrives on a demo Instagram/Facebook account exactly as a real webhook would deliver it')]
 class SimulateChannelMessage extends Command
@@ -48,8 +54,16 @@ class SimulateChannelMessage extends Command
             return self::FAILURE;
         }
 
+        $photo = $this->option('photo') !== null ? $this->storePhoto($shop, (string) $this->option('photo'), $currentShop) : null;
+
+        if ($this->option('photo') !== null && $photo === null) {
+            return self::FAILURE;
+        }
+
         foreach ($messages as [$from, $text, $fromShop]) {
             $buyer = $from ?? 'nino.b_92';
+            $story = (bool) $this->option('story');
+            $comment = (bool) $this->option('comment');
             $incoming = new IncomingMessage(
                 provider: $provider,
                 accountId: $connection->external_id,
@@ -58,6 +72,14 @@ class SimulateChannelMessage extends Command
                 text: $text,
                 fromShop: $fromShop,
                 sentAt: now(),
+                attachment: $photo !== null && ! $story ? 'image' : null,
+                media: $photo !== null && ! $story ? [['type' => 'image', 'url' => 'local:'.$photo]] : [],
+                context: match (true) {
+                    $comment => ['kind' => 'comment', 'caption' => $this->option('caption'), 'url' => $photo !== null ? 'local:'.$photo : null],
+                    $story => ['kind' => 'story_reply', 'url' => $photo !== null ? 'local:'.$photo : null],
+                    default => null,
+                },
+                commentId: $comment ? 'demo-c-'.Str::uuid()->toString() : null,
             );
 
             $conversation = $ingestor->ingest($incoming, ['name' => $buyer, 'username' => $provider === ChannelProvider::Instagram ? Str::slug($buyer, '.') : null]);
@@ -67,6 +89,32 @@ class SimulateChannelMessage extends Command
         $this->components->info("Delivered to “{$shop->name}” through the demo {$provider->value} account.");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Puts the photo where a demo message can point to it; "product:ID" uses that product's own photo.
+     */
+    private function storePhoto(Shop $shop, string $photo, CurrentShop $currentShop): ?string
+    {
+        $disk = Storage::disk(config('filesystems.default'));
+
+        if (str_starts_with($photo, 'product:')) {
+            $product = $currentShop->runAs($shop, fn () => Product::query()->find((int) substr($photo, 8)));
+            $bytes = $product?->image_path !== null && $disk->exists($product->image_path) ? (string) $disk->get($product->image_path) : null;
+        } else {
+            $bytes = is_file($photo) ? (string) file_get_contents($photo) : null;
+        }
+
+        if ($bytes === null || $bytes === '') {
+            $this->components->error('Photo not found (or that product has no photo).');
+
+            return null;
+        }
+
+        $path = 'simulator/'.Str::uuid()->toString().'.jpg';
+        $disk->put($path, $bytes);
+
+        return $path;
     }
 
     private function demoConnection(Shop $shop, ChannelProvider $provider): ChannelConnection
@@ -91,8 +139,8 @@ class SimulateChannelMessage extends Command
         if ($this->option('sample') === null) {
             $text = trim((string) $this->option('text'));
 
-            if ($text === '') {
-                $this->components->error('Give --text="…" or --sample=order|size|price|…');
+            if ($text === '' && $this->option('photo') === null) {
+                $this->components->error('Give --text="…", --photo=… or --sample=order|size|price|…');
 
                 return null;
             }
