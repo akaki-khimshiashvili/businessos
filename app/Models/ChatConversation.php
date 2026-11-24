@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
+use App\Enums\HandoffReason;
 use App\Enums\OrderChannel;
 use App\Models\Concerns\BelongsToShop;
 use Database\Factories\ChatConversationFactory;
@@ -16,14 +17,24 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
- * A buyer chat pasted from Instagram, Facebook or WhatsApp, with what the analyzer understood from it.
+ * A buyer chat with what the analyzer understood from it.
+ *
+ * Two kinds: pasted (one paste = one chat) and imported from a connected Facebook Page or Instagram account.
+ * An imported chat is the real thread: one per buyer per account, kept going over time. When the buyer
+ * writes again after it was handled, it reopens as a new request starting at `request_from`; the messages
+ * before that are history.
  *
  * @property int $id
  * @property int $shop_id
  * @property int|null $customer_id
  * @property int|null $created_by
+ * @property int|null $channel_connection_id
+ * @property string|null $external_thread_id The buyer's id on the connected account
  * @property OrderChannel $channel
  * @property ChatStatus $status
+ * @property string $handler Who answers an imported chat now: "ai" (the assistant, when the shop turned it on) or "person"
+ * @property HandoffReason|null $handoff_reason Why it went to a person; null when nobody asked for one
+ * @property Carbon|null $handoff_at
  * @property ChatIntent $intent Main topic (the inbox tab)
  * @property list<string> $tags Other topics the chat also touches
  * @property int $confidence 0–100
@@ -31,14 +42,22 @@ use Illuminate\Support\Carbon;
  * @property string|null $buyer_name
  * @property string $language Language the buyer writes in: ka or en
  * @property string $transcript The pasted text, as is
- * @property list<array{author: string|null, fromShop: bool, text: string, time: string|null}> $messages
+ * @property list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool}> $messages
+ * @property int $request_from Index of the first message of the current request
+ * @property Carbon|null $request_started_at
+ * @property Carbon|null $last_message_at
+ * @property Carbon|null $last_buyer_message_at
  * @property array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>} $extracted
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Customer|null $customer
  * @property-read Order|null $order
+ * @property-read ChannelConnection|null $channelConnection
  */
-#[Fillable(['shop_id', 'customer_id', 'created_by', 'channel', 'status', 'intent', 'tags', 'confidence', 'analyzer', 'buyer_name', 'language', 'transcript', 'messages', 'extracted'])]
+#[Fillable([
+    'shop_id', 'customer_id', 'created_by', 'channel_connection_id', 'external_thread_id', 'channel', 'status', 'handler', 'handoff_reason', 'handoff_at', 'intent', 'tags', 'confidence',
+    'analyzer', 'buyer_name', 'language', 'transcript', 'messages', 'request_from', 'request_started_at', 'last_message_at', 'last_buyer_message_at', 'extracted',
+])]
 class ChatConversation extends Model
 {
     /** @use HasFactory<ChatConversationFactory> */
@@ -52,12 +71,148 @@ class ChatConversation extends Model
         return [
             'channel' => OrderChannel::class,
             'status' => ChatStatus::class,
+            'handoff_reason' => HandoffReason::class,
+            'handoff_at' => 'datetime',
             'intent' => ChatIntent::class,
             'tags' => 'array',
             'confidence' => 'integer',
             'messages' => 'array',
+            'request_from' => 'integer',
+            'request_started_at' => 'datetime',
+            'last_message_at' => 'datetime',
+            'last_buyer_message_at' => 'datetime',
             'extracted' => 'array',
         ];
+    }
+
+    /**
+     * Every chat has an activity time to sort by; a pasted chat's is when it was pasted.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (ChatConversation $conversation): void {
+            $conversation->last_message_at ??= $conversation->created_at ?? now();
+            $conversation->request_started_at ??= $conversation->last_message_at;
+        });
+    }
+
+    public const HANDLER_AI = 'ai';
+
+    public const HANDLER_PERSON = 'person';
+
+    /**
+     * Same as the column default, so a chat that was just created knows it too.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['handler' => self::HANDLER_AI];
+
+    /**
+     * The inbox pile the chat is in:
+     *
+     * - done: handled;
+     * - person: the assistant passed it to a person ("Needs a person");
+     * - ai: the assistant is answering it (only imported chats, only while the shop has it turned on);
+     * - otherwise by topic: orders, questions, returns.
+     */
+    public function section(bool $aiEnabled): string
+    {
+        return match (true) {
+            $this->status === ChatStatus::Done => 'done',
+            $this->handoff_reason !== null => 'person',
+            $aiEnabled && $this->isAnsweredByAi() => 'ai',
+            default => $this->intent->section(),
+        };
+    }
+
+    /**
+     * The same rules as section(), as a query.
+     *
+     * @param  Builder<ChatConversation>  $query
+     * @param  list<string>  $intents  Topics for the orders / questions / returns piles
+     */
+    public function scopeInSection(Builder $query, string $section, bool $aiEnabled, array $intents = []): void
+    {
+        if ($section === 'done') {
+            $query->where('status', ChatStatus::Done);
+
+            return;
+        }
+
+        $query->where('status', ChatStatus::Open);
+
+        if ($section === 'person') {
+            $query->whereNotNull('handoff_reason');
+
+            return;
+        }
+
+        $query->whereNull('handoff_reason');
+        $aiAnswered = fn (Builder $query) => $query->whereNotNull('channel_connection_id')->where('handler', self::HANDLER_AI);
+
+        if ($section === 'ai') {
+            $aiEnabled ? $aiAnswered($query) : $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $query->whereIn('intent', $intents)->when($aiEnabled, fn (Builder $query) => $query->whereNot($aiAnswered));
+    }
+
+    /**
+     * Imported, and the assistant (not a person) is in charge of it.
+     */
+    public function isAnsweredByAi(): bool
+    {
+        return $this->isImported() && $this->handler === self::HANDLER_AI && $this->handoff_reason === null;
+    }
+
+    /**
+     * A person takes the chat from the assistant. The first reason sticks (a person answering an "asked for a person" chat keeps that reason).
+     */
+    public function handOff(HandoffReason $reason): void
+    {
+        $this->handler = self::HANDLER_PERSON;
+        $this->handoff_reason ??= $reason;
+        $this->handoff_at ??= now();
+    }
+
+    /**
+     * After "Finished": the next message from this buyer is the assistant's again.
+     */
+    public function handBackToAi(): void
+    {
+        $this->handler = self::HANDLER_AI;
+        $this->handoff_reason = null;
+        $this->handoff_at = null;
+    }
+
+    /** Meta's standard messaging window: replies through the API are allowed this long after the buyer's last message. */
+    public const REPLY_WINDOW_HOURS = 24;
+
+    public function isImported(): bool
+    {
+        return $this->channel_connection_id !== null;
+    }
+
+    /**
+     * Whether a reply can be sent from the app right now: the account is connected and the buyer wrote within the window.
+     */
+    public function canReplyInApp(): bool
+    {
+        return $this->channelConnection?->isActive() === true
+            && $this->last_buyer_message_at !== null
+            && $this->last_buyer_message_at->gt(now()->subHours(self::REPLY_WINDOW_HOURS));
+    }
+
+    /**
+     * The messages of the current request (an imported thread keeps everything before it as history).
+     *
+     * @return list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool}>
+     */
+    public function currentMessages(): array
+    {
+        return array_slice($this->messages, $this->request_from);
     }
 
     /**
@@ -109,12 +264,20 @@ class ChatConversation extends Model
     }
 
     /**
-     * The order made from this chat, if any.
+     * The latest order made from this chat, if any (an imported thread can lead to several over time).
      *
      * @return HasOne<Order, $this>
      */
     public function order(): HasOne
     {
-        return $this->hasOne(Order::class);
+        return $this->hasOne(Order::class)->latestOfMany();
+    }
+
+    /**
+     * @return BelongsTo<ChannelConnection, $this>
+     */
+    public function channelConnection(): BelongsTo
+    {
+        return $this->belongsTo(ChannelConnection::class, 'channel_connection_id');
     }
 }

@@ -43,6 +43,8 @@ class ChatIntake
             'language' => $analysis->language,
             'transcript' => $transcript,
             'messages' => $analysis->messages,
+            'request_started_at' => now(),
+            'last_message_at' => now(),
             'extracted' => $analysis->extracted(),
         ]);
 

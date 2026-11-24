@@ -1,6 +1,6 @@
 import { useForm } from "@inertiajs/react";
-import { Apple, Gem, Lamp, LayoutGrid, Footprints, Shirt, Smartphone, SprayCan, Check, type LucideIcon } from "lucide-react";
-import type { FormEvent, ReactNode } from "react";
+import { Apple, Gem, Lamp, LayoutGrid, Footprints, Shirt, Smartphone, SprayCan, Sparkles, Check, type LucideIcon } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
 import { TextArea } from "@/Components/ui/TextArea";
@@ -21,8 +21,10 @@ interface Props {
         paymentDetails: string | null;
         /** GEL, pre-filled on new orders. */
         deliveryFee: string | null;
-        /** What the shop sells; null until the owner picks. */
+        /** What the owner picked; null = detected automatically from the products. */
         type: ShopType | null;
+        /** What the products point to right now; null with no products yet or a mixed catalog. */
+        detectedType: ShopType | null;
         /** The owner's own names for a product's two options; null uses the type's names. */
         optionFirst: string | null;
         optionSecond: string | null;
@@ -44,6 +46,7 @@ const TYPE_ICONS: Record<ShopType, LucideIcon> = {
 
 export default function ShopSettings({ details, presets }: Props) {
     const t = useT();
+    const detectedType = details.detectedType;
     const form = useForm({
         name: details.name,
         phone: details.phone ?? "",
@@ -51,12 +54,19 @@ export default function ShopSettings({ details, presets }: Props) {
         city: details.city ?? "",
         payment_details: details.paymentDetails ?? "",
         delivery_fee: details.deliveryFee ?? "",
-        type: (details.type ?? "") as ShopType | "",
+        type: (details.type ?? "auto") as ShopType | "auto",
         option_first: details.optionFirst ?? "",
         option_second: details.optionSecond ?? "",
     });
 
-    const [presetFirst, presetSecond] = presets[form.data.type || "other"];
+    const automatic = form.data.type === "auto";
+    const effectiveType: ShopType = automatic ? (detectedType ?? "other") : (form.data.type as ShopType);
+    const EffectiveIcon = TYPE_ICONS[effectiveType];
+    const [presetFirst, presetSecond] = presets[effectiveType];
+    const typeLabel = (type: ShopType) => t(SHOP_TYPES.find((entry) => entry.value === type)?.label ?? "Something else");
+    // Hand-picking opens only for shops that already overrode something (or when a field has an error).
+    const [adjusting, setAdjusting] = useState(Boolean(details.type || details.optionFirst || details.optionSecond));
+    const showAdjust = adjusting || Boolean(form.errors.type || form.errors.option_first || form.errors.option_second);
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -68,55 +78,82 @@ export default function ShopSettings({ details, presets }: Props) {
             <PageHeader back={{ href: route("more"), label: t("More") }} title={t("Shop details")} subtitle={t("Used on delivery lists and messages to buyers.")} />
 
             <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
-                <Card title={t("What do you sell?")} description={t("Products, orders and chat replies use the right words for your goods: sizes for clothes, volume for cosmetics, weight for food.")}>
-                    <div role="radiogroup" aria-label={t("What do you sell?")} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        {SHOP_TYPES.map((type) => {
-                            const Icon = TYPE_ICONS[type.value];
-                            const selected = form.data.type === type.value;
-
-                            return (
-                                <button
-                                    key={type.value}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={selected}
-                                    onClick={() => form.setData("type", type.value)}
-                                    className={cn(
-                                        "pressable relative flex min-h-20 flex-col items-start justify-between gap-2 rounded-2xl p-3.5 text-left ring-1 transition-[background-color,box-shadow] duration-150 ring-inset",
-                                        selected ? "bg-accent-soft ring-2 ring-accent" : "bg-surface-2/60 ring-transparent hover:bg-surface-2",
-                                    )}
-                                >
-                                    <Icon className={cn("size-5", selected ? "text-accent" : "text-fg-3")} strokeWidth={2} aria-hidden="true" />
-                                    <span className="text-footnote font-semibold text-fg">{t(type.label)}</span>
-                                    {selected && <Check className="absolute top-3 right-3 size-4 text-accent" strokeWidth={2.6} aria-hidden="true" />}
-                                </button>
-                            );
-                        })}
+                <Card title={t("What do you sell?")} description={t("Worked out from your products, so products, orders and replies use the right words.")}>
+                    {/* The result in one line. Picking by hand is tucked away: most shops never need it. */}
+                    <div className="glass-well flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-3.5">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent shadow-card">
+                            {automatic ? <Sparkles className="size-4.5" aria-hidden="true" /> : <EffectiveIcon className="size-4.5" aria-hidden="true" />}
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="text-callout font-semibold text-fg">{effectiveType === "other" && automatic ? t("Any kind of goods") : typeLabel(effectiveType)}</span>
+                            <span className="text-footnote text-fg-3">
+                                {automatic
+                                    ? detectedType
+                                        ? t("Detected from your products")
+                                        : t("Add products and we will adapt to them automatically.")
+                                    : t("Chosen by you")}
+                            </span>
+                        </span>
+                        <span className="flex flex-wrap gap-1.5" aria-label={t("Products are described by")}>
+                            <span className="rounded-full bg-surface px-3 py-1 text-footnote font-semibold text-fg shadow-card">{form.data.option_first.trim() || presetFirst}</span>
+                            <span className="rounded-full bg-surface px-3 py-1 text-footnote font-semibold text-fg shadow-card">{form.data.option_second.trim() || presetSecond}</span>
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setAdjusting((open) => !open)}
+                            aria-expanded={showAdjust}
+                            className="hit-area text-footnote font-semibold text-accent hover:underline"
+                        >
+                            {showAdjust ? t("Done") : t("Change")}
+                        </button>
                     </div>
-                    {form.errors.type && <p className="px-1 text-footnote text-danger">{form.errors.type}</p>}
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <TextField
-                            label={t("First option of a product")}
-                            value={form.data.option_first}
-                            onChange={(e) => form.setData("option_first", e.target.value)}
-                            error={form.errors.option_first}
-                            placeholder={presetFirst}
-                            hint={t("Leave empty to use “:name”.", { name: presetFirst })}
-                        />
-                        <TextField
-                            label={t("Second option of a product")}
-                            value={form.data.option_second}
-                            onChange={(e) => form.setData("option_second", e.target.value)}
-                            error={form.errors.option_second}
-                            placeholder={presetSecond}
-                            hint={t("Leave empty to use “:name”.", { name: presetSecond })}
-                        />
-                    </div>
+                    {showAdjust && (
+                        <div className="enter-fade flex flex-col gap-4">
+                            <div role="radiogroup" aria-label={t("What do you sell?")} className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-3 lg:grid-cols-3">
+                                <TypeTile
+                                    icon={Sparkles}
+                                    label={t("Automatic")}
+                                    detail={detectedType ? typeLabel(detectedType) : t("Any kind of goods")}
+                                    selected={automatic}
+                                    onSelect={() => form.setData("type", "auto")}
+                                />
+                                {SHOP_TYPES.map((type) => (
+                                    <TypeTile
+                                        key={type.value}
+                                        icon={TYPE_ICONS[type.value]}
+                                        label={t(type.label)}
+                                        selected={form.data.type === type.value}
+                                        onSelect={() => form.setData("type", type.value)}
+                                    />
+                                ))}
+                            </div>
+                            {form.errors.type && <p className="px-1 text-footnote text-danger">{form.errors.type}</p>}
+
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <TextField
+                                    label={t("First option of a product")}
+                                    value={form.data.option_first}
+                                    onChange={(e) => form.setData("option_first", e.target.value)}
+                                    error={form.errors.option_first}
+                                    placeholder={presetFirst}
+                                    hint={t("Leave empty to use “:name”.", { name: presetFirst })}
+                                />
+                                <TextField
+                                    label={t("Second option of a product")}
+                                    value={form.data.option_second}
+                                    onChange={(e) => form.setData("option_second", e.target.value)}
+                                    error={form.errors.option_second}
+                                    placeholder={presetSecond}
+                                    hint={t("Leave empty to use “:name”.", { name: presetSecond })}
+                                />
+                            </div>
+                        </div>
+                    )}
                 </Card>
 
                 <Card title={t("Shop")}>
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-5">
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
                         <TextField label={t("Shop name")} value={form.data.name} onChange={(e) => form.setData("name", e.target.value)} error={form.errors.name} />
                         <TextField
                             label={t("Shop phone")}
@@ -140,7 +177,7 @@ export default function ShopSettings({ details, presets }: Props) {
                 </Card>
 
                 <Card title={t("Orders and payments")}>
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-6 lg:gap-y-5">
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
                         <TextArea
                             label={t("Bank details for buyers")}
                             rows={3}
@@ -182,5 +219,28 @@ function Card({ title, description, children }: { title: string; description?: s
             </div>
             {children}
         </section>
+    );
+}
+
+/** One choice in the "what do you sell" grid. */
+function TypeTile({ icon: Icon, label, detail, selected, onSelect }: { icon: LucideIcon; label: string; detail?: string; selected: boolean; onSelect: () => void }) {
+    return (
+        <button
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={onSelect}
+            className={cn(
+                "pressable flex min-h-14 items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition-[background-color,box-shadow] duration-150 ring-inset",
+                selected ? "bg-accent-soft ring-2 ring-accent" : "bg-surface-2/60 ring-1 ring-transparent hover:bg-surface-2",
+            )}
+        >
+            <Icon className={cn("size-5 shrink-0", selected ? "text-accent" : "text-fg-3")} strokeWidth={2} aria-hidden="true" />
+            <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-footnote leading-snug font-semibold text-fg">{label}</span>
+                {detail && <span className="text-caption text-fg-3">{detail}</span>}
+            </span>
+            {selected && <Check className="size-4 shrink-0 text-accent" strokeWidth={2.6} aria-hidden="true" />}
+        </button>
     );
 }

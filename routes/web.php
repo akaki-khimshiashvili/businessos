@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\LoginCodeController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\ChannelConnectionController;
 use App\Http\Controllers\ChatInboxController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
@@ -85,6 +86,8 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/inbox/{conversation}', [ChatInboxController::class, 'show'])->name('inbox.show');
             Route::patch('/inbox/{conversation}', [ChatInboxController::class, 'update'])->name('inbox.update');
             Route::post('/inbox/{conversation}/customer', [ChatInboxController::class, 'saveCustomer'])->name('inbox.customer');
+            Route::post('/inbox/{conversation}/reply', [ChatInboxController::class, 'reply'])->middleware('throttle:30,1')->name('inbox.reply');
+            Route::post('/inbox/{conversation}/take-over', [ChatInboxController::class, 'takeOver'])->name('inbox.take-over');
             Route::delete('/inbox/{conversation}', [ChatInboxController::class, 'destroy'])->name('inbox.destroy');
 
             Route::get('/products/import', [ProductImportController::class, 'create'])->name('products.import.create');
@@ -122,6 +125,12 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/settings/shop', [ShopSettingsController::class, 'edit'])->name('settings.shop');
             Route::put('/settings/shop', [ShopSettingsController::class, 'update'])->name('settings.shop.update');
+
+            Route::get('/settings/channels', [ChannelConnectionController::class, 'index'])->name('settings.channels');
+            Route::post('/settings/channels/{provider}/connect', [ChannelConnectionController::class, 'connect'])->name('settings.channels.connect');
+            Route::get('/settings/channels/{provider}/callback', [ChannelConnectionController::class, 'callback'])->name('settings.channels.callback');
+            Route::delete('/settings/channels/{connection}', [ChannelConnectionController::class, 'destroy'])->name('settings.channels.destroy');
+            Route::put('/settings/channels/assistant', [ChannelConnectionController::class, 'assistant'])->name('settings.channels.assistant');
         });
     });
 });

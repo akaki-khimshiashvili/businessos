@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { CircleCheck, CircleHelp, MessageCircleQuestion, PackageSearch, RefreshCcw, Ruler, ShoppingBag, Sparkles, Tag, Truck, type LucideIcon } from 'lucide-react';
+import { Bot, CircleCheck, CircleHelp, Hand, MessageCircleQuestion, PackageSearch, RefreshCcw, Ruler, ShoppingBag, Sparkles, Tag, Truck, type LucideIcon } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { Button } from '@/Components/ui/Button';
 import { GlossIcon, type GlossTone } from '@/Components/ui/Glass';
@@ -12,14 +12,20 @@ import { useT } from '@/lib/i18n';
 export type ChatIntent = 'order' | 'size' | 'price' | 'stock' | 'delivery' | 'return' | 'info';
 export type ChatChannel = 'instagram' | 'facebook' | 'whatsapp' | 'other';
 
-export type InboxSection = 'orders' | 'questions' | 'returns' | 'done';
+export type InboxSection = 'person' | 'orders' | 'questions' | 'returns' | 'ai' | 'done';
 
-/** The inbox piles, in the order an owner works through them: money first, then answers, then problems. */
-export const SECTIONS: { value: InboxSection; label: string; hint: string; icon: LucideIcon; tone: GlossTone }[] = [
-    { value: 'orders', label: 'Orders', hint: 'Buyers ready to buy', icon: ShoppingBag, tone: 'green' },
-    { value: 'questions', label: 'Questions', hint: 'Sizes, prices, delivery…', icon: MessageCircleQuestion, tone: 'steel' },
-    { value: 'returns', label: 'Returns', hint: 'Exchanges and problems', icon: RefreshCcw, tone: 'rose' },
-    { value: 'done', label: 'Handled', hint: 'Answered and finished', icon: CircleCheck, tone: 'slate' },
+/**
+ * The inbox piles, in the order an owner works through them: people waiting for a person first, then money, answers,
+ * problems; then what the AI assistant is handling, and what is done. "Needs a person" and "AI is answering" only
+ * appear while the assistant is on (or something is still in them).
+ */
+export const SECTIONS: { value: InboxSection; label: string; icon: LucideIcon; tone: GlossTone; assistant?: boolean }[] = [
+    { value: 'person', label: 'Needs a person', icon: Hand, tone: 'rose', assistant: true },
+    { value: 'orders', label: 'Orders', icon: ShoppingBag, tone: 'green' },
+    { value: 'questions', label: 'Questions', icon: MessageCircleQuestion, tone: 'steel' },
+    { value: 'returns', label: 'Returns', icon: RefreshCcw, tone: 'rose' },
+    { value: 'ai', label: 'AI is answering', icon: Bot, tone: 'blue', assistant: true },
+    { value: 'done', label: 'Handled', icon: CircleCheck, tone: 'slate' },
 ];
 
 /** Every topic the analyzer knows. Question topics are filters inside "Questions". */

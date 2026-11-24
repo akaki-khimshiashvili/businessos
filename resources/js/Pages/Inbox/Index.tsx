@@ -1,6 +1,7 @@
-import { InfiniteScroll, Link, router } from '@inertiajs/react';
-import { Check, ChevronRight, CircleCheck, ClipboardPaste, Copy, MessagesSquare, SearchX, Sparkles, TriangleAlert } from 'lucide-react';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { InfiniteScroll, Link, router, usePage } from '@inertiajs/react';
+import { useEcho } from '@laravel/echo-react';
+import { Bot, Check, ChevronRight, CircleCheck, ClipboardPaste, Copy, Hand, MessagesSquare, Plug, SearchX, Sparkles, TriangleAlert } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
     ChannelLabel,
     INTENTS,
@@ -33,7 +34,7 @@ interface ChatCardData {
     channel: ChatChannel;
     status: 'open' | 'done';
     intent: ChatIntent;
-    section: Exclude<InboxSection, 'done'>;
+    section: InboxSection;
     tags: ChatIntent[];
     buyerName: string | null;
     preview: string;
@@ -42,6 +43,11 @@ interface ChatCardData {
     hasContact: boolean;
     isRisky: boolean;
     createdAt: string;
+    isImported: boolean;
+    /** Who answers it now: the AI assistant, or a person. */
+    handler: 'ai' | 'person';
+    /** Why the assistant passed it to a person. */
+    handoff: { reason: string; label: string; at: string | null } | null;
     /** Open orders: what is still needed before sending (empty = ready). */
     missing: MissingField[] | null;
     total: number | null;
@@ -58,6 +64,10 @@ interface Props {
     openCount: number;
     hasAnyChats: boolean;
     samples: SampleChat[];
+    /** Whether Instagram / Facebook are connected (messages then arrive by themselves). */
+    hasConnections: boolean;
+    /** Whether the AI assistant answers buyers (the owner's switch). */
+    aiEnabled: boolean;
 }
 
 const MISSING_LABELS: Record<MissingField, string> = {
@@ -72,13 +82,45 @@ const MISSING_LABELS: Record<MissingField, string> = {
  * Props a filter visit must refresh. `reset` alone turns a visit into a partial reload of just the list,
  * which would leave the selected section and the counts stale.
  */
-const INBOX_PROPS = ['conversations', 'filters', 'counts', 'openCount', 'hasAnyChats', 'resultCount'];
+const INBOX_PROPS = ['conversations', 'filters', 'counts', 'openCount', 'hasAnyChats', 'resultCount', 'aiEnabled'];
 
 const QUESTION_TOPICS = INTENTS.filter((intent) => intent.value !== 'order' && intent.value !== 'return');
 
-export default function InboxIndex({ conversations, filters, counts, openCount, hasAnyChats, samples, resultCount }: Props) {
+export default function InboxIndex({ conversations, filters, counts, openCount, hasAnyChats, samples, resultCount, hasConnections, aiEnabled }: Props) {
     const t = useT();
     const [pasteOpen, setPasteOpen] = useState(false);
+    const { shop, can } = usePage().props;
+    const reloadTimer = useRef<number | undefined>(undefined);
+
+    // Any chat changing (a new message on Instagram / Messenger, a reply sent by a teammate) refreshes the list.
+    // A burst of messages is one refresh.
+    useEcho(
+        `shop.${shop?.id ?? 0}`,
+        '.chat.updated',
+        () => {
+            window.clearTimeout(reloadTimer.current);
+            reloadTimer.current = window.setTimeout(() => router.reload({ only: INBOX_PROPS, reset: ['conversations'] }), 400);
+        },
+        [shop?.id],
+    );
+
+    useEffect(() => () => window.clearTimeout(reloadTimer.current), []);
+
+    const connectNudge = !hasConnections && can.manageShop && (
+        <Link
+            href={route('settings.channels')}
+            className="pressable lift flex items-center gap-3.5 rounded-3xl bg-surface p-4 shadow-card hover:shadow-raised sm:p-5"
+        >
+            <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)] text-white" aria-hidden="true">
+                <Plug className="size-5" />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-callout font-semibold text-fg">{t('Connect Instagram and Facebook')}</span>
+                <span className="text-footnote text-fg-2">{t('New messages arrive here by themselves, already sorted. No more pasting.')}</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden="true" />
+        </Link>
+    );
 
     // "Paste the chat" on the New order screen links here with ?paste=1.
     useEffect(() => {
@@ -91,7 +133,7 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
     // A chat that arrives while the list is open appears in it straight away.
     useEffect(() => {
         const onNotification = (event: Event) => {
-            if ((event as CustomEvent<NotificationBroadcast>).detail.item.kind === 'chat') {
+            if (['chat', 'handoff'].includes((event as CustomEvent<NotificationBroadcast>).detail.item.kind)) {
                 router.reload({ only: INBOX_PROPS, reset: ['conversations'] });
             }
         };
@@ -121,11 +163,22 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
                 <EmptyState
                     icon={<MessagesSquare />}
                     title={t('Sort buyer chats in one place')}
-                    description={t('Paste a chat from Instagram, Facebook or WhatsApp. We find out what the buyer wants, pull out the order details and write a reply.')}
+                    description={
+                        hasConnections
+                            ? t('New Instagram and Facebook messages will appear here by themselves, sorted by what the buyer wants.')
+                            : t('Connect Instagram and Facebook and new messages arrive here by themselves. For WhatsApp, paste the chat.')
+                    }
                     action={
-                        <Button onClick={() => setPasteOpen(true)} icon={<ClipboardPaste className="size-4.5" />}>
-                            {t('Paste a chat')}
-                        </Button>
+                        <div className="flex flex-col gap-2.5 sm:flex-row">
+                            {!hasConnections && can.manageShop && (
+                                <LinkButton href={route('settings.channels')} icon={<Plug className="size-4.5" />}>
+                                    {t('Connect accounts')}
+                                </LinkButton>
+                            )}
+                            <Button variant={!hasConnections && can.manageShop ? 'secondary' : 'primary'} onClick={() => setPasteOpen(true)} icon={<ClipboardPaste className="size-4.5" />}>
+                                {t('Paste a chat')}
+                            </Button>
+                        </div>
                     }
                 />
                 {sheet}
@@ -140,16 +193,17 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
                 title={t('Chats')}
                 subtitle={openCount > 0 ? t(':count waiting for a reply', { count: openCount }) : t('All caught up')}
                 actions={
-                    <Button size="sm" onClick={() => setPasteOpen(true)} icon={<ClipboardPaste className="size-4" />}>
+                    <Button size="sm" variant={hasConnections ? 'secondary' : 'primary'} onClick={() => setPasteOpen(true)} icon={<ClipboardPaste className="size-4" />}>
                         {t('Paste a chat')}
                     </Button>
                 }
             />
 
-            <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-6 xl:grid-cols-[18rem_minmax(0,1fr)]">
-                <SectionNav current={searching ? null : filters.section} counts={counts} onSelect={(section) => visit(section)} />
+            <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[18rem_minmax(0,1fr)]">
+                <SectionNav current={searching ? null : filters.section} counts={counts} aiEnabled={aiEnabled} onSelect={(section) => visit(section)} />
 
                 <div className="flex min-w-0 flex-col gap-4">
+                    {connectNudge}
                     <SearchField
                         key={searching ? 'searching' : filters.section}
                         value={filters.q}
@@ -189,9 +243,10 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
                                     <li key={conversation.id} className="enter-fade">
                                         {conversation.status === 'done' ? (
                                             <HandledCard conversation={conversation} />
-                                        ) : conversation.section === 'orders' ? (
+                                        ) : conversation.intent === 'order' ? (
+                                            // The topic picks the card, whichever pile it is in (a handed-over order is still an order).
                                             <OrderCard conversation={conversation} />
-                                        ) : conversation.section === 'questions' ? (
+                                        ) : conversation.intent !== 'return' ? (
                                             <QuestionCard conversation={conversation} />
                                         ) : (
                                             <ReturnCard conversation={conversation} />
@@ -209,18 +264,20 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
     );
 }
 
-/** The four piles: a 2×2 grid of pills on phones (all visible, nothing scrolls off screen), a glass side widget with hints on desktop. */
-function SectionNav({ current, counts, onSelect }: { current: InboxSection | null; counts: Props['counts']; onSelect: (section: InboxSection) => void }) {
+/** The four piles: a 2×2 grid of pills on phones (all visible, nothing scrolls off screen), a glass side widget on desktop. */
+function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSection | null; counts: Props['counts']; aiEnabled: boolean; onSelect: (section: InboxSection) => void }) {
     const t = useT();
+    // The assistant's piles show while it is on, or while something is still in them.
+    const sections = SECTIONS.filter((section) => !section.assistant || aiEnabled || counts[section.value] > 0);
 
     return (
         <nav aria-label={t('Sections')} className="lg:glass lg:sticky lg:top-6 lg:rounded-[28px] lg:p-2">
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:flex-col lg:gap-1">
-                {SECTIONS.map((section) => {
+            <ul className={cn('grid grid-cols-2 gap-2.5 lg:flex lg:flex-col lg:gap-1.5', sections.length > 4 ? 'sm:grid-cols-3' : 'sm:grid-cols-4')}>
+                {sections.map((section) => {
                     const active = current === section.value;
                     const count = counts[section.value];
-                    // "Handled" is history, not work: its count is shown quietly.
-                    const isWork = section.value !== 'done';
+                    // "Handled" is history and "AI is answering" is the assistant's: not the team's work, so their counts are quiet.
+                    const isWork = section.value !== 'done' && section.value !== 'ai';
 
                     return (
                         <li key={section.value} className={cn('min-w-0', section.value === 'done' && 'lg:mt-2 lg:border-t lg:border-separator lg:pt-2')}>
@@ -240,10 +297,7 @@ function SectionNav({ current, counts, onSelect }: { current: InboxSection | nul
                                 <GlossIcon tone={section.tone} size="md" active={active} interactive className="hidden lg:flex">
                                     <section.icon strokeWidth={active ? 2.2 : 1.8} />
                                 </GlossIcon>
-                                <span className="flex min-w-0 flex-1 flex-col">
-                                    <span className="truncate lg:text-callout lg:font-semibold lg:whitespace-normal">{t(section.label)}</span>
-                                    <span className="hidden truncate text-footnote font-normal text-fg-3 lg:block">{t(section.hint)}</span>
-                                </span>
+                                <span className="min-w-0 flex-1 truncate lg:text-callout lg:font-semibold lg:whitespace-normal">{t(section.label)}</span>
                                 {count > 0 && (
                                     <span
                                         className={cn(
@@ -356,6 +410,7 @@ function BuyerMessage({ conversation }: { conversation: ChatCardData }) {
                 <span className="min-w-0 truncate font-medium text-fg-2">{conversation.buyerName ?? t('Buyer')}</span>
                 <ChannelLabel channel={conversation.channel} className="shrink-0" />
                 {conversation.isRisky && <RiskNote />}
+                <HandlerChip conversation={conversation} />
             </figcaption>
         </figure>
     );
@@ -374,6 +429,35 @@ function SuggestedReply({ text }: { text: string }) {
             <p className="line-clamp-4 max-w-[92%] rounded-[18px] rounded-tr-md bg-accent-soft px-3.5 py-2.5 text-callout whitespace-pre-line text-fg">{text}</p>
         </div>
     );
+}
+
+/** Who has the chat: why it needs a person, or that the AI assistant is on it. */
+function HandlerChip({ conversation }: { conversation: ChatCardData }) {
+    const t = useT();
+
+    if (conversation.status !== 'open') {
+        return null;
+    }
+
+    if (conversation.handoff) {
+        return (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 text-caption font-semibold text-danger">
+                <Hand className="size-3" aria-hidden="true" />
+                {conversation.handoff.label}
+            </span>
+        );
+    }
+
+    if (conversation.handler === 'ai' && conversation.isImported) {
+        return (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-caption font-semibold text-accent">
+                <Bot className="size-3" aria-hidden="true" />
+                {t('AI is answering')}
+            </span>
+        );
+    }
+
+    return null;
 }
 
 function RiskNote() {
@@ -526,10 +610,12 @@ function SectionEmpty({ section, onPaste }: { section: InboxSection; onPaste: ()
     const meta = SECTIONS.find((entry) => entry.value === section) ?? SECTIONS[0];
 
     const copy: Record<InboxSection, { title: string; description: string }> = {
+        person: { title: t('Nobody is waiting for a person'), description: t('When a buyer asks for a person, or the assistant needs help, the chat comes here.') },
+        ai: { title: t('The assistant is not answering anyone'), description: t('New Instagram and Facebook chats it is answering show up here. You can take over any of them.') },
         orders: { title: t('No orders waiting'), description: t('Chats where a buyer wants to buy show up here, with what is still missing.') },
         questions: { title: t('No questions waiting'), description: t('Questions about sizes, prices, stock and delivery land here with a reply ready to copy.') },
         returns: { title: t('No returns or problems'), description: t('Exchange requests and complaints are kept here so they never get lost.') },
-        done: { title: t('Nothing handled yet'), description: t('Chats you mark as done move here.') },
+        done: { title: t('Nothing handled yet'), description: t('Chats you mark as finished move here.') },
     };
 
     return (

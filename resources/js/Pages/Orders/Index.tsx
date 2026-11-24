@@ -143,9 +143,9 @@ export default function OrdersIndex({ filters, counts, hasAnyOrders, list, total
             <Pipeline counts={counts} filters={filters} onPick={(next) => visit(next)} />
 
             {/* Search on top; the filters sit two by two on phones and beside the search on desktop. */}
-            <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
                 <SearchField value={filters.q} onSearch={(q) => visit({ q })} placeholder={t('Search by number, phone or name')} className="lg:max-w-sm lg:flex-1" />
-                <div role="group" aria-label={t('Filters')} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                <div role="group" aria-label={t('Filters')} className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center">
                     <FilterMenu<StatusTab>
                         label={t('Status')}
                         value={finishedStatus}
@@ -184,11 +184,11 @@ export default function OrdersIndex({ filters, counts, hasAnyOrders, list, total
                             data="list"
                             manual
                             onlyNext
-                            className="flex flex-col gap-4"
+                            className="flex flex-col gap-5"
                             itemsElement="#order-cards"
                             next={({ fetch, hasMore, loadingNext }) =>
                                 hasMore ? (
-                                    <div className="flex flex-col items-center gap-2 pt-1">
+                                    <div className="flex flex-col items-center gap-3 pt-3">
                                         <Button variant="secondary" onClick={fetch} loading={loadingNext} icon={<ChevronDown className="size-4.5" />} className="w-full sm:w-auto sm:min-w-56">
                                             {t('Load more')}
                                         </Button>
@@ -233,7 +233,7 @@ function Pipeline({ counts, filters, onPick }: { counts: Props['counts']; filter
     const awaiting = counts.awaiting ?? 0;
 
     return (
-        <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
             {steps.map((status) => {
                 const meta = STATUSES[status];
                 const count = counts[status] ?? 0;
@@ -247,8 +247,8 @@ function Pipeline({ counts, filters, onPick }: { counts: Props['counts']; filter
                         aria-pressed={selected}
                         style={{ '--tone': GLOSS[meta.tone] } as CSSProperties}
                         className={cn(
-                            'pressable flex flex-col items-start gap-3 rounded-3xl bg-surface p-4 text-left shadow-card ring-inset transition-shadow duration-150',
-                            selected ? 'ring-2 ring-(--tone)' : 'hover:ring-1 hover:ring-separator',
+                            'lift flex flex-col items-start gap-4 rounded-3xl bg-surface p-4 text-left shadow-card ring-inset sm:p-5',
+                            selected ? 'ring-2 ring-(--tone) hover:shadow-raised' : 'hover:shadow-raised hover:ring-1 hover:ring-separator',
                         )}
                     >
                         <span className="flex w-full items-center justify-between">
@@ -266,9 +266,9 @@ function Pipeline({ counts, filters, onPick }: { counts: Props['counts']; filter
                 onClick={() => onPick({ status: 'active', payment: filters.payment === 'awaiting' ? null : 'awaiting' })}
                 aria-pressed={filters.payment === 'awaiting'}
                 className={cn(
-                    'pressable col-span-2 flex items-center justify-between gap-3 rounded-3xl p-4 text-left shadow-card transition-shadow duration-150 sm:col-span-2 lg:col-span-1 lg:flex-col lg:items-start',
+                    'lift col-span-2 flex items-center justify-between gap-4 rounded-3xl p-4 text-left shadow-card sm:col-span-2 sm:p-5 lg:col-span-1 lg:flex-col lg:items-start',
                     awaiting > 0 ? 'bg-warning-soft' : 'bg-surface',
-                    filters.payment === 'awaiting' && 'ring-2 ring-warning ring-inset',
+                    'hover:shadow-raised', filters.payment === 'awaiting' && 'ring-2 ring-warning ring-inset',
                 )}
             >
                 <span className="flex items-center gap-3 lg:w-full lg:justify-between">

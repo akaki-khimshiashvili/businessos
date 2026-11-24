@@ -7,10 +7,10 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-soft';
 type Size = 'sm' | 'md' | 'lg';
 
 const variants: Record<Variant, string> = {
-    primary: 'bg-accent text-accent-fg hover:bg-accent-hover',
-    secondary: 'bg-surface-2 text-fg hover:bg-surface-3',
+    primary: 'sheen bg-accent text-accent-fg hover:bg-accent-hover',
+    secondary: 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3',
     ghost: 'bg-transparent text-accent hover:bg-accent-soft',
-    danger: 'bg-danger text-white hover:opacity-90',
+    danger: 'bg-danger text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_6px_16px_-8px_var(--danger)] hover:opacity-90',
     'danger-soft': 'bg-danger-soft text-danger hover:opacity-80',
 };
 

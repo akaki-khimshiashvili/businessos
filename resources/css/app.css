@@ -41,8 +41,9 @@
     --material-edge: rgb(255 255 255 / 0.6);
     --scrim: rgb(10 12 16 / 0.36);
 
-    --shadow-card: 0 1px 2px rgb(16 20 28 / 0.05), 0 0 0 1px rgb(16 20 28 / 0.04);
-    --shadow-raised: 0 8px 24px rgb(16 20 28 / 0.1), 0 2px 6px rgb(16 20 28 / 0.05);
+    /* Cards are lit from above: bright top edge, hairline ring, a close contact shadow and a soft far one. */
+    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(16 20 28 / 0.05), 0 1px 2px rgb(16 20 28 / 0.04), 0 10px 28px -14px rgb(16 20 28 / 0.14);
+    --shadow-raised: 0 0 0 1px rgb(16 20 28 / 0.05), 0 12px 32px -6px rgb(16 20 28 / 0.16), 0 2px 6px rgb(16 20 28 / 0.05);
     --shadow-sheet: 0 -8px 40px rgb(16 20 28 / 0.14);
 
     /* Chart series (validated pair: CVD-safe in both modes). Text never uses these. */
@@ -57,7 +58,20 @@
     --glass-well-edge: rgb(16 20 28 / 0.06);
     /* Dot grid behind every page. */
     --dots: rgb(16 20 28 / 0.1);
-    --ambient: radial-gradient(60% 45% at 15% 0%, rgb(120 140 175 / 0.14), transparent 70%);
+    /* Soft aurora along the top: steel, teal and a hint of violet. Static on purpose (no slow looping motion). */
+    --ambient:
+        radial-gradient(50% 40% at 8% -5%, rgb(110 140 200 / 0.2), transparent 70%),
+        radial-gradient(40% 35% at 55% -10%, rgb(80 190 180 / 0.1), transparent 70%),
+        radial-gradient(45% 40% at 100% 0%, rgb(150 130 210 / 0.12), transparent 70%);
+    --grain-opacity: 0.035;
+
+    /* Scrollbars: a quiet pill that firms up under the pointer. */
+    --scrollbar-thumb: rgb(16 20 28 / 0.18);
+    --scrollbar-thumb-hover: rgb(16 20 28 / 0.32);
+    --scrollbar-thumb-active: rgb(16 20 28 / 0.44);
+
+    /* Large titles: ink fading slightly into graphite. */
+    --title-ink: linear-gradient(180deg, #16181d 30%, #3d424c 100%);
 
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -100,7 +114,7 @@
     --scrim: rgb(4 5 8 / 0.62);
 
     /* Cards are lit from above: a hairline highlight on the top edge, a soft drop below. */
-    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.35);
+    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.055), 0 2px 6px rgb(0 0 0 / 0.3), 0 16px 32px -18px rgb(0 0 0 / 0.7);
     --shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.55);
     --shadow-sheet: 0 0 0 1px rgb(255 255 255 / 0.06), 0 -12px 40px rgb(0 0 0 / 0.6);
 
@@ -113,15 +127,25 @@
     --glass-well: rgb(0 0 0 / 0.22);
     --glass-well-edge: rgb(255 255 255 / 0.05);
     --dots: rgb(200 212 235 / 0.07);
-    /* Faint steel light from the upper corners only; nothing along the bottom. */
+    /* Steel night aurora from the top edge; nothing along the bottom. */
     --ambient:
-        radial-gradient(45% 45% at 0% 0%, rgb(48 66 98 / 0.22), transparent 70%),
-        radial-gradient(40% 40% at 100% 0%, rgb(70 84 110 / 0.16), transparent 70%);
+        radial-gradient(48% 45% at 0% 0%, rgb(56 80 128 / 0.3), transparent 70%),
+        radial-gradient(38% 32% at 55% -8%, rgb(40 120 120 / 0.12), transparent 70%),
+        radial-gradient(42% 42% at 100% 0%, rgb(92 80 140 / 0.2), transparent 70%);
+    --grain-opacity: 0.05;
+
+    --scrollbar-thumb: rgb(255 255 255 / 0.14);
+    --scrollbar-thumb-hover: rgb(255 255 255 / 0.26);
+    --scrollbar-thumb-active: rgb(255 255 255 / 0.38);
+
+    --title-ink: linear-gradient(180deg, #ffffff 30%, #b9bfcc 100%);
 }
 
 @theme inline {
     --font-sans: 'Inter Variable', 'Noto Sans Georgian Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-
+    /* Headings: an editorial serif with naturally tall Georgian letters. It carries Georgian and Latin;
+       Cyrillic falls through to Inter. */
+    --font-display: 'Noto Serif Georgian Variable', 'Inter Variable', ui-serif, Georgia, serif;
     --color-canvas: var(--canvas);
     --color-surface: var(--surface);
     --color-surface-2: var(--surface-2);
@@ -156,13 +180,13 @@
     /* Type scale: size / leading / tracking chosen per size (tight when large, open when small).
        The larger sizes are fluid: they step down on phones (~360px) and reach full size around tablet width,
        so long Georgian titles fit without dwarfing the content. Footnote and caption stay fixed to remain legible. */
-    --text-large-title: clamp(1.5rem, 1.25rem + 1.1vw, 1.875rem);
-    --text-large-title--line-height: 1.15;
-    --text-large-title--letter-spacing: -0.022em;
+    --text-large-title: clamp(1.75rem, 1.4rem + 1.5vw, 2.375rem);
+    --text-large-title--line-height: 1.12;
+    --text-large-title--letter-spacing: -0.01em;
     --text-large-title--font-weight: 700;
-    --text-title: clamp(1.1875rem, 1.05rem + 0.6vw, 1.375rem);
-    --text-title--line-height: 1.25;
-    --text-title--letter-spacing: -0.017em;
+    --text-title: clamp(1.25rem, 1.1rem + 0.7vw, 1.5rem);
+    --text-title--line-height: 1.22;
+    --text-title--letter-spacing: -0.004em;
     --text-title--font-weight: 650;
     --text-headline: clamp(1rem, 0.95rem + 0.25vw, 1.0625rem);
     --text-headline--line-height: 1.4;
@@ -190,6 +214,8 @@
         text-size-adjust: 100%;
         -webkit-tap-highlight-color: transparent;
         transition: background-color 200ms ease;
+        /* Reserve the scrollbar's lane so pages never shift sideways when content grows or a sheet locks scroll. */
+        scrollbar-gutter: stable;
     }
 
     body {
@@ -216,8 +242,80 @@
         background: var(--ambient);
     }
 
+    /* Dot grid, fading toward the bottom so the light reads as coming from above. */
     body::after {
-        background: radial-gradient(circle at center, var(--dots) 1px, transparent 1.4px) 0 0 / 22px 22px;
+        background: radial-gradient(circle at center, var(--dots) 1px, transparent 1.4px) 0 0 / 24px 24px;
+        -webkit-mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.35) 70%, rgb(0 0 0 / 0.2) 100%);
+        mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.35) 70%, rgb(0 0 0 / 0.2) 100%);
+    }
+
+    /* A whisper of film grain over the canvas so large flat areas feel like a material, not a fill. */
+    html::after {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        pointer-events: none;
+        opacity: var(--grain-opacity);
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        mix-blend-mode: overlay;
+    }
+
+    /* ---------- Scrollbars ----------
+       WebKit/Blink: a floating pill inset from the edge (the transparent border is the inset), no arrows,
+       wider and firmer under the pointer. Chrome ignores these once the standard properties are set,
+       so those go to Firefox only. */
+    ::-webkit-scrollbar {
+        width: 14px;
+        height: 14px;
+        background: transparent;
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+
+    ::-webkit-scrollbar-button {
+        display: none;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        min-height: 44px;
+        min-width: 44px;
+        border: 4px solid transparent;
+        border-radius: 999px;
+        background-color: var(--scrollbar-thumb);
+        background-clip: padding-box;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        border-width: 3px;
+        background-color: var(--scrollbar-thumb-hover);
+    }
+
+    ::-webkit-scrollbar-thumb:active {
+        background-color: var(--scrollbar-thumb-active);
+    }
+
+    /* Sheets lock scrolling (react-remove-scroll) and pad the body by the scrollbar's width to stop a shift.
+       The gutter above already keeps that lane, so the extra margin would push the page sideways: cancel it. */
+    html body[data-scroll-locked] {
+        margin-right: 0 !important;
+        padding-right: 0 !important;
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: var(--scrollbar-thumb) transparent;
+        }
+    }
+
+    /* Headings and big figures use the serif display face; body text stays sans. */
+    .text-large-title,
+    .text-title {
+        font-family: var(--font-display);
     }
 
     /* Georgian has tall ascenders and descenders: give body text more room. */
@@ -243,7 +341,7 @@
     }
 
     ::selection {
-        background: var(--accent-soft);
+        background: color-mix(in oklab, var(--chart-revenue) 28%, transparent);
     }
 
     input,
@@ -305,6 +403,79 @@
     }
 }
 
+/* Inner scroll areas (menus, sheets, wide tables): a slimmer pill that stays out of the way until the
+   area is hovered or focused. Touch devices show their own overlay bars. */
+@utility scroll-area {
+    overscroll-behavior: contain;
+
+    &::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        min-height: 32px;
+        min-width: 32px;
+        border-width: 3px;
+        background-color: transparent;
+    }
+
+    &:hover::-webkit-scrollbar-thumb,
+    &:focus-within::-webkit-scrollbar-thumb {
+        background-color: var(--scrollbar-thumb);
+    }
+
+    &::-webkit-scrollbar-thumb:hover {
+        border-width: 2px;
+        background-color: var(--scrollbar-thumb-hover);
+    }
+}
+
+/* Large titles: ink with a soft vertical falloff. Falls back to plain text color.
+   Gradient text is only painted inside the element's box, and Georgian descenders (ტ, ფ, ყ) and
+   accents reach past a tight line box: the padding widens the painted area, the negative margin
+   keeps the layout exactly where it was. */
+@utility title-ink {
+    color: var(--fg);
+    padding-block: 0.2em;
+    margin-block: -0.2em;
+
+    @supports (-webkit-background-clip: text) or (background-clip: text) {
+        background-image: var(--title-ink);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+}
+
+/* Primary fills: a light sheen from the top and a lit upper edge, so solid buttons read as a material. */
+@utility sheen {
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.16) 0%, rgb(255 255 255 / 0) 60%);
+    box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.22),
+        inset 0 -1px 0 rgb(0 0 0 / 0.12),
+        0 6px 16px -8px color-mix(in oklab, var(--accent) 70%, transparent);
+}
+
+/* Interactive cards: lift a touch under a mouse; press settles them back.
+   Only transform here: pair with `hover:shadow-raised` so the shadow composes with any ring. */
+@utility lift {
+    transition:
+        transform 200ms var(--ease-out),
+        box-shadow 200ms ease;
+
+    @media (hover: hover) and (pointer: fine) {
+        &:hover {
+            transform: translateY(-2px);
+        }
+    }
+
+    &:active {
+        transform: scale(0.98);
+        transition-duration: 120ms;
+    }
+}
+
 /* Enter animation for freshly mounted content (interruptible transition, not keyframes). */
 /* Glass panel: gradient fill, bright top edge (light catching the material), fine ring, deep soft shadow. */
 @utility glass {
@@ -356,6 +527,11 @@
             transform: none;
         }
     }
+
+    .lift:hover,
+    .lift:active {
+        transform: none;
+    }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -370,6 +546,10 @@
     body::before {
         background: none;
     }
+
+    html::after {
+        display: none;
+    }
 }
 
 @media (prefers-contrast: more) {
@@ -378,6 +558,7 @@
         --separator: rgb(0 0 0 / 0.4);
         --fg-2: #3a3a40;
         --material: var(--surface);
+        --scrollbar-thumb: rgb(0 0 0 / 0.5);
     }
 
     :root[data-theme='dark'] {
@@ -385,5 +566,6 @@
         --separator: rgb(255 255 255 / 0.4);
         --fg-2: #d4d4da;
         --material: var(--surface);
+        --scrollbar-thumb: rgb(255 255 255 / 0.5);
     }
 }

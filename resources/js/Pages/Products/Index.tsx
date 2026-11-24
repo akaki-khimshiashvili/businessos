@@ -1,5 +1,5 @@
-import { InfiniteScroll, Link, router, usePage } from "@inertiajs/react";
-import { Boxes, ChevronRight, FileSpreadsheet, Package, PackageMinus, PackageX, Plus, SearchX, Store, type LucideIcon } from "lucide-react";
+import { InfiniteScroll, Link, router } from "@inertiajs/react";
+import { Boxes, ChevronRight, FileSpreadsheet, Package, PackageMinus, PackageX, Plus, SearchX, type LucideIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { SearchField } from "@/Components/SearchField";
@@ -51,7 +51,6 @@ const COLUMNS = "md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_7.5rem_6.
 export default function ProductsIndex({ products, filters, counts, total, lowThreshold, canImport, hasAnyProducts }: Props) {
     const t = useT();
     const catalog = useCatalog();
-    const { can } = usePage().props;
 
     const visit = (next: Partial<Props["filters"]>) => {
         const merged = { ...filters, ...next };
@@ -115,7 +114,7 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
             <PageHeader title={t("Products")} actions={actions} />
 
             {/* Stock at a glance; each tile filters the list (tap again to show everything). */}
-            <div className="mb-4 grid grid-cols-3 gap-2.5">
+            <div className="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
                 <StockTile icon={Boxes} tone="steel" label={t("All products")} count={counts.all} selected={filters.stock === null} onClick={() => visit({ stock: null })} />
                 <StockTile
                     icon={PackageMinus}
@@ -137,21 +136,6 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
                 />
             </div>
 
-            {!catalog.typeChosen && can.manageShop && (
-                <Link
-                    href={route("settings.shop")}
-                    className="pressable mb-4 flex items-center gap-3 rounded-2xl bg-accent-soft p-4 transition-colors hover:bg-accent-soft/70"
-                >
-                    <Store className="size-5 shrink-0 text-accent" aria-hidden="true" />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-callout font-semibold text-fg">{t("What do you sell?")}</span>
-                        <span className="text-footnote text-fg-2">
-                            {t("Pick it once so products and orders use the right words: size for clothes, volume for cosmetics, weight for food.")}
-                        </span>
-                    </span>
-                    <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden="true" />
-                </Link>
-            )}
 
             <SearchField value={filters.q} onSearch={(q) => visit({ q })} placeholder={t("Search by name or SKU")} className="mb-4 lg:max-w-md" />
 

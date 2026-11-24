@@ -128,8 +128,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
     return (
         <div className="min-h-dvh lg:flex">
             {/* Desktop sidebar: a floating glass widget, inset from the window edges. */}
-            <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 p-4 lg:flex">
-                <div className="glass flex w-full flex-col gap-3 rounded-[28px] p-3">
+            <aside className="sticky top-0 hidden h-dvh w-76 shrink-0 p-5 pr-0 lg:flex">
+                <div className="glass scroll-area flex w-full flex-col gap-4 overflow-y-auto rounded-[28px] p-3.5">
                     <div className="glass-well flex items-center gap-3 rounded-[20px] p-3 pr-1.5">
                         <LogoMark className="size-9" />
                         <div className="min-w-0 flex-1">
@@ -150,7 +150,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                             <Link
                                 key={item.key}
                                 href={item.href}
-                                className="pressable flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-accent text-callout font-semibold text-accent-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_8px_20px_-8px_var(--accent)] hover:bg-accent-hover"
+                                className="pressable sheen flex h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-accent text-callout font-semibold text-accent-fg hover:bg-accent-hover"
                             >
                                 <item.icon
                                     className="size-5"
@@ -159,7 +159,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                 {t("New order")}
                             </Link>
                         ))}
-                    <nav className="flex flex-col gap-1" aria-label={t("Main")}>
+                    <nav className="flex flex-col gap-1.5" aria-label={t("Main")}>
                         {items
                             .filter((item) => !item.primary)
                             .map((item) => (
@@ -170,7 +170,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                         item.active ? "page" : undefined
                                     }
                                     className={cn(
-                                        "group flex h-11 items-center gap-2.5 rounded-xl px-2 text-callout transition-[background-color,color,box-shadow] duration-150",
+                                        "group flex h-11 items-center gap-3 rounded-2xl px-2.5 text-callout transition-[background-color,color,box-shadow] duration-150",
                                         item.active
                                             ? "bg-surface/85 font-semibold text-fg shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0_0_1px_var(--glass-well-edge)] dark:bg-white/7"
                                             : "font-medium text-fg-2 hover:bg-fg/4.5 hover:text-fg",
@@ -204,18 +204,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 </div>
             </aside>
 
-            <main className="min-w-0 flex-1 pb-[calc(var(--tabbar-height)+var(--safe-bottom)+1.5rem)] lg:pb-10">
-                <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-10 2xl:px-14">
+            <main className="min-w-0 flex-1 pb-[calc(var(--tabbar-height)+var(--safe-bottom)+2.75rem)] lg:pb-14">
+                <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-10 2xl:px-16">
                     {children}
                 </div>
             </main>
 
-            {/* Phone tab bar: translucent material, content scrolls underneath. */}
+            {/* Phone dock: a floating translucent pill inset from the screen edges; content scrolls underneath. */}
             <nav
                 aria-label={t("Main")}
-                className="material safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[var(--material-edge)] lg:hidden"
+                className="material fixed inset-x-3 bottom-[max(0.75rem,var(--safe-bottom))] z-40 mx-auto max-w-lg rounded-[26px] px-1 shadow-[inset_0_1px_0_var(--material-edge),0_0_0_1px_var(--line),0_18px_40px_-12px_rgb(0_0_0/0.35)] lg:hidden"
             >
-                <ul className="mx-auto flex h-[var(--tabbar-height)] max-w-lg items-stretch">
+                <ul className="flex h-(--tabbar-height) items-stretch">
                     {items
                         .filter((item) => !item.desktopOnly)
                         .map((item) => (
@@ -226,7 +226,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                         aria-label={t("New order")}
                                         className="flex flex-1 items-center justify-center"
                                     >
-                                        <span className="pressable flex size-11 items-center justify-center rounded-full bg-accent text-accent-fg shadow-[0_4px_14px_var(--accent-soft)]">
+                                        <span className="pressable sheen flex size-11 items-center justify-center rounded-full bg-accent text-accent-fg">
                                             <item.icon
                                                 className="size-6"
                                                 strokeWidth={2.5}
@@ -248,15 +248,23 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                                 : "text-fg-3",
                                         )}
                                     >
-                                        <item.icon
-                                            className="size-6"
-                                            strokeWidth={
-                                                (item.activeOnPhone ??
-                                                item.active)
-                                                    ? 2.2
-                                                    : 1.8
-                                            }
-                                        />
+                                        {/* Active tab sits on a soft pill; no animation, tab switches must feel instant. */}
+                                        <span
+                                            className={cn(
+                                                "flex h-7 w-12 items-center justify-center rounded-full",
+                                                (item.activeOnPhone ?? item.active) && "bg-accent-soft",
+                                            )}
+                                        >
+                                            <item.icon
+                                                className="size-5.5"
+                                                strokeWidth={
+                                                    (item.activeOnPhone ??
+                                                    item.active)
+                                                        ? 2.2
+                                                        : 1.8
+                                                }
+                                            />
+                                        </span>
                                         <span className="max-w-full truncate px-0.5">
                                             {item.label}
                                         </span>

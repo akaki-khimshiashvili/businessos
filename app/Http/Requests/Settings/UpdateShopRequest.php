@@ -15,6 +15,9 @@ class UpdateShopRequest extends FormRequest
 {
     use NormalizesContactFields;
 
+    /** The "type" value that means: work it out from the products. */
+    public const AUTOMATIC_TYPE = 'auto';
+
     public function authorize(): bool
     {
         $shop = app(CurrentShop::class)->get();
@@ -47,8 +50,8 @@ class UpdateShopRequest extends FormRequest
             'payment_details' => ['nullable', 'string', 'max:1000'],
             /* Tetri; pre-filled on new orders. */
             'delivery_fee' => ['nullable', 'integer', 'min:0', 'max:10000000'],
-            /* What the shop sells, and the owner's own names for a product's two options (blank = the type's names). */
-            'type' => ['nullable', Rule::enum(ShopType::class)],
+            /* What the shop sells ("auto" = detect it from the products), and the owner's own names for a product's two options (blank = the type's names). */
+            'type' => ['nullable', Rule::in([self::AUTOMATIC_TYPE, ...ShopType::values()])],
             'option_first' => ['nullable', 'string', 'max:30'],
             'option_second' => ['nullable', 'string', 'max:30'],
         ];
@@ -65,7 +68,15 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{payment_details: string|null, delivery_fee: int|null, type?: string, option_labels: array{0: string|null, 1: string|null}}
+     * Whether the owner asked for the type to be detected from the products again.
+     */
+    public function wantsAutomaticType(): bool
+    {
+        return $this->validated('type') === self::AUTOMATIC_TYPE;
+    }
+
+    /**
+     * @return array{payment_details: string|null, delivery_fee: int|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}}
      */
     public function settings(): array
     {
@@ -77,7 +88,12 @@ class UpdateShopRequest extends FormRequest
             'payment_details' => $details !== '' ? $details : null,
             'delivery_fee' => $fee !== null ? (int) $fee : null,
             // Left out when not sent, so saving older forms never resets what the shop sells.
-            ...($this->filled('type') ? ['type' => (string) $this->validated('type')] : []),
+            // "auto" only drops the override here; the controller then detects the type from the products.
+            ...match (true) {
+                ! $this->filled('type') => [],
+                $this->wantsAutomaticType() => ['type_manual' => false],
+                default => ['type' => (string) $this->validated('type'), 'type_manual' => true],
+            },
             'option_labels' => [$blankToNull($this->validated('option_first')), $blankToNull($this->validated('option_second'))],
         ];
     }

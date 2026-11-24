@@ -116,7 +116,7 @@ export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails
 
             {/* Desktop: what happens next on the left, the buyer and the money on the right.
                 The side column is display:contents on phones so the most used cards come first. */}
-            <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-5 xl:grid-cols-[minmax(0,1fr)_25rem]">
+            <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_25rem]">
                 <div className="contents lg:flex lg:flex-col lg:gap-5">
                     <OrderProgress order={order} className="order-first lg:order-0" />
 

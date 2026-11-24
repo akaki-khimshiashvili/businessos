@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Commands\Concerns\PicksDemoShop;
 use App\Enums\OrderChannel;
-use App\Models\Shop;
 use App\Services\Chat\ChatIntake;
 use App\Services\Chat\SampleChats;
 use App\Support\Tenancy\CurrentShop;
@@ -11,14 +11,16 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('inbox:simulate {shop? : Shop id (defaults to the first shop)} {--sample= : Sample key, e.g. order, size, price}')]
+#[Signature('inbox:simulate {shop? : Shop id (defaults to the shop of whoever used the app last)} {--sample= : Sample key, e.g. order, size, price}')]
 #[Description('Demo: a buyer chat "arrives" as if from Instagram/WhatsApp, so everyone in the shop gets a live notification')]
 class SimulateIncomingChat extends Command
 {
+    use PicksDemoShop;
+
     public function handle(ChatIntake $intake, CurrentShop $currentShop): int
     {
         $shopId = $this->argument('shop');
-        $shop = $shopId === null ? Shop::query()->oldest('id')->first() : Shop::query()->find($shopId);
+        $shop = $this->demoShop($shopId);
 
         if ($shop === null) {
             $this->components->error('No shop found.');

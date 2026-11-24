@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Notifications\ShopDatabaseChannel;
 use App\Rules\NotCommonPassword;
+use App\Services\Assistant\ChatAssistant;
+use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\SimulatedChatAnalyzer;
 use App\Support\Tenancy\CurrentShop;
@@ -25,6 +27,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Reads pasted buyer chats. Swap in a real AI implementation of ChatAnalyzer here once an API account exists.
         $this->app->bind(ChatAnalyzer::class, SimulatedChatAnalyzer::class);
+
+        // Answers buyers in imported chats when the owner turns it on. A Claude-backed ChatAssistant goes here later.
+        $this->app->bind(ChatAssistant::class, RuleBasedChatAssistant::class);
 
         // Stored notifications remember which shop they belong to.
         $this->app->bind(DatabaseChannel::class, ShopDatabaseChannel::class);

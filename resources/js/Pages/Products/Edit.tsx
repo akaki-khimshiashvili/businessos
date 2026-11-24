@@ -290,7 +290,7 @@ export default function ProductEdit({
                 The columns are display:contents on phones, so order-* keeps the original single-column flow. */}
             <form
                 onSubmit={submit}
-                className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]"
+                className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_26rem]"
                 noValidate
             >
                 <div className="contents lg:flex lg:flex-col lg:gap-6">

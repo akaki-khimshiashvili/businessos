@@ -217,7 +217,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                 subtitle={isNew && !fromChat ? t('Paste the chat or fill it in yourself.') : undefined}
             />
 
-            <form onSubmit={submit} noValidate className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <form onSubmit={submit} noValidate className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
                 <div className="flex flex-col gap-5">
                     {isNew && !fromChat && (
                         <button
@@ -362,7 +362,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                     </Section>
 
                     <Section title={t('Payment')}>
-                        <div role="radiogroup" aria-label={t('How do they pay?')} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <div role="radiogroup" aria-label={t('How do they pay?')} className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
                             {(Object.keys(PAYMENT_TYPES) as PaymentType[]).map((type) => (
                                 <button
                                     key={type}

@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ChannelProvider;
+use App\Models\Concerns\BelongsToShop;
+use Database\Factories\ChannelConnectionFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * A Facebook Page or Instagram professional account connected to a shop: its new messages are imported
+ * automatically and replies can be sent back through it.
+ *
+ * Demo connections (made by `php artisan channels:simulate`) have no token and never call Meta.
+ *
+ * @property int $id
+ * @property int $shop_id
+ * @property int|null $connected_by
+ * @property ChannelProvider $provider
+ * @property string $external_id Page id or Instagram user id (what webhooks are addressed to)
+ * @property string $name
+ * @property string|null $username
+ * @property string|null $access_token
+ * @property Carbon|null $token_expires_at
+ * @property string $status active | error
+ * @property string|null $last_error
+ * @property bool $is_demo
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
+ */
+#[Fillable(['shop_id', 'connected_by', 'provider', 'external_id', 'name', 'username', 'access_token', 'token_expires_at', 'status', 'last_error', 'is_demo'])]
+#[Hidden(['access_token'])]
+class ChannelConnection extends Model
+{
+    /** @use HasFactory<ChannelConnectionFactory> */
+    use BelongsToShop, HasFactory;
+
+    public const STATUS_ACTIVE = 'active';
+
+    public const STATUS_ERROR = 'error';
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'provider' => ChannelProvider::class,
+            'access_token' => 'encrypted',
+            'token_expires_at' => 'datetime',
+            'is_demo' => 'boolean',
+        ];
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === self::STATUS_ACTIVE;
+    }
+
+    /**
+     * @return HasMany<ChatConversation, $this>
+     */
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(ChatConversation::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function connectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'connected_by');
+    }
+}

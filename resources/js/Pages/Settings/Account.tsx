@@ -26,7 +26,7 @@ export default function Account() {
                 back={{ href: route("more"), label: t("More") }}
             />
 
-            <div className="flex flex-col gap-7 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+            <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
                 <Group title={t("Profile")}>
                     <Row label={t("Name")} value={auth.user?.name} />
                     <Row label={t("Email")} value={auth.user?.email} />

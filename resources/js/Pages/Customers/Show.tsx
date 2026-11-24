@@ -134,7 +134,7 @@ export default function CustomerShow({
             />
 
             {/* Desktop: profile on the left, order history on the right. Phones keep one column. */}
-            <div className="flex flex-col gap-7 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <div className="contents lg:flex lg:flex-col lg:gap-7">
                     {customer.isRisky && (
                         <div
@@ -181,7 +181,7 @@ export default function CustomerShow({
                     )}
 
                     {/* Bento: identity tile spans wide, numbers sit in small tiles beside it. */}
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
                         <div className="col-span-2 flex items-center gap-4 rounded-3xl bg-surface p-5 shadow-card">
                             <Avatar name={customer.name} size="lg" />
                             <div className="min-w-0">
@@ -235,7 +235,7 @@ export default function CustomerShow({
                     </div>
 
                     {(customer.phoneE164 || customer.instagram) && (
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
                             {customer.phoneE164 && (
                                 <ContactButton
                                     href={`tel:${customer.phoneE164}`}

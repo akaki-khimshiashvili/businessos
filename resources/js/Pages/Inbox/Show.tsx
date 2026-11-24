@@ -1,7 +1,7 @@
 import { Link, router } from '@inertiajs/react';
-import { Check, ChevronRight, CircleCheck, Copy, ExternalLink, MapPin, Phone, RotateCcw, ShoppingBag, Sparkles, Trash2, TriangleAlert, UserPlus, UserRound } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent } from '@/Components/inbox/shared';
+import { Bot, Check, ChevronRight, CircleCheck, Clock, Copy, ExternalLink, Hand, MapPin, Paperclip, Phone, RotateCcw, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
 import { StatusBadge, type OrderStatus } from '@/Components/orders/shared';
 import { PageHeader } from '@/Components/PageHeader';
 import { Badge } from '@/Components/ui/Badge';
@@ -14,6 +14,15 @@ import { useLocale, useT } from '@/lib/i18n';
 import { formatGel } from '@/lib/money';
 
 type StockState = 'in' | 'low' | 'out' | 'choose' | 'missing';
+type Attachment = 'image' | 'video' | 'audio' | 'file' | 'sticker';
+
+const ATTACHMENT_LABELS: Record<Attachment, string> = {
+    image: 'Photo',
+    video: 'Video',
+    audio: 'Voice message',
+    file: 'File',
+    sticker: 'Sticker',
+};
 type MissingField = 'product' | 'size' | 'color' | 'phone' | 'address';
 
 interface ChatItem {
@@ -38,7 +47,12 @@ interface ChatDetail {
     summary: string;
     confidence: number;
     analyzer: string;
-    messages: { author: string | null; fromShop: boolean; text: string; time: string | null }[];
+    messages: { author: string | null; fromShop: boolean; text: string; time: string | null; attachment?: Attachment; sentBy?: string; byAssistant?: boolean }[];
+    /** Imported threads: messages before this index are history (an earlier request). */
+    requestFrom: number;
+    isImported: boolean;
+    /** How a reply reaches the buyer. */
+    reach: { canSend: boolean; account: string | null; windowClosed: boolean; disconnected: boolean; isDemo: boolean };
     phone: string | null;
     phoneE164: string | null;
     city: string | null;
@@ -51,17 +65,13 @@ interface ChatDetail {
     /** The order made from this chat. */
     order: { id: number; number: number; status: OrderStatus } | null;
     date: string;
+    /** The inbox pile it is in (for the way back). */
+    section: InboxSection;
+    /** Who answers it now: the AI assistant, or a person. */
+    handler: 'ai' | 'person';
+    /** Why the assistant passed it to a person. */
+    handoff: { reason: string; label: string; at: string | null } | null;
 }
-
-const SECTION_OF: Record<ChatIntent, 'orders' | 'questions' | 'returns'> = {
-    order: 'orders',
-    return: 'returns',
-    size: 'questions',
-    price: 'questions',
-    stock: 'questions',
-    delivery: 'questions',
-    info: 'questions',
-};
 
 const MISSING_LABELS: Record<MissingField, string> = {
     product: 'Which item',
@@ -78,10 +88,10 @@ export default function InboxShow({ conversation, canDelete }: { conversation: C
     const update = (changes: { intent?: ChatIntent; status?: 'open' | 'done' }) => {
         router.patch(route('inbox.update', conversation.id), changes, {
             preserveScroll: true,
-            // Done with this one: straight back to the pile it came from, for the next chat.
+            // Finished: back to all chats, for the next one. The assistant answers this buyer again next time.
             onSuccess: () => {
                 if (changes.status === 'done') {
-                    router.visit(route('inbox.index', { section: SECTION_OF[conversation.intent] }));
+                    router.visit(route('inbox.index'));
                 }
             },
         });
@@ -96,7 +106,7 @@ export default function InboxShow({ conversation, canDelete }: { conversation: C
     return (
         <>
             <PageHeader
-                back={{ href: route('inbox.index', { section: SECTION_OF[conversation.intent] }), label: t('Chats') }}
+                back={{ href: route('inbox.index', { section: conversation.section }), label: t('Chats') }}
                 title={conversation.buyerName ?? t('Chat')}
                 subtitle={
                     <span className="inline-flex flex-wrap items-center gap-x-2">
@@ -105,38 +115,18 @@ export default function InboxShow({ conversation, canDelete }: { conversation: C
                         <span>{conversation.date}</span>
                     </span>
                 }
-                actions={
-                    done ? (
-                        <Button variant="secondary" size="sm" onClick={() => update({ status: 'open' })} icon={<RotateCcw className="size-4" />}>
-                            {t('Reopen')}
-                        </Button>
-                    ) : (
-                        <Button size="sm" onClick={() => update({ status: 'done' })} icon={<CircleCheck className="size-4" />}>
-                            {t('Mark as done')}
-                        </Button>
-                    )
-                }
             />
 
-            {/* Desktop: the conversation on the left, what to do about it on the right.
-                The side column is display:contents on phones so order-* puts the useful cards first. */}
-            <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_28rem]">
-                <section aria-label={t('Conversation')} className="order-last flex flex-col gap-2 lg:order-0">
-                    <h2 className="px-4 text-footnote font-semibold text-fg-2">{t('Conversation')}</h2>
-                    <div className="flex flex-col gap-2.5 rounded-3xl bg-surface p-4 shadow-card sm:p-5">
-                        {conversation.messages.map((message, index) => (
-                            <Bubble key={index} message={message} showAuthor={index === 0 || conversation.messages[index - 1].author !== message.author} />
-                        ))}
-                    </div>
-                </section>
+            {/* Desktop: the chat (messages + reply box) stays in view on the left while the context column scrolls beside it.
+                The side column is display:contents on phones so order-* interleaves its cards around the chat. */}
+            <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_26rem]">
+                <Thread conversation={conversation} done={done} onStatus={(status) => update({ status })} />
 
-                <div className="contents lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-5">
+                <div className="contents lg:flex lg:flex-col lg:gap-5">
                     <AnalysisCard conversation={conversation} onMove={(intent) => update({ intent })} />
 
-                    <OrderLink conversation={conversation} />
-
                     {conversation.customer?.isRisky && (
-                        <div role="note" className="order-1 flex items-start gap-3 rounded-2xl bg-warning-soft p-4 text-warning lg:order-0">
+                        <div role="note" className="order-1 flex items-start gap-3 rounded-3xl bg-warning-soft p-4 text-warning lg:order-0">
                             <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                             <div>
                                 <p className="text-callout font-semibold">{t('Refused :count deliveries', { count: conversation.customer.refusedCount })}</p>
@@ -145,7 +135,7 @@ export default function InboxShow({ conversation, canDelete }: { conversation: C
                         </div>
                     )}
 
-                    <ReplyCard conversation={conversation} />
+                    <OrderLink conversation={conversation} />
 
                     {conversation.items.length > 0 && <ItemsCard items={conversation.items} total={conversation.total} />}
 
@@ -162,27 +152,207 @@ export default function InboxShow({ conversation, canDelete }: { conversation: C
     );
 }
 
-function Bubble({ message, showAuthor }: { message: ChatDetail['messages'][number]; showAuthor: boolean }) {
+/** Up to two initials for the buyer's avatar. */
+function initials(name: string | null): string {
+    const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
+
+    return words
+        .slice(0, 2)
+        .map((word) => word[0])
+        .join('')
+        .toLocaleUpperCase();
+}
+
+/**
+ * The chat as a messenger: messages on top, the suggested reply docked underneath like a compose box,
+ * and the actions (copy, open in the app, done) right below it, so reading, answering and closing
+ * happen in one straight line. On desktop it is sticky and as tall as the window at most;
+ * long chats scroll inside it, starting at the latest message.
+ */
+function Thread({ conversation, done, onStatus }: { conversation: ChatDetail; done: boolean; onStatus: (status: 'open' | 'done') => void }) {
     const t = useT();
+    const scroller = useRef<HTMLDivElement>(null);
+
+    // Open at the latest message, and follow new ones as they arrive. Only the panel scrolls
+    // (a no-op on phones, where it does not overflow), never the page.
+    useEffect(() => {
+        const node = scroller.current;
+
+        if (node) {
+            node.scrollTop = node.scrollHeight;
+        }
+    }, [conversation.id, conversation.messages.length]);
+
+    const earlier = conversation.messages.slice(0, conversation.requestFrom);
+    const current = conversation.messages.slice(conversation.requestFrom);
 
     return (
-        <div className={cn('flex max-w-[85%] flex-col gap-1', message.fromShop ? 'items-end self-end' : 'items-start self-start')}>
-            {showAuthor && (
-                <span className="px-1 text-caption font-semibold text-fg-3">
-                    {message.author ?? (message.fromShop ? t('You') : t('Buyer'))}
-                    {message.time && <span className="font-normal"> · {message.time}</span>}
+        <section
+            aria-label={t('Conversation')}
+            className="order-2 flex min-w-0 flex-col overflow-hidden rounded-[28px] bg-surface shadow-card lg:sticky lg:top-6 lg:order-0 lg:max-h-[calc(100dvh-3rem)]"
+        >
+            <HandlerBar conversation={conversation} />
+
+            {/* Messages scroll inside the panel; on phones the page itself scrolls. */}
+            <div ref={scroller} className="scroll-area flex min-h-0 flex-1 flex-col gap-5 px-4 py-6 sm:px-7 lg:overflow-y-auto">
+                <div className="flex items-center gap-3" aria-hidden="true">
+                    <span className="h-px flex-1 bg-separator" />
+                    <span className="rounded-full bg-surface-2 px-3 py-1 text-caption font-semibold text-fg-3">{conversation.date}</span>
+                    <span className="h-px flex-1 bg-separator" />
+                </div>
+
+                {/* An imported thread keeps what came before: quieter, above the current request. */}
+                {earlier.length > 0 && (
+                    <>
+                        <div className="flex flex-col gap-5 opacity-60">
+                            {groupMessages(earlier).map((group, index) => (
+                                <MessageGroup key={`earlier-${index}`} messages={group} />
+                            ))}
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <span className="h-px flex-1 bg-accent/30" />
+                            <span className="rounded-full bg-accent-soft px-3 py-1 text-caption font-semibold text-accent">{t('New request')}</span>
+                            <span className="h-px flex-1 bg-accent/30" />
+                        </div>
+                    </>
+                )}
+
+                {groupMessages(current).map((group, index) => (
+                    <MessageGroup key={`current-${index}`} messages={group} />
+                ))}
+            </div>
+
+            <Composer conversation={conversation} done={done} onStatus={onStatus} />
+        </section>
+    );
+}
+
+type Message = ChatDetail['messages'][number];
+
+/** Consecutive messages from the same person form one group: one name, one avatar, stacked bubbles. */
+function groupMessages(messages: Message[]): Message[][] {
+    return messages.reduce<Message[][]>((groups, message) => {
+        const last = groups.at(-1);
+
+        if (last && last[0].author === message.author && last[0].fromShop === message.fromShop) {
+            last.push(message);
+        } else {
+            groups.push([message]);
+        }
+
+        return groups;
+    }, []);
+}
+
+function MessageGroup({ messages }: { messages: Message[] }) {
+    const t = useT();
+    const first = messages[0];
+    const mine = first.fromShop;
+    const author = first.author ?? (mine ? t('You') : t('Buyer'));
+    const time = messages.at(-1)?.time;
+    // Replies sent from here say who on the team sent them.
+    const sentBy = mine ? messages.find((message) => message.sentBy)?.sentBy : undefined;
+    const byAssistant = mine && messages.some((message) => message.byAssistant);
+
+    return (
+        <div className={cn('flex items-end gap-3', mine ? 'flex-row-reverse self-end' : 'self-start', 'max-w-[min(88%,40rem)]')}>
+            {!mine && (
+                <span
+                    className="mb-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#7088b0,#4a5a78)] text-footnote font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]"
+                    aria-hidden="true"
+                >
+                    {initials(first.author) || <UserRound className="size-4.5" />}
                 </span>
             )}
-            <p
-                className={cn(
-                    'rounded-[20px] px-4 py-2.5 text-callout whitespace-pre-line',
-                    message.fromShop ? 'rounded-br-md bg-accent text-accent-fg' : 'rounded-bl-md bg-surface-2 text-fg',
-                )}
-            >
-                {message.text}
-            </p>
+            <div className={cn('flex min-w-0 flex-col gap-1', mine ? 'items-end' : 'items-start')}>
+                <span className="px-1 pb-0.5 text-caption font-semibold text-fg-3">
+                    {author}
+                    {sentBy && <span className="font-normal"> ({sentBy})</span>}
+                    {byAssistant && (
+                        <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-accent-soft px-1.5 py-px align-middle text-[0.6875rem] font-semibold text-accent">
+                            <Bot className="size-3" aria-hidden="true" />
+                            {t('AI')}
+                        </span>
+                    )}
+                    {time && <span className="font-normal"> · {time}</span>}
+                </span>
+                {messages.map((message, index) => {
+                    const isFirst = index === 0;
+                    const isLast = index === messages.length - 1;
+
+                    return (
+                        <p
+                            key={index}
+                            className={cn(
+                                'rounded-[22px] px-4.5 py-3 text-body leading-relaxed whitespace-pre-line',
+                                mine ? 'sheen bg-accent text-accent-fg' : 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]',
+                                // The corner nearest the speaker tightens through a run of bubbles, like a messenger.
+                                mine ? [!isFirst && 'rounded-tr-lg', !isLast && 'rounded-br-lg', isLast && 'rounded-br-md'] : [!isFirst && 'rounded-tl-lg', !isLast && 'rounded-bl-lg', isLast && 'rounded-bl-md'],
+                            )}
+                        >
+                            {message.attachment && (
+                                <span className={cn('flex items-center gap-1.5 text-footnote font-semibold', message.text !== '' && 'mb-1', mine ? 'text-accent-fg/80' : 'text-fg-2')}>
+                                    <Paperclip className="size-3.5" aria-hidden="true" />
+                                    {t(ATTACHMENT_LABELS[message.attachment])}
+                                </span>
+                            )}
+                            {message.text}
+                        </p>
+                    );
+                })}
+            </div>
         </div>
     );
+}
+
+/**
+ * Who has the chat, at the top of the thread: the AI assistant (with "Take over"), or a person and why it came to them.
+ */
+function HandlerBar({ conversation }: { conversation: ChatDetail }) {
+    const t = useT();
+    const [taking, setTaking] = useState(false);
+
+    if (conversation.status !== 'open') {
+        return null;
+    }
+
+    if (conversation.handoff) {
+        return (
+            <div className="flex shrink-0 items-center gap-3 border-b border-separator bg-danger-soft/60 px-4 py-3 sm:px-7">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-danger text-white" aria-hidden="true">
+                    <Hand className="size-4" />
+                </span>
+                <p className="min-w-0 flex-1 text-footnote text-fg-2">
+                    <span className="font-semibold text-fg">{t('Needs a person')}</span> · {conversation.handoff.label}
+                    {conversation.handoff.at && <span className="text-fg-3"> · {conversation.handoff.at}</span>}
+                </p>
+            </div>
+        );
+    }
+
+    if (conversation.handler === 'ai' && conversation.isImported) {
+        return (
+            <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-separator bg-accent-soft/70 px-4 py-3 sm:px-7">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg" aria-hidden="true">
+                    <Bot className="size-4" />
+                </span>
+                <p className="min-w-0 flex-1 text-footnote text-fg-2">
+                    <span className="font-semibold text-fg">{t('The AI assistant is answering')}</span> · {t('It hands the chat to you when the buyer asks for a person or an order is ready.')}
+                </p>
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={taking}
+                    onClick={() => router.post(route('inbox.take-over', conversation.id), {}, { preserveScroll: true, onStart: () => setTaking(true), onFinish: () => setTaking(false) })}
+                    icon={<Hand className="size-4" />}
+                >
+                    {t('Take over')}
+                </Button>
+            </div>
+        );
+    }
+
+    return null;
 }
 
 function Card({ title, aside, children, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
@@ -256,15 +426,49 @@ function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMo
     );
 }
 
-function ReplyCard({ conversation }: { conversation: ChatDetail }) {
+/** The reply box docked under the messages: what is still missing, the editable draft, and the actions. */
+function Composer({ conversation, done, onStatus }: { conversation: ChatDetail; done: boolean; onStatus: (status: 'open' | 'done') => void }) {
     const t = useT();
     const catalog = useCatalog();
     const missingLabel = (field: MissingField) => (field === "size" ? catalog.first : field === "color" ? catalog.second : t(MISSING_LABELS[field]));
     const [reply, setReply] = useState(conversation.reply);
     const [copied, setCopied] = useState(false);
+    // Once the draft is typed in (or sent), live updates no longer replace it.
+    const [touched, setTouched] = useState(false);
+    const [sending, setSending] = useState(false);
+    const [sendError, setSendError] = useState<string | null>(null);
+    const reach = conversation.reach;
 
-    // A new suggestion (after moving the chat to another topic) replaces the draft.
-    useEffect(() => setReply(conversation.reply), [conversation.reply]);
+    // A new suggestion (a new message, or the chat moved to another topic) replaces the draft, unless it is being edited.
+    useEffect(() => {
+        if (!touched) {
+            setReply(conversation.reply);
+        }
+    }, [conversation.reply, touched]);
+
+    // Another chat: start fresh.
+    useEffect(() => {
+        setTouched(false);
+        setSendError(null);
+    }, [conversation.id]);
+
+    const send = () => {
+        setSendError(null);
+        router.post(
+            route('inbox.reply', conversation.id),
+            { text: reply },
+            {
+                preserveScroll: true,
+                onStart: () => setSending(true),
+                onFinish: () => setSending(false),
+                onSuccess: () => {
+                    setReply('');
+                    setTouched(true);
+                },
+                onError: (errors) => setSendError(errors.text ?? null),
+            },
+        );
+    };
 
     useEffect(() => {
         if (!copied) {
@@ -290,50 +494,102 @@ function ReplyCard({ conversation }: { conversation: ChatDetail }) {
         conversation.channel === 'instagram' && conversation.buyerName && /^[A-Za-z0-9._]+$/.test(conversation.buyerName) ? `https://ig.me/m/${conversation.buyerName}` : null;
 
     return (
-        <Card title={t('Suggested reply')} className="order-2 lg:order-0">
+        <div className="flex shrink-0 flex-col gap-3.5 border-t border-separator bg-surface-2/50 px-4 pt-4 pb-5 sm:px-7 sm:pt-5 sm:pb-6">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <label htmlFor="chat-reply" className="inline-flex items-center gap-1.5 text-footnote font-semibold text-fg-2">
+                    <Sparkles className="size-4 text-accent" aria-hidden="true" />
+                    {t('Suggested reply')}
+                </label>
+                <span className="text-footnote text-fg-3">{t('Check it and change anything before sending.')}</span>
+            </div>
+
             {conversation.missing.length > 0 && (
-                <div className="flex flex-col gap-2 rounded-2xl bg-warning-soft p-3.5">
-                    <p className="text-footnote font-semibold text-warning">{t('Still needed for the order')}</p>
-                    <div className="flex flex-wrap gap-1.5">
-                        {conversation.missing.map((field) => (
-                            <Badge key={field} tone="warning" className="bg-surface/70">
-                                {missingLabel(field)}
-                            </Badge>
-                        ))}
-                    </div>
+                <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-warning-soft px-3.5 py-2.5">
+                    <span className="mr-1 text-footnote font-semibold text-warning">{t('Still needed for the order')}</span>
+                    {conversation.missing.map((field) => (
+                        <Badge key={field} tone="warning" className="bg-surface/70">
+                            {missingLabel(field)}
+                        </Badge>
+                    ))}
                 </div>
             )}
 
-            <label className="sr-only" htmlFor="chat-reply">
-                {t('Suggested reply')}
-            </label>
             <textarea
                 id="chat-reply"
-                rows={Math.min(9, Math.max(4, reply.split('\n').length + 1))}
+                rows={Math.min(8, Math.max(3, reply.split('\n').length))}
                 value={reply}
-                onChange={(event) => setReply(event.target.value)}
-                className="resize-y rounded-xl border border-transparent bg-surface-2 px-4 py-3 text-body text-fg outline-none transition-[border-color,background-color,box-shadow] duration-150 focus:border-accent focus:bg-surface focus:shadow-[0_0_0_4px_var(--accent-soft)]"
+                onChange={(event) => {
+                    setReply(event.target.value);
+                    setTouched(true);
+                }}
+                onKeyDown={(event) => {
+                    // Ctrl/⌘ + Enter sends, like in messengers on a computer.
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && reach.canSend && reply.trim() !== '') {
+                        event.preventDefault();
+                        send();
+                    }
+                }}
+                className="scroll-area resize-y rounded-[20px] border border-transparent bg-surface px-4.5 py-3.5 text-body leading-relaxed text-fg shadow-[inset_0_0_0_1px_var(--line)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]"
             />
-            <p className="-mt-2 px-1 text-footnote text-fg-3">{t('Check it and change anything before sending.')}</p>
 
-            <div className="flex flex-wrap gap-2">
-                <Button onClick={copy} icon={copied ? <Check className="size-4.5" /> : <Copy className="size-4.5" />} className="flex-1">
-                    {copied ? t('Copied') : t('Copy reply')}
+            {sendError && (
+                <p role="alert" className="flex items-start gap-2 rounded-2xl bg-danger-soft px-3.5 py-2.5 text-footnote text-danger">
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    {sendError}
+                </p>
+            )}
+            {reach.windowClosed && (
+                <p className="flex items-start gap-2 px-1 text-footnote text-fg-3">
+                    <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    {t('It has been more than 24 hours since their last message, so Meta only allows answering in the Instagram or Messenger app. Copy the reply and paste it there.')}
+                </p>
+            )}
+            {reach.disconnected && (
+                <p className="flex items-start gap-2 px-1 text-footnote text-fg-3">
+                    <Unplug className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    {t('The account this chat came from is not connected right now.')}
+                </p>
+            )}
+
+            <div className="flex flex-wrap gap-2.5">
+                {reach.canSend && (
+                    <Button onClick={send} loading={sending} disabled={reply.trim() === ''} icon={<Send className="size-4.5" />} className="min-w-40 flex-[2_1_10rem]">
+                        {reach.isDemo ? t('Send (demo)') : t('Send to :network', { network: conversation.channel === 'instagram' ? 'Instagram' : 'Messenger' })}
+                    </Button>
+                )}
+                <Button
+                    variant={reach.canSend ? 'secondary' : 'primary'}
+                    onClick={copy}
+                    disabled={reply.trim() === ''}
+                    icon={copied ? <Check className="size-4.5" /> : <Copy className="size-4.5" />}
+                    className={reach.canSend ? 'flex-[1_1_8rem]' : 'min-w-40 flex-[2_1_10rem]'}
+                >
+                    {copied ? t('Copied') : reach.canSend ? t('Copy') : t('Copy reply')}
                 </Button>
                 {whatsapp && (
-                    <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#25d366]/15 px-5 text-callout font-semibold text-[#128c4a] hover:bg-[#25d366]/25 dark:text-[#4ade80]">
+                    <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-12 flex-[1_1_8rem] items-center justify-center gap-2 rounded-xl bg-[#25d366]/15 px-5 text-callout font-semibold text-[#128c4a] hover:bg-[#25d366]/25 dark:text-[#4ade80]">
                         WhatsApp
                         <ExternalLink className="size-4" aria-hidden="true" />
                     </a>
                 )}
-                {instagram && (
-                    <a href={instagram} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-surface-2 px-5 text-callout font-semibold text-fg hover:bg-surface-3">
+                {instagram && !reach.canSend && (
+                    <a href={instagram} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-12 flex-[1_1_8rem] items-center justify-center gap-2 rounded-xl bg-surface-2 px-5 text-callout font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3">
                         Instagram
                         <ExternalLink className="size-4" aria-hidden="true" />
                     </a>
                 )}
+                {/* Last step after answering: close the chat (or bring a finished one back). */}
+                {done ? (
+                    <Button variant="secondary" onClick={() => onStatus('open')} icon={<RotateCcw className="size-4.5" />} className="flex-[1_1_8rem]">
+                        {t('Reopen')}
+                    </Button>
+                ) : (
+                    <Button variant="secondary" onClick={() => onStatus('done')} icon={<CircleCheck className="size-4.5" />} className="flex-[1_1_8rem]">
+                        {t('Finished')}
+                    </Button>
+                )}
             </div>
-        </Card>
+        </div>
     );
 }
 

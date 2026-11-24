@@ -4,6 +4,7 @@ import {
     BellOff,
     CalendarClock,
     CheckCheck,
+    Hand,
     PackageMinus,
     PackageX,
     type LucideIcon,
@@ -33,6 +34,11 @@ function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossTone } {
         return { icon: meta.icon, tone: meta.tone };
     }
 
+    // The AI assistant passed a chat to the team.
+    if (item.kind === "handoff") {
+        return { icon: Hand, tone: "rose" };
+    }
+
     if (item.kind === "stock") {
         return item.level === "out"
             ? { icon: PackageX, tone: "rose" }
@@ -40,6 +46,11 @@ function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossTone } {
     }
 
     return { icon: CalendarClock, tone: "green" };
+}
+
+/** Handoffs from the AI assistant are chats too. */
+function inFilter(item: NotificationItem, filter: Filter): boolean {
+    return item.kind === filter || (filter === "chat" && item.kind === "handoff");
 }
 
 /** "now", "5 min ago", "yesterday", in the reader's language. Re-rendered every minute while the panel is open. */
@@ -165,12 +176,12 @@ function NotificationPanel({
     ];
 
     const shown =
-        filter === "all" ? items : items.filter((item) => item.kind === filter);
+        filter === "all" ? items : items.filter((item) => inFilter(item, filter));
     const fresh = shown.filter((item) => !item.read);
     const earlier = shown.filter((item) => item.read);
     const unreadOf = (value: Filter) =>
         items.filter(
-            (item) => !item.read && (value === "all" || item.kind === value),
+            (item) => !item.read && (value === "all" || inFilter(item, value)),
         ).length;
 
     const markAllRead = () => {
@@ -231,7 +242,7 @@ function NotificationPanel({
                 </div>
             </div>
 
-            <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pb-2">
+            <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-4 scroll-area overflow-y-auto px-5 pb-2">
                 {shown.length === 0 ? (
                     <div className="my-auto flex flex-col items-center gap-2 px-6 py-10 text-center">
                         <span className="flex size-12 items-center justify-center rounded-2xl bg-surface-2 text-fg-3">

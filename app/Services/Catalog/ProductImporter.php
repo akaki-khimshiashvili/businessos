@@ -6,6 +6,7 @@ use App\Enums\ImportStatus;
 use App\Models\Product;
 use App\Models\ProductImport;
 use App\Models\ProductVariant;
+use App\Models\Shop;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -31,7 +32,7 @@ class ProductImporter
     /** @var array<int, true> */
     private array $updatedIds = [];
 
-    public function __construct(private SpreadsheetReader $reader) {}
+    public function __construct(private SpreadsheetReader $reader, private ShopTypeDetector $shopType) {}
 
     public function run(ProductImport $import): void
     {
@@ -77,6 +78,13 @@ class ProductImporter
             'errors' => $errors,
             'finished_at' => now(),
         ])->save();
+
+        // A whole catalog just arrived: the best moment to work out what the shop sells.
+        $shop = Shop::query()->find($import->shop_id);
+
+        if ($shop !== null) {
+            $this->shopType->refresh($shop);
+        }
 
         $disk->delete($import->path);
     }

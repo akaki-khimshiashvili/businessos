@@ -150,7 +150,7 @@ export function Sheet({
                                         <X className="size-4.5" />
                                     </Dialog.Close>
                                 </div>
-                                <div className="overflow-y-auto overscroll-contain px-5 pb-2">
+                                <div className="scroll-area overflow-y-auto px-5 pb-2">
                                     {children}
                                 </div>
                             </motion.div>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ShopType;
 use App\Http\Requests\Settings\UpdateShopRequest;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Catalog\ShopTypeDetector;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
@@ -14,12 +15,14 @@ use Inertia\Response;
 
 class ShopSettingsController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop) {}
+    public function __construct(private CurrentShop $currentShop, private ShopTypeDetector $shopType) {}
 
     public function edit(): Response
     {
         $shop = $this->currentShop->get();
         Gate::authorize('update', $shop);
+        // Shops from before detection existed catch up here, so the page always shows the current result.
+        $this->shopType->refresh($shop);
 
         // Not called "shop": that key is the shared current-shop prop (with the role) and must not be shadowed.
         return Inertia::render('Settings/Shop', [
@@ -28,7 +31,10 @@ class ShopSettingsController extends Controller
                 'phone' => $shop->phone !== null ? substr((string) PhoneNormalizer::format($shop->phone), 5) : null,
                 'paymentDetails' => $shop->settings['payment_details'] ?? null,
                 'deliveryFee' => isset($shop->settings['delivery_fee']) ? Money::toInput((int) $shop->settings['delivery_fee']) : null,
-                'type' => $shop->hasChosenType() ? $shop->type()->value : null,
+                // null = detected automatically; otherwise the type the owner picked.
+                'type' => $shop->hasManualType() ? $shop->type()->value : null,
+                // What the products point to right now (null: no products yet, or a mixed catalog).
+                'detectedType' => $this->shopType->detect($shop)?->value,
                 'optionFirst' => $shop->settings['option_labels'][0] ?? null,
                 'optionSecond' => $shop->settings['option_labels'][1] ?? null,
             ],
@@ -47,6 +53,10 @@ class ShopSettingsController extends Controller
             ...$request->shopAttributes(),
             'settings' => [...($shop->settings ?? []), ...$request->settings()],
         ]);
+
+        if ($request->wantsAutomaticType()) {
+            $this->shopType->refresh($shop);
+        }
 
         Inertia::flash('success', __('Saved.'));
 

@@ -1,0 +1,193 @@
+<?php
+
+use App\Enums\ChannelProvider;
+use App\Enums\ChatStatus;
+use App\Jobs\ProcessMetaWebhook;
+use App\Models\ChannelConnection;
+use App\Models\ChatConversation;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
+
+/*
+| Connecting accounts with Meta's login, and answering imported chats from the app.
+*/
+
+beforeEach(function () {
+    Notification::fake();
+    config([
+        'services.meta.app_id' => 'fb-app',
+        'services.meta.app_secret' => 'fb-secret',
+        'services.meta.instagram_app_id' => 'ig-app',
+        'services.meta.instagram_app_secret' => 'ig-secret',
+    ]);
+});
+
+it('sends the owner to Instagram’s login with the messaging permissions', function () {
+    [$owner] = ownerWithShop();
+
+    $response = $this->actingAs($owner)->post('/settings/channels/instagram/connect', [], ['X-Inertia' => 'true']);
+
+    $response->assertStatus(409);
+    expect($response->headers->get('X-Inertia-Location'))
+        ->toStartWith('https://www.instagram.com/oauth/authorize?')
+        ->toContain('client_id=ig-app')
+        ->toContain('instagram_business_manage_messages');
+});
+
+it('connects the Instagram account when the owner comes back from Meta, and keeps the token encrypted', function () {
+    [$owner, $shop] = ownerWithShop();
+    Http::fake([
+        'api.instagram.com/oauth/access_token' => Http::response(['access_token' => 'short', 'user_id' => 1]),
+        'graph.instagram.com/access_token*' => Http::response(['access_token' => 'long-lived', 'expires_in' => 5_184_000]),
+        'graph.instagram.com/*/me?*' => Http::response(['user_id' => '17841400000001', 'username' => 'ninos.boutique', 'name' => 'ნინოს ბუტიკი']),
+        'graph.instagram.com/*/me/subscribed_apps*' => Http::response(['success' => true]),
+    ]);
+
+    $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'instagram', 'shop' => $shop->id]])
+        ->get('/settings/channels/instagram/callback?code=the-code&state=abc')
+        ->assertRedirect('/settings/channels');
+
+    $connection = inShop($shop, fn () => ChannelConnection::sole());
+
+    expect($connection)
+        ->provider->toBe(ChannelProvider::Instagram)
+        ->external_id->toBe('17841400000001')
+        ->username->toBe('ninos.boutique')
+        ->access_token->toBe('long-lived')
+        ->token_expires_at->not->toBeNull()
+        ->and(DB::table('channel_connections')->value('access_token'))->not->toBe('long-lived');
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'subscribed_apps') && str_contains($request->url(), 'subscribed_fields=messages'));
+});
+
+it('connects every Facebook Page the owner shares, each subscribed to messages', function () {
+    [$owner, $shop] = ownerWithShop();
+    Http::fake([
+        'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'user-token']),
+        'graph.facebook.com/*/me/accounts*' => Http::response(['data' => [
+            ['id' => '1001', 'name' => 'ნინოს ბუტიკი', 'access_token' => 'page-token-1'],
+            ['id' => '1002', 'name' => 'ნინოს აუთლეტი', 'access_token' => 'page-token-2'],
+        ]]),
+        'graph.facebook.com/*/subscribed_apps' => Http::response(['success' => true]),
+    ]);
+
+    $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'facebook', 'shop' => $shop->id]])
+        ->get('/settings/channels/facebook/callback?code=c&state=abc')
+        ->assertRedirect('/settings/channels');
+
+    expect(inShop($shop, fn () => ChannelConnection::query()->orderBy('external_id')->pluck('access_token', 'external_id')->all()))
+        ->toBe(['1001' => 'page-token-1', '1002' => 'page-token-2']);
+});
+
+it('refuses a login it did not start', function () {
+    [$owner, $shop] = ownerWithShop();
+    Http::fake();
+
+    $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'instagram', 'shop' => $shop->id]])
+        ->get('/settings/channels/instagram/callback?code=c&state=forged')
+        ->assertRedirect('/settings/channels');
+
+    Http::assertNothingSent();
+    expect(inShop($shop, fn () => ChannelConnection::count()))->toBe(0);
+});
+
+it('keeps connecting accounts to the owner', function () {
+    [, $shop] = ownerWithShop();
+
+    $this->actingAs(staffOf($shop))->get('/settings/channels')->assertForbidden();
+    $this->actingAs(staffOf($shop))->post('/settings/channels/instagram/connect')->assertForbidden();
+});
+
+it('shows each account with its state', function () {
+    [$owner, $shop] = ownerWithShop();
+    ChannelConnection::factory()->create(['shop_id' => $shop->id, 'status' => ChannelConnection::STATUS_ERROR, 'last_error' => 'Token expired']);
+
+    $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn (Assert $page) => $page
+        ->component('Settings/Channels')
+        ->where('configured.instagram', true)
+        ->where('connections.0.status', 'error')
+        ->where('connections.0.lastError', 'Token expired')
+        ->missing('connections.0.accessToken'));
+});
+
+/*
+| Answering from the app.
+*/
+
+function importedChat(array $connection = [], array $chat = []): array
+{
+    [$owner, $shop] = ownerWithShop();
+    $account = ChannelConnection::factory()->create(['shop_id' => $shop->id, ...$connection]);
+    $conversation = inShop($shop, fn () => ChatConversation::factory()->create([
+        'shop_id' => $shop->id,
+        'channel_connection_id' => $account->id,
+        'external_thread_id' => 'igsid-1',
+        'last_buyer_message_at' => now()->subHour(),
+        ...$chat,
+    ]));
+
+    return [$owner, $shop, $account, $conversation];
+}
+
+it('sends the reply into the buyer’s Instagram thread and does not add Meta’s echo of it twice', function () {
+    [$owner, $shop, $account, $chat] = importedChat();
+    Http::fake(['graph.instagram.com/*/me/messages' => Http::response(['recipient_id' => 'igsid-1', 'message_id' => 'm_sent'])]);
+
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'კი, გვაქვს!'])->assertSessionHasNoErrors();
+
+    Http::assertSent(fn ($request) => $request['recipient'] === ['id' => 'igsid-1'] && $request['message'] === ['text' => 'კი, გვაქვს!']
+        && $request->hasHeader('Authorization', 'Bearer '.$account->access_token));
+
+    // Meta echoes the sent message back through the webhook.
+    ProcessMetaWebhook::dispatchSync([
+        'object' => 'instagram',
+        'entry' => [['id' => $account->external_id, 'messaging' => [[
+            'sender' => ['id' => $account->external_id], 'recipient' => ['id' => 'igsid-1'], 'timestamp' => now()->getTimestampMs(),
+            'message' => ['mid' => 'm_sent', 'text' => 'კი, გვაქვს!', 'is_echo' => true],
+        ]]]],
+    ]);
+
+    $messages = inShop($shop, fn () => $chat->fresh()->messages);
+    expect($messages)->toHaveCount(2)
+        ->and($messages[1])->toMatchArray(['fromShop' => true, 'text' => 'კი, გვაქვს!', 'mid' => 'm_sent', 'sentBy' => $owner->name]);
+});
+
+it('does not send once Meta’s 24-hour window has closed', function () {
+    [$owner, , , $chat] = importedChat(chat: ['last_buyer_message_at' => now()->subHours(25)]);
+    Http::fake();
+
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'გამარჯობა'])->assertSessionHasErrors('text');
+
+    Http::assertNothingSent();
+});
+
+it('asks the owner to log in again when Meta says the login expired', function () {
+    [$owner, $shop, $account, $chat] = importedChat();
+    Http::fake(['graph.instagram.com/*' => Http::response(['error' => ['message' => 'Error validating access token', 'code' => 190]], 400)]);
+
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'გამარჯობა'])->assertSessionHasErrors('text');
+
+    expect(inShop($shop, fn () => $account->fresh()->status))->toBe(ChannelConnection::STATUS_ERROR);
+});
+
+it('answers demo chats without calling Meta', function () {
+    [$owner, $shop, , $chat] = importedChat(['access_token' => null, 'is_demo' => true]);
+    Http::preventStrayRequests();
+
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'გამარჯობა'])->assertSessionHasNoErrors();
+
+    expect(inShop($shop, fn () => $chat->fresh()->messages))->toHaveCount(2);
+});
+
+it('keeps imported chats when the account is disconnected', function () {
+    [$owner, $shop, $account, $chat] = importedChat();
+
+    $this->actingAs($owner)->delete("/settings/channels/{$account->id}")->assertRedirect();
+
+    expect(inShop($shop, fn () => $chat->fresh()))
+        ->not->toBeNull()
+        ->channel_connection_id->toBeNull()
+        ->status->toBe(ChatStatus::Open);
+});

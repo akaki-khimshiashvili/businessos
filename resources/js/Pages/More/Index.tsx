@@ -1,5 +1,5 @@
 import { usePage } from "@inertiajs/react";
-import { Contact, LogOut, MessagesSquare, ShieldCheck, Store, Users } from "lucide-react";
+import { Contact, LogOut, MessagesSquare, Plug, ShieldCheck, Store, Users } from "lucide-react";
 import { PageHeader } from "@/Components/PageHeader";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { Group, Row } from "@/Components/ui/Group";
@@ -19,7 +19,7 @@ export default function MoreIndex() {
         <>
             <PageHeader title={t("More")} />
 
-            <div className="flex flex-col gap-7 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-7">
+            <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8 lg:gap-y-8">
                 <div className="flex items-center gap-4 rounded-2xl bg-surface p-4 shadow-card lg:col-span-2 lg:p-5">
                     <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-headline text-accent">
                         {initials}
@@ -60,6 +60,15 @@ export default function MoreIndex() {
                                 iconTint="bg-[#ff9f0a]"
                                 label={t("Shop details")}
                                 href={route("settings.shop")}
+                            />
+                        )}
+                        {can.manageShop && (
+                            <Row
+                                icon={<Plug />}
+                                iconTint="bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)]"
+                                label={t("Connected accounts")}
+                                detail={t("Instagram and Facebook messages arrive by themselves")}
+                                href={route("settings.channels")}
                             />
                         )}
                         {can.manageTeam && (

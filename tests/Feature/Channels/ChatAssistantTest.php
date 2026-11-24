@@ -1,0 +1,242 @@
+<?php
+
+use App\Enums\ChatStatus;
+use App\Enums\HandoffReason;
+use App\Jobs\ProcessMetaWebhook;
+use App\Models\ChannelConnection;
+use App\Models\ChatConversation;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Shop;
+use App\Models\User;
+use App\Notifications\ChatHandoffNotification;
+use App\Notifications\NewChatNotification;
+use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
+
+/*
+| The AI assistant answers buyers in imported chats, and hands the chat to a person when it should.
+| (Tests run the queue synchronously, so the assistant answers at once.)
+*/
+
+/**
+ * A shop with a connected Instagram account and the assistant switched on (or off).
+ *
+ * @return array{0: User, 1: Shop, 2: ChannelConnection}
+ */
+function shopWithAssistant(bool $enabled = true): array
+{
+    [$owner, $shop] = ownerWithShop();
+    $shop->update(['settings' => ['ai_replies' => $enabled]]);
+    $connection = ChannelConnection::factory()->create(['shop_id' => $shop->id]);
+
+    inShop($shop, function () use ($shop): void {
+        $product = Product::factory()->create(['shop_id' => $shop->id, 'name' => 'შავი საღამოს კაბა', 'sell_price' => 12000]);
+        ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $product->id, 'size' => 'M', 'color' => null, 'stock_qty' => 4]);
+    });
+
+    return [$owner, $shop, $connection];
+}
+
+function buyerWrites(ChannelConnection $connection, string $text, string $buyer = 'igsid-1'): void
+{
+    ProcessMetaWebhook::dispatchSync([
+        'object' => 'instagram',
+        'entry' => [['id' => $connection->external_id, 'messaging' => [[
+            'sender' => ['id' => $buyer], 'recipient' => ['id' => $connection->external_id], 'timestamp' => now()->getTimestampMs(),
+            'message' => ['mid' => 'm_'.fake()->uuid(), 'text' => $text],
+        ]]]],
+    ]);
+}
+
+/**
+ * @return list<array<string, mixed>> What was sent to the buyer
+ */
+function sentToBuyer(): array
+{
+    return Http::recorded(fn ($request) => str_ends_with($request->url(), '/me/messages'))
+        ->map(fn ($pair) => $pair[0]['message']['text'])
+        ->values()
+        ->all();
+}
+
+beforeEach(function () {
+    Notification::fake();
+    config(['businessos.assistant.reply_delay' => 0]);
+    Http::fake([
+        'graph.instagram.com/*/me/messages' => Http::sequence()->whenEmpty(Http::response(['recipient_id' => 'igsid-1', 'message_id' => 'm_'.uniqid()])),
+        'graph.instagram.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+    ]);
+});
+
+it('answers a question itself, introducing itself the first time, and keeps the chat in “AI is answering”', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'გამარჯობა, შავი საღამოს კაბა რა ღირს?');
+
+    $sent = sentToBuyer();
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0])->toContain('ოპერატორი')
+        ->and($sent[0])->toContain('120');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->handoff_reason)->toBeNull()
+        ->and($chat->section(true))->toBe('ai')
+        ->and(collect($chat->messages)->last())->toMatchArray(['fromShop' => true, 'byAssistant' => true]);
+
+    // The team is not pinged for chats the assistant handles.
+    Notification::assertNotSentTo($owner, NewChatNotification::class);
+
+    // Second question: no second introduction.
+    buyerWrites($connection, 'M ზომა გაქვთ?');
+    expect(sentToBuyer()[1])->not->toContain('ოპერატორი');
+});
+
+it('passes the chat to a person when the buyer asks for one, and tells the team', function (string $text) {
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, $text);
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat)
+        ->handler->toBe(ChatConversation::HANDLER_PERSON)
+        ->handoff_reason->toBe(HandoffReason::Requested)
+        ->and($chat->section(true))->toBe('person')
+        ->and(sentToBuyer())->toHaveCount(1);
+
+    Notification::assertSentTo($owner, ChatHandoffNotification::class);
+})->with([
+    'georgian' => ['ოპერატორთან მინდა დალაპარაკება'],
+    'georgian, a person' => ['ადამიანს შეიძლება ველაპარაკო?'],
+    'english' => ['Can I talk to a real person please'],
+    'russian' => ['Позовите оператора'],
+]);
+
+it('collects missing order details, then hands the ready order to a person', function () {
+    [, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა M ზომაში ავიღებ');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->handoff_reason)->toBeNull()
+        ->and(sentToBuyer())->toHaveCount(1);
+
+    buyerWrites($connection, 'ჩემი ნომერია 599 12 34 56, მისამართი: თბილისი, პეკინის ქ. 24');
+
+    expect(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBe(HandoffReason::OrderReady);
+});
+
+it('leaves returns and complaints to people', function () {
+    [, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'კაბა დაზიანებული მოვიდა, მინდა დაბრუნება');
+
+    expect(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBe(HandoffReason::Return);
+});
+
+it('stays quiet while the owner has it switched off', function () {
+    [$owner, $shop, $connection] = shopWithAssistant(enabled: false);
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(sentToBuyer())->toBe([]);
+    Notification::assertSentTo($owner, NewChatNotification::class);
+    expect(inShop($shop, fn () => ChatConversation::sole()->section(false)))->toBe('questions');
+});
+
+it('stops answering once someone takes over, and answers again after “Finished”', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/take-over")->assertRedirect();
+    buyerWrites($connection, 'M ზომა გაქვთ?');
+    expect(sentToBuyer())->toHaveCount(1);
+
+    $this->actingAs($owner)->patch("/inbox/{$chat->id}", ['status' => 'done'])->assertRedirect();
+    expect(inShop($shop, fn () => $chat->fresh()))
+        ->status->toBe(ChatStatus::Done)
+        ->handler->toBe(ChatConversation::HANDLER_AI)
+        ->handoff_reason->toBeNull();
+
+    buyerWrites($connection, 'მიწოდება ბათუმში რა ღირს?');
+    expect(sentToBuyer())->toHaveCount(2)
+        ->and(inShop($shop, fn () => $chat->fresh()->status))->toBe(ChatStatus::Open);
+});
+
+it('steps back when someone answers from the chat page or the Instagram app', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    // Someone types in the Instagram app (not sent from here).
+    ProcessMetaWebhook::dispatchSync([
+        'object' => 'instagram',
+        'entry' => [['id' => $connection->external_id, 'messaging' => [[
+            'sender' => ['id' => $connection->external_id], 'recipient' => ['id' => 'igsid-1'], 'timestamp' => now()->getTimestampMs(),
+            'message' => ['mid' => 'm_app', 'text' => 'გამარჯობა, მე ნინო ვარ, დაგეხმარებით', 'is_echo' => true],
+        ]]]],
+    ]);
+
+    expect(inShop($shop, fn () => $chat->fresh()->handoff_reason))->toBe(HandoffReason::TakenOver);
+});
+
+it('does not take the assistant’s own message, echoed back by Meta, for a person answering', function () {
+    [, $shop, $connection] = shopWithAssistant();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $assistantText = collect($chat->messages)->last()['text'];
+
+    ProcessMetaWebhook::dispatchSync([
+        'object' => 'instagram',
+        'entry' => [['id' => $connection->external_id, 'messaging' => [[
+            'sender' => ['id' => $connection->external_id], 'recipient' => ['id' => 'igsid-1'], 'timestamp' => now()->getTimestampMs(),
+            'message' => ['mid' => 'm_other_id', 'text' => $assistantText, 'is_echo' => true],
+        ]]]],
+    ]);
+
+    expect(inShop($shop, fn () => $chat->fresh()->handoff_reason))->toBeNull();
+});
+
+it('hands over instead of going silent when Meta refuses the reply', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    // Replace the default "sent" answer with Meta refusing.
+    Http::swap(new HttpFactory);
+    Http::fake([
+        'graph.instagram.com/*/me/messages' => Http::response(['error' => ['message' => 'Unknown error', 'code' => 2]], 500),
+        'graph.instagram.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+    ]);
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBe(HandoffReason::Failed);
+    Notification::assertSentTo($owner, ChatHandoffNotification::class);
+});
+
+it('lists handed-over chats first and keeps the assistant’s chats out of the team’s count', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', buyer: 'buyer-a');
+    buyerWrites($connection, 'ოპერატორი მინდა', buyer: 'buyer-b');
+
+    $this->actingAs($owner)->get('/inbox')->assertInertia(fn (Assert $page) => $page
+        ->where('filters.section', 'person')
+        ->where('counts.person', 1)
+        ->where('counts.ai', 1)
+        ->where('openCount', 1)
+        ->where('openChats', 1)
+        ->has('conversations.data', 1)
+        ->where('conversations.data.0.handoff.reason', 'requested'));
+});
+
+it('lets only the owner switch the assistant on', function () {
+    [$owner, $shop] = ownerWithShop();
+
+    $this->actingAs(staffOf($shop))->put('/settings/channels/assistant', ['enabled' => true])->assertForbidden();
+    $this->actingAs($owner)->put('/settings/channels/assistant', ['enabled' => true])->assertRedirect();
+
+    expect($shop->fresh()->aiRepliesEnabled())->toBeTrue();
+});

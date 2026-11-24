@@ -84,7 +84,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays }: Props) {
                 }
             />
 
-            <div className="flex flex-col gap-7 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+            <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
                 <Group
                     title={t("Members")}
                     footer={t(

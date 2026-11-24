@@ -1,0 +1,167 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\ChannelProvider;
+use App\Models\ChannelConnection;
+use App\Models\Scopes\ShopScope;
+use App\Services\Channels\MetaApiException;
+use App\Services\Channels\MetaClient;
+use App\Support\Tenancy\CurrentShop;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+
+/**
+ * "Connected accounts": the owner logs in with Meta once and the shop's Facebook Page / Instagram messages
+ * are imported from then on.
+ */
+class ChannelConnectionController extends Controller
+{
+    private const STATE_KEY = 'channels.oauth_state';
+
+    public function __construct(private CurrentShop $currentShop, private MetaClient $meta) {}
+
+    public function index(): Response
+    {
+        Gate::authorize('update', $this->currentShop->get());
+
+        return Inertia::render('Settings/Channels', [
+            'connections' => ChannelConnection::query()->oldest('id')->get()->map(fn (ChannelConnection $connection): array => [
+                'id' => $connection->id,
+                'provider' => $connection->provider->value,
+                'name' => $connection->name,
+                'username' => $connection->username,
+                'status' => $connection->status,
+                'lastError' => $connection->last_error,
+                'isDemo' => $connection->is_demo,
+                'connectedAt' => $connection->created_at->locale(app()->getLocale())->translatedFormat('j F Y'),
+                'chatsCount' => $connection->conversations()->count(),
+            ])->all(),
+            'aiReplies' => $this->currentShop->get()?->aiRepliesEnabled() ?? false,
+            'configured' => [
+                'facebook' => $this->meta->isConfigured(ChannelProvider::Facebook),
+                'instagram' => $this->meta->isConfigured(ChannelProvider::Instagram),
+            ],
+        ]);
+    }
+
+    /**
+     * Off to Meta's login. Inertia follows it as a full page visit (it is another site).
+     */
+    public function connect(Request $request, ChannelProvider $provider): HttpResponse
+    {
+        Gate::authorize('update', $this->currentShop->get());
+
+        if (! $this->meta->isConfigured($provider)) {
+            Inertia::flash('error', __('Connecting is not set up on this server yet.'));
+
+            return back();
+        }
+
+        $state = Str::random(40);
+        $request->session()->put(self::STATE_KEY, ['state' => $state, 'provider' => $provider->value, 'shop' => $this->currentShop->id()]);
+
+        return Inertia::location($this->meta->authorizeUrl($provider, $this->redirectUri($provider), $state));
+    }
+
+    /**
+     * Meta sends the owner back here with a one-time code (or an error when they cancelled).
+     */
+    public function callback(Request $request, ChannelProvider $provider): RedirectResponse
+    {
+        $shop = $this->currentShop->get();
+        Gate::authorize('update', $shop);
+
+        $expected = $request->session()->pull(self::STATE_KEY);
+        $state = (string) $request->query('state');
+
+        // The state proves this login was started here, by this person, for this shop.
+        if (! is_array($expected) || $expected['provider'] !== $provider->value || $expected['shop'] !== $shop?->id || ! hash_equals((string) $expected['state'], $state)) {
+            Inertia::flash('error', __('The login could not be confirmed. Please try again.'));
+
+            return redirect()->route('settings.channels');
+        }
+
+        if (! is_string($request->query('code')) || $request->query('code') === '') {
+            Inertia::flash('error', __('Connecting was cancelled.'));
+
+            return redirect()->route('settings.channels');
+        }
+
+        try {
+            $accounts = $this->meta->connect($provider, $request->query('code'), $this->redirectUri($provider));
+        } catch (MetaApiException $exception) {
+            Log::warning('Meta connect failed', ['provider' => $provider->value, 'shop' => $shop?->id, 'error' => $exception->getMessage()]);
+            Inertia::flash('error', __('Meta did not allow the connection: :reason', ['reason' => $exception->getMessage()]));
+
+            return redirect()->route('settings.channels');
+        }
+
+        if ($accounts === []) {
+            Inertia::flash('error', __('No Facebook Page was shared. Connect again and tick your shop’s Page.'));
+
+            return redirect()->route('settings.channels');
+        }
+
+        foreach ($accounts as $account) {
+            // An account belongs to one shop: whoever proves access to it in Meta takes it over.
+            ChannelConnection::withoutGlobalScope(ShopScope::class)->updateOrCreate(
+                ['provider' => $provider, 'external_id' => $account['external_id']],
+                [
+                    'shop_id' => $shop->id,
+                    'connected_by' => $request->user()?->id,
+                    'name' => mb_substr($account['name'], 0, 160),
+                    'username' => $account['username'],
+                    'access_token' => $account['access_token'],
+                    'token_expires_at' => $account['token_expires_at'],
+                    'status' => ChannelConnection::STATUS_ACTIVE,
+                    'last_error' => null,
+                    'is_demo' => false,
+                ],
+            );
+        }
+
+        Inertia::flash('success', trans_choice('{1} Connected. New messages will appear in Chats.|[2,*] :count accounts connected. New messages will appear in Chats.', count($accounts), ['count' => count($accounts)]));
+
+        return redirect()->route('settings.channels');
+    }
+
+    /**
+     * The owner's switch for the AI assistant answering buyers in imported chats.
+     */
+    public function assistant(Request $request): RedirectResponse
+    {
+        $shop = $this->currentShop->get();
+        Gate::authorize('update', $shop);
+        $enabled = $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+
+        $shop->update(['settings' => [...($shop->settings ?? []), 'ai_replies' => (bool) $enabled]]);
+        Inertia::flash('success', $enabled ? __('The assistant now answers new messages.') : __('The assistant is off. Your team answers every chat.'));
+
+        return back();
+    }
+
+    /**
+     * Stops importing. Chats already imported stay; they just can no longer be answered from here.
+     */
+    public function destroy(ChannelConnection $connection): RedirectResponse
+    {
+        Gate::authorize('update', $this->currentShop->get());
+
+        $connection->delete();
+        Inertia::flash('success', __(':name disconnected.', ['name' => $connection->name]));
+
+        return back();
+    }
+
+    private function redirectUri(ChannelProvider $provider): string
+    {
+        return route('settings.channels.callback', $provider);
+    }
+}

@@ -61,7 +61,7 @@ export default function CustomerEdit({
 
             <form
                 onSubmit={submit}
-                className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6"
+                className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8"
                 noValidate
             >
                 <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">

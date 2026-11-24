@@ -61,7 +61,6 @@ class HandleInertiaRequests extends Middleware
             // What a product's options are called in this shop, so every screen says "Size" or "Volume" alike.
             'catalog' => $shop === null ? null : fn (): array => [
                 'type' => $shop->type()->value,
-                'typeChosen' => $shop->hasChosenType(),
                 'options' => $shop->optionLabels(),
                 'quickValues' => $shop->type()->quickValues(),
             ],
@@ -71,7 +70,12 @@ class HandleInertiaRequests extends Middleware
                 'viewFinancials' => $isOwner,
             ],
             // Buyer chats still waiting to be handled: a badge on the Chats shortcut, so they are never out of sight on phones.
-            'openChats' => $shop === null ? null : fn (): int => ChatConversation::query()->where('status', ChatStatus::Open)->count(),
+            // Chats the AI assistant is answering are not waiting for anyone.
+            'openChats' => $shop === null ? null : fn (): int => ChatConversation::query()
+                ->where('status', ChatStatus::Open)
+                ->when($shop->aiRepliesEnabled(), fn ($query) => $query->whereNot(fn ($query) => $query
+                    ->whereNotNull('channel_connection_id')->where('handler', ChatConversation::HANDLER_AI)->whereNull('handoff_reason')))
+                ->count(),
             'notifications' => $user === null || $shop === null ? null : Inertia::live(
                 fn (): array => app(NotificationPresenter::class)->feed($user, $shop),
                 on: ShopNotification::BROADCAST_NAME,

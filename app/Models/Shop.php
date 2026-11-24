@@ -67,7 +67,8 @@ class Shop extends Model
     }
 
     /**
-     * What the shop sells; "something else" until the owner picks.
+     * What the shop sells: detected from its products (see ShopTypeDetector) unless the owner picked it;
+     * "something else" while the catalog is empty or mixed.
      */
     public function type(): ShopType
     {
@@ -75,11 +76,19 @@ class Shop extends Model
     }
 
     /**
-     * Whether the owner has said what the shop sells yet.
+     * Whether the AI assistant answers buyers in imported chats (the owner's switch on Connected accounts; off by default).
      */
-    public function hasChosenType(): bool
+    public function aiRepliesEnabled(): bool
     {
-        return ShopType::tryFrom((string) ($this->settings['type'] ?? '')) !== null;
+        return ($this->settings['ai_replies'] ?? false) === true;
+    }
+
+    /**
+     * Whether the owner overrode the detected type by picking one themselves.
+     */
+    public function hasManualType(): bool
+    {
+        return ($this->settings['type_manual'] ?? false) === true;
     }
 
     /**

@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * Why the AI assistant passed a chat to a person.
+ */
+enum HandoffReason: string
+{
+    /** The buyer asked for a person ("operator", "ადამიანთან"). */
+    case Requested = 'requested';
+
+    /** The order details are complete: a person confirms the order. */
+    case OrderReady = 'order_ready';
+
+    /** Returns, exchanges and complaints are always for people. */
+    case Return = 'return';
+
+    /** The AI could not tell what the buyer wants. */
+    case Unsure = 'unsure';
+
+    /** Someone on the team answered or pressed "Take over". */
+    case TakenOver = 'taken_over';
+
+    /** The AI's reply could not be delivered. */
+    case Failed = 'failed';
+
+    /**
+     * English label for the team (translation key).
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Requested => 'Asked for a person',
+            self::OrderReady => 'Order ready to confirm',
+            self::Return => 'Return or problem',
+            self::Unsure => 'AI was not sure',
+            self::TakenOver => 'Taken over',
+            self::Failed => 'AI reply failed',
+        };
+    }
+
+    /**
+     * What the assistant tells the buyer when it hands over (translation key, sent in the buyer's language). Null: say nothing.
+     */
+    public function buyerMessage(): ?string
+    {
+        return match ($this) {
+            self::Requested => 'Of course! I have passed the chat to our team, a person will answer you soon.',
+            self::OrderReady => 'Thank you! Someone from our team will confirm your order shortly.',
+            self::Return => 'I am sorry to hear that. I have passed this to our team, they will help you shortly.',
+            self::Unsure => 'Let me pass this to our team so they can answer you properly.',
+            self::TakenOver, self::Failed => null,
+        };
+    }
+}

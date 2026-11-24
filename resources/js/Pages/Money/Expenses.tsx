@@ -182,7 +182,7 @@ export default function Expenses({
                 />
             ) : (
                 <div className="flex flex-col gap-7">
-                    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
                         <SummaryTile
                             tone="steel"
                             icon={<Wallet />}
@@ -284,7 +284,7 @@ export default function Expenses({
                     </div>
 
                     {/* Wide screens: what to pay and what repeats on the left, where it went and the history on the right. */}
-                    <div className="grid grid-cols-1 gap-7 xl:grid-cols-12 xl:items-start">
+                    <div className="grid grid-cols-1 gap-8 xl:grid-cols-12 xl:items-start">
                         <div className="flex flex-col gap-7 xl:col-span-7">
                             {upcoming.length > 0 && (
                                 <Section

@@ -23,7 +23,6 @@ export function useCatalog() {
 
     return {
         type: catalog?.type ?? 'other',
-        typeChosen: catalog?.typeChosen ?? false,
         first,
         second,
         /** "Size or color", for labels that cover both options. */

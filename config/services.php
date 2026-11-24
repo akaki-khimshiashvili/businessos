@@ -28,6 +28,20 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    /*
+     * Meta (Facebook Messenger + Instagram messaging). One Meta app with two products:
+     * "Messenger" (Facebook Login, Page tokens) and "Instagram API with Instagram Login" (its own app id/secret).
+     */
+    'meta' => [
+        'graph_version' => env('META_GRAPH_VERSION', 'v23.0'),
+        'app_id' => env('META_APP_ID'),
+        'app_secret' => env('META_APP_SECRET'),
+        'instagram_app_id' => env('META_INSTAGRAM_APP_ID'),
+        'instagram_app_secret' => env('META_INSTAGRAM_APP_SECRET'),
+        /* Any random string; the same value goes into the webhook settings in the Meta app dashboard. */
+        'webhook_verify_token' => env('META_WEBHOOK_VERIFY_TOKEN'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

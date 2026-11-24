@@ -109,7 +109,11 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
 
     public function analyze(string $transcript): ChatAnalysis
     {
-        $messages = $this->parser->parse($transcript, $this->currentShop->get()?->name);
+        return $this->analyzeMessages($this->parser->parse($transcript, $this->currentShop->get()?->name));
+    }
+
+    public function analyzeMessages(array $messages): ChatAnalysis
+    {
         $buyerMessages = array_values(array_filter($messages, fn (array $message): bool => ! $message['fromShop']));
         $buyerText = implode("\n", array_column($buyerMessages, 'text'));
         $lower = mb_strtolower($buyerText);

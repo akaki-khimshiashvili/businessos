@@ -5,6 +5,8 @@ use App\Enums\ShopType;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Shop;
+use App\Services\Catalog\ShopTypeDetector;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -15,9 +17,8 @@ use Inertia\Testing\AssertableInertia as Assert;
 it('calls product options by what the shop sells, until the owner renames them', function () {
     [$owner, $shop] = ownerWithShop();
 
-    // Nothing chosen yet: neutral names and a prompt to choose.
+    // No products yet, nothing picked: neutral names.
     $this->actingAs($owner)->get('/products')->assertInertia(fn (Assert $page) => $page
-        ->where('catalog.typeChosen', false)
         ->where('catalog.options', [__('Option'), __('Color')])
         ->where('catalog.quickValues', []));
 
@@ -25,7 +26,6 @@ it('calls product options by what the shop sells, until the owner renames them',
 
     $this->actingAs($owner)->get('/products')->assertInertia(fn (Assert $page) => $page
         ->where('catalog.type', 'cosmetics')
-        ->where('catalog.typeChosen', true)
         ->where('catalog.options', [__('Volume'), __('Shade')])
         ->where('catalog.quickValues', ['30 ml', '50 ml', '100 ml']));
 
@@ -85,4 +85,99 @@ it('answers option questions without clothes talk for shops that do not sell clo
     $clothesReply = $this->actingAs($owner)->get("/inbox/{$chat->id}")->viewData('page')['props']['conversation']['reply'];
 
     expect($clothesReply)->toContain($fit);
+});
+
+/*
+| Nobody has to say what the shop sells: it is worked out from the products and kept up to date.
+*/
+
+/**
+ * @param  array<string, list<string>>  $products  name => option values
+ */
+function stockShop(Shop $shop, array $products): void
+{
+    inShop($shop, function () use ($shop, $products): void {
+        foreach ($products as $name => $sizes) {
+            $product = Product::factory()->create(['shop_id' => $shop->id, 'name' => $name]);
+
+            foreach ($sizes as $size) {
+                ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $product->id, 'size' => $size, 'color' => null]);
+            }
+        }
+    });
+}
+
+it('works out what the shop sells from product names in any of its languages', function (array $products, ?ShopType $expected) {
+    [, $shop] = ownerWithShop();
+    stockShop($shop, $products);
+
+    expect(app(ShopTypeDetector::class)->detect($shop))->toBe($expected);
+})->with([
+    'georgian clothes' => [['საზაფხულო კაბა' => [], 'ბამბის მაისური' => [], 'ჯინსის ქურთუკი' => []], ShopType::Clothing],
+    'english shoes' => [['Running sneakers' => [], 'Leather boots' => []], ShopType::Shoes],
+    'russian cosmetics' => [['Крем для лица' => [], 'Духи цветочные' => []], ShopType::Cosmetics],
+    'jewelry' => [['ვერცხლის ბეჭედი' => [], 'Pearl necklace' => []], ShopType::Jewelry],
+    'electronics, not clothes ("laptop" is not a "top")' => [['Laptop stand' => [], 'iPhone case' => [], 'USB-C charger' => []], ShopType::Electronics],
+    'food' => [['მთის თაფლი' => [], 'შოკოლადის ტორტი' => []], ShopType::Food],
+    'home' => [['სურნელოვანი სანთელი' => [], 'Ceramic vase' => []], ShopType::Home],
+    'a mixed catalog stays neutral' => [['Summer dress' => [], 'Wireless headphones' => [], 'Mountain honey' => []], null],
+    'nothing recognisable' => [['Gift box #3' => []], null],
+]);
+
+it('reads option values when the names say little', function () {
+    [, $shop] = ownerWithShop();
+    stockShop($shop, ['Model A' => ['50 ml', '100 ml'], 'Model B' => ['30 ml']]);
+
+    expect(app(ShopTypeDetector::class)->detect($shop))->toBe(ShopType::Cosmetics);
+});
+
+it('does not mistake colour words for goods', function () {
+    [, $shop] = ownerWithShop();
+    // "ყავისფერი" (brown) is built from coffee, "ოქროსფერი" (golden) from gold.
+    stockShop($shop, ['ყავისფერი კაბა' => ['S', 'M'], 'ოქროსფერი ბლუზა' => ['M']]);
+
+    expect(app(ShopTypeDetector::class)->detect($shop))->toBe(ShopType::Clothing);
+});
+
+it('adapts by itself as soon as products are added', function () {
+    [$owner, $shop] = ownerWithShop();
+
+    $this->actingAs($owner)->post('/products', [
+        'name' => 'Lavender hand cream',
+        'sell_price' => '25',
+        'is_active' => true,
+        'variants' => [['size' => '50 ml', 'color' => null, 'stock_qty' => 3]],
+    ])->assertSessionHasNoErrors();
+
+    expect($shop->fresh()->type())->toBe(ShopType::Cosmetics);
+
+    $this->actingAs($owner)->get('/products')->assertInertia(fn (Assert $page) => $page
+        ->where('catalog.options', [__('Volume'), __('Shade')]));
+});
+
+it('leaves a type the owner picked alone, until they switch back to automatic', function () {
+    [$owner, $shop] = ownerWithShop();
+    stockShop($shop, ['მთის თაფლი' => [], 'შოკოლადის ტორტი' => []]);
+
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'type' => 'home'])->assertSessionHasNoErrors();
+    app(ShopTypeDetector::class)->refresh($shop->fresh());
+
+    expect($shop->fresh())
+        ->type()->toBe(ShopType::Home)
+        ->hasManualType()->toBeTrue();
+
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'type' => 'auto'])->assertSessionHasNoErrors();
+
+    expect($shop->fresh())
+        ->type()->toBe(ShopType::Food)
+        ->hasManualType()->toBeFalse();
+});
+
+it('shows the settings page what the products point to', function () {
+    [$owner, $shop] = ownerWithShop();
+    stockShop($shop, ['Wool sweater' => ['M', 'L'], 'Linen shirt' => ['S']]);
+
+    $this->actingAs($owner)->get('/settings/shop')->assertInertia(fn (Assert $page) => $page
+        ->where('details.type', null)
+        ->where('details.detectedType', 'clothing'));
 });

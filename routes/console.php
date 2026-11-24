@@ -10,3 +10,6 @@ Artisan::command('inspire', function () {
 
 /* Payment reminders: hourly, so a payment added for today is announced the same day. Each payment is announced once. */
 Schedule::command('expenses:notify-due')->hourly()->withoutOverlapping();
+
+/* Instagram logins last 60 days: renew the ones ending soon, every day. */
+Schedule::command('channels:refresh-tokens')->dailyAt('04:00')->withoutOverlapping();

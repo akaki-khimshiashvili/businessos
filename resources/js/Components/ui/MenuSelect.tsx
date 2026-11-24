@@ -57,7 +57,7 @@ export function MenuSelect<T extends string>({ label, value, onChange, groups, d
                 {label}
             </span>
 
-            <DropdownMenu.Root>
+            <DropdownMenu.Root modal={false}>
                 <DropdownMenu.Trigger
                     disabled={disabled}
                     aria-labelledby={labelId}
@@ -79,7 +79,7 @@ export function MenuSelect<T extends string>({ label, value, onChange, groups, d
                         sideOffset={6}
                         collisionPadding={12}
                         className={cn(
-                            'z-50 w-(--radix-dropdown-menu-trigger-width) max-h-(--radix-dropdown-menu-content-available-height) min-w-56 overflow-y-auto overscroll-contain rounded-2xl bg-surface p-1.5 outline-none',
+                            'z-50 w-(--radix-dropdown-menu-trigger-width) max-h-(--radix-dropdown-menu-content-available-height) min-w-56 scroll-area overflow-y-auto rounded-2xl bg-surface p-1.5 outline-none',
                             'shadow-[0_0_0_1px_var(--line),0_12px_32px_-8px_rgb(0_0_0/0.28),0_4px_10px_-4px_rgb(0_0_0/0.12)]',
                             'origin-(--radix-dropdown-menu-content-transform-origin) transition-[opacity,transform] duration-150 ease-out',
                             'starting:scale-[0.97] starting:opacity-0 motion-reduce:starting:scale-100',

@@ -26,6 +26,11 @@ return [
         'invite_ttl_days' => 7,
     ],
 
+    'assistant' => [
+        /* Seconds the AI assistant waits before answering, so a burst of messages gets one reply. */
+        'reply_delay' => (int) env('ASSISTANT_REPLY_DELAY', 5),
+    ],
+
     'stock' => [
         /* Stock at or below this counts as running low (product list badge and stock notifications). */
         'low_threshold' => 3,

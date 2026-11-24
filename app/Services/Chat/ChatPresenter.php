@@ -10,6 +10,7 @@ use App\Services\Auth\PhoneNormalizer;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 
 /**
  * Turns a stored chat analysis into what the inbox shows.
@@ -70,7 +71,7 @@ class ChatPresenter
         $buyerMessages = array_values(array_filter($conversation->messages, fn (array $message): bool => ! $message['fromShop']));
         $lastBuyerText = $buyerMessages === [] ? '' : $buyerMessages[array_key_last($buyerMessages)]['text'];
         $isOpen = $conversation->status === ChatStatus::Open;
-        $section = $conversation->intent->section();
+        $section = $conversation->section($this->aiEnabled());
 
         $card = [
             'id' => $conversation->id,
@@ -87,23 +88,55 @@ class ChatPresenter
             'isRisky' => $conversation->customer?->isRisky() ?? false,
             // Already bought before: worth knowing before answering.
             'isKnownCustomer' => $conversation->customer !== null && ! $conversation->customer->isLead(),
-            'createdAt' => $conversation->created_at->locale(app()->getLocale())->diffForHumans(),
+            // Last activity: for an imported thread, when the latest message came in.
+            'createdAt' => ($conversation->last_message_at ?? $conversation->created_at)->locale(app()->getLocale())->diffForHumans(),
+            'isImported' => $conversation->isImported(),
+            // Who is answering: the assistant, or a person (and why it was passed to one).
+            'handler' => $conversation->isAnsweredByAi() && $this->aiEnabled() ? 'ai' : 'person',
+            'handoff' => $conversation->handoff_reason === null ? null : [
+                'reason' => $conversation->handoff_reason->value,
+                'label' => __($conversation->handoff_reason->label()),
+                'at' => $conversation->handoff_at?->locale(app()->getLocale())->diffForHumans(),
+            ],
             'missing' => null,
             'total' => null,
             'reply' => null,
         ];
 
-        if ($isOpen && $section === 'orders') {
+        // The topic decides what the card shows, whichever pile it is in.
+        $topicSection = $conversation->intent->section();
+
+        if ($isOpen && $topicSection === 'orders') {
             $items = $this->itemsWithStock($conversation->extracted['items']);
             $card['missing'] = $this->missing($conversation, $items);
             $card['total'] = $this->total($items);
         }
 
-        if ($isOpen && $section === 'questions') {
+        if ($isOpen && $topicSection === 'questions' && $section !== 'ai') {
             $card['reply'] = $this->reply($conversation, $this->itemsWithStock($conversation->extracted['items']), []);
         }
 
         return $card;
+    }
+
+    /**
+     * What to answer now and what is still missing for an order: the suggested reply the team sees,
+     * and what the AI assistant sends on its own.
+     *
+     * @return array{reply: string, missing: list<string>}
+     */
+    public function draft(ChatConversation $conversation): array
+    {
+        $this->preload([$conversation]);
+        $items = $this->itemsWithStock($conversation->extracted['items']);
+        $missing = $conversation->intent === ChatIntent::Order ? $this->missing($conversation, $items) : [];
+
+        return ['reply' => $this->reply($conversation, $items, $missing), 'missing' => $missing];
+    }
+
+    private function aiEnabled(): bool
+    {
+        return $this->currentShop->get()?->aiRepliesEnabled() ?? false;
     }
 
     /**
@@ -120,7 +153,10 @@ class ChatPresenter
             'confidence' => $conversation->confidence,
             'analyzer' => $conversation->analyzer,
             'language' => $conversation->language,
-            'messages' => $conversation->messages,
+            'messages' => $this->messages($conversation),
+            // Earlier messages of an imported thread are history; the current request starts here.
+            'requestFrom' => $conversation->request_from,
+            'reach' => $this->reach($conversation),
             'phone' => PhoneNormalizer::format($conversation->extracted['phone']),
             'phoneE164' => $conversation->extracted['phone'],
             'city' => $conversation->extracted['city'],
@@ -138,12 +174,54 @@ class ChatPresenter
                 // How many chats this person has sent: "returning" buyers are worth a closer look.
                 'chatsCount' => $customer->conversations()->count(),
             ],
-            // The order made from this chat (needs `order` loaded).
+            // The order made from this request (needs `order` loaded). An order from an earlier request of the thread
+            // does not count: the buyer is asking about something new.
             'order' => $conversation->relationLoaded('order') && $conversation->order !== null
+                && ($conversation->request_started_at === null || $conversation->order->created_at->gte($conversation->request_started_at->copy()->startOfMinute()))
                 ? ['id' => $conversation->order->id, 'number' => $conversation->order->number, 'status' => $conversation->order->status->value]
                 : null,
             'transcript' => $conversation->transcript,
             'date' => $conversation->created_at->locale(app()->getLocale())->translatedFormat('j F, H:i'),
+        ];
+    }
+
+    /**
+     * Messages with a readable time: just the clock today, the day and clock before that.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function messages(ChatConversation $conversation): array
+    {
+        $locale = app()->getLocale();
+
+        return array_map(function (array $message) use ($locale): array {
+            if (isset($message['at'])) {
+                $at = Carbon::parse($message['at'])->timezone(config('app.timezone'))->locale($locale);
+                $message['time'] = $at->isToday() ? $at->format('H:i') : $at->translatedFormat($at->isCurrentYear() ? 'j M, H:i' : 'j M Y, H:i');
+            }
+
+            return $message;
+        }, $conversation->messages);
+    }
+
+    /**
+     * How the reply gets to the buyer: sent from here (imported, within Meta's window), or copied into their app.
+     *
+     * @return array{canSend: bool, account: string|null, windowClosed: bool, disconnected: bool, isDemo: bool}
+     */
+    private function reach(ChatConversation $conversation): array
+    {
+        $connection = $conversation->isImported() && $conversation->relationLoaded('channelConnection') ? $conversation->channelConnection : null;
+        $canSend = $connection !== null && $conversation->canReplyInApp();
+
+        return [
+            'canSend' => $canSend,
+            'account' => $connection?->name,
+            // Imported, but the buyer's last message is older than Meta allows replies to.
+            'windowClosed' => $connection !== null && $connection->isActive() && ! $canSend,
+            // Imported from an account that was disconnected or needs logging in again.
+            'disconnected' => $conversation->isImported() && ($connection === null || ! $connection->isActive()),
+            'isDemo' => $connection !== null && $connection->is_demo,
         ];
     }
 

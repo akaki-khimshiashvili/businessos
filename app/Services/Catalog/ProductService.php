@@ -13,9 +13,12 @@ use Illuminate\Support\Str;
 
 /**
  * Saves a product together with its variants in one transaction, and manages its private image.
+ * Every change to the catalog lets the shop re-detect what it sells.
  */
 class ProductService
 {
+    public function __construct(private ShopTypeDetector $shopType) {}
+
     /**
      * @param  array<string, mixed>  $attributes
      * @param  list<array{id: int|null, size: string|null, color: string|null, stock_qty: int}>  $variants
@@ -45,13 +48,17 @@ class ProductService
             Storage::disk(config('filesystems.default'))->delete($oldImage);
         }
 
+        $this->shopType->refresh($product->shop);
+
         return $product;
     }
 
     public function delete(Product $product): void
     {
         $image = $product->image_path;
+        $shop = $product->shop;
         $product->delete();
+        $this->shopType->refresh($shop);
 
         if ($image !== null) {
             Storage::disk(config('filesystems.default'))->delete($image);

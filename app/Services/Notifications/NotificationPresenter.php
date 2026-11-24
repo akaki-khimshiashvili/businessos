@@ -3,6 +3,7 @@
 namespace App\Services\Notifications;
 
 use App\Enums\ChatIntent;
+use App\Enums\HandoffReason;
 use App\Models\Shop;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -54,6 +55,7 @@ class NotificationPresenter
 
         [$title, $body, $url] = match ($kind) {
             'chat' => $this->chat($data),
+            'handoff' => $this->handoff($data),
             'stock' => $this->stock($data),
             'expense' => $this->expense($data),
             default => [__('Update'), '', route('home')],
@@ -62,7 +64,7 @@ class NotificationPresenter
         return [
             'id' => $id,
             'kind' => $kind,
-            'intent' => $kind === 'chat' ? (string) $data['intent'] : null,
+            'intent' => in_array($kind, ['chat', 'handoff'], true) ? (string) $data['intent'] : null,
             'level' => $kind === 'stock' ? (string) $data['level'] : null,
             'title' => $title,
             'body' => $body,
@@ -85,6 +87,24 @@ class NotificationPresenter
         return [
             $name ? __('New chat from :name', ['name' => $name]) : __('New chat'),
             __($intent->label()).(($data['preview'] ?? '') !== '' ? ' · '.$data['preview'] : ''),
+            route('inbox.show', $data['conversationId']),
+        ];
+    }
+
+    /**
+     * The AI assistant passed a chat to the team.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{string, string, string}
+     */
+    private function handoff(array $data): array
+    {
+        $name = $data['buyerName'] ?? null;
+        $reason = HandoffReason::tryFrom((string) ($data['reason'] ?? '')) ?? HandoffReason::Requested;
+
+        return [
+            $name ? __(':name needs a person', ['name' => $name]) : __('A buyer needs a person'),
+            __($reason->label()),
             route('inbox.show', $data['conversationId']),
         ];
     }

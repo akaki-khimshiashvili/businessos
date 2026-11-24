@@ -153,7 +153,7 @@ function MappingStep({ data, fields }: { data: ImportData; fields: Field[] }) {
                 <h2 className="px-4 text-footnote font-semibold text-fg-2">
                     {t("Preview of the first rows")}
                 </h2>
-                <div className="overflow-x-auto rounded-2xl bg-surface shadow-card">
+                <div className="scroll-area overflow-x-auto rounded-3xl bg-surface shadow-card">
                     <table className="w-full min-w-max text-left text-footnote">
                         <thead>
                             <tr className="border-b border-separator">

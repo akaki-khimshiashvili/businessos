@@ -4,34 +4,42 @@ namespace App\Http\Controllers;
 
 use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
+use App\Enums\HandoffReason;
 use App\Enums\OrderChannel;
+use App\Events\ChatUpdated;
 use App\Http\Requests\Inbox\StoreChatRequest;
 use App\Http\Requests\Inbox\UpdateChatRequest;
+use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Customer;
+use App\Services\Channels\ChannelReplySender;
+use App\Services\Channels\MetaApiException;
 use App\Services\Chat\ChatIntake;
 use App\Services\Chat\ChatPresenter;
 use App\Services\Chat\LeadCapture;
 use App\Services\Chat\SampleChats;
 use App\Support\Tenancy\CurrentShop;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Pasted buyer chats, sorted into tabs by what the buyer wants.
+ * Buyer chats (imported from connected accounts, or pasted), sorted into piles by what the buyer wants.
  */
 class ChatInboxController extends Controller
 {
     /**
-     * Inbox piles: orders to send, questions to answer, problems to sort out, and what is handled.
+     * Inbox piles: chats the AI assistant handed to a person, orders to send, questions to answer, problems to sort out,
+     * chats the assistant is answering, and what is handled.
      */
-    private const SECTIONS = ['orders', 'questions', 'returns', 'done'];
+    private const SECTIONS = ['person', 'orders', 'questions', 'returns', 'ai', 'done'];
 
-    public function index(Request $request, ChatPresenter $presenter): Response
+    public function index(Request $request, ChatPresenter $presenter, CurrentShop $currentShop): Response
     {
         Gate::authorize('viewAny', ChatConversation::class);
 
@@ -46,26 +54,32 @@ class ChatInboxController extends Controller
         // A search looks through every chat, open or handled, whatever section it was sorted into.
         $search = trim($filters['q'] ?? '');
 
-        /** @var array<string, int> $open Open chats per intent */
-        $open = ChatConversation::query()
-            ->where('status', ChatStatus::Open)
-            ->selectRaw('intent, count(*) as aggregate')
-            ->groupBy('intent')
-            ->pluck('aggregate', 'intent')
-            ->map(fn ($count): int => (int) $count)
-            ->all();
+        $aiEnabled = $currentShop->get()?->aiRepliesEnabled() ?? false;
+        $intentsOf = fn (string $section): array => match ($section) {
+            'orders' => [ChatIntent::Order->value],
+            'returns' => [ChatIntent::Return->value],
+            'questions' => $questionTopics,
+            default => [],
+        };
+        $count = fn (string $section): int => ChatConversation::query()->inSection($section, $aiEnabled, $intentsOf($section))->count();
 
         $counts = [
-            'orders' => $open[ChatIntent::Order->value] ?? 0,
-            'questions' => array_sum(array_intersect_key($open, array_flip($questionTopics))),
-            'returns' => $open[ChatIntent::Return->value] ?? 0,
-            'done' => ChatConversation::query()->where('status', ChatStatus::Done)->count(),
-            'topics' => array_intersect_key($open, array_flip($questionTopics)),
+            ...collect(self::SECTIONS)->mapWithKeys(fn (string $section): array => [$section => $count($section)])->all(),
+            'topics' => ChatConversation::query()
+                ->inSection('questions', $aiEnabled, $questionTopics)
+                ->selectRaw('intent, count(*) as aggregate')
+                ->groupBy('intent')
+                ->pluck('aggregate', 'intent')
+                ->map(fn ($count): int => (int) $count)
+                ->all(),
         ];
 
-        // Without a choice, open the first pile that has something in it: orders, then questions, then returns.
+        // Waiting for the team (the assistant's own chats are not).
+        $waiting = $counts['person'] + $counts['orders'] + $counts['questions'] + $counts['returns'];
+
+        // Without a choice, open the first pile that needs someone: handed-over chats, then orders, questions, returns.
         $section = $filters['section']
-            ?? collect(['orders', 'questions', 'returns'])->first(fn (string $name): bool => $counts[$name] > 0, 'orders');
+            ?? collect(['person', 'orders', 'questions', 'returns'])->first(fn (string $name): bool => $counts[$name] > 0, $aiEnabled && $counts['ai'] > 0 ? 'ai' : 'orders');
         $topic = $section === 'questions' ? ($filters['topic'] ?? null) : null;
 
         $conversations = ChatConversation::query()
@@ -73,13 +87,9 @@ class ChatInboxController extends Controller
             ->when($search !== '', fn ($query) => $query->search($search)
                 // Chats still waiting for a reply come before handled ones.
                 ->orderByRaw('case when status = ? then 0 else 1 end', [ChatStatus::Open->value]))
-            ->when($search === '' && $section === 'done', fn ($query) => $query->where('status', ChatStatus::Done))
-            ->when($search === '' && $section !== 'done', fn ($query) => $query->where('status', ChatStatus::Open)->whereIn('intent', match ($section) {
-                'orders' => [ChatIntent::Order->value],
-                'returns' => [ChatIntent::Return->value],
-                default => $topic !== null ? [$topic] : $questionTopics,
-            }))
-            ->latest($search === '' && $section === 'done' ? 'updated_at' : 'created_at')
+            ->when($search === '', fn ($query) => $query->inSection($section, $aiEnabled, $topic !== null ? [$topic] : $intentsOf($section)))
+            // Latest activity first: an imported thread that just got a message comes to the top.
+            ->latest($search === '' && $section === 'done' ? 'updated_at' : 'last_message_at')
             ->latest('id')
             ->paginate(24)
             ->withQueryString();
@@ -91,9 +101,11 @@ class ChatInboxController extends Controller
             'filters' => ['section' => $section, 'topic' => $topic, 'q' => $search],
             'resultCount' => $search !== '' ? $conversations->total() : null,
             'counts' => $counts,
-            'openCount' => array_sum($open),
-            'hasAnyChats' => $counts['done'] > 0 || $open !== [],
+            'openCount' => $waiting,
+            'hasAnyChats' => ChatConversation::query()->exists(),
+            'aiEnabled' => $aiEnabled,
             'samples' => array_map(fn (array $sample): array => [...$sample, 'label' => __($sample['label'])], SampleChats::all()),
+            'hasConnections' => ChannelConnection::query()->exists(),
         ]);
     }
 
@@ -121,10 +133,17 @@ class ChatInboxController extends Controller
     {
         Gate::authorize('view', $conversation);
 
-        $conversation->load(['customer', 'order']);
+        $conversation->load(['customer', 'order', 'channelConnection']);
+        $shopId = $conversation->shop_id;
 
         return Inertia::render('Inbox/Show', [
-            'conversation' => $presenter->detail($conversation),
+            // Live: a new message in this thread (or a reply sent by a teammate) shows up without reloading.
+            'conversation' => Inertia::live(
+                fn (): array => $presenter->detail($conversation->refresh()->load(['customer', 'order', 'channelConnection'])),
+                on: ChatUpdated::BROADCAST_NAME,
+                channel: new PrivateChannel(ChatUpdated::channelName($shopId)),
+                throttle: 400,
+            ),
             'canDelete' => $request->user()?->can('delete', $conversation) ?? false,
         ]);
     }
@@ -139,11 +158,57 @@ class ChatInboxController extends Controller
             $changes['tags'] = array_values(array_diff($conversation->tags, [$changes['intent']]));
         }
 
-        $conversation->update($changes);
+        $conversation->fill($changes);
+
+        // "Finished": the next time this buyer writes, the assistant answers again.
+        if (($changes['status'] ?? null) === ChatStatus::Done->value) {
+            $conversation->handBackToAi();
+        }
+
+        $conversation->save();
 
         if (isset($changes['status'])) {
             Inertia::flash('success', $conversation->status === ChatStatus::Done ? __('Marked as done.') : __('Moved back to open chats.'));
         }
+
+        return back();
+    }
+
+    /**
+     * A person takes the chat from the AI assistant: it stops answering this buyer until the chat is finished.
+     */
+    public function takeOver(ChatConversation $conversation): RedirectResponse
+    {
+        Gate::authorize('update', $conversation);
+
+        if ($conversation->status === ChatStatus::Open && $conversation->handoff_reason === null) {
+            $conversation->handOff(HandoffReason::TakenOver);
+            $conversation->save();
+            ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+        }
+
+        Inertia::flash('success', __('You are answering this chat now. The assistant will not reply to it.'));
+
+        return back();
+    }
+
+    /**
+     * Sends the reply into the buyer's Messenger / Instagram thread (imported chats, within Meta's 24-hour window).
+     */
+    public function reply(Request $request, ChatConversation $conversation, ChannelReplySender $sender): RedirectResponse
+    {
+        Gate::authorize('update', $conversation);
+        $text = trim((string) $request->validate(['text' => ['required', 'string', 'max:2000']])['text']);
+
+        $conversation->load('channelConnection');
+
+        try {
+            $sender->send($conversation, $text, $request->user());
+        } catch (MetaApiException $exception) {
+            throw ValidationException::withMessages(['text' => $exception->getMessage()]);
+        }
+
+        Inertia::flash('success', __('Sent.'));
 
         return back();
     }

@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Enums\ChatStatus;
+use App\Enums\HandoffReason;
+use App\Events\ChatUpdated;
+use App\Models\ChatConversation;
+use App\Models\Scopes\ShopScope;
+use App\Models\Shop;
+use App\Notifications\ChatHandoffNotification;
+use App\Services\Assistant\AssistantDecision;
+use App\Services\Assistant\ChatAssistant;
+use App\Services\Channels\ChannelReplySender;
+use App\Services\Channels\MetaApiException;
+use App\Support\Tenancy\CurrentShop;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
+
+/**
+ * The AI assistant answers a buyer in an imported chat.
+ *
+ * Queued a few seconds after the buyer writes, once per chat: messages that arrive meanwhile are answered together.
+ * Before answering it checks the chat is still the assistant's (the owner may have turned it off, someone may have
+ * taken over or already replied). When the assistant hands over, the buyer is told, the chat moves to "Needs a person"
+ * and the team is notified.
+ */
+class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQueue
+{
+    use Queueable;
+
+    public int $uniqueFor = 120;
+
+    public function __construct(public int $conversationId) {}
+
+    public function uniqueId(): string
+    {
+        return (string) $this->conversationId;
+    }
+
+    public function handle(ChatAssistant $assistant, ChannelReplySender $sender, CurrentShop $currentShop): void
+    {
+        $conversation = ChatConversation::withoutGlobalScope(ShopScope::class)->find($this->conversationId);
+        $shop = $conversation !== null ? Shop::query()->find($conversation->shop_id) : null;
+
+        if ($conversation === null || $shop === null) {
+            return;
+        }
+
+        $currentShop->runAs($shop, function () use ($conversation, $shop, $assistant, $sender): void {
+            $conversation->load('channelConnection');
+
+            if (! $this->isAssistantsTurn($conversation, $shop)) {
+                return;
+            }
+
+            // The account was disconnected or needs logging in again: a person has to answer in the app.
+            if (! $conversation->canReplyInApp()) {
+                $this->handOff($conversation, HandoffReason::Failed);
+
+                return;
+            }
+
+            $decision = $assistant->decide($conversation);
+            $text = $this->message($conversation, $shop, $decision);
+
+            if ($text !== '') {
+                try {
+                    $sender->send($conversation, $text, sender: null, byAssistant: true);
+                } catch (MetaApiException $exception) {
+                    Log::warning('Assistant reply failed', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+                    $this->handOff($conversation, HandoffReason::Failed);
+
+                    return;
+                }
+            }
+
+            if ($decision->handoff !== null) {
+                $this->handOff($conversation, $decision->handoff);
+            }
+        });
+    }
+
+    /**
+     * Still open, still with the assistant, the owner still has it on, and the buyer is waiting for an answer.
+     */
+    private function isAssistantsTurn(ChatConversation $conversation, Shop $shop): bool
+    {
+        $last = $conversation->messages[array_key_last($conversation->messages) ?? 0] ?? null;
+
+        return $shop->aiRepliesEnabled()
+            && $conversation->status === ChatStatus::Open
+            && $conversation->isAnsweredByAi()
+            && $last !== null
+            && ! $last['fromShop'];
+    }
+
+    /**
+     * The words sent to the buyer, in their language: an introduction the first time the assistant speaks in this chat
+     * (buyers must know they are talking to an assistant, and how to reach a person), the answer, and the handover note.
+     */
+    private function message(ChatConversation $conversation, Shop $shop, AssistantDecision $decision): string
+    {
+        $language = $conversation->language;
+        $parts = [];
+        $introduced = collect($conversation->messages)->contains(fn (array $message): bool => ($message['byAssistant'] ?? false) === true);
+
+        $reply = $decision->reply;
+
+        if ($reply !== null && ! $introduced) {
+            $parts[] = __('Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $shop->name], $language);
+            // The introduction already says hello: drop the answer's own greeting line.
+            $reply = preg_replace('/^\s*(გამარჯობა|გაგიმარჯოთ|hello|hi|hey|здравствуйте|привет)[\p{L}\s]*[!.,]*\s*\n/iu', '', $reply, 1) ?? $reply;
+        }
+
+        $parts[] = $reply;
+
+        if ($decision->handoff?->buyerMessage() !== null) {
+            $parts[] = __($decision->handoff->buyerMessage(), [], $language);
+        }
+
+        return trim(implode("\n\n", array_filter($parts, fn (?string $part): bool => $part !== null && trim($part) !== '')));
+    }
+
+    private function handOff(ChatConversation $conversation, HandoffReason $reason): void
+    {
+        $conversation->refresh();
+        $conversation->handOff($reason);
+        $conversation->save();
+
+        ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+        Notification::send(Shop::query()->findOrFail($conversation->shop_id)->recipients(), new ChatHandoffNotification($conversation));
+    }
+}

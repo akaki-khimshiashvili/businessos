@@ -16,7 +16,7 @@ export type GlossTone = keyof typeof GLOSS;
 
 /** A glass panel: the dashboard's tile. */
 export function GlassPanel({ children, className, as: Tag = 'section' }: { children: ReactNode; className?: string; as?: 'section' | 'div' }) {
-    return <Tag className={cn('glass flex flex-col rounded-[28px] p-5 sm:p-6', className)}>{children}</Tag>;
+    return <Tag className={cn('glass flex flex-col rounded-[28px] p-5 sm:p-7', className)}>{children}</Tag>;
 }
 
 /**

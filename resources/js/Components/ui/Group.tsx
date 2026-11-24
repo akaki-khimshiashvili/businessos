@@ -6,11 +6,11 @@ import { cn } from '@/lib/cn';
 /** Inset grouped list, the settings-style container. */
 export function Group({ title, footer, children, className }: { title?: ReactNode; footer?: ReactNode; children: ReactNode; className?: string }) {
     return (
-        <section className={cn('flex flex-col gap-2', className)}>
+        <section className={cn('flex flex-col gap-2.5', className)}>
             {/* Normal case on purpose: uppercase turns Georgian into harder-to-read Mtavruli capitals. */}
-            {title && <h2 className="px-4 text-footnote font-semibold text-fg-2">{title}</h2>}
-            <div className="overflow-hidden rounded-2xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">{children}</div>
-            {footer && <p className="px-4 text-footnote text-fg-3">{footer}</p>}
+            {title && <h2 className="px-5 text-footnote font-semibold text-fg-2">{title}</h2>}
+            <div className="overflow-hidden rounded-3xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">{children}</div>
+            {footer && <p className="px-5 text-footnote text-fg-3">{footer}</p>}
         </section>
     );
 }
@@ -51,7 +51,7 @@ export function Row({ icon, iconTint = 'bg-accent', label, detail, value, href, 
     );
 
     const classes = cn(
-        'flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left',
+        'flex min-h-14 w-full items-center gap-3.5 px-5 py-3 text-left',
         interactive && 'transition-colors duration-100 active:bg-surface-2 hover:bg-surface-2/60',
     );
 

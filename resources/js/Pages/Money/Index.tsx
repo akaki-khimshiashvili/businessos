@@ -212,7 +212,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
             <div className="flex flex-col gap-10">
                 {/* 1. Overview: is the shop making money, and how. */}
                 <Section id="overview">
-                    <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3">
                         <GlassPanel className="lg:row-span-2">
                             <div className="flex items-center gap-4">
                                 <GlossIcon tone="green" size="lg">
@@ -268,7 +268,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                             </dl>
                         </GlassPanel>
 
-                        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:col-span-2 xl:grid-cols-4">
+                        <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:col-span-2 xl:grid-cols-4">
                             <StatTile
                                 tone="steel"
                                 icon={<TrendingUp />}
@@ -315,7 +315,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
                 {/* 2. Cash and orders: what is happening right now and where the cash is. */}
                 <Section id="cash">
-                    <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 [&>*]:min-w-0">
+                    <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 [&>*]:min-w-0">
                         <GlassPanel>
                             <PanelHeader tone="blue" icon={<Zap />} title={t("Right now")} />
                             {report.isCurrent && (
@@ -327,7 +327,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                                 </div>
                             )}
                             <p className="mt-4 text-footnote text-fg-3">{t("Open orders")}</p>
-                            <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={t("Open orders")}>
+                            <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4" aria-label={t("Open orders")}>
                                 <PipelineChip status="new" label={t("New")} value={report.pipeline.new} />
                                 <PipelineChip status="confirmed" label={t("Confirmed")} value={report.pipeline.confirmed} />
                                 <PipelineChip status="packed" label={t("Packed")} value={report.pipeline.packed} />
@@ -365,7 +365,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
                 {/* 3. Sales: where orders come from and what sells. */}
                 <Section id="sales">
-                    <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
                         <GlassPanel>
                             <PanelHeader tone="blue" icon={<PieChart />} title={t("Orders by channel")} />
                             <HBars
@@ -409,7 +409,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
                 {/* 4. Costs: what goes out every month and what was spent. */}
                 <Section id="costs">
-                    <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
                         <GlassPanel>
                             <PanelHeader
                                 tone="amber"

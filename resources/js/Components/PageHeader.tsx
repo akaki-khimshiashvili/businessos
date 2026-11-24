@@ -72,7 +72,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                     </div>
                 </div>
             </div>
-            <div className="relative flex flex-wrap items-end justify-between gap-x-4 gap-y-3 pt-1 pb-6 lg:pt-10">
+            <div className="relative flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pt-2 pb-8 lg:pt-12 lg:pb-10">
                 {/* The title keeps at least ~14rem; when the actions do not fit beside it on a phone they drop to their own row. */}
                 <div className="min-w-0 flex-[1_1_14rem]">
                     {back && !back.mobileOnly && (
@@ -84,12 +84,12 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                             {back.label}
                         </Link>
                     )}
-                    <h1 className="text-large-title text-fg">{title}</h1>
-                    {subtitle && <p className="mt-1 text-callout text-fg-2">{subtitle}</p>}
+                    <h1 className="title-ink text-large-title">{title}</h1>
+                    {subtitle && <p className="mt-2 text-callout text-fg-2">{subtitle}</p>}
                 </div>
                 {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
                 {/* When this passes under the compact bar, the bar fades in. */}
-                <div ref={sentinel} aria-hidden="true" className="pointer-events-none absolute bottom-6 left-0 h-px w-px" />
+                <div ref={sentinel} aria-hidden="true" className="pointer-events-none absolute bottom-8 left-0 h-px w-px" />
             </div>
         </>
     );
