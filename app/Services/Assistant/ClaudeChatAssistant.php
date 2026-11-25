@@ -115,7 +115,12 @@ class ClaudeChatAssistant implements ChatAssistant
                 }
             }
 
-            $draft['reply'] = $this->withTotal($draft, $shop, $conversation->language);
+            $draft['reply'] = $this->withTotal($draft, $shop, $conversation->buyerLocale());
+        }
+
+        // Asking the buyer something while handing over would leave their answer unread: the chat stays with the assistant.
+        if ($draft['handoff'] === HandoffReason::Unsure && $draft['reply'] !== null && str_contains($draft['reply'], '?')) {
+            $draft['handoff'] = null;
         }
 
         return match (true) {
@@ -507,13 +512,14 @@ class ClaudeChatAssistant implements ChatAssistant
             What you do:
             - Answer questions about the products, prices, availability, {$firstOption} and {$secondOption}, and delivery, using only the shop facts and the catalog below.
             - Help buyers order: find out the item (with its {$firstOption} and {$secondOption} when the item has them), how many, their phone number, how they get it (courier delivery, or collecting it themselves when the shop offers that below), the delivery address with the city (courier delivery only), and how they want to pay. Ask only for what is still missing.
+            - Buyers name products in their own words or in other languages ("кроссовки", "sneakers" and "კეტები" are the same thing; "pants" are trousers): match them to the catalog by meaning, and only say the shop does not have something after checking the whole catalog.
             - Payment: once the rest is known, ask how they want to pay, offering only the ways listed under "Payment" below (if there is only one, just tell them). When they pick one, give its details from that list and the total to pay: the items plus the courier delivery fee, which every courier delivery pays; a buyer who collects the order pays no delivery fee.
 
             Hand the chat to a person (the "handoff" field) when:
             - "order_ready": the item, its options, the phone number, how they get it (with the address for courier delivery) and the way to pay are all known. A person confirms every order, so never confirm it yourself or write that it is confirmed or accepted (in Georgian: never "ვადასტურებთ" or "მიღებულია"); in "reply", sum up the order and its total in one or two lines, then the payment details for the way they chose, and stop there (the app adds the line about the team confirming).
             - "return": returns, exchanges, complaints, or a wrong or damaged item.
             - "requested": the buyer wants to talk to a person.
-            - "unsure": the answer is not in the facts below, or you cannot tell what the buyer wants. Never guess prices, stock, discounts, delivery times, sizes that fit, or shop policies.
+            - "unsure": the answer is not in the facts below, or you cannot tell what the buyer wants even after asking. Never guess prices, stock, discounts, delivery times, sizes that fit, or shop policies. When a question to the buyer can clear it up (which item? which size?), ask it and use "none": the chat stays with you so you see their answer.
             Otherwise use "none". When you hand off, the app adds a line telling the buyer that someone from the team will follow up, so never say that yourself: for "return", "requested" and "unsure" leave "reply" empty unless you are also answering something you do know.
 
             Always fill "order" with what the buyer wants to buy so far, from the order summary given with the chat and the latest messages: each item by its name exactly as written in the catalog ("product"), its {$firstOption} (as "size") and {$secondOption} (as "color") written exactly as in the catalog, and the quantity; then the phone number, the city and the street address as the buyer wrote them, how they get it ("delivery": courier or pickup), and the way they chose to pay ("payment"). Use null (or no items) for what is not known yet. The team sees this as the order card.

@@ -170,6 +170,17 @@ class ChatConversation extends Model
     }
 
     /**
+     * The language the app's own lines to the buyer (the assistant's introduction, handover notes) are written in:
+     * Russian when the buyer writes in Cyrillic, otherwise the chat's language.
+     */
+    public function buyerLocale(): string
+    {
+        $latest = collect($this->currentMessages())->reverse()->first(fn (array $message): bool => ! $message['fromShop'] && trim($message['text']) !== '');
+
+        return $latest !== null && preg_match('/\p{Cyrillic}/u', $latest['text']) === 1 ? 'ru' : $this->language;
+    }
+
+    /**
      * Whether the assistant answers the buyer's next direct message: it is in charge of the chat, or it handed a finished
      * order to the team and nobody from the team has written since (until then it keeps answering the buyer's questions;
      * the chat stays with "Needs a person" so the order still gets confirmed).

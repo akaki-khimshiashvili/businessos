@@ -114,7 +114,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
      */
     private function message(ChatConversation $conversation, Shop $shop, AssistantDecision $decision): string
     {
-        $language = $conversation->language;
+        $language = $conversation->buyerLocale();
         $parts = [];
         $introduced = collect($conversation->messages)->contains(fn (array $message): bool => ($message['byAssistant'] ?? false) === true);
 
@@ -122,8 +122,9 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
         if ($reply !== null && ! $introduced) {
             $parts[] = $this->introduction($shop, $language);
-            // The introduction already says hello: drop the answer's own greeting line.
-            $reply = preg_replace('/^\s*(გამარჯობა|გაგიმარჯოთ|hello|hi|hey|здравствуйте|привет)[\p{L}\s]*[!.,]*\s*\n/iu', '', $reply, 1) ?? $reply;
+            // The introduction already says hello: drop the answer's own greeting ("გამარჯობა!", "Hi Nino,"), on its own
+            // line or at the start of the first sentence.
+            $reply = preg_replace('/^\s*(გამარჯობა|გაგიმარჯოთ|სალამი|hello|hi|hey|здравствуйте|привет)(?![\p{L}])[^\n!.?,]{0,25}[!.,]?\s*/iu', '', $reply, 1) ?? $reply;
         }
 
         $parts[] = $reply;

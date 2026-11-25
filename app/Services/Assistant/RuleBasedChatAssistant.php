@@ -47,7 +47,7 @@ class RuleBasedChatAssistant implements ChatAssistant
         if ($this->pointsAtUnknownItem($conversation)) {
             return $this->alreadyAsked($conversation, self::WHICH_ITEM)
                 ? AssistantDecision::handOff(HandoffReason::Unsure)
-                : new AssistantDecision(__('Thank you! Which item is it? Write its name, or send a link or a screenshot of the post.', [], $conversation->language), tag: self::WHICH_ITEM);
+                : new AssistantDecision(__('Thank you! Which item is it? Write its name, or send a link or a screenshot of the post.', [], $conversation->buyerLocale()), tag: self::WHICH_ITEM);
         }
 
         if ($conversation->confidence < self::MIN_CONFIDENCE) {
