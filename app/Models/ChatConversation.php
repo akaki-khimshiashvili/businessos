@@ -48,7 +48,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_message_at
  * @property Carbon|null $last_buyer_message_at Last direct message from the buyer (opens Meta's 24-hour window)
  * @property array{id: string, at: string}|null $pending_comment The buyer's latest unanswered comment (a private reply is allowed for 7 days)
- * @property array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>, payment?: string|null, source?: 'assistant'} $extracted What the buyer wants (payment: a PaymentType value the buyer chose); source "assistant" when the AI assistant read it from the whole chat
+ * @property array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>, delivery?: 'courier'|'pickup'|null, payment?: string|null, source?: 'assistant'} $extracted What the buyer wants (delivery: by courier or collected in person; payment: a PaymentType value the buyer chose); source "assistant" when the AI assistant read it from the whole chat
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Customer|null $customer

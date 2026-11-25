@@ -296,6 +296,7 @@ class ChannelMessageIngestor
                 'city' => $previous['city'] ?? $extracted['city'],
                 'address' => $previous['address'] ?? $extracted['address'],
                 'items' => $previous['items'] !== [] ? $previous['items'] : $extracted['items'],
+                'delivery' => $previous['delivery'] ?? null,
                 'payment' => $previous['payment'] ?? null,
                 'source' => 'assistant',
             ];

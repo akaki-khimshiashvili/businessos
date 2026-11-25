@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Notifications\ChatHandoffNotification;
+use App\Services\Assistant\OrderCheck;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -119,11 +120,13 @@ it('sends Claude’s answer to the buyer, with the shop’s live catalog and the
         ->and($request['output_config']['effort'])->toBe('low')
         ->and($request['output_config']['format']['type'])->toBe('json_schema')
         ->and($request['system'][0]['text'])->toContain('ნინოს ბუტიკი')
-        ->toMatch('/- #\d+ შავი საღამოს კაბა: 120 ₾ — Size M: in stock; Size L: sold out/u')
+        ->toContain('- შავი საღამოს კაბა: 120 ₾ — Size M: in stock; Size L: sold out')
         ->toContain('5 ₾')
         ->toContain('[bank_transfer]: give these accounts exactly as written')
         ->toContain('TBC: GE00TB0000000000000000')
-        ->toContain('[cod]: they pay the courier')
+        ->toContain('[cod]: courier delivery only')
+        ->toContain('the delivery fee is 5 ₾ and is added to every courier order')
+        ->toContain('Collecting in person is not offered')
         ->not->toContain('[prepaid_link]')
         ->and($request['output_config']['format']['schema']['properties']['order']['properties']['payment']['anyOf'][0]['enum'])->toBe(['bank_transfer', 'cod'])
         ->and($request['messages'])->toBe([
@@ -167,12 +170,66 @@ it('only records a way to pay that the shop accepts', function () {
     claudeAnswers([[
         'reply' => 'ონლაინ გადახდა არ გვაქვს, გადმორიცხვა ან ნაღდი კურიერთან?',
         'handoff' => 'none',
-        'order' => ['items' => [['productId' => $dress->id, 'size' => 'M', 'color' => null, 'quantity' => 1]], 'phone' => null, 'city' => null, 'address' => null, 'payment' => 'prepaid_link'],
+        'order' => ['items' => [['product' => 'შავი საღამოს კაბა', 'size' => 'M', 'color' => null, 'quantity' => 1]], 'phone' => null, 'city' => null, 'address' => null, 'payment' => 'prepaid_link'],
     ]]);
 
     buyerSends($connection, 'ონლაინ გადავიხდი');
 
     expect(inShop($shop, fn () => ChatConversation::sole())->extracted['payment'])->toBeNull();
+});
+
+it('lets buyers collect the order in person, without the delivery fee, when the shop takes cash at pickup', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['address' => 'ჭავჭავაძის 1', 'city' => 'თბილისი', 'settings' => [...$shop->settings, 'payment_methods' => ['cod', 'cash']]]);
+    $requests = claudeAnswers([['reply' => '…', 'handoff' => 'none', 'order' => ['items' => [], 'phone' => null, 'city' => null, 'address' => null, 'delivery' => 'pickup', 'payment' => 'cash']]]);
+
+    buyerSends($connection, 'თვითონ გამოვიტან');
+
+    $request = claudeRequest($requests);
+    expect($request['system'][0]['text'])->toContain('- Collect it in person [pickup] at ჭავჭავაძის 1, თბილისი: no delivery fee and no address needed.')
+        ->and($request['output_config']['format']['schema']['properties']['order']['properties']['delivery']['anyOf'][0]['enum'])->toBe(['courier', 'pickup'])
+        ->and(inShop($shop, fn () => ChatConversation::sole())->extracted)->toMatchArray(['delivery' => 'pickup', 'payment' => 'cash']);
+});
+
+it('sends Claude only the latest messages, with the order worked out so far as its memory', function () {
+    [$shop, $connection] = shopForClaude();
+    $dress = inShop($shop, fn () => Product::query()->where('name', 'შავი საღამოს კაბა')->sole());
+    $order = ['items' => [['product' => 'შავი საღამოს კაბა', 'size' => 'M', 'color' => null, 'quantity' => 1]], 'phone' => '592159966', 'city' => 'თბილისი', 'address' => 'ჭავჭავაძის 12', 'delivery' => 'courier', 'payment' => null];
+    $requests = claudeAnswers(array_fill(0, 10, ['reply' => 'კარგი!', 'handoff' => 'none', 'order' => $order]));
+
+    foreach (range(1, 10) as $turn) {
+        buyerSends($connection, "შეტყობინება {$turn}");
+    }
+
+    $last = claudeRequest($requests, 9)['messages'];
+    $note = end($last)['content'];
+    expect(count($last))->toBeLessThanOrEqual(13)
+        ->and($last[0]['role'])->toBe('user')
+        ->and(collect($last)->pluck('content')->implode(' '))->not->toContain('შეტყობინება 1 ')->toContain('შეტყობინება 10')
+        ->and($note)->toContain('Order so far')
+        ->toContain('შავი საღამოს კაბა, size M × 1')
+        ->toContain('- phone: +995592159966')
+        ->toContain('- delivery: courier')
+        ->not->toContain('- payment:');
+});
+
+it('finds the product by the name Claude gives, and never guesses between similar names', function () {
+    [$shop, $connection] = shopForClaude();
+    [$jeans] = inShop($shop, fn () => [
+        Product::factory()->create(['shop_id' => $shop->id, 'name' => 'მაღალწელიანი ჯინსი', 'sell_price' => 8900]),
+        Product::factory()->create(['shop_id' => $shop->id, 'name' => 'ბავშვის კომბინეზონი', 'sell_price' => 4500]),
+        Product::factory()->create(['shop_id' => $shop->id, 'name' => 'ლინის კაბა', 'sell_price' => 9900]),
+    ]);
+    claudeAnswers([['reply' => '…', 'handoff' => 'none', 'order' => ['items' => [
+        ['product' => 'ჯინსი', 'size' => '32', 'color' => 'ლურჯი', 'quantity' => 1],
+        ['product' => 'კაბა', 'size' => null, 'color' => null, 'quantity' => 1],
+    ], 'phone' => null, 'city' => null, 'address' => null, 'delivery' => null, 'payment' => null]]]);
+
+    buyerSends($connection, 'ჯინსები თუ გაქვთ, 32');
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->extracted['items'])->toBe([
+        ['productId' => $jeans->id, 'name' => 'მაღალწელიანი ჯინსი', 'size' => '32', 'color' => 'ლურჯი', 'quantity' => 1],
+    ]);
 });
 
 it('keeps catalog numbers out of the reply', function () {
@@ -199,13 +256,14 @@ it('shows the team the order as Claude understood it, not the keyword guess', fu
     $glasses = inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'name' => 'შავი მზის სათვალე', 'sell_price' => 4500]));
     $dress = inShop($shop, fn () => Product::query()->where('name', 'შავი საღამოს კაბა')->sole());
     claudeAnswers([[
-        'reply' => 'შავი საღამოს კაბა, M — 120 ₾.',
+        'reply' => 'შავი საღამოს კაბა, M — 120 ₾ + მიტანა 5 ₾ = 125 ₾.',
         'handoff' => 'order_ready',
         'order' => [
-            'items' => [['productId' => $dress->id, 'size' => 'M', 'color' => null, 'quantity' => 1], ['productId' => 999999, 'size' => null, 'color' => null, 'quantity' => 1]],
+            'items' => [['product' => 'შავი საღამოს კაბა', 'size' => 'M', 'color' => null, 'quantity' => 1]],
             'phone' => '592159966',
             'city' => 'თბილისი',
             'address' => 'ალექსანდრე ყაზბეგის გამზირი 11ა',
+            'delivery' => 'courier',
             'payment' => 'bank_transfer',
         ],
     ], ['reply' => 'მადლობა თქვენ! 😊', 'handoff' => 'none']]);
@@ -217,6 +275,7 @@ it('shows the team the order as Claude understood it, not the keyword guess', fu
         'city' => 'თბილისი',
         'address' => 'ალექსანდრე ყაზბეგის გამზირი 11ა',
         'items' => [['productId' => $dress->id, 'name' => 'შავი საღამოს კაბა', 'size' => 'M', 'color' => null, 'quantity' => 1]],
+        'delivery' => 'courier',
         'payment' => 'bank_transfer',
         'source' => 'assistant',
     ];
@@ -332,4 +391,102 @@ it('keeps using the rule-based assistant while no API key is set', function () {
     buyerSends($connection, 'შავი საღამოს კაბა რა ღირს?');
 
     expect(repliesSent()[0])->toContain('120');
+});
+
+/**
+ * Claude's answer for a complete order of the black dress (size M, courier, bank transfer) with the given reply.
+ *
+ * @return array{reply: string, handoff: string, order: array<string, mixed>}
+ */
+function finishedDressOrder(string $reply, string $size = 'M', string $handoff = 'order_ready'): array
+{
+    return ['reply' => $reply, 'handoff' => $handoff, 'order' => [
+        'items' => [['product' => 'შავი საღამოს კაბა', 'size' => $size, 'color' => null, 'quantity' => 1]],
+        'phone' => '592159966', 'city' => 'თბილისი', 'address' => 'ჭავჭავაძის 12', 'delivery' => 'courier', 'payment' => 'bank_transfer',
+    ]];
+}
+
+it('sends a finished order that passes the free checks without asking the reviewer, adding the total when the reply leaves it out', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([finishedDressOrder('შავი საღამოს კაბა, M, 1 ცალი.')]);
+
+    buyerSends($connection, 'შავი კაბა M, 592159966, თბილისი, ჭავჭავაძის 12, გადმორიცხვით');
+
+    expect($requests)->toHaveCount(1)
+        ->and(repliesSent()[0])->toContain("შავი საღამოს კაბა, M, 1 ცალი.\nგადასახდელი ჯამი: 125 ₾")
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::OrderReady);
+});
+
+it('lets the quick model fix its own finished order first, told what is wrong, without calling the reviewer', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        finishedDressOrder('შავი საღამოს კაბა, M — სულ 120 ₾.'),
+        finishedDressOrder('შავი საღამოს კაბა, M — 120 ₾ + მიტანა 5 ₾ = 125 ₾.'),
+    ]);
+
+    buyerSends($connection, 'შავი კაბა M, 592159966, თბილისი, ჭავჭავაძის 12, გადმორიცხვით');
+
+    $retry = claudeRequest($requests, 1);
+    expect($requests)->toHaveCount(2)
+        ->and($retry['model'])->toBe('claude-haiku-5-5')
+        ->and($retry['system'][0]['cache_control'])->toBe(['type' => 'ephemeral'])
+        ->and(end($retry['messages'])['content'])->toContain('Problems found')->toContain('come to 125 ₾')
+        ->and(repliesSent()[0])->toContain('= 125 ₾');
+});
+
+it('has the reviewer fix a finished order the quick model could not, with a short prompt and only the products that matter', function () {
+    [$shop, $connection] = shopForClaude();
+    inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'name' => 'ზამთრის ქურთუკი', 'sell_price' => 25000]));
+    $requests = claudeAnswers([
+        finishedDressOrder('შავი საღამოს კაბა, M — სულ 120 ₾.'),
+        finishedDressOrder('შავი საღამოს კაბა, M — სულ 120 ₾, ჯამი.'),
+        finishedDressOrder('შავი საღამოს კაბა, M — 120 ₾ + მიტანა 5 ₾ = 125 ₾.'),
+    ]);
+
+    buyerSends($connection, 'შავი კაბა M, 592159966, თბილისი, ჭავჭავაძის 12, გადმორიცხვით');
+
+    $review = claudeRequest($requests, 2);
+    expect($requests)->toHaveCount(3)
+        ->and($review['model'])->toBe('claude-sonnet-5-5')
+        ->and($review['output_config']['effort'])->toBe('low')
+        ->and($review['system'])->toContain('You correct the last answer')->not->toContain('Stay on the shop')
+        ->and($review['fallbacks'])->toBe('default')
+        ->and($requests[2]['request']->getHeaderLine('anthropic-beta'))->toContain('server-side-fallback-2026-07-01')
+        ->and($review['system'])->toContain('შავი საღამოს კაბა')->not->toContain('ზამთრის ქურთუკი')
+        ->and(end($review['messages'])['content'])->toContain('Problems found')->toContain('come to 125 ₾');
+
+    expect(repliesSent()[0])->toContain('= 125 ₾')->not->toContain('სულ 120 ₾')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::OrderReady);
+});
+
+it('lets the reviewer tell the buyer a size is sold out instead of handing over an order that cannot be filled', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([
+        finishedDressOrder('შავი საღამოს კაბა, L — 125 ₾.', size: 'L'),
+        finishedDressOrder('სამწუხაროდ L ზომა ამოიწურა, M გვაქვს. M ზომა მოგერგებათ?', size: 'L', handoff: 'none'),
+    ]);
+
+    buyerSends($connection, 'შავი კაბა L, 592159966, თბილისი, ჭავჭავაძის 12, გადმორიცხვით');
+
+    expect(repliesSent()[0])->toContain('L ზომა ამოიწურა')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
+});
+
+it('gives a finished order with a problem to a person when the reviewer cannot be reached', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([
+        finishedDressOrder('შავი საღამოს კაბა, M — სულ 120 ₾.'),
+        finishedDressOrder('შავი საღამოს კაბა, M — სულ 120 ₾.'),
+        new Response(529, ['Content-Type' => 'application/json'], json_encode(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']])),
+    ]);
+
+    buyerSends($connection, 'შავი კაბა M, 592159966, თბილისი, ჭავჭავაძის 12, გადმორიცხვით');
+
+    expect(implode("\n", repliesSent()))->not->toContain('120 ₾')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Unsure);
+});
+
+it('reads lari amounts in a reply, without joining a phone number to a price', function () {
+    expect(OrderCheck::amounts('119 ₾ + 6 ₾ = 125 ₾, ტელ. 592159966 89 ₾, სულ 1 250,50 ₾'))
+        ->toBe([11900, 600, 12500, 8900, 125050]);
 });

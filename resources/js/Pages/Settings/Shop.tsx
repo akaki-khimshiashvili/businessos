@@ -224,6 +224,11 @@ export default function ShopSettings({ details, presets }: Props) {
                                 })}
                             </div>
                             {form.errors.payment_methods && <p className="text-footnote text-danger">{form.errors.payment_methods}</p>}
+                            <p className="text-footnote text-fg-3">
+                                {form.data.payment_methods.includes("cash")
+                                    ? t("Buyers can also collect their order in person, without the delivery fee. Every courier delivery pays it.")
+                                    : t("Every order goes by courier and pays the delivery fee. Tick “Cash at pickup” to let buyers collect it in person.")}
+                            </p>
                         </fieldset>
                         {form.data.payment_methods.includes("prepaid_link") && (
                             <TextField

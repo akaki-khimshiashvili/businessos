@@ -14,6 +14,7 @@ use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -28,6 +29,15 @@ class ClaudeChatAssistant implements ChatAssistant
     /** Enough for a small shop's whole catalog; bigger catalogs send the newest products. */
     private const MAX_PRODUCTS = 300;
 
+    /** @var Collection<int, Product>|null The shop's active products, looked up once per reply. */
+    private ?Collection $activeProducts = null;
+
+    /** How many of the latest messages the stronger reviewer reads (it only fixes the last answer). */
+    private const REVIEW_MESSAGES = 6;
+
+    /** How many of the latest messages Claude reads; older details reach it through the order summary. */
+    private const RECENT_MESSAGES = 12;
+
     private const HANDOFFS = [
         'requested' => HandoffReason::Requested,
         'order_ready' => HandoffReason::OrderReady,
@@ -39,6 +49,7 @@ class ClaudeChatAssistant implements ChatAssistant
         private Client $client,
         private RuleBasedChatAssistant $fallback,
         private CurrentShop $currentShop,
+        private OrderCheck $check,
     ) {}
 
     public function decide(ChatConversation $conversation): AssistantDecision
@@ -54,19 +65,23 @@ class ClaudeChatAssistant implements ChatAssistant
         // Said after the chat (not in the cached instructions): the catalog's Georgian names otherwise pull replies to Georgian.
         $note = 'Write the reply in '.$this->replyLanguage($conversation).'.';
 
+        $soFar = $this->orderSoFar($conversation);
+
+        if ($soFar !== null) {
+            $note .= "\nOrder so far, from earlier in this chat (keep it in \"order\" unless the buyer changes it):\n{$soFar}";
+        }
+
         if ($conversation->handoff_reason === HandoffReason::OrderReady) {
             $note .= ' The buyer\'s order is already with the team, who will confirm it: do not ask for the order details again or confirm the order. Answer their new message. Use "order_ready" only if the buyer changes the order (item, size, quantity, phone or address), otherwise "none" or another reason.';
         }
 
-        $messages[] = ['role' => 'system', 'content' => $note];
-
         try {
-            $response = $this->client->messages->create(
-                maxTokens: 1024,
-                messages: $messages,
+            $draft = $this->ask(
                 model: (string) config('businessos.assistant.model'),
+                effort: 'low',
                 system: [['type' => 'text', 'text' => $this->instructions($shop), 'cacheControl' => ['type' => 'ephemeral']]],
-                outputConfig: OutputConfig::with(effort: 'low', format: JSONOutputFormat::with(schema: $this->schema())),
+                messages: [...$messages, ['role' => 'system', 'content' => $note]],
+                conversation: $conversation,
             );
         } catch (AnthropicException $exception) {
             Log::warning('Claude assistant unavailable, using the rule-based assistant', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
@@ -79,8 +94,81 @@ class ClaudeChatAssistant implements ChatAssistant
             return $this->fallback->decide($conversation);
         }
 
-        if ($response->stopReason === 'refusal') {
+        if ($draft === 'refusal') {
             return AssistantDecision::handOff(HandoffReason::Unsure);
+        }
+
+        if ($draft === null) {
+            return $this->fallback->decide($conversation);
+        }
+
+        // A finished order is checked before anyone sees it: in code first (free); only when that finds a problem does the
+        // stronger reviewer model fix it. What still is not right goes to a person instead of to the buyer.
+        if ($draft['handoff'] === HandoffReason::OrderReady && $draft['order'] !== null) {
+            $issues = $this->check->issues($draft['order'], $draft['unmatched'], $draft['reply'], $shop);
+
+            if ($issues !== []) {
+                $draft = $this->review($conversation, $messages, $note, $draft, $issues, $shop);
+
+                if ($draft === null) {
+                    return AssistantDecision::handOff(HandoffReason::Unsure);
+                }
+            }
+
+            $draft['reply'] = $this->withTotal($draft, $shop, $conversation->language);
+        }
+
+        return match (true) {
+            $draft['handoff'] !== null => new AssistantDecision($draft['reply'], $draft['handoff'], order: $draft['order']),
+            $draft['reply'] === null => new AssistantDecision(null, HandoffReason::Unsure, order: $draft['order']),
+            default => new AssistantDecision($draft['reply'], order: $draft['order']),
+        };
+    }
+
+    /**
+     * One Claude call, read into a draft decision. Null when the answer is not in the expected shape, "refusal" when
+     * Claude declined.
+     *
+     * @param  string|list<array{type: string, text: string, cacheControl?: array{type: string}}>  $system
+     * @param  list<array{role: string, content: string}>  $messages
+     * @param  list<string>|null  $betas  Set for the reviewer (beta endpoint with refusal fallbacks)
+     * @return array{reply: string|null, handoff: HandoffReason|null, order: array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}|null, unmatched: list<string>}|'refusal'|null
+     *
+     * @throws AnthropicException
+     */
+    private function ask(string $model, string $effort, string|array $system, array $messages, ChatConversation $conversation, ?array $betas = null): array|string|null
+    {
+        $format = ['type' => 'json_schema', 'schema' => $this->schema()];
+
+        $response = $betas === null
+            ? $this->client->messages->create(
+                maxTokens: 1024,
+                messages: $messages,
+                model: $model,
+                system: $system,
+                outputConfig: OutputConfig::with(effort: $effort, format: JSONOutputFormat::with(schema: $this->schema())),
+            )
+            : $this->client->beta->messages->create(
+                maxTokens: 4096,
+                messages: $messages,
+                model: $model,
+                fallbacks: 'default',
+                outputConfig: ['effort' => $effort, 'format' => $format],
+                system: $system,
+                betas: $betas,
+            );
+
+        // What each call costs, to keep an eye on speed and spend (cached tokens are the instructions and catalog).
+        Log::debug('Claude assistant call', [
+            'conversation' => $conversation->id,
+            'model' => $model,
+            'input' => $response->usage->inputTokens,
+            'cached' => $response->usage->cacheReadInputTokens,
+            'output' => $response->usage->outputTokens,
+        ]);
+
+        if ($response->stopReason === 'refusal') {
+            return 'refusal';
         }
 
         $text = '';
@@ -94,44 +182,212 @@ class ClaudeChatAssistant implements ChatAssistant
         $decision = json_decode($text, true);
 
         if (! is_array($decision) || ! is_string($decision['reply'] ?? null) || ! is_string($decision['handoff'] ?? null)) {
-            Log::warning('Claude assistant answered in an unexpected shape', ['conversation' => $conversation->id, 'stop' => $response->stopReason]);
+            Log::warning('Claude assistant answered in an unexpected shape', ['conversation' => $conversation->id, 'model' => $model, 'stop' => $response->stopReason]);
 
-            return $this->fallback->decide($conversation);
+            return null;
         }
 
         // Catalog numbers are for the order card only; one that slips into the reply is taken out.
         $reply = trim((string) preg_replace(['/\s*\(#\d+\)/u', '/#\d+\s*/u'], '', $decision['reply']));
-        $handoff = self::HANDOFFS[$decision['handoff']] ?? null;
+        $unmatched = [];
 
-        $order = $this->order($decision['order'] ?? null);
-
-        return match (true) {
-            $handoff !== null => new AssistantDecision($reply === '' ? null : $reply, $handoff, order: $order),
-            $reply === '' => new AssistantDecision(null, HandoffReason::Unsure, order: $order),
-            default => new AssistantDecision($reply, order: $order),
-        };
+        return [
+            'reply' => $reply === '' ? null : $reply,
+            'handoff' => self::HANDOFFS[$decision['handoff']] ?? null,
+            'order' => $this->order($decision['order'] ?? null, $unmatched),
+            'unmatched' => $unmatched,
+        ];
     }
 
     /**
-     * The order as Claude understood it, in the chat's "extracted" shape. Only products of this shop are kept.
+     * The stronger model fixes a finished order the free checks found a problem with. It sees the same latest messages,
+     * only the products that matter, the draft and the problems. Null when it cannot fix it (or cannot be reached).
      *
-     * @return array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, payment: string|null}|null
+     * @param  list<array{role: string, content: string}>  $messages
+     * @param  array{reply: string|null, handoff: HandoffReason|null, order: array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}, unmatched: list<string>}  $draft
+     * @param  list<string>  $issues
+     * @return array{reply: string|null, handoff: HandoffReason|null, order: array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}|null, unmatched: list<string>}|null
      */
-    private function order(mixed $order): ?array
+    private function review(ChatConversation $conversation, array $messages, string $note, array $draft, array $issues, Shop $shop): ?array
+    {
+        $order = $draft['order'];
+        $brief = "A quicker assistant drafted the answer below, and automatic checks found problems with it. Write the correct answer in the same JSON format: fix the order and the reply so they match the catalog and what the buyer said. If something the buyer wants is not possible (sold out, not an option), tell them and offer what is available instead of handing the order over; ask for anything that is missing.\n"
+            .'Draft reply: '.($draft['reply'] ?? '(none)')."\n"
+            .'Draft order: '.json_encode([
+                'items' => array_map(fn (array $item): array => ['product' => $item['name'], 'size' => $item['size'], 'color' => $item['color'], 'quantity' => $item['quantity']], $order['items']),
+                ...array_intersect_key($order, array_flip(['phone', 'city', 'address', 'delivery', 'payment'])),
+            ], JSON_UNESCAPED_UNICODE)."\n"
+            ."Problems found:\n- ".implode("\n- ", $issues);
+
+        $note .= "\n\n".$brief;
+
+        // First the quick model again, now told exactly what is wrong (its instructions and catalog are cached: almost free).
+        $fixed = $this->attemptFix('quick model', $conversation, $shop, $issues, fn () => $this->ask(
+            model: (string) config('businessos.assistant.model'),
+            effort: 'medium',
+            system: [['type' => 'text', 'text' => $this->instructions($shop), 'cacheControl' => ['type' => 'ephemeral']]],
+            messages: [...$messages, ['role' => 'system', 'content' => $note]],
+            conversation: $conversation,
+        ));
+
+        if ($fixed !== null) {
+            return $fixed;
+        }
+
+        // Only then the stronger model, kept small: a short task prompt, the products that matter, the last few messages.
+        return $this->attemptFix('reviewer', $conversation, $shop, $issues, fn () => $this->ask(
+            model: (string) config('businessos.assistant.review_model'),
+            effort: 'low',
+            system: $this->reviewerInstructions($shop, $this->relevantProducts($conversation, $draft)),
+            messages: [...self::lastMessages($messages, self::REVIEW_MESSAGES), ['role' => 'system', 'content' => $note]],
+            conversation: $conversation,
+            betas: ['server-side-fallback-2026-07-01'],
+        ));
+    }
+
+    /**
+     * One attempt at fixing a finished order; its answer is kept only if it passes the checks (or no longer hands the
+     * order over, e.g. it tells the buyer a size is sold out).
+     *
+     * @param  list<string>  $issues
+     * @param  callable(): (array{reply: string|null, handoff: HandoffReason|null, order: array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}|null, unmatched: list<string>}|string|null)  $ask
+     * @return array{reply: string|null, handoff: HandoffReason|null, order: array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}|null, unmatched: list<string>}|null
+     */
+    private function attemptFix(string $who, ChatConversation $conversation, Shop $shop, array $issues, callable $ask): ?array
+    {
+        try {
+            $fixed = $ask();
+        } catch (\Throwable $exception) {
+            Log::warning("Order fix by the {$who} failed", ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+
+            return null;
+        }
+
+        if (! is_array($fixed)) {
+            return null;
+        }
+
+        if ($fixed['handoff'] === HandoffReason::OrderReady && $fixed['order'] !== null
+            && $this->check->issues($fixed['order'], $fixed['unmatched'], $fixed['reply'], $shop) !== []) {
+            Log::info("The {$who} could not fix the order", ['conversation' => $conversation->id]);
+
+            return null;
+        }
+
+        Log::info("Order fixed by the {$who}", ['conversation' => $conversation->id, 'issues' => $issues]);
+
+        return $fixed;
+    }
+
+    /**
+     * The reviewer's own short instructions: what to fix and the shop facts that decide it, without the chatting rules.
+     *
+     * @param  \Illuminate\Support\Collection<int, Product>  $products
+     */
+    private function reviewerInstructions(Shop $shop, \Illuminate\Support\Collection $products): string
+    {
+        [$firstOption, $secondOption] = $shop->optionLabels('en');
+        $deliveryFee = isset($shop->settings['delivery_fee']) ? Money::format((int) $shop->settings['delivery_fee'], 'en') : null;
+
+        return <<<PROMPT
+            You correct the last answer of the direct-message assistant of "{$shop->name}", a small online shop in Georgia. Reply with the corrected answer as JSON: "reply" (the message to the buyer), "handoff" and "order".
+            - "handoff": "order_ready" only when the item with its options, the phone, how they get it (the address for courier delivery) and the way to pay are all known and possible; "none" when you still need something from the buyer or must tell them something is not possible.
+            - "order": items by their names exactly as in the catalog ("product"), their {$firstOption} ("size"), {$secondOption} ("color") and quantity; phone, city, address, "delivery" and "payment" as the buyer gave them.
+            - The total is the items at catalog prices plus the courier delivery fee (none when collected in person). Never confirm the order (a person does), never invent anything.
+            - Reply in short, friendly plain text, in the language asked for; do not say a team member will follow up.
+
+            {$this->deliveryLines($shop, $deliveryFee)}
+
+            Payment ("payment" value in brackets):
+            {$this->paymentLines($shop)}
+
+            Catalog (the products that matter here):
+            {$this->catalog($firstOption, $secondOption, $products)}
+            PROMPT;
+    }
+
+    /**
+     * The last few messages, starting with one from the buyer.
+     *
+     * @param  list<array{role: string, content: string}>  $messages
+     * @return list<array{role: string, content: string}>
+     */
+    private static function lastMessages(array $messages, int $count): array
+    {
+        $recent = array_slice($messages, -$count);
+
+        while ($recent !== [] && $recent[0]['role'] !== 'user') {
+            array_shift($recent);
+        }
+
+        return $recent;
+    }
+
+    /**
+     * The products the reviewer needs: those in the draft order, and those the buyer's latest words point to.
+     *
+     * @param  array{order: array{items: list<array{productId: int}>}|null, unmatched: list<string>}  $draft
+     * @return \Illuminate\Support\Collection<int, Product>
+     */
+    private function relevantProducts(ChatConversation $conversation, array $draft): \Illuminate\Support\Collection
+    {
+        // Look-alikes only for names that matched nothing (or, with no items at all, for what the buyer wrote): the
+        // fewer products, the cheaper the review.
+        $lookFor = $draft['unmatched'] !== [] ? implode(' ', $draft['unmatched'])
+            : (($draft['order']['items'] ?? []) === [] ? $this->latestBuyerText($conversation) : '');
+        $words = collect(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($lookFor)) ?: [])
+            ->filter(fn (string $word): bool => mb_strlen($word) >= 4)
+            ->map(fn (string $word): string => mb_substr($word, 0, 4));
+
+        return Product::query()->where('is_active', true)->with('variants')->get()
+            ->filter(fn (Product $product): bool => in_array($product->id, array_column($draft['order']['items'] ?? [], 'productId'), true)
+                || $words->contains(fn (string $stem): bool => str_contains(mb_strtolower($product->name), $stem)))
+            ->take(20)
+            ->values();
+    }
+
+    /**
+     * A finished order's reply always tells the buyer what to pay: the total is added when the reply does not say it.
+     *
+     * @param  array{reply: string|null, order: array{items: list<array{productId: int, quantity: int}>, delivery: string|null}|null}  $draft
+     */
+    private function withTotal(array $draft, Shop $shop, string $language): ?string
+    {
+        $total = $draft['order'] !== null ? $this->check->total($draft['order'], $shop) : null;
+
+        if ($total === null || OrderCheck::amounts((string) $draft['reply']) !== []) {
+            return $draft['reply'];
+        }
+
+        return trim(($draft['reply'] ?? '')."\n".__('Total to pay: :total', ['total' => Money::format($total, $language)], $language));
+    }
+
+    /**
+     * The order as Claude understood it, in the chat's "extracted" shape. Only products of this shop are kept; names
+     * that match none are collected in $unmatched.
+     *
+     * @param  list<string>  $unmatched
+     * @return array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}|null
+     */
+    private function order(mixed $order, array &$unmatched = []): ?array
     {
         if (! is_array($order) || ! is_array($order['items'] ?? null)) {
             return null;
         }
 
-        $ids = array_values(array_filter(array_map(fn (mixed $item): mixed => is_array($item) ? ($item['productId'] ?? null) : null, $order['items']), 'is_int'));
-        $products = Product::query()->whereIn('id', $ids)->pluck('name', 'id');
         $items = [];
 
         foreach ($order['items'] as $item) {
-            if (is_array($item) && is_int($item['productId'] ?? null) && $products->has($item['productId'])) {
+            $product = is_array($item) && is_string($item['product'] ?? null) ? $this->productNamed($item['product']) : null;
+
+            if ($product === null && is_array($item) && is_string($item['product'] ?? null) && trim($item['product']) !== '') {
+                $unmatched[] = trim($item['product']);
+            }
+
+            if ($product !== null) {
                 $items[] = [
-                    'productId' => $item['productId'],
-                    'name' => (string) $products[$item['productId']],
+                    'productId' => $product->id,
+                    'name' => $product->name,
                     'size' => self::text($item['size'] ?? null),
                     'color' => self::text($item['color'] ?? null),
                     'quantity' => is_int($item['quantity'] ?? null) && $item['quantity'] > 0 ? $item['quantity'] : 1,
@@ -145,9 +401,39 @@ class ClaudeChatAssistant implements ChatAssistant
             'city' => self::text($order['city'] ?? null),
             'address' => self::text($order['address'] ?? null),
             'items' => $items,
+            'delivery' => in_array($order['delivery'] ?? null, $this->deliveryChoices(), true) ? $order['delivery'] : null,
             // Only a way this shop accepts.
             'payment' => in_array($order['payment'] ?? null, $this->acceptedPayments(), true) ? $order['payment'] : null,
         ];
+    }
+
+    /**
+     * The shop's active product Claude named: the exact name first (ignoring case and spaces), else the one product whose
+     * name contains it or is contained in it. Null when it matches nothing or more than one.
+     */
+    private function productNamed(string $name): ?Product
+    {
+        $wanted = self::comparable($name);
+
+        if ($wanted === '') {
+            return null;
+        }
+
+        $this->activeProducts ??= Product::query()->where('is_active', true)->get(['id', 'name']);
+        $exact = $this->activeProducts->first(fn (Product $product): bool => self::comparable($product->name) === $wanted);
+
+        if ($exact !== null) {
+            return $exact;
+        }
+
+        $close = $this->activeProducts->filter(fn (Product $product): bool => str_contains(self::comparable($product->name), $wanted) || str_contains($wanted, self::comparable($product->name)));
+
+        return $close->count() === 1 ? $close->first() : null;
+    }
+
+    private static function comparable(string $name): string
+    {
+        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $name)));
     }
 
     private static function text(mixed $value): ?string
@@ -164,6 +450,7 @@ class ClaudeChatAssistant implements ChatAssistant
     {
         $optionalText = ['anyOf' => [['type' => 'string'], ['type' => 'null']]];
         $payments = $this->acceptedPayments();
+        $deliveries = $this->deliveryChoices();
 
         return [
             'type' => 'object',
@@ -179,21 +466,22 @@ class ClaudeChatAssistant implements ChatAssistant
                             'items' => [
                                 'type' => 'object',
                                 'properties' => [
-                                    'productId' => ['type' => 'integer', 'description' => 'The product\'s # number in the catalog'],
+                                    'product' => ['type' => 'string', 'description' => 'The product\'s name exactly as written in the catalog'],
                                     'size' => $optionalText,
                                     'color' => $optionalText,
                                     'quantity' => ['type' => 'integer'],
                                 ],
-                                'required' => ['productId', 'size', 'color', 'quantity'],
+                                'required' => ['product', 'size', 'color', 'quantity'],
                                 'additionalProperties' => false,
                             ],
                         ],
                         'phone' => $optionalText,
                         'city' => $optionalText,
                         'address' => [...$optionalText, 'description' => 'Street and number, without the city'],
+                        'delivery' => ['anyOf' => [['type' => 'string', 'enum' => $deliveries], ['type' => 'null']], 'description' => 'Courier delivery, or collecting it in person'],
                         'payment' => ['anyOf' => [['type' => 'string', 'enum' => $payments], ['type' => 'null']], 'description' => 'How the buyer chose to pay'],
                     ],
-                    'required' => ['items', 'phone', 'city', 'address', 'payment'],
+                    'required' => ['items', 'phone', 'city', 'address', 'delivery', 'payment'],
                     'additionalProperties' => false,
                 ],
             ],
@@ -205,7 +493,10 @@ class ClaudeChatAssistant implements ChatAssistant
     /**
      * The rules and the shop's facts. Kept identical between messages of a chat so it is cached.
      */
-    private function instructions(Shop $shop): string
+    /**
+     * @param  \Illuminate\Support\Collection<int, Product>|null  $products  Only these in the catalog (the reviewer); null: the whole catalog
+     */
+    private function instructions(Shop $shop, ?\Illuminate\Support\Collection $products = null): string
     {
         [$firstOption, $secondOption] = $shop->optionLabels('en');
         $deliveryFee = isset($shop->settings['delivery_fee']) ? Money::format((int) $shop->settings['delivery_fee'], 'en') : null;
@@ -215,17 +506,17 @@ class ClaudeChatAssistant implements ChatAssistant
 
             What you do:
             - Answer questions about the products, prices, availability, {$firstOption} and {$secondOption}, and delivery, using only the shop facts and the catalog below.
-            - Help buyers order: find out the item (with its {$firstOption} and {$secondOption} when the item has them), how many, their phone number, the delivery address with the city, and how they want to pay. Ask only for what is still missing.
-            - Payment: once the rest is known, ask how they want to pay, offering only the ways listed under "Payment" below (if there is only one, just tell them). When they pick one, give its details from that list and the total to pay (the items plus delivery).
+            - Help buyers order: find out the item (with its {$firstOption} and {$secondOption} when the item has them), how many, their phone number, how they get it (courier delivery, or collecting it themselves when the shop offers that below), the delivery address with the city (courier delivery only), and how they want to pay. Ask only for what is still missing.
+            - Payment: once the rest is known, ask how they want to pay, offering only the ways listed under "Payment" below (if there is only one, just tell them). When they pick one, give its details from that list and the total to pay: the items plus the courier delivery fee, which every courier delivery pays; a buyer who collects the order pays no delivery fee.
 
             Hand the chat to a person (the "handoff" field) when:
-            - "order_ready": the item, its options, the phone number, the address and the way to pay are all known. A person confirms every order, so never confirm it yourself or write that it is confirmed or accepted (in Georgian: never "ვადასტურებთ" or "მიღებულია"); in "reply", sum up the order and its total in one or two lines, then the payment details for the way they chose, and stop there (the app adds the line about the team confirming).
+            - "order_ready": the item, its options, the phone number, how they get it (with the address for courier delivery) and the way to pay are all known. A person confirms every order, so never confirm it yourself or write that it is confirmed or accepted (in Georgian: never "ვადასტურებთ" or "მიღებულია"); in "reply", sum up the order and its total in one or two lines, then the payment details for the way they chose, and stop there (the app adds the line about the team confirming).
             - "return": returns, exchanges, complaints, or a wrong or damaged item.
             - "requested": the buyer wants to talk to a person.
             - "unsure": the answer is not in the facts below, or you cannot tell what the buyer wants. Never guess prices, stock, discounts, delivery times, sizes that fit, or shop policies.
             Otherwise use "none". When you hand off, the app adds a line telling the buyer that someone from the team will follow up, so never say that yourself: for "return", "requested" and "unsure" leave "reply" empty unless you are also answering something you do know.
 
-            Always fill "order" with what the buyer wants to buy so far, read from the whole chat: each item by its catalog # number, its {$firstOption} (as "size") and {$secondOption} (as "color") written exactly as in the catalog, and the quantity; then the phone number, the city and the street address as the buyer wrote them, and the way they chose to pay ("payment"). Use null (or no items) for what is not known yet. The team sees this as the order card.
+            Always fill "order" with what the buyer wants to buy so far, from the order summary given with the chat and the latest messages: each item by its name exactly as written in the catalog ("product"), its {$firstOption} (as "size") and {$secondOption} (as "color") written exactly as in the catalog, and the quantity; then the phone number, the city and the street address as the buyer wrote them, how they get it ("delivery": courier or pickup), and the way they chose to pay ("payment"). Use null (or no items) for what is not known yet. The team sees this as the order card.
 
             Stay on the shop's business:
             - Only talk about this shop: its products, prices, stock, sizes, orders, delivery and payment. For anything else (general knowledge, homework, translations, writing or code, news, politics, health, other shops, chatting about yourself), do not answer it: say in one short line that you can only help with the shop's products and orders, and offer that help. Use "none" for this, not a handoff.
@@ -234,19 +525,31 @@ class ClaudeChatAssistant implements ChatAssistant
             How you write:
             - In the language of the buyer's latest message (English, Russian, Georgian…), in Georgian letters when they write Georgian, even in Latin letters. Short and friendly, like a shop assistant in DMs: one to three short sentences, plain text, no markdown, at most one emoji.
             - Do not introduce yourself and do not greet again once the shop has already written in the chat.
-            - Call products by their names. In a reply that is not in Georgian, translate the name naturally (never spell Georgian words in other letters). The # numbers in the catalog are for the "order" field only: never write them to the buyer.
+            - Call products by their names. In a reply that is not in Georgian, translate the name naturally (never spell Georgian words in other letters).
             - Messages in square brackets describe what the buyer sent (photos, shared posts, story replies) and which product the app recognised in them.
 
             Shop facts:
             - Prices are in Georgian lari (₾).
-            - Delivery: {$this->deliveryLine($deliveryFee)}
+            {$this->deliveryLines($shop, $deliveryFee)}
 
             Payment (the only ways this shop accepts; "payment" value in brackets):
             {$this->paymentLines($shop)}
 
             Catalog (only these products exist; "sold out" means it cannot be ordered now):
-            {$this->catalog($firstOption, $secondOption)}
+            {$this->catalog($firstOption, $secondOption, $products)}
             PROMPT;
+    }
+
+    /**
+     * How a buyer can get the order ("delivery" values the assistant may record).
+     *
+     * @return list<string>
+     */
+    private function deliveryChoices(): array
+    {
+        $shop = $this->currentShop->get();
+
+        return $shop !== null && $this->offersPickup($shop) ? ['courier', 'pickup'] : ['courier'];
     }
 
     /**
@@ -271,27 +574,50 @@ class ClaudeChatAssistant implements ChatAssistant
             PaymentType::BankTransfer => '- Bank transfer (in Georgian: საბანკო გადარიცხვა) [bank_transfer]: '.($details !== null
                 ? "give these accounts exactly as written, and ask them to send a screenshot of the transfer:\n".preg_replace('/^/m', '    ', $details)
                 : 'the team sends the bank details when confirming the order.'),
-            PaymentType::Cod => '- Cash to the courier on delivery (in Georgian: კურიერთან ნაღდი ანგარიშსწორება) [cod]: they pay the courier when the order arrives; tell them the amount to have ready.',
+            PaymentType::Cod => '- Cash to the courier on delivery (in Georgian: კურიერთან ნაღდი ანგარიშსწორება) [cod]: courier delivery only; they pay the courier when the order arrives; tell them the amount to have ready (delivery fee included).',
             PaymentType::PrepaidLink => '- Online payment (in Georgian: ონლაინ გადახდა) [prepaid_link]: '.($link !== null
                 ? "they pay on this page: {$link}"
                 : 'the team sends a payment link when confirming the order.'),
-            PaymentType::Cash => '- Cash at pickup (in Georgian: ნაღდი ადგილზე გატანისას) [cash]: they pay when they collect the order'.($shop->address !== null ? " at {$shop->address}".($shop->city !== null ? ", {$shop->city}" : '') : '').'.',
+            PaymentType::Cash => '- Cash at pickup (in Georgian: ნაღდი ადგილზე გატანისას) [cash]: only for buyers who collect the order themselves; they pay when they collect it'.($shop->address !== null ? " at {$shop->address}".($shop->city !== null ? ", {$shop->city}" : '') : '').'.',
         })->implode("\n");
     }
 
-    private function deliveryLine(?string $fee): string
+    /**
+     * Courier delivery (its fee is added to every courier order) and, when the shop offers it, collecting it in person.
+     */
+    private function deliveryLines(Shop $shop, ?string $fee): string
     {
-        return $fee !== null
-            ? "all over Georgia, {$fee}. The team confirms the delivery day."
-            : 'all over Georgia. The team tells the buyer the delivery price and day.';
+        $lines = [$fee !== null
+            ? "- Courier delivery [courier]: all over Georgia; the delivery fee is {$fee} and is added to every courier order. The team confirms the delivery day."
+            : '- Courier delivery [courier]: all over Georgia; the team tells the buyer the delivery fee and day.'];
+
+        if ($this->offersPickup($shop)) {
+            $place = $shop->address !== null ? ' at '.$shop->address.($shop->city !== null ? ", {$shop->city}" : '') : '';
+            $lines[] = "- Collect it in person [pickup]{$place}: no delivery fee and no address needed.";
+        } else {
+            $lines[] = '- Collecting in person is not offered: every order goes by courier.';
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * A shop that takes cash at pickup lets buyers collect their order.
+     */
+    private function offersPickup(Shop $shop): bool
+    {
+        return in_array(PaymentType::Cash, $shop->paymentMethods(), true);
     }
 
     /**
      * One line per active product: price, and which options are in stock.
      */
-    private function catalog(string $firstOption, string $secondOption): string
+    /**
+     * @param  \Illuminate\Support\Collection<int, Product>|null  $products
+     */
+    private function catalog(string $firstOption, string $secondOption, ?\Illuminate\Support\Collection $products = null): string
     {
-        $products = Product::query()->where('is_active', true)->with('variants')->latest('id')->limit(self::MAX_PRODUCTS)->get();
+        $products ??= Product::query()->where('is_active', true)->with('variants')->latest('id')->limit(self::MAX_PRODUCTS)->get();
 
         if ($products->isEmpty()) {
             return '(the catalog is empty)';
@@ -308,7 +634,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 return $options === [] ? $availability : implode(', ', $options).": {$availability}";
             });
 
-            return "- #{$product->id} {$product->name}: ".Money::format($product->sell_price, 'en').' — '.$variants->implode('; ');
+            return "- {$product->name}: ".Money::format($product->sell_price, 'en').' — '.$variants->implode('; ');
         })->implode("\n");
     }
 
@@ -319,7 +645,9 @@ class ClaudeChatAssistant implements ChatAssistant
      */
     private function transcript(ChatConversation $conversation): array
     {
-        $messages = $conversation->currentMessages();
+        // Only the latest messages: what was settled earlier comes as the order summary (see orderSoFar), so every reply
+        // costs about the same however long the chat grows.
+        $messages = array_slice($conversation->currentMessages(), -self::RECENT_MESSAGES);
         $productNames = Product::query()
             ->whereIn('id', collect($messages)->pluck('productIds')->flatten()->filter()->unique()->all())
             ->pluck('name', 'id');
@@ -362,6 +690,35 @@ class ClaudeChatAssistant implements ChatAssistant
         }
 
         return $transcript;
+    }
+
+    /**
+     * What the assistant already worked out about the order (it updates this on every reply), as a few lines; null while
+     * nothing is known. This is Claude's memory of the chat beyond the latest messages.
+     */
+    private function orderSoFar(ChatConversation $conversation): ?string
+    {
+        $extracted = $conversation->extracted ?? [];
+
+        if (($extracted['source'] ?? null) !== 'assistant') {
+            return null;
+        }
+
+        $items = array_map(fn (array $item): string => $item['name']
+            .($item['size'] !== null ? ", size {$item['size']}" : '')
+            .($item['color'] !== null ? ", color {$item['color']}" : '')
+            ." × {$item['quantity']}", array_values(array_filter($extracted['items'], fn (array $item): bool => $item['productId'] !== null)));
+
+        $lines = array_filter([
+            $items !== [] ? '- items: '.implode('; ', $items) : null,
+            ($extracted['phone'] ?? null) !== null ? '- phone: '.$extracted['phone'] : null,
+            ($extracted['city'] ?? null) !== null ? '- city: '.$extracted['city'] : null,
+            ($extracted['address'] ?? null) !== null ? '- address: '.$extracted['address'] : null,
+            ($extracted['delivery'] ?? null) !== null ? '- delivery: '.$extracted['delivery'] : null,
+            ($extracted['payment'] ?? null) !== null ? '- payment: '.$extracted['payment'] : null,
+        ]);
+
+        return $lines === [] ? null : implode("\n", $lines);
     }
 
     /**

@@ -33,6 +33,9 @@ return [
         /* Claude answers buyers when ANTHROPIC_API_KEY is set; without it the rule-based assistant does. */
         'model' => env('ASSISTANT_MODEL', 'claude-haiku-5-5'),
 
+        /* Checks a finished order only when the free checks in code find a problem (wrong product, size, stock or total). */
+        'review_model' => env('ASSISTANT_REVIEW_MODEL', 'claude-sonnet-5-5'),
+
         /* ffmpeg, to look at a few frames of videos buyers send (screen recordings, shared reels). Without it videos are only kept. */
         'ffmpeg' => env('FFMPEG_BINARY', 'ffmpeg'),
     ],

@@ -70,3 +70,19 @@ it('starts an order made from a chat with the way the buyer chose to pay', funct
         ->where('draft.paymentType', 'bank_transfer')
         ->where('draft.items.0.name', 'შავი საღამოს კაბა'));
 });
+
+it('starts a pickup order from a chat without a courier, delivery fee or address', function () {
+    [$owner, $shop] = ownerWithShop();
+    $shop->update(['settings' => ['delivery_fee' => 600]]);
+    $chat = inShop($shop, fn () => ChatConversation::factory()->create(['shop_id' => $shop->id, 'extracted' => [
+        'phone' => '+995592159966', 'city' => 'თბილისი', 'address' => 'ჭავჭავაძის 1', 'items' => [],
+        'delivery' => 'pickup', 'payment' => 'cash', 'source' => 'assistant',
+    ]]));
+
+    $this->actingAs($owner)->get('/orders/new?chat='.$chat->id)->assertInertia(fn (Assert $page) => $page
+        ->where('draft.paymentType', 'cash')
+        ->where('draft.deliveryFee', '0')
+        ->where('draft.courier', null)
+        ->where('draft.address', '')
+        ->where('draft.note', 'The buyer collects it in person.'));
+});

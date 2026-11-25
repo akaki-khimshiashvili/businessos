@@ -12,7 +12,7 @@ final readonly class AssistantDecision
 {
     /**
      * @param  string|null  $tag  What the reply is for (e.g. "which_item"), remembered on the message so it is not asked twice
-     * @param  array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, payment: string|null}|null  $order  The order as the assistant understood it; replaces what the chat analyzer guessed
+     * @param  array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}|null  $order  The order as the assistant understood it; replaces what the chat analyzer guessed
      */
     public function __construct(public ?string $reply, public ?HandoffReason $handoff = null, public ?string $tag = null, public ?array $order = null) {}
 

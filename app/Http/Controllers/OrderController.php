@@ -282,6 +282,8 @@ class OrderController extends Controller
 
         $customer = $chat->customer;
         $draft = $this->blankDraft($customer);
+        // Collected in person: no courier, no delivery fee (every courier delivery pays it), no address.
+        $pickup = ($extracted['delivery'] ?? null) === 'pickup';
 
         return [
             ...$draft,
@@ -297,8 +299,9 @@ class OrderController extends Controller
             'items' => $items,
             // How the buyer told the AI assistant they will pay.
             'paymentType' => PaymentType::tryFrom((string) ($extracted['payment'] ?? ''))->value ?? $draft['paymentType'],
-            'city' => $extracted['city'] ?? $customer->city ?? '',
-            'address' => $extracted['address'] ?? $customer->address ?? '',
+            'city' => $pickup ? '' : ($extracted['city'] ?? $customer->city ?? ''),
+            'address' => $pickup ? '' : ($extracted['address'] ?? $customer->address ?? ''),
+            ...($pickup ? ['courier' => null, 'deliveryFee' => '0', 'note' => __('The buyer collects it in person.')] : []),
         ];
     }
 

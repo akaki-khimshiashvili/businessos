@@ -992,5 +992,9 @@
     "Online payment": "ონლაინ გადახდა",
     "Cash at pickup": "ნაღდი ადგილზე გატანისას",
     "Online payment link": "ონლაინ გადახდის ბმული",
-    "Optional. Without it, the team sends buyers a payment link when confirming the order.": "არასავალდებულო. მის გარეშე გუნდი მყიდველს გადახდის ბმულს შეკვეთის დადასტურებისას გაუგზავნის."
+    "Optional. Without it, the team sends buyers a payment link when confirming the order.": "არასავალდებულო. მის გარეშე გუნდი მყიდველს გადახდის ბმულს შეკვეთის დადასტურებისას გაუგზავნის.",
+    "The buyer collects it in person.": "მყიდველი შეკვეთას თავად გაიტანს.",
+    "Buyers can also collect their order in person, without the delivery fee. Every courier delivery pays it.": "მყიდველს შეკვეთის თავად გატანაც შეუძლია, მიტანის საფასურის გარეშე. კურიერით მიტანისას საფასური ყოველთვის ემატება.",
+    "Every order goes by courier and pays the delivery fee. Tick “Cash at pickup” to let buyers collect it in person.": "ყველა შეკვეთა კურიერით იგზავნება და მიტანის საფასური ემატება. მონიშნეთ „ნაღდი ადგილზე გატანისას“, რომ მყიდველმა შეკვეთა თავად გაიტანოს.",
+    "Total to pay: :total": "გადასახდელი ჯამი: :total"
 }
