@@ -9,7 +9,8 @@ use Illuminate\Support\Carbon;
  * Reads Meta's webhooks into messages. Messenger ("page") and Instagram ("instagram") share the shapes:
  *
  * - Direct messages: entry[].messaging[] { sender, recipient, timestamp, message { mid, text, is_echo, attachments, reply_to }, referral }
- *   with photos, videos, voice notes, files and stickers; replies to and mentions in stories; shared posts and reels;
+ *   with photos, videos, voice notes, files and stickers; replies to and mentions in stories; shared posts and reels
+ *   (Instagram "share" / "ig_post" / "ig_reel", Messenger "fallback" links);
  *   and the ad or post a conversation started from.
  * - Comments under posts: entry[].changes[] — Instagram field "comments", Facebook field "feed" (item "comment", verb "add").
  *
@@ -150,13 +151,22 @@ class MetaWebhookParser
                     $media[] = ['type' => in_array($type, ['animated_image', 'sticker'], true) ? 'sticker' : $type, 'url' => $url];
                 }
             } elseif (in_array($type, ['share', 'ig_post', 'ig_reel', 'reel'], true)) {
-                // A post or reel shared into the chat: its picture also helps find the product.
+                // A post or reel shared into the chat: its picture (a reel's frames) and caption help find the product.
+                $mediaId = $payload['reel_video_id'] ?? $payload['ig_post_media_id'] ?? null;
                 $context = [
                     'kind' => in_array($type, ['ig_reel', 'reel'], true) ? 'reel_share' : 'post_share',
                     'url' => $url,
                     'title' => $payload['title'] ?? null,
-                    'mediaId' => isset($payload['reel_video_id']) ? (string) $payload['reel_video_id'] : null,
+                    'mediaId' => is_scalar($mediaId) ? (string) $mediaId : null,
                 ];
+            } elseif ($type === 'fallback') {
+                // Messenger: a post or link shared into the chat comes as its link and title (the post's text).
+                $link = $url ?? (is_string($attachment['url'] ?? null) ? $attachment['url'] : null);
+                $title = $payload['title'] ?? $attachment['title'] ?? null;
+
+                if ($link !== null || $title !== null) {
+                    $context ??= ['kind' => 'post_share', 'url' => null, 'permalink' => $link, 'title' => $title];
+                }
             } elseif ($type === 'story_mention') {
                 $context = ['kind' => 'story_mention', 'url' => $url];
             }

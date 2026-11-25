@@ -21,7 +21,8 @@ use Illuminate\Support\Str;
  * A person answering takes the chat over from the assistant.
  *
  * A buyer who only commented under a post (no direct message in the last 24 hours) is answered with Meta's private reply
- * to that comment. Any answered comment also gets a short public reply ("we sent you a message").
+ * to that comment. Any answered comment also gets a short public reply ("we sent you a message"). Only people do this:
+ * the assistant answers direct messages only.
  */
 class ChannelReplySender
 {
@@ -52,7 +53,8 @@ class ChannelReplySender
         // Meta may echo the message back before the send call returns: this is how the echo is recognised as ours.
         Cache::put(self::sentKey($conversation->id, $text), true, now()->addMinutes(5));
 
-        $comment = $conversation->answerableComment();
+        // The assistant only talks in direct messages: answering comments (privately or publicly) is left to people.
+        $comment = $byAssistant ? null : $conversation->answerableComment();
         $viaComment = ! $conversation->dmWindowOpen() && $comment !== null;
         $recipientId = null;
 
@@ -113,8 +115,9 @@ class ChannelReplySender
                 $conversation->external_thread_id = $recipientId;
             }
 
-            // A person answering while the assistant is on: it steps back for this chat.
-            if (! $byAssistant && $conversation->isAnsweredByAi() && $conversation->shop?->aiRepliesEnabled() === true) {
+            // A person answering while the assistant is on (or a comment left for the team): it steps back for this chat.
+            if (! $byAssistant && ($conversation->isAnsweredByAi() || $conversation->handoff_reason === HandoffReason::Comment)
+                && $conversation->shop?->aiRepliesEnabled() === true) {
                 $conversation->handOff(HandoffReason::TakenOver);
             }
 

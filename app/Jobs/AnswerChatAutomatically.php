@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * The AI assistant answers a buyer in an imported chat.
+ * The AI assistant answers a buyer's direct messages in an imported chat (never comments under posts).
  *
  * Queued a few seconds after the buyer writes, once per chat: messages that arrive meanwhile are answered together.
  * Before answering it checks the chat is still the assistant's (the owner may have turned it off, someone may have
@@ -86,11 +86,12 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
     }
 
     /**
-     * Still open, still with the assistant, the owner still has it on, and the buyer is waiting for an answer.
+     * Still open, still with the assistant, the owner still has it on, and the buyer's last direct message is waiting
+     * for an answer (comments under posts are for the team, so they do not count).
      */
     private function isAssistantsTurn(ChatConversation $conversation, Shop $shop): bool
     {
-        $last = $conversation->messages[array_key_last($conversation->messages) ?? 0] ?? null;
+        $last = collect($conversation->messages)->reject(fn (array $message): bool => ($message['comment'] ?? false) === true)->last();
 
         return $shop->aiRepliesEnabled()
             && $conversation->status === ChatStatus::Open

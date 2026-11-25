@@ -4,6 +4,7 @@ namespace App\Services\Channels;
 
 use App\Models\ChannelConnection;
 use App\Services\Catalog\ProductPhotoMatcher;
+use App\Services\Catalog\VideoFrames;
 use App\Services\Chat\ChatAnalyzer;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -12,6 +13,7 @@ use Illuminate\Support\Str;
  * Everything around an imported message, before it is saved (network calls, so outside any transaction):
  *
  * - photos, videos, voice notes and files are downloaded into the shop's private storage (Meta's links expire);
+ * - photos, screenshots and the first seconds of videos and shared reels are compared with the product photos;
  * - a story, shared post, reel, ad or the post a comment is under gets its caption, link and picture;
  * - the product it is about is worked out: from the photo (fingerprint match) or from the post's caption.
  *
@@ -25,7 +27,7 @@ class MessageEnricher
         'audio/ogg' => 'ogg', 'application/pdf' => 'pdf',
     ];
 
-    public function __construct(private MetaClient $meta, private ProductPhotoMatcher $photos, private ChatAnalyzer $analyzer) {}
+    public function __construct(private MetaClient $meta, private ProductPhotoMatcher $photos, private ChatAnalyzer $analyzer, private VideoFrames $videos) {}
 
     /**
      * @return array{media: list<array{id: string, type: string, path: string|null, mime: string|null}>, context: array<string, mixed>|null, productIds: list<int>, matchedBy: string|null}
@@ -41,6 +43,9 @@ class MessageEnricher
 
             if ($file !== null && in_array($item['type'], ['image', 'sticker'], true)) {
                 $pictures[] = $file['bytes'];
+            } elseif ($file !== null && $item['type'] === 'video') {
+                // A screen recording of a post, or a video of the item: look at its first seconds.
+                array_push($pictures, ...$this->videos->of($file['bytes']));
             }
         }
 
@@ -60,19 +65,35 @@ class MessageEnricher
     private function context(ChannelConnection $connection, array $context, array &$pictures): array
     {
         $info = $connection->is_demo ? null : $this->meta->postInfo($connection, $context['mediaId'] ?? null, $context['postId'] ?? null);
-        $imageUrl = $context['url'] ?? $info['imageUrl'] ?? null;
-        $file = is_string($imageUrl) ? $this->fetch($connection, $imageUrl) : null;
+        $file = is_string($context['url'] ?? null) ? $this->fetch($connection, $context['url']) : null;
 
-        if ($file !== null && str_starts_with($file['mime'], 'image/')) {
+        // A shared reel links to its video: its frames are what it shows, and the first one stands for it in the chat.
+        if ($file !== null && str_starts_with($file['mime'], 'video/')) {
+            $frames = $this->videos->of($file['bytes']);
+            array_push($pictures, ...$frames);
+            $file = $frames === [] ? null : ['bytes' => $frames[0], 'mime' => 'image/jpeg'];
+        } elseif ($file !== null && str_starts_with($file['mime'], 'image/')) {
             $pictures[] = $file['bytes'];
+        } else {
+            $file = null;
+        }
+
+        // No picture from the link (gone, or a page): the post's own picture or thumbnail, when Meta shares it.
+        if ($file === null && is_string($info['imageUrl'] ?? null)) {
+            $file = $this->fetch($connection, $info['imageUrl']);
+            $file = $file !== null && str_starts_with($file['mime'], 'image/') ? $file : null;
+
+            if ($file !== null) {
+                $pictures[] = $file['bytes'];
+            }
         }
 
         return array_filter([
             'kind' => $context['kind'],
             'title' => $context['title'] ?? null,
             'caption' => isset($info['caption']) ? mb_strimwidth((string) $info['caption'], 0, 600, '…') : ($context['caption'] ?? null),
-            'permalink' => $info['permalink'] ?? null,
-            'imagePath' => $file !== null && str_starts_with($file['mime'], 'image/') ? $this->store($connection, $file)['path'] : null,
+            'permalink' => $info['permalink'] ?? $context['permalink'] ?? null,
+            'imagePath' => $file !== null ? $this->store($connection, $file)['path'] : null,
             'mediaId' => $context['mediaId'] ?? null,
             'postId' => $context['postId'] ?? null,
         ], fn (mixed $value): bool => $value !== null);

@@ -29,6 +29,9 @@ return [
     'assistant' => [
         /* Seconds the AI assistant waits before answering, so a burst of messages gets one reply. */
         'reply_delay' => (int) env('ASSISTANT_REPLY_DELAY', 5),
+
+        /* ffmpeg, to look at a few frames of videos buyers send (screen recordings, shared reels). Without it videos are only kept. */
+        'ffmpeg' => env('FFMPEG_BINARY', 'ffmpeg'),
     ],
 
     'stock' => [

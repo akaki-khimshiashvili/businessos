@@ -221,7 +221,7 @@ class ChatInboxController extends Controller
     {
         Gate::authorize('update', $conversation);
 
-        if ($conversation->status === ChatStatus::Open && $conversation->handoff_reason === null) {
+        if ($conversation->status === ChatStatus::Open && in_array($conversation->handoff_reason, [null, HandoffReason::Comment], true)) {
             $conversation->handOff(HandoffReason::TakenOver);
             $conversation->save();
             ChatUpdated::dispatch($conversation->shop_id, $conversation->id);

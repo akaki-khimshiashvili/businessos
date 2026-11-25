@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\User;
+use App\Notifications\NewChatNotification;
 use App\Services\Catalog\ImageFingerprint;
 use App\Services\Catalog\ProductPhotoMatcher;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -199,7 +200,7 @@ it('notes shared posts, story mentions and ads as what the message is about', fu
     'ad' => [['text' => 'გამარჯობა'], ['referral' => ['source' => 'ADS', 'ad_id' => '6045', 'ads_context_data' => ['ad_title' => 'შავი საღამოს კაბა -20%', 'photo_url' => 'https://cdn.example.com/ad.png']]], 'ad'],
 ]);
 
-it('turns an Instagram comment into a chat, answers privately with the post’s product, and replies publicly', function () {
+it('leaves an Instagram comment to the team: the assistant does not answer it, a person answers privately and publicly', function () {
     [$owner, $shop, $connection, $product] = shopWithPhotographedProduct();
     Http::fake([
         'graph.instagram.com/*/me/messages' => Http::response(['recipient_id' => 'igsid-7', 'message_id' => 'm_private']),
@@ -216,19 +217,68 @@ it('turns an Instagram comment into a chat, answers privately with the post’s 
     $chat = inShop($shop, fn () => ChatConversation::sole());
     expect($chat)
         ->buyer_name->toBe('mari.k')
+        ->handoff_reason->toBe(HandoffReason::Comment)
+        ->and($chat->messages)->toHaveCount(1)
         ->and($chat->messages[0])->toMatchArray(['comment' => true, 'text' => 'ფასი?'])
         ->and($chat->messages[0]['context']['permalink'])->toBe('https://instagram.com/p/x')
         ->and($chat->extracted['items'][0]['productId'])->toBe($product->id)
-        // Answered: the comment is no longer waiting.
-        ->and($chat->pending_comment)->toBeNull();
+        ->and($chat->pending_comment['id'])->toBe('c_100');
+    Http::assertNotSent(fn (HttpRequest $request) => $request->method() === 'POST');
+    Notification::assertSentTo($owner, NewChatNotification::class);
 
-    Http::assertSent(fn (HttpRequest $request) => str_ends_with($request->url(), '/me/messages')
-        && $request['recipient'] === ['comment_id' => 'c_100'] && str_contains($request['message']['text'], '120'));
+    // A person answers: privately to the comment, and a short public note under it.
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'კაბა 120 ლარია'])->assertSessionHasNoErrors();
+
+    Http::assertSent(fn (HttpRequest $request) => str_ends_with($request->url(), '/me/messages') && $request['recipient'] === ['comment_id' => 'c_100']);
     Http::assertSent(fn (HttpRequest $request) => str_ends_with($request->url(), '/c_100/replies') && $request['message'] === 'მოგწერეთ პირადში 💌');
+    expect(inShop($shop, fn () => ChatConversation::sole()))
+        ->pending_comment->toBeNull()
+        ->handoff_reason->toBe(HandoffReason::TakenOver);
 });
 
-it('answers a Facebook comment privately and keeps the person in one chat when they then write in Messenger', function () {
-    [, $shop, $connection] = shopWithPhotographedProduct(ChannelProviderState::Facebook);
+it('gives a commenter back to the assistant once they write a direct message', function () {
+    [, $shop, $connection] = shopWithPhotographedProduct();
+    Http::fake([
+        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.instagram.com/*' => Http::response([]),
+    ]);
+
+    ProcessMetaWebhook::dispatchSync(['object' => 'instagram', 'entry' => [['id' => $connection->external_id, 'changes' => [[
+        'field' => 'comments',
+        'value' => ['id' => 'c_5', 'text' => 'ფასი?', 'from' => ['id' => 'igsid-1', 'username' => 'nino'], 'media' => ['id' => 'media_1']],
+    ]]]]]);
+    expect(sentTexts())->toBe([]);
+
+    dm($connection, ['text' => 'შავი საღამოს კაბა რა ღირს?']);
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->isAnsweredByAi())->toBeTrue()
+        ->and(sentTexts())->toHaveCount(1)
+        ->and(sentTexts()[0])->toContain('120')
+        // The assistant's direct message leaves the comment alone: that stays for the team.
+        ->and($chat->pending_comment['id'])->toBe('c_5');
+    Http::assertNotSent(fn (HttpRequest $request) => str_contains($request->url(), '/replies') || isset($request['recipient']['comment_id']));
+});
+
+it('does not answer a comment from a buyer who is already talking in direct messages', function () {
+    [, $shop, $connection] = shopWithPhotographedProduct();
+    Http::fake([
+        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.instagram.com/*' => Http::response([]),
+    ]);
+
+    dm($connection, ['text' => 'შავი საღამოს კაბა რა ღირს?']);
+    ProcessMetaWebhook::dispatchSync(['object' => 'instagram', 'entry' => [['id' => $connection->external_id, 'changes' => [[
+        'field' => 'comments',
+        'value' => ['id' => 'c_6', 'text' => 'მომწერეთ', 'from' => ['id' => 'igsid-1', 'username' => 'nino'], 'media' => ['id' => 'media_1']],
+    ]]]]]);
+
+    expect(sentTexts())->toHaveCount(1)
+        ->and(inShop($shop, fn () => ChatConversation::sole()->isAnsweredByAi()))->toBeTrue();
+});
+
+it('keeps a Facebook commenter in one chat when a person answers privately and they then write in Messenger', function () {
+    [$owner, $shop, $connection] = shopWithPhotographedProduct(ChannelProviderState::Facebook);
     Http::fake([
         'graph.facebook.com/*/'.$connection->external_id.'/messages' => Http::response(['recipient_id' => 'psid-42', 'message_id' => 'm_private']),
         'graph.facebook.com/*/c_200/comments' => Http::response(['id' => 'reply_2']),
@@ -239,7 +289,10 @@ it('answers a Facebook comment privately and keeps the person in one chat when t
         'field' => 'feed',
         'value' => ['item' => 'comment', 'verb' => 'add', 'comment_id' => 'c_200', 'post_id' => 'p_1', 'message' => 'რა ღირს?', 'from' => ['id' => 'fb-user-9', 'name' => 'მარიამ ლომიძე'], 'created_time' => now()->timestamp],
     ]]]]]);
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->external_thread_id)->toBe('fb-user-9');
 
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'კაბა 120 ლარია'])->assertSessionHasNoErrors();
     expect(inShop($shop, fn () => ChatConversation::sole()->external_thread_id))->toBe('psid-42');
 
     dm($connection, ['text' => 'M ზომა გაქვთ?'], buyer: 'psid-42');
@@ -291,4 +344,158 @@ it('shows chat photos only to the shop they belong to', function () {
     [$stranger] = ownerWithShop();
     $this->actingAs($stranger)->get($url)->assertNotFound();
     $this->actingAs($owner)->get("/inbox/{$chat->id}/media/{$mediaId}")->assertForbidden();
+});
+
+/**
+ * A phone screenshot of a feed post: app chrome around the product photo, which sits above the middle of the screen.
+ */
+function screenshotOf(string $photo): string
+{
+    $screen = imagecreatetruecolor(540, 1170);
+    imagefill($screen, 0, 0, imagecolorallocate($screen, 255, 255, 255));
+    $dark = imagecolorallocate($screen, 30, 30, 30);
+    imagefilledrectangle($screen, 20, 40, 300, 70, $dark);
+    imagefilledellipse($screen, 40, 130, 44, 44, $dark);
+    imagefilledrectangle($screen, 75, 120, 220, 140, $dark);
+    $post = imagecreatefromstring($photo);
+    imagecopyresampled($screen, $post, 0, 170, 0, 0, 540, 540, imagesx($post), imagesy($post));
+
+    foreach ([480, 300, 420, 250, 390, 330] as $line => $length) {
+        imagefilledrectangle($screen, 20, 760 + $line * 40, 20 + $length, 775 + $line * 40, $dark);
+    }
+
+    ob_start();
+    imagejpeg($screen, null, 75);
+
+    return (string) ob_get_clean();
+}
+
+function hasFfmpeg(): bool
+{
+    exec(escapeshellarg((string) config('businessos.assistant.ffmpeg')).' -version', $output, $code);
+
+    return $code === 0;
+}
+
+/**
+ * A few seconds of video showing the picture (needs ffmpeg).
+ */
+function videoOf(string $photo): string
+{
+    $directory = storage_path('framework/testing/video-'.fake()->uuid());
+    mkdir($directory, 0777, true);
+    file_put_contents($directory.'/frame.png', $photo);
+    exec(escapeshellarg((string) config('businessos.assistant.ffmpeg')).' -hide_banner -loglevel error -y -loop 1 -i '
+        .escapeshellarg($directory.'/frame.png').' -t 3 -r 10 -pix_fmt yuv420p -vf scale=480:480 '.escapeshellarg($directory.'/clip.mp4'));
+    $bytes = (string) file_get_contents($directory.'/clip.mp4');
+    array_map('unlink', glob($directory.'/*'));
+    rmdir($directory);
+
+    return $bytes;
+}
+
+it('recognises the product in a screenshot of a post', function () {
+    [, $shop, $connection, $product] = shopWithPhotographedProduct();
+    Http::fake([
+        'cdn.example.com/*' => Http::response(screenshotOf(pictureBytes(1)), 200, ['Content-Type' => 'image/jpeg']),
+        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.instagram.com/*' => Http::response([]),
+    ]);
+
+    dm($connection, ['text' => 'ეს გაქვთ?', 'attachments' => [['type' => 'image', 'payload' => ['url' => 'https://cdn.example.com/screen.jpg']]]]);
+
+    expect(inShop($shop, fn () => ChatConversation::sole()->extracted['items'][0]['productId']))->toBe($product->id)
+        ->and(sentTexts()[0])->toContain('შავი საღამოს კაბა');
+});
+
+it('does not mistake a screenshot of something else for a product', function () {
+    [, $shop, $connection] = shopWithPhotographedProduct();
+    Http::fake([
+        'cdn.example.com/*' => Http::response(screenshotOf(pictureBytes(77)), 200, ['Content-Type' => 'image/jpeg']),
+        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.instagram.com/*' => Http::response([]),
+    ]);
+
+    dm($connection, ['attachments' => [['type' => 'image', 'payload' => ['url' => 'https://cdn.example.com/screen.jpg']]]]);
+
+    expect(inShop($shop, fn () => ChatConversation::sole()->extracted['items']))->toBe([]);
+});
+
+it('recognises the product in a video the buyer sends', function () {
+    [, $shop, $connection, $product] = shopWithPhotographedProduct();
+    Http::fake([
+        'cdn.example.com/*' => Http::response(videoOf(pictureBytes(1)), 200, ['Content-Type' => 'video/mp4']),
+        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.instagram.com/*' => Http::response([]),
+    ]);
+
+    dm($connection, ['attachments' => [['type' => 'video', 'payload' => ['url' => 'https://cdn.example.com/clip.mp4']]]]);
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->messages[0]['media'][0]['type'])->toBe('video')
+        ->and($chat->extracted['items'][0]['productId'])->toBe($product->id)
+        ->and(sentTexts()[0])->toContain('120');
+})->skip(fn () => ! hasFfmpeg(), 'ffmpeg is not installed');
+
+it('recognises the product in a shared reel from its video, and keeps a frame as its picture', function () {
+    [, $shop, $connection, $product] = shopWithPhotographedProduct();
+    Http::fake([
+        'cdn.example.com/*' => Http::response(videoOf(pictureBytes(1)), 200, ['Content-Type' => 'video/mp4']),
+        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.instagram.com/*' => Http::response([]),
+    ]);
+
+    dm($connection, ['attachments' => [['type' => 'ig_reel', 'payload' => ['url' => 'https://cdn.example.com/reel.mp4', 'reel_video_id' => '1799', 'title' => 'ახალი სეზონი']]]]);
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->messages[0]['context'])->toMatchArray(['kind' => 'reel_share', 'mediaId' => '1799'])
+        ->and(Storage::exists($chat->messages[0]['context']['imagePath']))->toBeTrue()
+        ->and($chat->extracted['items'][0]['productId'])->toBe($product->id);
+})->skip(fn () => ! hasFfmpeg(), 'ffmpeg is not installed');
+
+it('uses the post’s own thumbnail when a shared reel’s video cannot be downloaded', function () {
+    [, $shop, $connection, $product] = shopWithPhotographedProduct();
+    Http::fake([
+        'cdn.example.com/reel.mp4' => Http::response('', 404),
+        'cdn.example.com/thumb.png' => Http::response(pictureBytes(1), 200, ['Content-Type' => 'image/png']),
+        'graph.instagram.com/*/1799*' => Http::response(['caption' => 'ახალი სეზონი', 'media_type' => 'VIDEO', 'thumbnail_url' => 'https://cdn.example.com/thumb.png', 'permalink' => 'https://instagram.com/reel/x']),
+        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.instagram.com/*' => Http::response([]),
+    ]);
+
+    dm($connection, ['attachments' => [['type' => 'ig_reel', 'payload' => ['url' => 'https://cdn.example.com/reel.mp4', 'reel_video_id' => '1799']]]]);
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->messages[0]['context']['permalink'])->toBe('https://instagram.com/reel/x')
+        ->and($chat->extracted['items'][0]['productId'])->toBe($product->id);
+});
+
+it('reads a shared Instagram post by its id and caption', function () {
+    [, $shop, $connection, $product] = shopWithPhotographedProduct();
+    Http::fake([
+        'cdn.example.com/*' => Http::response(pictureBytes(42), 200, ['Content-Type' => 'image/png']),
+        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.instagram.com/*' => Http::response([]),
+    ]);
+
+    dm($connection, ['attachments' => [['type' => 'ig_post', 'payload' => ['url' => 'https://cdn.example.com/p.png', 'ig_post_media_id' => '1801', 'title' => 'შავი საღამოს კაბა ✨']]]]);
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->messages[0]['context'])->toMatchArray(['kind' => 'post_share', 'mediaId' => '1801'])
+        ->and($chat->messages[0]['matchedBy'])->toBe('post')
+        ->and($chat->extracted['items'][0]['productId'])->toBe($product->id);
+});
+
+it('reads a post shared into Messenger by its text', function () {
+    [, $shop, $connection, $product] = shopWithPhotographedProduct(ChannelProviderState::Facebook);
+    Http::fake([
+        'graph.facebook.com/*/'.$connection->external_id.'/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
+    ]);
+
+    dm($connection, ['attachments' => [['type' => 'fallback', 'payload' => ['url' => 'https://www.facebook.com/shop/posts/123', 'title' => 'შავი საღამოს კაბა — ახალი!']]]], buyer: 'psid-1');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->messages[0]['context'])->toMatchArray(['kind' => 'post_share', 'permalink' => 'https://www.facebook.com/shop/posts/123'])
+        ->and($chat->extracted['items'][0]['productId'])->toBe($product->id);
 });

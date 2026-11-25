@@ -170,10 +170,17 @@ class ChatConversation extends Model
     }
 
     /**
-     * A person takes the chat from the assistant. The first reason sticks (a person answering an "asked for a person" chat keeps that reason).
+     * A person takes the chat from the assistant. The first reason sticks (a person answering an "asked for a person" chat keeps that reason),
+     * except a parked comment, which gives way to whatever happens next.
      */
     public function handOff(HandoffReason $reason): void
     {
+        // A comment parked for the team is not a reason that should stick once someone actually steps in.
+        if ($this->handoff_reason === HandoffReason::Comment && $reason !== HandoffReason::Comment) {
+            $this->handoff_reason = null;
+            $this->handoff_at = null;
+        }
+
         $this->handler = self::HANDLER_PERSON;
         $this->handoff_reason ??= $reason;
         $this->handoff_at ??= now();

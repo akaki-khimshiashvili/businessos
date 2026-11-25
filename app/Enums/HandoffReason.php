@@ -25,6 +25,9 @@ enum HandoffReason: string
     /** The AI's reply could not be delivered. */
     case Failed = 'failed';
 
+    /** A comment under a post: the assistant only answers direct messages, so a person answers it (until the buyer writes in DMs). */
+    case Comment = 'comment';
+
     /**
      * English label for the team (translation key).
      */
@@ -37,6 +40,7 @@ enum HandoffReason: string
             self::Unsure => 'AI was not sure',
             self::TakenOver => 'Taken over',
             self::Failed => 'AI reply failed',
+            self::Comment => 'Comment under a post',
         };
     }
 
@@ -50,7 +54,7 @@ enum HandoffReason: string
             self::OrderReady => 'Thank you! Someone from our team will confirm your order shortly.',
             self::Return => 'I am sorry to hear that. I have passed this to our team, they will help you shortly.',
             self::Unsure => 'Let me pass this to our team so they can answer you properly.',
-            self::TakenOver, self::Failed => null,
+            self::TakenOver, self::Failed, self::Comment => null,
         };
     }
 }
