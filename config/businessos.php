@@ -30,6 +30,9 @@ return [
         /* Seconds the AI assistant waits before answering, so a burst of messages gets one reply. */
         'reply_delay' => (int) env('ASSISTANT_REPLY_DELAY', 5),
 
+        /* Claude answers buyers when ANTHROPIC_API_KEY is set; without it the rule-based assistant does. */
+        'model' => env('ASSISTANT_MODEL', 'claude-haiku-5-5'),
+
         /* ffmpeg, to look at a few frames of videos buyers send (screen recordings, shared reels). Without it videos are only kept. */
         'ffmpeg' => env('FFMPEG_BINARY', 'ffmpeg'),
     ],

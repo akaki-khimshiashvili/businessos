@@ -127,8 +127,8 @@ it('keeps a buyer’s photo, recognises the product in it, and answers with its 
     [$owner, $shop, $connection, $product] = shopWithPhotographedProduct();
     Http::fake([
         'cdn.example.com/*' => Http::response(resent(pictureBytes(1)), 200, ['Content-Type' => 'image/jpeg']),
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
     ]);
 
     dm($connection, ['attachments' => [['type' => 'image', 'payload' => ['url' => 'https://cdn.example.com/photo.jpg']]]]);
@@ -153,8 +153,8 @@ it('asks which item an unrecognised photo shows, then passes the chat to a perso
     [, $shop, $connection] = shopWithPhotographedProduct();
     Http::fake([
         'cdn.example.com/*' => Http::response(pictureBytes(99), 200, ['Content-Type' => 'image/png']),
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
     ]);
 
     dm($connection, ['attachments' => [['type' => 'image', 'payload' => ['url' => 'https://cdn.example.com/a.png']]]]);
@@ -170,8 +170,8 @@ it('understands a reply to a story showing the product', function () {
     [, $shop, $connection, $product] = shopWithPhotographedProduct();
     Http::fake([
         'lookaside.example.com/*' => Http::response(pictureBytes(1), 200, ['Content-Type' => 'image/png']),
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
 
     dm($connection, ['text' => 'ეს რა ღირს?', 'reply_to' => ['story' => ['url' => 'https://lookaside.example.com/story.jpg', 'id' => '1789']]]);
@@ -186,8 +186,8 @@ it('notes shared posts, story mentions and ads as what the message is about', fu
     [, $shop, $connection] = shopWithPhotographedProduct();
     Http::fake([
         'cdn.example.com/*' => Http::response(pictureBytes(1), 200, ['Content-Type' => 'image/png']),
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
 
     dm($connection, $message, event: $event);
@@ -203,9 +203,9 @@ it('notes shared posts, story mentions and ads as what the message is about', fu
 it('leaves an Instagram comment to the team: the assistant does not answer it, a person answers privately and publicly', function () {
     [$owner, $shop, $connection, $product] = shopWithPhotographedProduct();
     Http::fake([
-        'graph.instagram.com/*/me/messages' => Http::response(['recipient_id' => 'igsid-7', 'message_id' => 'm_private']),
-        'graph.instagram.com/*/c_100/replies' => Http::response(['id' => 'reply_1']),
-        'graph.instagram.com/*/media_55*' => Http::response(['caption' => 'შავი საღამოს კაბა ✨ ყველა ზომა', 'permalink' => 'https://instagram.com/p/x', 'media_url' => 'https://cdn.example.com/post.png', 'media_type' => 'IMAGE']),
+        'graph.facebook.com/*/messages' => Http::response(['recipient_id' => 'igsid-7', 'message_id' => 'm_private']),
+        'graph.facebook.com/*/c_100/replies' => Http::response(['id' => 'reply_1']),
+        'graph.facebook.com/*/media_55*' => Http::response(['caption' => 'შავი საღამოს კაბა ✨ ყველა ზომა', 'permalink' => 'https://instagram.com/p/x', 'media_url' => 'https://cdn.example.com/post.png', 'media_type' => 'IMAGE']),
         'cdn.example.com/*' => Http::response(pictureBytes(3), 200, ['Content-Type' => 'image/png']),
     ]);
 
@@ -229,7 +229,7 @@ it('leaves an Instagram comment to the team: the assistant does not answer it, a
     // A person answers: privately to the comment, and a short public note under it.
     $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'კაბა 120 ლარია'])->assertSessionHasNoErrors();
 
-    Http::assertSent(fn (HttpRequest $request) => str_ends_with($request->url(), '/me/messages') && $request['recipient'] === ['comment_id' => 'c_100']);
+    Http::assertSent(fn (HttpRequest $request) => str_ends_with($request->url(), "/{$connection->external_id}/messages") && $request['recipient'] === ['comment_id' => 'c_100']);
     Http::assertSent(fn (HttpRequest $request) => str_ends_with($request->url(), '/c_100/replies') && $request['message'] === 'მოგწერეთ პირადში 💌');
     expect(inShop($shop, fn () => ChatConversation::sole()))
         ->pending_comment->toBeNull()
@@ -239,8 +239,8 @@ it('leaves an Instagram comment to the team: the assistant does not answer it, a
 it('gives a commenter back to the assistant once they write a direct message', function () {
     [, $shop, $connection] = shopWithPhotographedProduct();
     Http::fake([
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
 
     ProcessMetaWebhook::dispatchSync(['object' => 'instagram', 'entry' => [['id' => $connection->external_id, 'changes' => [[
@@ -263,8 +263,8 @@ it('gives a commenter back to the assistant once they write a direct message', f
 it('does not answer a comment from a buyer who is already talking in direct messages', function () {
     [, $shop, $connection] = shopWithPhotographedProduct();
     Http::fake([
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
 
     dm($connection, ['text' => 'შავი საღამოს კაბა რა ღირს?']);
@@ -317,7 +317,7 @@ it('downloads nothing again when Meta delivers the same photo twice', function (
     $shop->update(['settings' => ['ai_replies' => false]]);
     Http::fake([
         'cdn.example.com/*' => Http::response(pictureBytes(1), 200, ['Content-Type' => 'image/png']),
-        'graph.instagram.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+        'graph.facebook.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
     ]);
     $message = ['mid' => 'm_same', 'attachments' => [['type' => 'image', 'payload' => ['url' => 'https://cdn.example.com/p.png']]]];
 
@@ -333,7 +333,7 @@ it('shows chat photos only to the shop they belong to', function () {
     $shop->update(['settings' => ['ai_replies' => false]]);
     Http::fake([
         'cdn.example.com/*' => Http::response(pictureBytes(5), 200, ['Content-Type' => 'image/png']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
     dm($connection, ['attachments' => [['type' => 'image', 'payload' => ['url' => 'https://cdn.example.com/p.png']]]]);
     $chat = inShop($shop, fn () => ChatConversation::sole());
@@ -398,8 +398,8 @@ it('recognises the product in a screenshot of a post', function () {
     [, $shop, $connection, $product] = shopWithPhotographedProduct();
     Http::fake([
         'cdn.example.com/*' => Http::response(screenshotOf(pictureBytes(1)), 200, ['Content-Type' => 'image/jpeg']),
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
 
     dm($connection, ['text' => 'ეს გაქვთ?', 'attachments' => [['type' => 'image', 'payload' => ['url' => 'https://cdn.example.com/screen.jpg']]]]);
@@ -412,8 +412,8 @@ it('does not mistake a screenshot of something else for a product', function () 
     [, $shop, $connection] = shopWithPhotographedProduct();
     Http::fake([
         'cdn.example.com/*' => Http::response(screenshotOf(pictureBytes(77)), 200, ['Content-Type' => 'image/jpeg']),
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
 
     dm($connection, ['attachments' => [['type' => 'image', 'payload' => ['url' => 'https://cdn.example.com/screen.jpg']]]]);
@@ -425,8 +425,8 @@ it('recognises the product in a video the buyer sends', function () {
     [, $shop, $connection, $product] = shopWithPhotographedProduct();
     Http::fake([
         'cdn.example.com/*' => Http::response(videoOf(pictureBytes(1)), 200, ['Content-Type' => 'video/mp4']),
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
 
     dm($connection, ['attachments' => [['type' => 'video', 'payload' => ['url' => 'https://cdn.example.com/clip.mp4']]]]);
@@ -441,8 +441,8 @@ it('recognises the product in a shared reel from its video, and keeps a frame as
     [, $shop, $connection, $product] = shopWithPhotographedProduct();
     Http::fake([
         'cdn.example.com/*' => Http::response(videoOf(pictureBytes(1)), 200, ['Content-Type' => 'video/mp4']),
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
 
     dm($connection, ['attachments' => [['type' => 'ig_reel', 'payload' => ['url' => 'https://cdn.example.com/reel.mp4', 'reel_video_id' => '1799', 'title' => 'ახალი სეზონი']]]]);
@@ -458,9 +458,9 @@ it('uses the post’s own thumbnail when a shared reel’s video cannot be downl
     Http::fake([
         'cdn.example.com/reel.mp4' => Http::response('', 404),
         'cdn.example.com/thumb.png' => Http::response(pictureBytes(1), 200, ['Content-Type' => 'image/png']),
-        'graph.instagram.com/*/1799*' => Http::response(['caption' => 'ახალი სეზონი', 'media_type' => 'VIDEO', 'thumbnail_url' => 'https://cdn.example.com/thumb.png', 'permalink' => 'https://instagram.com/reel/x']),
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*/1799*' => Http::response(['caption' => 'ახალი სეზონი', 'media_type' => 'VIDEO', 'thumbnail_url' => 'https://cdn.example.com/thumb.png', 'permalink' => 'https://instagram.com/reel/x']),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
 
     dm($connection, ['attachments' => [['type' => 'ig_reel', 'payload' => ['url' => 'https://cdn.example.com/reel.mp4', 'reel_video_id' => '1799']]]]);
@@ -474,8 +474,8 @@ it('reads a shared Instagram post by its id and caption', function () {
     [, $shop, $connection, $product] = shopWithPhotographedProduct();
     Http::fake([
         'cdn.example.com/*' => Http::response(pictureBytes(42), 200, ['Content-Type' => 'image/png']),
-        'graph.instagram.com/*/me/messages' => Http::response(['message_id' => 'm_out']),
-        'graph.instagram.com/*' => Http::response([]),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
     ]);
 
     dm($connection, ['attachments' => [['type' => 'ig_post', 'payload' => ['url' => 'https://cdn.example.com/p.png', 'ig_post_media_id' => '1801', 'title' => 'შავი საღამოს კაბა ✨']]]]);

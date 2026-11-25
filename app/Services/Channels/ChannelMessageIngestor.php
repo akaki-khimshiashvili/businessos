@@ -101,7 +101,7 @@ class ChannelMessageIngestor
                 ->first()
                 ?? $this->newConversation($connection, $incoming, $profile);
 
-            if (collect($conversation->messages)->contains(fn (array $message): bool => ($message['mid'] ?? null) === $incoming->mid)) {
+            if (collect($conversation->messages)->contains(fn (array $message): bool => MetaMessageId::same($message['mid'] ?? null, $incoming->mid))) {
                 return [$conversation, false, false, false];
             }
 
@@ -129,7 +129,7 @@ class ChannelMessageIngestor
             ChatUpdated::dispatch($shop->id, $conversation->id);
         }
 
-        $assistantAnswers = $aiEnabled && $conversation->status === ChatStatus::Open && $conversation->isAnsweredByAi();
+        $assistantAnswers = $aiEnabled && $conversation->status === ChatStatus::Open && $conversation->assistantMayAnswer();
 
         // Only direct messages are answered automatically; comments under posts are for the team.
         if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && $assistantAnswers) {
@@ -284,6 +284,21 @@ class ChannelMessageIngestor
         // "Price?" under a post, or a photo: the words name no product, the post or the picture does.
         if ($extracted['items'] === [] && $hinted !== []) {
             $extracted['items'] = $hinted;
+        }
+
+        // Within the same request, what the AI assistant understood from the whole chat stays: the keyword analyzer
+        // only fills what it left blank (it would otherwise swap the order for whatever the latest words match).
+        $previous = $conversation->extracted;
+
+        if (! $startsRequest && ($previous['source'] ?? null) === 'assistant') {
+            $extracted = [
+                'phone' => $previous['phone'] ?? $extracted['phone'],
+                'city' => $previous['city'] ?? $extracted['city'],
+                'address' => $previous['address'] ?? $extracted['address'],
+                'items' => $previous['items'] !== [] ? $previous['items'] : $extracted['items'],
+                'payment' => $previous['payment'] ?? null,
+                'source' => 'assistant',
+            ];
         }
 
         $conversation->extracted = $extracted;

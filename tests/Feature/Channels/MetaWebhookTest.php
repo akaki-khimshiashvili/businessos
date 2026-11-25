@@ -11,7 +11,6 @@ beforeEach(function () {
     config([
         'services.meta.webhook_verify_token' => 'verify-me',
         'services.meta.app_secret' => 'fb-secret',
-        'services.meta.instagram_app_secret' => 'ig-secret',
     ]);
 });
 
@@ -34,7 +33,7 @@ it('queues signed deliveries and answers at once', function (string $object, str
 
     Queue::assertPushed(ProcessMetaWebhook::class);
 })->with([
-    'instagram (signed with the Instagram app secret)' => ['instagram', 'ig-secret'],
+    'instagram (signed with the Meta app secret)' => ['instagram', 'fb-secret'],
     'messenger (signed with the Meta app secret)' => ['page', 'fb-secret'],
 ]);
 
@@ -51,7 +50,6 @@ it('rejects deliveries that are not signed by Meta', function (?string $signatur
 })->with([
     'no signature' => [null],
     'wrong secret' => ['sha256='.hash_hmac('sha256', '{"object":"instagram","entry":[]}', 'someone-else')],
-    'Messenger secret on an Instagram delivery' => ['sha256='.hash_hmac('sha256', '{"object":"instagram","entry":[]}', 'fb-secret')],
 ]);
 
 it('acknowledges webhooks it does not use without queueing them', function () {

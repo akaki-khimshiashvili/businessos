@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PaymentType;
 use App\Enums\ShopType;
 use App\Http\Requests\Settings\UpdateShopRequest;
 use App\Services\Auth\PhoneNormalizer;
@@ -30,6 +31,8 @@ class ShopSettingsController extends Controller
                 ...$shop->only(['name', 'address', 'city']),
                 'phone' => $shop->phone !== null ? substr((string) PhoneNormalizer::format($shop->phone), 5) : null,
                 'paymentDetails' => $shop->settings['payment_details'] ?? null,
+                'paymentMethods' => array_map(fn (PaymentType $type): string => $type->value, $shop->paymentMethods()),
+                'paymentLink' => $shop->paymentLink(),
                 'deliveryFee' => isset($shop->settings['delivery_fee']) ? Money::toInput((int) $shop->settings['delivery_fee']) : null,
                 // null = detected automatically; otherwise the type the owner picked.
                 'type' => $shop->hasManualType() ? $shop->type()->value : null,

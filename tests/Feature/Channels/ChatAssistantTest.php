@@ -56,7 +56,7 @@ function buyerWrites(ChannelConnection $connection, string $text, string $buyer 
  */
 function sentToBuyer(): array
 {
-    return Http::recorded(fn ($request) => str_ends_with($request->url(), '/me/messages'))
+    return Http::recorded(fn ($request) => str_ends_with($request->url(), '/messages'))
         ->map(fn ($pair) => $pair[0]['message']['text'])
         ->values()
         ->all();
@@ -66,8 +66,8 @@ beforeEach(function () {
     Notification::fake();
     config(['businessos.assistant.reply_delay' => 0]);
     Http::fake([
-        'graph.instagram.com/*/me/messages' => Http::sequence()->whenEmpty(Http::response(['recipient_id' => 'igsid-1', 'message_id' => 'm_'.uniqid()])),
-        'graph.instagram.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+        'graph.facebook.com/*/messages' => Http::sequence()->whenEmpty(Http::response(['recipient_id' => 'igsid-1', 'message_id' => 'm_'.uniqid()])),
+        'graph.facebook.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
     ]);
 });
 
@@ -206,8 +206,8 @@ it('hands over instead of going silent when Meta refuses the reply', function ()
     // Replace the default "sent" answer with Meta refusing.
     Http::swap(new HttpFactory);
     Http::fake([
-        'graph.instagram.com/*/me/messages' => Http::response(['error' => ['message' => 'Unknown error', 'code' => 2]], 500),
-        'graph.instagram.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+        'graph.facebook.com/*/messages' => Http::response(['error' => ['message' => 'Unknown error', 'code' => 2]], 500),
+        'graph.facebook.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
     ]);
 
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');

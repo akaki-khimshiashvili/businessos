@@ -19,30 +19,30 @@ beforeEach(function () {
     config([
         'services.meta.app_id' => 'fb-app',
         'services.meta.app_secret' => 'fb-secret',
-        'services.meta.instagram_app_id' => 'ig-app',
-        'services.meta.instagram_app_secret' => 'ig-secret',
+        'services.meta.instagram_config_id' => 'ig-config',
     ]);
 });
 
-it('sends the owner to Instagram’s login with the messaging permissions', function () {
+it('sends the owner to Meta’s login with the Instagram login configuration', function () {
     [$owner] = ownerWithShop();
 
     $response = $this->actingAs($owner)->post('/settings/channels/instagram/connect', [], ['X-Inertia' => 'true']);
 
     $response->assertStatus(409);
     expect($response->headers->get('X-Inertia-Location'))
-        ->toStartWith('https://www.instagram.com/oauth/authorize?')
-        ->toContain('client_id=ig-app')
-        ->toContain('instagram_business_manage_messages');
+        ->toStartWith('https://www.facebook.com/')
+        ->toContain('/dialog/oauth?')
+        ->toContain('client_id=fb-app')
+        ->toContain('config_id=ig-config')
+        ->not->toContain('scope=');
 });
 
-it('connects the Instagram account when the owner comes back from Meta, and keeps the token encrypted', function () {
+it('connects the shared Instagram account when the owner comes back from Meta, and keeps the token encrypted', function () {
     [$owner, $shop] = ownerWithShop();
     Http::fake([
-        'api.instagram.com/oauth/access_token' => Http::response(['access_token' => 'short', 'user_id' => 1]),
-        'graph.instagram.com/access_token*' => Http::response(['access_token' => 'long-lived', 'expires_in' => 5_184_000]),
-        'graph.instagram.com/*/me?*' => Http::response(['user_id' => '17841400000001', 'username' => 'ninos.boutique', 'name' => 'ნინოს ბუტიკი']),
-        'graph.instagram.com/*/me/subscribed_apps*' => Http::response(['success' => true]),
+        'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'system-user-token', 'token_type' => 'bearer']),
+        'graph.facebook.com/*/me/assigned_instagram_accounts*' => Http::response(['data' => [['id' => '17841400000001', 'username' => 'ninos.boutique']]]),
+        'graph.facebook.com/*/17841400000001/subscribed_apps' => Http::response(['success' => true]),
     ]);
 
     $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'instagram', 'shop' => $shop->id]])
@@ -55,11 +55,12 @@ it('connects the Instagram account when the owner comes back from Meta, and keep
         ->provider->toBe(ChannelProvider::Instagram)
         ->external_id->toBe('17841400000001')
         ->username->toBe('ninos.boutique')
-        ->access_token->toBe('long-lived')
-        ->token_expires_at->not->toBeNull()
-        ->and(DB::table('channel_connections')->value('access_token'))->not->toBe('long-lived');
+        ->access_token->toBe('system-user-token')
+        ->token_expires_at->toBeNull()
+        ->and(DB::table('channel_connections')->value('access_token'))->not->toBe('system-user-token');
 
-    Http::assertSent(fn ($request) => str_contains($request->url(), 'subscribed_apps') && str_contains($request->url(), 'subscribed_fields=messages'));
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'oauth/access_token') && $request['client_secret'] === 'fb-secret');
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/17841400000001/subscribed_apps') && $request['subscribed_fields'] === 'messages,comments');
 });
 
 it('connects every Facebook Page the owner shares, each subscribed to messages', function () {
@@ -133,7 +134,7 @@ function importedChat(array $connection = [], array $chat = []): array
 
 it('sends the reply into the buyer’s Instagram thread and does not add Meta’s echo of it twice', function () {
     [$owner, $shop, $account, $chat] = importedChat();
-    Http::fake(['graph.instagram.com/*/me/messages' => Http::response(['recipient_id' => 'igsid-1', 'message_id' => 'm_sent'])]);
+    Http::fake(['graph.facebook.com/*/messages' => Http::response(['recipient_id' => 'igsid-1', 'message_id' => 'm_sent'])]);
 
     $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'კი, გვაქვს!'])->assertSessionHasNoErrors();
 
@@ -165,7 +166,7 @@ it('does not send once Meta’s 24-hour window has closed', function () {
 
 it('asks the owner to log in again when Meta says the login expired', function () {
     [$owner, $shop, $account, $chat] = importedChat();
-    Http::fake(['graph.instagram.com/*' => Http::response(['error' => ['message' => 'Error validating access token', 'code' => 190]], 400)]);
+    Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['message' => 'Error validating access token', 'code' => 190]], 400)]);
 
     $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'გამარჯობა'])->assertSessionHasErrors('text');
 

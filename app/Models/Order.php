@@ -125,7 +125,13 @@ class Order extends Model
 
         $number = ltrim($term, '#№ ');
 
-        // "#128" or a short number is an order number; a long run of digits is a phone.
+        // "#128" is only an order number; a bare short number may also be part of a phone; a long run of digits is a phone.
+        if (ctype_digit($number) && $number !== ltrim($term) && strlen($number) <= 6) {
+            $query->where('number', (int) $number);
+
+            return;
+        }
+
         if (ctype_digit($number) && strlen($number) <= 6) {
             $query->where(fn (Builder $query) => $query
                 ->where('number', (int) $number)

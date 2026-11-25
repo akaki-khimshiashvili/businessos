@@ -55,6 +55,18 @@ it('finds orders by number, phone or buyer name', function () {
     }
 });
 
+it('treats "#777" as an order number only, while a bare 777 may also be part of a phone', function () {
+    [$owner, $shop] = ownerWithShop();
+    $order = boardOrder($shop, ['number' => 777], inShop($shop, fn () => Customer::factory()->create(['shop_id' => $shop->id, 'phone' => '+995555000111'])));
+    boardOrder($shop, ['number' => 30], inShop($shop, fn () => Customer::factory()->create(['shop_id' => $shop->id, 'phone' => '+995577777700'])));
+
+    $this->actingAs($owner)->get('/orders?status=all&q='.urlencode('#777'))->assertInertia(fn (Assert $page) => $page
+        ->has('list.data', 1)
+        ->where('list.data.0.id', $order->id));
+
+    $this->get('/orders?status=all&q=777')->assertInertia(fn (Assert $page) => $page->has('list.data', 2));
+});
+
 it('filters by status, payment, courier and period', function () {
     [$owner, $shop] = ownerWithShop();
     $waiting = boardOrder($shop, ['payment_type' => PaymentType::BankTransfer, 'payment_status' => PaymentStatus::Unpaid, 'courier' => Courier::Manual]);

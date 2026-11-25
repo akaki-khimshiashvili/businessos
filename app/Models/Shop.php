@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PaymentType;
 use App\Enums\ShopRole;
 use App\Enums\ShopType;
 use Database\Factories\ShopFactory;
@@ -81,6 +82,46 @@ class Shop extends Model
     public function aiRepliesEnabled(): bool
     {
         return ($this->settings['ai_replies'] ?? false) === true;
+    }
+
+    /**
+     * How buyers may pay, as the owner set it (the AI assistant offers exactly these). Shops that never chose get cash on
+     * delivery, plus bank transfer when they gave bank details.
+     *
+     * @return list<PaymentType>
+     */
+    public function paymentMethods(): array
+    {
+        $chosen = array_values(array_filter(array_map(
+            fn (mixed $value): ?PaymentType => is_string($value) ? PaymentType::tryFrom($value) : null,
+            (array) ($this->settings['payment_methods'] ?? []),
+        )));
+
+        if ($chosen !== []) {
+            return $chosen;
+        }
+
+        return $this->paymentDetails() !== null ? [PaymentType::BankTransfer, PaymentType::Cod] : [PaymentType::Cod];
+    }
+
+    /**
+     * Bank accounts buyers transfer to, as the owner typed them.
+     */
+    public function paymentDetails(): ?string
+    {
+        $details = trim((string) ($this->settings['payment_details'] ?? ''));
+
+        return $details !== '' ? $details : null;
+    }
+
+    /**
+     * The shop's online payment link (e.g. a bank's pay page), if it has one.
+     */
+    public function paymentLink(): ?string
+    {
+        $link = trim((string) ($this->settings['payment_link'] ?? ''));
+
+        return $link !== '' ? $link : null;
     }
 
     /**

@@ -14,9 +14,14 @@ import { watchSystemTheme } from '@/lib/theme';
 
 // Realtime (Laravel Reverb). Private channels are authorized with the session cookie, read fresh on every
 // subscribe, so a login that rotates the CSRF token never breaks the socket.
+// A local Reverb speaks plain ws, but a page opened through an https tunnel may only use wss: it then connects through
+// the page's own host, whose tunnel forwards /app/... to Reverb.
+const throughHttpsTunnel = window.location.protocol === 'https:' && import.meta.env.VITE_REVERB_SCHEME === 'http';
+
 configureEcho({
     broadcaster: 'reverb',
     authorizer: authorizeChannel,
+    ...(throughHttpsTunnel ? { wsHost: window.location.hostname, wsPort: 443, wssPort: 443, forceTLS: true } : {}),
 });
 
 const AUTH_PAGES = ['Auth/', 'Invite/', 'NoShop'];

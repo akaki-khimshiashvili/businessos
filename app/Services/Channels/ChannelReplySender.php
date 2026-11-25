@@ -84,7 +84,7 @@ class ChannelReplySender
             $conversation = ChatConversation::query()->lockForUpdate()->findOrFail($conversation->id);
             $messages = $conversation->messages;
             $details = array_filter(['sentBy' => $sender?->name, 'byAssistant' => $byAssistant ?: null, 'assistantTag' => $assistantTag]);
-            $echoed = array_search($mid, array_map(fn (array $message): ?string => $message['mid'] ?? null, $messages), true);
+            $echoed = collect($messages)->search(fn (array $message): bool => MetaMessageId::same($message['mid'] ?? null, $mid));
 
             if ($echoed !== false) {
                 $messages[$echoed] = [...$messages[$echoed], ...$details];

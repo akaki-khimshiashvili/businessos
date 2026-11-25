@@ -54,10 +54,10 @@ function connectedShop(ChannelProvider $provider = ChannelProvider::Instagram): 
 
 beforeEach(function () {
     Notification::fake();
-    Http::fake([
-        'graph.instagram.com/*' => Http::response(['name' => 'Nino Beridze', 'username' => 'nino.b_92']),
-        'graph.facebook.com/*' => Http::response(['first_name' => 'მარიამ', 'last_name' => 'ლომიძე']),
-    ]);
+    // Both providers' profiles come from graph.facebook.com; the requested fields tell them apart.
+    Http::fake(fn ($request) => str_contains($request->url(), 'first_name')
+        ? Http::response(['first_name' => 'მარიამ', 'last_name' => 'ლომიძე'])
+        : Http::response(['name' => 'Nino Beridze', 'username' => 'nino.b_92']));
 });
 
 it('turns a buyer’s first message into an open chat, sorted, with the buyer kept as a potential customer', function () {

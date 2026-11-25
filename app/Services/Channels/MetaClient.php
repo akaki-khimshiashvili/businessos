@@ -15,8 +15,9 @@ use Illuminate\Support\Facades\Http;
  *
  * - Facebook: Facebook Login → long-lived user token → the Pages the person manages (each with its own Page token,
  *   which does not expire) → subscribe each Page to message webhooks. Calls go to graph.facebook.com.
- * - Instagram: "Instagram API with Instagram Login" → long-lived token (60 days, refreshed by `channels:refresh-tokens`)
- *   → the professional account → subscribe it to message webhooks. Calls go to graph.instagram.com.
+ * - Instagram: "Instagram API with Unified Login" (Facebook Login for Business with a login configuration whose
+ *   permissions live in the Meta dashboard) → a system-user token that does not expire → the Instagram accounts the
+ *   owner shared → subscribe each to message webhooks. Calls go to graph.facebook.com, addressed by the account id.
  *
  * Demo connections never reach this class.
  */
@@ -24,8 +25,6 @@ class MetaClient
 {
     /* Messages, plus comments under the Page's posts (read them, answer privately and publicly). */
     private const FACEBOOK_SCOPES = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content', 'pages_manage_engagement'];
-
-    private const INSTAGRAM_SCOPES = ['instagram_business_basic', 'instagram_business_manage_messages', 'instagram_business_manage_comments'];
 
     /** Largest photo, video, voice note or file kept from a chat. */
     public const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
@@ -37,19 +36,16 @@ class MetaClient
     {
         return match ($provider) {
             ChannelProvider::Facebook => filled(config('services.meta.app_id')) && filled(config('services.meta.app_secret')),
-            ChannelProvider::Instagram => filled(config('services.meta.instagram_app_id')) && filled(config('services.meta.instagram_app_secret')),
+            ChannelProvider::Instagram => filled(config('services.meta.app_id')) && filled(config('services.meta.app_secret')) && filled(config('services.meta.instagram_config_id')),
         };
     }
 
     /**
-     * The secret Meta signs this provider's webhooks with.
+     * The secret Meta signs webhooks with: one Meta app serves both providers.
      */
-    public function appSecret(ChannelProvider $provider): ?string
+    public function appSecret(): ?string
     {
-        $secret = match ($provider) {
-            ChannelProvider::Facebook => config('services.meta.app_secret'),
-            ChannelProvider::Instagram => config('services.meta.instagram_app_secret'),
-        };
+        $secret = config('services.meta.app_secret');
 
         return filled($secret) ? (string) $secret : null;
     }
@@ -67,12 +63,14 @@ class MetaClient
                 'scope' => implode(',', self::FACEBOOK_SCOPES),
                 'response_type' => 'code',
             ]),
-            ChannelProvider::Instagram => 'https://www.instagram.com/oauth/authorize?'.http_build_query([
-                'client_id' => config('services.meta.instagram_app_id'),
+            // The permissions come from the login configuration, so no scope is sent.
+            ChannelProvider::Instagram => 'https://www.facebook.com/'.$this->version().'/dialog/oauth?'.http_build_query([
+                'client_id' => config('services.meta.app_id'),
+                'config_id' => config('services.meta.instagram_config_id'),
                 'redirect_uri' => $redirectUri,
                 'state' => $state,
-                'scope' => implode(',', self::INSTAGRAM_SCOPES),
                 'response_type' => 'code',
+                'override_default_response_type' => 'true',
             ]),
         };
     }
@@ -86,7 +84,7 @@ class MetaClient
     {
         return match ($provider) {
             ChannelProvider::Facebook => $this->connectFacebook($code, $redirectUri),
-            ChannelProvider::Instagram => [$this->connectInstagram($code, $redirectUri)],
+            ChannelProvider::Instagram => $this->connectInstagram($code, $redirectUri),
         };
     }
 
@@ -123,7 +121,7 @@ class MetaClient
      */
     public function send(ChannelConnection $connection, string $buyerId, string $text): string
     {
-        $path = $connection->provider === ChannelProvider::Facebook ? $connection->external_id.'/messages' : 'me/messages';
+        $path = $connection->external_id.'/messages';
         $payload = ['recipient' => ['id' => $buyerId], 'message' => ['text' => $text]];
 
         if ($connection->provider === ChannelProvider::Facebook) {
@@ -150,8 +148,7 @@ class MetaClient
      */
     public function privateReply(ChannelConnection $connection, string $commentId, string $text): array
     {
-        $path = $connection->provider === ChannelProvider::Facebook ? $connection->external_id.'/messages' : 'me/messages';
-        $response = $this->graph($connection)->post($path, ['recipient' => ['comment_id' => $commentId], 'message' => ['text' => $text]]);
+        $response = $this->graph($connection)->post($connection->external_id.'/messages', ['recipient' => ['comment_id' => $commentId], 'message' => ['text' => $text]]);
 
         if ($response->failed() || ! is_string($response->json('message_id'))) {
             throw MetaApiException::fromResponse($response, 'answer the comment');
@@ -237,27 +234,6 @@ class MetaClient
     }
 
     /**
-     * Instagram tokens last 60 days; refreshing gives another 60. Facebook Page tokens do not expire.
-     *
-     * @return array{access_token: string, token_expires_at: Carbon|null}
-     *
-     * @throws MetaApiException
-     */
-    public function refreshToken(ChannelConnection $connection): array
-    {
-        $response = Http::get('https://graph.instagram.com/refresh_access_token', [
-            'grant_type' => 'ig_refresh_token',
-            'access_token' => $connection->access_token,
-        ]);
-
-        if ($response->failed() || ! is_string($response->json('access_token'))) {
-            throw MetaApiException::fromResponse($response, 'refresh the Instagram token');
-        }
-
-        return ['access_token' => $response->json('access_token'), 'token_expires_at' => $this->expiry($response)];
-    }
-
-    /**
      * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null}>
      */
     private function connectFacebook(string $code, string $redirectUri): array
@@ -306,50 +282,49 @@ class MetaClient
     }
 
     /**
-     * @return array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null}
+     * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null}>
      */
     private function connectInstagram(string $code, string $redirectUri): array
     {
-        $short = Http::asForm()->post('https://api.instagram.com/oauth/access_token', [
-            'client_id' => config('services.meta.instagram_app_id'),
-            'client_secret' => config('services.meta.instagram_app_secret'),
-            'grant_type' => 'authorization_code',
+        $base = 'https://graph.facebook.com/'.$this->version();
+
+        // A system-user token for the shared Instagram accounts; its lifetime is set on the login configuration.
+        $login = Http::get("{$base}/oauth/access_token", [
+            'client_id' => config('services.meta.app_id'),
+            'client_secret' => config('services.meta.app_secret'),
             'redirect_uri' => $redirectUri,
             'code' => $code,
         ]);
-        $this->ensure($short, 'accept the Instagram login', 'access_token');
+        $this->ensure($login, 'accept the Instagram login', 'access_token');
+        $token = (string) $login->json('access_token');
 
-        $long = Http::get('https://graph.instagram.com/access_token', [
-            'grant_type' => 'ig_exchange_token',
-            'client_secret' => config('services.meta.instagram_app_secret'),
-            'access_token' => $short->json('access_token'),
-        ]);
-        $this->ensure($long, 'extend the Instagram login', 'access_token');
-        $token = (string) $long->json('access_token');
+        $shared = Http::get("{$base}/me/assigned_instagram_accounts", ['fields' => 'id,username', 'access_token' => $token]);
+        $this->ensure($shared, 'list your Instagram accounts', 'data');
 
-        $base = 'https://graph.instagram.com/'.$this->version();
+        $accounts = [];
 
-        // "user_id" is the professional account id that webhooks are addressed to (not the app-scoped "id").
-        $me = Http::get("{$base}/me", ['fields' => 'user_id,username,name', 'access_token' => $token]);
-        $this->ensure($me, 'read your Instagram account', 'user_id');
+        foreach ($shared->json('data') as $account) {
+            $subscribe = Http::asForm()->post("{$base}/{$account['id']}/subscribed_apps", [
+                'subscribed_fields' => 'messages,comments',
+                'access_token' => $token,
+            ]);
+            $this->ensure($subscribe, "subscribe @{$account['username']} to messages", 'success');
 
-        $subscribe = Http::post("{$base}/me/subscribed_apps?".http_build_query(['subscribed_fields' => 'messages,comments', 'access_token' => $token]));
-        $this->ensure($subscribe, 'subscribe your Instagram account to messages', 'success');
+            $accounts[] = [
+                'external_id' => (string) $account['id'],
+                'name' => (string) $account['username'],
+                'username' => $account['username'] ?? null,
+                'access_token' => $token,
+                'token_expires_at' => $this->expiry($login),
+            ];
+        }
 
-        return [
-            'external_id' => (string) $me->json('user_id'),
-            'name' => (string) ($me->json('name') ?: $me->json('username')),
-            'username' => $me->json('username'),
-            'access_token' => $token,
-            'token_expires_at' => $this->expiry($long),
-        ];
+        return $accounts;
     }
 
     private function graph(ChannelConnection $connection): PendingRequest
     {
-        $host = $connection->provider === ChannelProvider::Facebook ? 'https://graph.facebook.com/' : 'https://graph.instagram.com/';
-
-        return Http::baseUrl($host.$this->version())->withToken((string) $connection->access_token)->acceptJson()->timeout(15);
+        return Http::baseUrl('https://graph.facebook.com/'.$this->version())->withToken((string) $connection->access_token)->acceptJson()->timeout(15);
     }
 
     /**
@@ -366,7 +341,8 @@ class MetaClient
     {
         $seconds = $response->json('expires_in');
 
-        return is_numeric($seconds) ? now()->addSeconds((int) $seconds) : null;
+        // A token that never expires comes without expires_in (or with 0).
+        return is_numeric($seconds) && (int) $seconds > 0 ? now()->addSeconds((int) $seconds) : null;
     }
 
     private function version(): string

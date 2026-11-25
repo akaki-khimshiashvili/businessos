@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Enums\PaymentType;
 use App\Enums\ShopType;
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Rules\GeorgianMobile;
@@ -46,8 +47,13 @@ class UpdateShopRequest extends FormRequest
             'phone' => ['nullable', 'string', new GeorgianMobile],
             'address' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:80'],
-            /* Pasted into the "Payment details" message for buyers. */
-            'payment_details' => ['nullable', 'string', 'max:1000'],
+            /* Pasted into the "Payment details" message for buyers, and given by the AI assistant; needed to accept transfers. */
+            'payment_details' => ['nullable', Rule::requiredIf(fn (): bool => $this->acceptsPayment(PaymentType::BankTransfer)), 'string', 'max:1000'],
+            /* How buyers may pay: the AI assistant offers exactly these. Left out by older forms (then unchanged). */
+            'payment_methods' => ['sometimes', 'array', 'min:1'],
+            'payment_methods.*' => ['distinct', Rule::enum(PaymentType::class)],
+            /* An online payment page buyers can pay on (optional: without it the team sends a link). */
+            'payment_link' => ['nullable', 'url:https', 'max:500'],
             /* Tetri; pre-filled on new orders. */
             'delivery_fee' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             /* What the shop sells ("auto" = detect it from the products), and the owner's own names for a product's two options (blank = the type's names). */
@@ -67,6 +73,11 @@ class UpdateShopRequest extends FormRequest
         return $this->safe()->only(['name', 'phone', 'address', 'city']);
     }
 
+    private function acceptsPayment(PaymentType $type): bool
+    {
+        return in_array($type->value, (array) $this->input('payment_methods', []), true);
+    }
+
     /**
      * Whether the owner asked for the type to be detected from the products again.
      */
@@ -76,7 +87,7 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{payment_details: string|null, delivery_fee: int|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}}
+     * @return array{payment_details: string|null, delivery_fee: int|null, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}}
      */
     public function settings(): array
     {
@@ -87,6 +98,14 @@ class UpdateShopRequest extends FormRequest
         return [
             'payment_details' => $details !== '' ? $details : null,
             'delivery_fee' => $fee !== null ? (int) $fee : null,
+            // Kept in the order of the choices on screen.
+            ...($this->has('payment_methods') ? [
+                'payment_methods' => array_values(array_filter(
+                    array_map(fn (PaymentType $type): string => $type->value, PaymentType::cases()),
+                    fn (string $value): bool => in_array($value, (array) $this->validated('payment_methods'), true),
+                )),
+                'payment_link' => $blankToNull($this->validated('payment_link')),
+            ] : []),
             // Left out when not sent, so saving older forms never resets what the shop sells.
             // "auto" only drops the override here; the controller then detects the type from the products.
             ...match (true) {

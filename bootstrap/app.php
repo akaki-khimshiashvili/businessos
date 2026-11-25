@@ -32,6 +32,9 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
         ]);
 
+        // A tunnel or reverse proxy on this machine (ngrok locally) terminates HTTPS; trust its forwarded scheme/host.
+        $middleware->trustProxies(at: ['127.0.0.1', '::1']);
+
         // Tenant scope must exist before route-model binding loads shop-owned models.
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveCurrentShop::class);
 

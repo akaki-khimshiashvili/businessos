@@ -1,6 +1,7 @@
 import { useForm } from "@inertiajs/react";
 import { Apple, Gem, Lamp, LayoutGrid, Footprints, Shirt, Smartphone, SprayCan, Sparkles, Check, type LucideIcon } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
+import type { PaymentType } from "@/Components/orders/shared";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
 import { TextArea } from "@/Components/ui/TextArea";
@@ -19,6 +20,10 @@ interface Props {
         city: string | null;
         /** Bank accounts, pasted into the "Payment details" message for buyers. */
         paymentDetails: string | null;
+        /** How buyers may pay; the AI assistant offers exactly these. */
+        paymentMethods: PaymentType[];
+        /** An online payment page, if the shop has one. */
+        paymentLink: string | null;
         /** GEL, pre-filled on new orders. */
         deliveryFee: string | null;
         /** What the owner picked; null = detected automatically from the products. */
@@ -32,6 +37,14 @@ interface Props {
     /** Each type's names for the two options, in the reader's language. */
     presets: Record<ShopType, [string, string]>;
 }
+
+/** The ways a shop can be paid, in the words buyers understand. */
+const PAYMENT_CHOICES: { value: PaymentType; label: string }[] = [
+    { value: "bank_transfer", label: "Bank transfer" },
+    { value: "cod", label: "Cash to the courier" },
+    { value: "prepaid_link", label: "Online payment" },
+    { value: "cash", label: "Cash at pickup" },
+];
 
 const TYPE_ICONS: Record<ShopType, LucideIcon> = {
     clothing: Shirt,
@@ -53,6 +66,8 @@ export default function ShopSettings({ details, presets }: Props) {
         address: details.address ?? "",
         city: details.city ?? "",
         payment_details: details.paymentDetails ?? "",
+        payment_methods: details.paymentMethods,
+        payment_link: details.paymentLink ?? "",
         delivery_fee: details.deliveryFee ?? "",
         type: (details.type ?? "auto") as ShopType | "auto",
         option_first: details.optionFirst ?? "",
@@ -178,6 +193,51 @@ export default function ShopSettings({ details, presets }: Props) {
 
                 <Card title={t("Orders and payments")}>
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
+                        <fieldset className="flex flex-col gap-2.5 lg:col-span-2">
+                            <legend className="text-footnote font-semibold text-fg">{t("How buyers can pay")}</legend>
+                            <p className="mt-0.5 text-footnote text-fg-2">{t("The AI assistant offers buyers exactly these, and gives the details of the one they pick.")}</p>
+                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                                {PAYMENT_CHOICES.map((choice) => {
+                                    const selected = form.data.payment_methods.includes(choice.value);
+
+                                    return (
+                                        <button
+                                            key={choice.value}
+                                            type="button"
+                                            role="checkbox"
+                                            aria-checked={selected}
+                                            onClick={() =>
+                                                form.setData(
+                                                    "payment_methods",
+                                                    selected ? form.data.payment_methods.filter((value) => value !== choice.value) : [...form.data.payment_methods, choice.value],
+                                                )
+                                            }
+                                            className={cn(
+                                                "pressable flex min-h-12 items-center justify-center gap-1.5 rounded-xl px-3 text-center text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset",
+                                                selected ? "bg-fg text-canvas ring-transparent" : "text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg",
+                                            )}
+                                        >
+                                            {selected && <Check className="size-4 shrink-0" aria-hidden="true" />}
+                                            {t(choice.label)}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {form.errors.payment_methods && <p className="text-footnote text-danger">{form.errors.payment_methods}</p>}
+                        </fieldset>
+                        {form.data.payment_methods.includes("prepaid_link") && (
+                            <TextField
+                                label={t("Online payment link")}
+                                type="url"
+                                inputMode="url"
+                                value={form.data.payment_link}
+                                onChange={(e) => form.setData("payment_link", e.target.value)}
+                                error={form.errors.payment_link}
+                                placeholder="https://"
+                                hint={t("Optional. Without it, the team sends buyers a payment link when confirming the order.")}
+                                className="lg:col-span-2"
+                            />
+                        )}
                         <TextArea
                             label={t("Bank details for buyers")}
                             rows={3}

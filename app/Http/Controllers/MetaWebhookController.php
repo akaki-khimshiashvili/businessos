@@ -39,7 +39,7 @@ class MetaWebhookController extends Controller
             return response('', 200);
         }
 
-        $secret = $meta->appSecret($provider);
+        $secret = $meta->appSecret();
         $signature = (string) $request->header('X-Hub-Signature-256');
 
         if ($secret === null || ! hash_equals('sha256='.hash_hmac('sha256', $body, $secret), $signature)) {

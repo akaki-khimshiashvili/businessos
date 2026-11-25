@@ -30,14 +30,19 @@ return [
 
     /*
      * Meta (Facebook Messenger + Instagram messaging). One Meta app with two products:
-     * "Messenger" (Facebook Login, Page tokens) and "Instagram API with Instagram Login" (its own app id/secret).
+     * "Messenger" (Facebook Login, Page tokens) and "Instagram API with Unified Login" (same app id/secret, plus a login configuration).
      */
+    /* Claude, for the AI assistant that answers buyers (see businessos.assistant). */
+    'anthropic' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),
+    ],
+
     'meta' => [
         'graph_version' => env('META_GRAPH_VERSION', 'v23.0'),
         'app_id' => env('META_APP_ID'),
         'app_secret' => env('META_APP_SECRET'),
-        'instagram_app_id' => env('META_INSTAGRAM_APP_ID'),
-        'instagram_app_secret' => env('META_INSTAGRAM_APP_SECRET'),
+        /* "Instagram API with Unified Login": the login configuration's id (Use cases → Instagram → API setup with Unified login). */
+        'instagram_config_id' => env('META_INSTAGRAM_CONFIG_ID'),
         /* Any random string; the same value goes into the webhook settings in the Meta app dashboard. */
         'webhook_verify_token' => env('META_WEBHOOK_VERIFY_TOKEN'),
     ],

@@ -1,0 +1,335 @@
+<?php
+
+use Anthropic\Client;
+use App\Enums\HandoffReason;
+use App\Jobs\ProcessMetaWebhook;
+use App\Models\ChannelConnection;
+use App\Models\ChatConversation;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Shop;
+use App\Notifications\ChatHandoffNotification;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+
+/*
+| With an Anthropic API key set, Claude writes the assistant's answers. Claude's API is faked here: each test
+| decides what Claude answers and checks what the app sent it.
+*/
+
+/**
+ * Claude answers with the given decisions, in order. Returns the requests the app sent to Claude.
+ *
+ * @param  list<array{reply: string, handoff: string}|Response>  $answers
+ */
+function claudeAnswers(array $answers): ArrayObject
+{
+    $requests = new ArrayObject;
+    $stack = HandlerStack::create(new MockHandler(array_map(fn (array|Response $answer): Response => $answer instanceof Response ? $answer : new Response(200, ['Content-Type' => 'application/json'], json_encode([
+        'id' => 'msg_'.uniqid(),
+        'type' => 'message',
+        'role' => 'assistant',
+        'model' => 'claude-haiku-5-5',
+        'content' => [['type' => 'text', 'text' => json_encode($answer, JSON_UNESCAPED_UNICODE)]],
+        'stop_reason' => 'end_turn',
+        'stop_sequence' => null,
+        'usage' => ['input_tokens' => 900, 'output_tokens' => 40],
+    ])), $answers)));
+    $stack->push(Middleware::history($requests));
+
+    config(['services.anthropic.api_key' => 'test-key']);
+    app()->instance(Client::class, new Client(apiKey: 'test-key', requestOptions: ['transporter' => new GuzzleClient(['handler' => $stack]), 'maxRetries' => 0]));
+
+    return $requests;
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function claudeRequest(ArrayObject $requests, int $index = 0): array
+{
+    return json_decode((string) $requests[$index]['request']->getBody(), true);
+}
+
+/**
+ * @return array{0: Shop, 1: ChannelConnection}
+ */
+function shopForClaude(): array
+{
+    [, $shop] = ownerWithShop();
+    $shop->update(['name' => 'ნინოს ბუტიკი', 'settings' => ['type' => 'clothing', 'ai_replies' => true, 'delivery_fee' => 500, 'payment_methods' => ['bank_transfer', 'cod'], 'payment_details' => 'TBC: GE00TB0000000000000000']]);
+    $connection = ChannelConnection::factory()->create(['shop_id' => $shop->id]);
+
+    inShop($shop, function () use ($shop): void {
+        $dress = Product::factory()->create(['shop_id' => $shop->id, 'name' => 'შავი საღამოს კაბა', 'sell_price' => 12000]);
+        ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $dress->id, 'size' => 'M', 'color' => null, 'stock_qty' => 4]);
+        ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $dress->id, 'size' => 'L', 'color' => null, 'stock_qty' => 0]);
+    });
+
+    return [$shop, $connection];
+}
+
+function buyerSends(ChannelConnection $connection, string $text): void
+{
+    ProcessMetaWebhook::dispatchSync([
+        'object' => 'instagram',
+        'entry' => [['id' => $connection->external_id, 'messaging' => [[
+            'sender' => ['id' => 'igsid-1'], 'recipient' => ['id' => $connection->external_id], 'timestamp' => now()->getTimestampMs(),
+            'message' => ['mid' => 'm_'.fake()->uuid(), 'text' => $text],
+        ]]]],
+    ]);
+}
+
+/**
+ * @return list<string>
+ */
+function repliesSent(): array
+{
+    return Http::recorded(fn ($request) => str_ends_with($request->url(), '/messages'))->map(fn ($pair) => $pair[0]['message']['text'])->values()->all();
+}
+
+beforeEach(function () {
+    Notification::fake();
+    config(['businessos.assistant.reply_delay' => 0]);
+    Http::fake([
+        // A test may set $this->sentMid to choose the id Meta answers a sent message with.
+        'graph.facebook.com/*/messages' => fn () => Http::response(['recipient_id' => 'igsid-1', 'message_id' => $this->sentMid ?? 'm_'.uniqid()]),
+        'graph.facebook.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+    ]);
+});
+
+it('sends Claude’s answer to the buyer, with the shop’s live catalog and the chat as context', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => 'შავი საღამოს კაბა 120 ₾ ღირს, M ზომა გვაქვს 😊', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'შავი კაბა რა ღირს?');
+
+    $sent = repliesSent();
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0])->toContain('ოპერატორი')
+        ->and($sent[0])->toContain('120 ₾ ღირს');
+
+    $request = claudeRequest($requests);
+    expect($request['model'])->toBe('claude-haiku-5-5')
+        ->and($request['output_config']['effort'])->toBe('low')
+        ->and($request['output_config']['format']['type'])->toBe('json_schema')
+        ->and($request['system'][0]['text'])->toContain('ნინოს ბუტიკი')
+        ->toMatch('/- #\d+ შავი საღამოს კაბა: 120 ₾ — Size M: in stock; Size L: sold out/u')
+        ->toContain('5 ₾')
+        ->toContain('[bank_transfer]: give these accounts exactly as written')
+        ->toContain('TBC: GE00TB0000000000000000')
+        ->toContain('[cod]: they pay the courier')
+        ->not->toContain('[prepaid_link]')
+        ->and($request['output_config']['format']['schema']['properties']['order']['properties']['payment']['anyOf'][0]['enum'])->toBe(['bank_transfer', 'cod'])
+        ->and($request['messages'])->toBe([
+            ['role' => 'user', 'content' => 'შავი კაბა რა ღირს?'],
+            ['role' => 'system', 'content' => 'Write the reply in Georgian (Georgian letters only, no Latin letters inside words).'],
+        ]);
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
+});
+
+it('sends the whole conversation on the next message, the shop’s replies as Claude’s own', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        ['reply' => '120 ₾ ღირს.', 'handoff' => 'none'],
+        ['reply' => 'M ზომა გვაქვს.', 'handoff' => 'none'],
+    ]);
+
+    buyerSends($connection, 'რა ღირს შავი კაბა?');
+    buyerSends($connection, 'M ზომა გაქვთ?');
+
+    $messages = claudeRequest($requests, 1)['messages'];
+    expect(array_column($messages, 'role'))->toBe(['user', 'assistant', 'user', 'system'])
+        ->and($messages[2]['content'])->toBe('M ზომა გაქვთ?');
+});
+
+it('asks for the reply in the buyer’s language', function (string $text, string $language) {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => '…', 'handoff' => 'none']]);
+
+    buyerSends($connection, $text);
+
+    expect(collect(claudeRequest($requests)['messages'])->last())->toBe(['role' => 'system', 'content' => "Write the reply in {$language}."]);
+})->with([
+    'russian' => ['Сколько стоит черное платье?', 'Russian'],
+    'georgian in latin letters' => ['gamarjoba, shavi kaba ra girs?', 'Georgian (Georgian letters only, no Latin letters inside words)'],
+]);
+
+it('only records a way to pay that the shop accepts', function () {
+    [$shop, $connection] = shopForClaude();
+    $dress = inShop($shop, fn () => Product::query()->where('name', 'შავი საღამოს კაბა')->sole());
+    claudeAnswers([[
+        'reply' => 'ონლაინ გადახდა არ გვაქვს, გადმორიცხვა ან ნაღდი კურიერთან?',
+        'handoff' => 'none',
+        'order' => ['items' => [['productId' => $dress->id, 'size' => 'M', 'color' => null, 'quantity' => 1]], 'phone' => null, 'city' => null, 'address' => null, 'payment' => 'prepaid_link'],
+    ]]);
+
+    buyerSends($connection, 'ონლაინ გადავიხდი');
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->extracted['payment'])->toBeNull();
+});
+
+it('keeps catalog numbers out of the reply', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([['reply' => 'შავი საღამოს კაბა (#18) 120 ₾ ღირს.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'შავი კაბა რა ღირს?');
+
+    expect(repliesSent()[0])->toContain('შავი საღამოს კაბა 120 ₾ ღირს.')->not->toContain('#18');
+});
+
+it('passes a complete order to a person with Claude’s summary', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([['reply' => 'შავი საღამოს კაბა, M — 120 ₾ + მიტანა 5 ₾.', 'handoff' => 'order_ready']]);
+
+    buyerSends($connection, 'შავი კაბა M ზომა მინდა, 599123456, თბილისი, ვაჟა-ფშაველას 12');
+
+    expect(repliesSent()[0])->toContain('120 ₾ + მიტანა 5 ₾')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::OrderReady);
+});
+
+it('shows the team the order as Claude understood it, not the keyword guess', function () {
+    [$shop, $connection] = shopForClaude();
+    $glasses = inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'name' => 'შავი მზის სათვალე', 'sell_price' => 4500]));
+    $dress = inShop($shop, fn () => Product::query()->where('name', 'შავი საღამოს კაბა')->sole());
+    claudeAnswers([[
+        'reply' => 'შავი საღამოს კაბა, M — 120 ₾.',
+        'handoff' => 'order_ready',
+        'order' => [
+            'items' => [['productId' => $dress->id, 'size' => 'M', 'color' => null, 'quantity' => 1], ['productId' => 999999, 'size' => null, 'color' => null, 'quantity' => 1]],
+            'phone' => '592159966',
+            'city' => 'თბილისი',
+            'address' => 'ალექსანდრე ყაზბეგის გამზირი 11ა',
+            'payment' => 'bank_transfer',
+        ],
+    ], ['reply' => 'მადლობა თქვენ! 😊', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'შავი მინდა M ზომა, 592159966, თბილისი, ალექსანდრე ყაზბეგის გამზირი 11ა');
+
+    $expected = [
+        'phone' => '+995592159966',
+        'city' => 'თბილისი',
+        'address' => 'ალექსანდრე ყაზბეგის გამზირი 11ა',
+        'items' => [['productId' => $dress->id, 'name' => 'შავი საღამოს კაბა', 'size' => 'M', 'color' => null, 'quantity' => 1]],
+        'payment' => 'bank_transfer',
+        'source' => 'assistant',
+    ];
+    expect(inShop($shop, fn () => ChatConversation::sole())->extracted)->toBe($expected);
+
+    // The chat is with a person now; the buyer's "thanks, black" must not swap the order for the sunglasses.
+    buyerSends($connection, 'მადლობა, შავი');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->extracted)->toBe($expected)
+        ->and(array_column($chat->extracted['items'], 'productId'))->not->toContain($glasses->id);
+});
+
+it('saves the assistant’s reply once when Meta echoes it back under another id', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([['reply' => '120 ₾ ღირს.', 'handoff' => 'none']]);
+    $number = '33122999922798011762194706690211840';
+    $encode = fn (string $id): string => str_replace(['Z', '='], ['ZA', 'ZD'], base64_encode($id));
+    $this->sentMid = $encode("ig_dm_item:1:IGMessageID:{$connection->external_id}:3402823:{$number}");
+
+    buyerSends($connection, 'შავი კაბა რა ღირს?');
+    ProcessMetaWebhook::dispatchSync([
+        'object' => 'instagram',
+        'entry' => [['id' => $connection->external_id, 'messaging' => [[
+            'sender' => ['id' => $connection->external_id], 'recipient' => ['id' => 'igsid-1'], 'timestamp' => now()->getTimestampMs(),
+            'message' => ['mid' => $encode("new_ig_dm_item:1:IGMessageID:{$connection->external_id}:3402823:{$number}"), 'text' => 'echo', 'is_echo' => true],
+        ]]]],
+    ]);
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->messages)->toHaveCount(2)
+        ->and($chat->handoff_reason)->toBeNull();
+});
+
+it('keeps answering after handing a finished order to the team, until someone from the team writes', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        ['reply' => 'შავი საღამოს კაბა, M — 120 ₾.', 'handoff' => 'order_ready'],
+        ['reply' => 'გამარჯობა! თქვენი შეკვეთა გუნდთანაა. კიდევ რამე ხომ არ გაინტერესებთ?', 'handoff' => 'none'],
+    ]);
+
+    buyerSends($connection, 'შავი კაბა M, 592159966, თბილისი, ჭავჭავაძის 1');
+    Notification::assertSentTimes(ChatHandoffNotification::class, 1);
+
+    buyerSends($connection, 'გამარჯობა');
+
+    $sent = repliesSent();
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($sent)->toHaveCount(2)
+        ->and($sent[1])->toBe('გამარჯობა! თქვენი შეკვეთა გუნდთანაა. კიდევ რამე ხომ არ გაინტერესებთ?')
+        ->and(collect(claudeRequest($requests, 1)['messages'])->last()['content'])->toContain('already with the team')
+        ->and($chat->handoff_reason)->toBe(HandoffReason::OrderReady)
+        ->and($chat->section(true))->toBe('person');
+    Notification::assertSentTimes(ChatHandoffNotification::class, 1);
+
+    // Someone from the team writes: from now on the assistant leaves the chat to them.
+    $owner = $shop->recipients()->firstOrFail();
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'დავადასტურეთ, ხვალ მოგიტანთ!'])->assertSessionHasNoErrors();
+    buyerSends($connection, 'მადლობა!');
+
+    expect($requests)->toHaveCount(2)
+        ->and(repliesSent())->toHaveCount(3);
+});
+
+it('passes the chat on with the new reason when the buyer of a handed-over order asks for a person', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([
+        ['reply' => 'შავი საღამოს კაბა, M — 120 ₾.', 'handoff' => 'order_ready'],
+        ['reply' => '', 'handoff' => 'return'],
+    ]);
+
+    buyerSends($connection, 'შავი კაბა M, 592159966, თბილისი, ჭავჭავაძის 1');
+    buyerSends($connection, 'მოიცა, ერთი ძველი შეკვეთა დაზიანებული მომივიდა');
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Return);
+    Notification::assertSentTimes(ChatHandoffNotification::class, 2);
+});
+
+it('hands over when Claude is not sure, without a reply of its own', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([['reply' => '', 'handoff' => 'unsure']]);
+
+    buyerSends($connection, 'ფასდაკლება გაქვთ?');
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Unsure);
+});
+
+it('does not ask Claude when the buyer wants a person', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([]);
+
+    buyerSends($connection, 'ოპერატორთან დამაკავშირეთ');
+
+    expect($requests)->toHaveCount(0)
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Requested);
+});
+
+it('falls back to the rule-based answer when Claude’s API fails', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([new Response(529, ['Content-Type' => 'application/json'], json_encode(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']]))]);
+
+    buyerSends($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(repliesSent())->toHaveCount(1)
+        ->and(repliesSent()[0])->toContain('120');
+});
+
+it('keeps using the rule-based assistant while no API key is set', function () {
+    [, $connection] = shopForClaude();
+    config(['services.anthropic.api_key' => null]);
+    app()->instance(Client::class, Mockery::mock(Client::class)->shouldNotReceive('messages')->getMock());
+
+    buyerSends($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(repliesSent()[0])->toContain('120');
+});

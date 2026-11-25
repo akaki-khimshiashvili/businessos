@@ -48,7 +48,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_message_at
  * @property Carbon|null $last_buyer_message_at Last direct message from the buyer (opens Meta's 24-hour window)
  * @property array{id: string, at: string}|null $pending_comment The buyer's latest unanswered comment (a private reply is allowed for 7 days)
- * @property array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>} $extracted
+ * @property array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>, payment?: string|null, source?: 'assistant'} $extracted What the buyer wants (payment: a PaymentType value the buyer chose); source "assistant" when the AI assistant read it from the whole chat
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Customer|null $customer
@@ -167,6 +167,32 @@ class ChatConversation extends Model
     public function isAnsweredByAi(): bool
     {
         return $this->isImported() && $this->handler === self::HANDLER_AI && $this->handoff_reason === null;
+    }
+
+    /**
+     * Whether the assistant answers the buyer's next direct message: it is in charge of the chat, or it handed a finished
+     * order to the team and nobody from the team has written since (until then it keeps answering the buyer's questions;
+     * the chat stays with "Needs a person" so the order still gets confirmed).
+     */
+    public function assistantMayAnswer(): bool
+    {
+        if ($this->isAnsweredByAi()) {
+            return true;
+        }
+
+        if (! $this->isImported() || $this->handler !== self::HANDLER_PERSON || $this->handoff_reason !== HandoffReason::OrderReady || $this->handoff_at === null) {
+            return false;
+        }
+
+        foreach ($this->messages as $message) {
+            $byTeam = $message['fromShop'] && ($message['byAssistant'] ?? false) !== true;
+
+            if ($byTeam && isset($message['at']) && Carbon::parse($message['at'])->gte($this->handoff_at)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

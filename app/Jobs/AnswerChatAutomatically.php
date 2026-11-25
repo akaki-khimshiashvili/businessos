@@ -66,6 +66,14 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             }
 
             $decision = $assistant->decide($conversation);
+
+            // The assistant read the whole chat: its understanding of the order replaces the analyzer's keyword guess
+            // (and is kept when the buyer writes again, see ChannelMessageIngestor::analyse).
+            if ($decision->order !== null) {
+                $conversation->extracted = [...$decision->order, 'source' => 'assistant'];
+                $conversation->save();
+            }
+
             $text = $this->message($conversation, $shop, $decision);
 
             if ($text !== '') {
@@ -95,7 +103,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
         return $shop->aiRepliesEnabled()
             && $conversation->status === ChatStatus::Open
-            && $conversation->isAnsweredByAi()
+            && $conversation->assistantMayAnswer()
             && $last !== null
             && ! $last['fromShop'];
     }
@@ -120,7 +128,8 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
         $parts[] = $reply;
 
-        if ($decision->handoff?->buyerMessage() !== null) {
+        // Said once: the buyer already heard it when the chat was handed over for this reason.
+        if ($decision->handoff?->buyerMessage() !== null && $decision->handoff !== $conversation->handoff_reason) {
             $parts[] = __($decision->handoff->buyerMessage(), [], $language);
         }
 
@@ -147,6 +156,19 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
     private function handOff(ChatConversation $conversation, HandoffReason $reason): void
     {
         $conversation->refresh();
+
+        // Already handed over for this reason (a finished order the assistant kept answering about): the team knows.
+        if ($conversation->handoff_reason === $reason) {
+            return;
+        }
+
+        // A finished order the assistant kept answering about, and now something new (a person asked for, a return, a
+        // question it cannot answer): that is the reason the team needs to see, and the assistant stops answering.
+        if ($conversation->handoff_reason === HandoffReason::OrderReady) {
+            $conversation->handoff_reason = null;
+            $conversation->handoff_at = null;
+        }
+
         $conversation->handOff($reason);
         $conversation->save();
 

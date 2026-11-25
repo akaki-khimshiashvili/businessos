@@ -295,6 +295,8 @@ class OrderController extends Controller
             ],
             'channel' => $chat->channel->value,
             'items' => $items,
+            // How the buyer told the AI assistant they will pay.
+            'paymentType' => PaymentType::tryFrom((string) ($extracted['payment'] ?? ''))->value ?? $draft['paymentType'],
             'city' => $extracted['city'] ?? $customer->city ?? '',
             'address' => $extracted['address'] ?? $customer->address ?? '',
         ];

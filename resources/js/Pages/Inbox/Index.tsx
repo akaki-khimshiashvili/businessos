@@ -270,6 +270,27 @@ function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSe
     // The assistant's piles show while it is on, or while something is still in them.
     const sections = SECTIONS.filter((section) => !section.assistant || aiEnabled || counts[section.value] > 0);
 
+    // A chat that just landed in another pile (e.g. the assistant handed it to a person) makes that pile's count glow for
+    // a moment, so it is clear where it went.
+    const previousCounts = useRef(counts);
+    const [arrived, setArrived] = useState<InboxSection[]>([]);
+
+    useEffect(() => {
+        const grew = SECTIONS.map((section) => section.value).filter(
+            (value) => value !== current && value !== 'done' && counts[value] > previousCounts.current[value],
+        );
+        previousCounts.current = counts;
+
+        if (grew.length === 0) {
+            return;
+        }
+
+        setArrived(grew);
+        const timer = window.setTimeout(() => setArrived([]), 4000);
+
+        return () => window.clearTimeout(timer);
+    }, [counts, current]);
+
     return (
         <nav aria-label={t('Sections')} className="lg:glass lg:sticky lg:top-6 lg:rounded-[28px] lg:p-2">
             <ul className={cn('grid grid-cols-2 gap-2.5 lg:flex lg:flex-col lg:gap-1.5', sections.length > 4 ? 'sm:grid-cols-3' : 'sm:grid-cols-4')}>
@@ -307,6 +328,7 @@ function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSe
                                             active && !isWork && 'bg-canvas/20 lg:bg-surface-2 lg:text-fg-2',
                                             active && isWork && 'bg-canvas/20 lg:bg-accent lg:text-accent-fg',
                                             !active && (isWork ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-3'),
+                                            arrived.includes(section.value) && 'ring-4 ring-accent/30 motion-safe:animate-pulse',
                                         )}
                                     >
                                         {count}

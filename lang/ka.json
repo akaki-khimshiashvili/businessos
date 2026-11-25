@@ -985,5 +985,12 @@
     "Recognised in the photo": "ფოტოზე ამოცნობილია",
     "From the post": "პოსტიდან",
     "Open post": "პოსტის გახსნა",
-    "They wrote a comment, not a message: your reply goes to them privately, and a short “we sent you a message” appears under the comment.": "მყიდველმა კომენტარი დაწერა და არა შეტყობინება: თქვენი პასუხი პირადში მიუვა, კომენტარის ქვეშ კი გამოჩნდება მოკლე „მოგწერეთ პირადში“."
+    "They wrote a comment, not a message: your reply goes to them privately, and a short “we sent you a message” appears under the comment.": "მყიდველმა კომენტარი დაწერა და არა შეტყობინება: თქვენი პასუხი პირადში მიუვა, კომენტარის ქვეშ კი გამოჩნდება მოკლე „მოგწერეთ პირადში“.",
+    "How buyers can pay": "როგორ შეუძლიათ მყიდველებს გადახდა",
+    "The AI assistant offers buyers exactly these, and gives the details of the one they pick.": "AI ასისტენტი მყიდველებს ზუსტად ამ გზებს შესთავაზებს და არჩეულის დეტალებს მისცემს.",
+    "Cash to the courier": "ნაღდი კურიერთან",
+    "Online payment": "ონლაინ გადახდა",
+    "Cash at pickup": "ნაღდი ადგილზე გატანისას",
+    "Online payment link": "ონლაინ გადახდის ბმული",
+    "Optional. Without it, the team sends buyers a payment link when confirming the order.": "არასავალდებულო. მის გარეშე გუნდი მყიდველს გადახდის ბმულს შეკვეთის დადასტურებისას გაუგზავნის."
 }
