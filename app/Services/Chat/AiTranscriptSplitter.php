@@ -6,6 +6,7 @@ use Anthropic\Client;
 use Anthropic\Core\Exceptions\AnthropicException;
 use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
+use App\Services\Health\Alerter;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -46,7 +47,8 @@ class AiTranscriptSplitter
         try {
             $answer = $this->ask($lines, $shopName);
         } catch (AnthropicException $exception) {
-            Log::warning('Claude could not split a pasted chat, using the rules', ['error' => $exception->getMessage()]);
+            app(Alerter::class)->raise('ai.unavailable', 'error', 'Claude is not answering: pasted chats are split by the simpler rules',
+                $exception->getMessage()."\nCheck the Anthropic status page, the API key and the account's credit.", remindAfterMinutes: 120);
 
             return null;
         } catch (\Throwable $exception) {

@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $locked_until
  * @property Carbon|null $terms_accepted_at
  * @property string|null $terms_version
+ * @property bool $is_admin Operator of BusinessOS itself (admin panel); never mass-assignable.
  */
 #[Fillable(['name', 'email', 'phone', 'password', 'locale', 'theme', 'terms_accepted_at', 'terms_version'])]
 #[Hidden(['password', 'remember_token'])]
@@ -43,6 +44,7 @@ class User extends Authenticatable
         'locale' => 'ka',
         'theme' => 'system',
         'failed_login_attempts' => 0,
+        'is_admin' => false,
     ];
 
     /**
@@ -58,6 +60,7 @@ class User extends Authenticatable
             'terms_accepted_at' => 'datetime',
             'password' => 'hashed',
             'theme' => Theme::class,
+            'is_admin' => 'boolean',
         ];
     }
 

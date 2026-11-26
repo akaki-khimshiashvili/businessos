@@ -42,6 +42,13 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        /* The admin console: a sign-in of its own (password + emailed code every time), separate from the shop app's.
+           Only users with is_admin may use it. */
+        'admin' => [
+            'driver' => 'session',
+            'provider' => 'users',
+        ],
     ],
 
     /*

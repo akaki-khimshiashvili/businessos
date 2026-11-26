@@ -7,6 +7,7 @@ use App\Events\ChatUpdated;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\User;
+use App\Services\Health\Alerter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -70,6 +71,9 @@ class ChannelReplySender
             // An expired or revoked login shows up on the Connected accounts page until the owner reconnects.
             if ($exception->isExpiredLogin()) {
                 $connection->update(['status' => ChannelConnection::STATUS_ERROR, 'last_error' => mb_strimwidth($exception->getMessage(), 0, 250, '…')]);
+                app(Alerter::class)->raise("channel.{$connection->external_id}", 'warning', "A shop's {$connection->provider->value} connection stopped working",
+                    "{$connection->name}: the login expired or was revoked, so messages cannot be answered. The owner has to reconnect it (Settings → Connected accounts).",
+                    ['error' => $exception->getMessage()], $connection->shop_id, remindAfterMinutes: 60 * 24);
             }
 
             throw $exception;

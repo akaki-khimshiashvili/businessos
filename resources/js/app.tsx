@@ -7,6 +7,8 @@ import { createInertiaApp, router } from '@inertiajs/react';
 import { echo } from '@inertiajs/react/echo';
 import { configureEcho } from '@laravel/echo-react';
 import { Toaster } from '@/Components/ui/Toaster';
+import AdminAuthLayout from '@/Layouts/AdminAuthLayout';
+import AdminLayout from '@/Layouts/AdminLayout';
 import AppShell from '@/Layouts/AppShell';
 import AuthLayout from '@/Layouts/AuthLayout';
 import LegalLayout from '@/Layouts/LegalLayout';
@@ -31,7 +33,7 @@ createInertiaApp({
     pages: './Pages',
     title: (title) => (title ? `${title} · BusinessOS` : 'BusinessOS'),
     // Persistent layouts: the tab bar / sidebar stay mounted between screens.
-    layout: (name) => (name.startsWith('Legal/') ? LegalLayout : AUTH_PAGES.some((prefix) => name.startsWith(prefix)) ? AuthLayout : AppShell),
+    layout: (name) => (name.startsWith('Admin/Login') ? AdminAuthLayout : name.startsWith('Admin/') ? AdminLayout : name.startsWith('Legal/') ? LegalLayout : AUTH_PAGES.some((prefix) => name.startsWith(prefix)) ? AuthLayout : AppShell),
     // The toaster lives outside the layouts so a toast survives a switch from auth screens to the app.
     withApp: (app) => (
         <>

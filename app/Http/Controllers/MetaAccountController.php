@@ -7,6 +7,7 @@ use App\Models\DataDeletionRequest;
 use App\Models\Scopes\ShopScope;
 use App\Services\Channels\MetaClient;
 use App\Services\Channels\MetaSignedRequest;
+use App\Services\Health\Alerter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +33,11 @@ class MetaAccountController extends Controller
 
         if ($payload === null) {
             return response()->json(['error' => 'Invalid signed request'], 403);
+        }
+
+        foreach (ChannelConnection::withoutGlobalScope(ShopScope::class)->where('meta_user_id', (string) $payload['user_id'])->get() as $connection) {
+            app(Alerter::class)->raise("channel.{$connection->external_id}", 'warning', "A shop removed BusinessOS from {$connection->provider->value}",
+                "{$connection->name}: messages stop arriving until the owner connects the account again.", [], $connection->shop_id, remindAfterMinutes: 60 * 24);
         }
 
         $count = ChannelConnection::withoutGlobalScope(ShopScope::class)

@@ -4,6 +4,8 @@ import {
     BellOff,
     CalendarClock,
     CheckCheck,
+    CreditCard,
+    LifeBuoy,
     Hand,
     PackageMinus,
     PackageX,
@@ -43,6 +45,16 @@ function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossTone } {
     // The shop's monthly AI chats are running out or used up.
     if (item.kind === "assistant") {
         return { icon: Sparkles, tone: "amber" };
+    }
+
+    // BusinessOS answered a request the shop sent.
+    if (item.kind === "support") {
+        return { icon: LifeBuoy, tone: "blue" };
+    }
+
+    // The plan's payment did not go through.
+    if (item.kind === "billing") {
+        return { icon: CreditCard, tone: "rose" };
     }
 
     if (item.kind === "stock") {

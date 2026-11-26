@@ -2,30 +2,44 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Billing\ChargeKind;
+use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Plan;
 use App\Http\Requests\Settings\UpdatePlanRequest;
+use App\Models\Payment;
+use App\Models\Shop;
+use App\Models\Subscription;
 use App\Services\Assistant\AssistantAllowance;
+use App\Services\Billing\FlittClient;
+use App\Services\Billing\FlittException;
+use App\Services\Billing\SubscriptionBilling;
+use App\Services\Health\Alerter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
  * The shop's plan: the catalog of plans, this month's AI chats, and switching plans or adding chats.
  *
- * Online payment is not connected yet: switching and top-ups work only where billing.self_serve is on (local and test
- * machines). Elsewhere the page shows the plans and says payment is coming.
+ * With Flitt configured, choosing a plan or extra chats opens Flitt's checkout (see SubscriptionBilling). Without it,
+ * switching and top-ups are free where billing.self_serve is on (local and test machines); elsewhere the page shows the
+ * plans and says payment is coming.
  */
 class PlanController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop) {}
+    public function __construct(private CurrentShop $currentShop, private SubscriptionBilling $billing) {}
 
-    public function show(AssistantAllowance $allowance): Response
+    public function show(Request $request, AssistantAllowance $allowance, FlittClient $flitt): Response
     {
         $shop = $this->currentShop->get();
         Gate::authorize('update', $shop);
+        $shop->loadMissing('subscription');
 
         $current = $shop->plan();
         $topUp = config('businessos.billing.top_up');
@@ -60,17 +74,39 @@ class PlanController extends Controller
             'customFrom' => (int) config('businessos.billing.custom_from'),
             'sale' => $sale,
             'freeMonths' => 12 - (int) config('businessos.billing.yearly_months'),
-            'selfServe' => (bool) config('businessos.billing.self_serve'),
+            'selfServe' => $this->billing->isEnabled() || (bool) config('businessos.billing.self_serve'),
+            // "flitt": owners pay at Flitt's checkout; "free": switching is free (local); "off": coming soon.
+            'billing' => [
+                'mode' => $this->billing->isEnabled() ? 'flitt' : ((bool) config('businessos.billing.self_serve') ? 'free' : 'off'),
+                'testMode' => $this->billing->isEnabled() && $flitt->isTestMode(),
+            ],
+            'subscription' => $this->subscriptionProps($shop->subscription),
+            // The payment the owner just came back from (Flitt's return sends ?payment=…).
+            'returnedPayment' => $this->returnedPayment($shop, $request->query('payment')),
+            'payments' => Payment::query()->where('shop_id', $shop->id)->whereNotNull('paid_at')->latest('paid_at')->limit(6)->get()
+                ->map(fn (Payment $payment): array => [
+                    'id' => $payment->id,
+                    'description' => $this->describe($payment),
+                    'amount' => $payment->amount,
+                    'paidOn' => $payment->paid_at?->locale(app()->getLocale())->translatedFormat('j M Y'),
+                    'card' => $payment->card_mask,
+                ])->all(),
         ]);
     }
 
-    public function update(UpdatePlanRequest $request): RedirectResponse
+    public function update(UpdatePlanRequest $request): HttpResponse
     {
-        $this->ensureSelfServe();
         $shop = $this->currentShop->get();
         $plan = Plan::from($request->validated('plan'));
+        $period = (string) $request->validated('period');
 
-        $shop->update(['settings' => [...($shop->settings ?? []), 'plan' => $plan->value, 'billing_period' => $request->validated('period')]]);
+        if ($this->billing->isEnabled()) {
+            return $this->changeThroughFlitt($shop, $request, $plan, $period);
+        }
+
+        $this->ensureSelfServe();
+        $shop->update(['settings' => [...($shop->settings ?? []), 'plan' => $plan->value, 'billing_period' => $period]]);
+        Log::info('Plan switched without payment (free switching on this machine)', ['shop_id' => $shop->id, 'plan' => $plan->value, 'period' => $period]);
 
         Inertia::flash('success', __('You are on :plan now.', ['plan' => __($plan->label())]));
 
@@ -80,10 +116,15 @@ class PlanController extends Controller
     /**
      * Adds a pack of extra AI chats. They never expire: the assistant uses them once the plan's chats for the month run out.
      */
-    public function topUp(): RedirectResponse
+    public function topUp(Request $request): HttpResponse
     {
         $shop = $this->currentShop->get();
         Gate::authorize('update', $shop);
+
+        if ($this->billing->isEnabled()) {
+            return $this->toCheckout(fn (): string => $this->billing->checkoutForTopUp($shop, $request->user()));
+        }
+
         $this->ensureSelfServe();
 
         $chats = (int) config('businessos.billing.top_up.ai_chats');
@@ -92,6 +133,130 @@ class PlanController extends Controller
         Inertia::flash('success', __(':count extra AI chats added. They do not expire.', ['count' => $chats]));
 
         return back();
+    }
+
+    /**
+     * Stops renewing at the end of the paid period.
+     */
+    public function cancel(): RedirectResponse
+    {
+        $subscription = $this->ownSubscription();
+        $this->billing->cancel($subscription);
+        Log::info('Owner cancelled plan renewal', ['shop_id' => $subscription->shop_id, 'ends_at' => $subscription->current_period_ends_at->toIso8601String()]);
+
+        Inertia::flash('success', __('Your plan will not renew. It works until :date.', ['date' => $this->date($subscription->current_period_ends_at)]));
+
+        return back();
+    }
+
+    public function resume(): RedirectResponse
+    {
+        $subscription = $this->ownSubscription();
+        $this->billing->resume($subscription);
+        Log::info('Owner turned plan renewal back on', ['shop_id' => $subscription->shop_id]);
+
+        Inertia::flash('success', __('Your plan renews again.'));
+
+        return back();
+    }
+
+    private function changeThroughFlitt(Shop $shop, Request $request, Plan $plan, string $period): HttpResponse
+    {
+        $subscription = $shop->subscription;
+        $isCurrent = $subscription !== null && $subscription->status === SubscriptionStatus::Active && $plan === $subscription->plan && $period === $subscription->period;
+
+        // Going back to the plan already paid for (dropping a planned change) or to a cheaper one: nothing to pay now.
+        if ($subscription !== null && ($isCurrent || $this->billing->startsAtRenewal($shop, $plan, $period))) {
+            $this->billing->scheduleChange($subscription, $plan, $period);
+            Log::info('Plan change scheduled for the next renewal', ['shop_id' => $shop->id, 'plan' => $plan->value, 'period' => $period]);
+
+            Inertia::flash('success', $isCurrent
+                ? __('You stay on :plan.', ['plan' => __($plan->label())])
+                : __(':plan starts on :date, when your current plan ends.', ['plan' => __($plan->label()), 'date' => $this->date($subscription->current_period_ends_at)]));
+
+            return back();
+        }
+
+        return $this->toCheckout(fn (): string => $this->billing->checkoutForPlan($shop, $request->user(), $plan, $period));
+    }
+
+    /**
+     * Sends the browser to Flitt's checkout page (a full page visit, outside Inertia).
+     *
+     * @param  callable(): string  $checkout
+     */
+    private function toCheckout(callable $checkout): HttpResponse
+    {
+        try {
+            return Inertia::location($checkout());
+        } catch (FlittException $exception) {
+            app(Alerter::class)->raise('billing.checkout_failed', 'error', 'Owners cannot open the payment page', $exception->getMessage(),
+                ['flitt_error_code' => $exception->errorCode], $this->currentShop->id(), remindAfterMinutes: 30);
+            Inertia::flash('error', __('The payment page could not be opened. Please try again in a minute.'));
+
+            return back();
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function subscriptionProps(?Subscription $subscription): ?array
+    {
+        if ($subscription === null) {
+            return null;
+        }
+
+        return [
+            'status' => $subscription->status->value,
+            'plan' => $subscription->plan->value,
+            'period' => $subscription->period,
+            'endsOn' => $this->date($subscription->current_period_ends_at),
+            // The card is charged a day before the period ends.
+            'renewsOn' => $this->date($subscription->renewsAt()),
+            // False once the period ended unpaid: the AI is off until a payment goes through.
+            'aiActive' => $subscription->givesAi(),
+            'cancelAtPeriodEnd' => $subscription->cancel_at_period_end,
+            'pendingPlan' => $subscription->pending_plan !== null ? __($subscription->pending_plan->label()) : null,
+            'pendingPeriod' => $subscription->pending_period,
+            'card' => $subscription->card_mask !== null ? ['mask' => $subscription->card_mask, 'type' => $subscription->card_type] : null,
+            'renewalAmount' => Subscription::priceOf($subscription->renewalPlan(), $subscription->renewalPeriod()),
+        ];
+    }
+
+    /**
+     * @return array{status: string, kind: string}|null
+     */
+    private function returnedPayment(Shop $shop, mixed $orderId): ?array
+    {
+        if (! is_string($orderId) || $orderId === '') {
+            return null;
+        }
+
+        $payment = Payment::query()->where('shop_id', $shop->id)->where('order_id', $orderId)->first();
+
+        return $payment === null ? null : ['status' => $payment->status->value, 'kind' => $payment->kind->value];
+    }
+
+    private function describe(Payment $payment): string
+    {
+        return match ($payment->kind) {
+            ChargeKind::TopUp => __('+:count AI chats', ['count' => (int) $payment->ai_chats]),
+            default => __(':plan plan', ['plan' => __(($payment->plan ?? Plan::Start)->label())]).' · '.($payment->period === 'yearly' ? __('Yearly') : __('Monthly')),
+        };
+    }
+
+    private function ownSubscription(): Subscription
+    {
+        $shop = $this->currentShop->get();
+        Gate::authorize('update', $shop);
+
+        return $shop->subscription ?? abort(404);
+    }
+
+    private function date(Carbon $date): string
+    {
+        return $date->locale(app()->getLocale())->translatedFormat('j F Y');
     }
 
     /**

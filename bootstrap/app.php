@@ -1,11 +1,15 @@
 <?php
 
+use App\Http\Middleware\AssignRequestId;
+use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureEmailVerified;
 use App\Http\Middleware\EnsureShopMember;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RecordRequestMetrics;
 use App\Http\Middleware\ResolveCurrentShop;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
+use App\Services\Health\ErrorRecorder;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -25,6 +29,10 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Every request (web and webhooks) gets an id for its log lines, and counts toward the health page's traffic.
+        $middleware->prepend(AssignRequestId::class);
+        $middleware->append(RecordRequestMetrics::class);
+
         $middleware->web(append: [
             SecurityHeaders::class,
             SetLocale::class,
@@ -39,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveCurrentShop::class);
 
         $middleware->alias([
+            'admin' => EnsureAdmin::class,
             'shop' => EnsureShopMember::class,
             'verified.email' => EnsureEmailVerified::class,
         ]);
@@ -47,6 +56,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn () => route('orders.index'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Reported errors are also grouped for the admin health page (logging is unchanged).
+        $exceptions->report(function (Throwable $exception): void {
+            app(ErrorRecorder::class)->record($exception);
+        });
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

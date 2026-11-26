@@ -7,6 +7,7 @@ use App\Enums\ShopRole;
 use App\Models\Shop;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class RegistrationService
 {
@@ -42,6 +43,7 @@ class RegistrationService
         });
 
         $this->events->log(AuthEventType::Registered, $user, $user->email, [], $shop->id);
+        Log::info('New shop registered', ['shop_id' => $shop->id, 'shop' => $shop->name]);
 
         return ['user' => $user, 'shop' => $shop];
     }

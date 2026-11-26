@@ -1,5 +1,6 @@
 <?php
 
+use App\Logging\DatabaseLogHandler;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -56,6 +57,15 @@ return [
             'driver' => 'stack',
             'channels' => explode(',', (string) env('LOG_STACK', 'single')),
             'ignore_exceptions' => false,
+        ],
+
+        /* Log lines (info and up by default) in the app_logs table, for the admin Logs page. Its own connection, so
+           lines logged inside a transaction that rolls back are kept. */
+        'database' => [
+            'driver' => 'monolog',
+            'handler' => DatabaseLogHandler::class,
+            'with' => ['connection' => env('LOG_DATABASE_CONNECTION', 'pgsql_logs')],
+            'level' => env('LOG_DATABASE_LEVEL', 'info'),
         ],
 
         'single' => [

@@ -36,5 +36,14 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="ANTHROPIC_API_KEY" value=""/>
+        <env name="FLITT_MERCHANT_ID" value=""/>
+        <env name="LOG_DATABASE_CONNECTION" value="pgsql"/>
+        <env name="FLITT_SECRET_KEY" value=""/>
+        <!-- Tests simulate problems on purpose: they must never reach the real alert channels. -->
+        <env name="TELEGRAM_BOT_TOKEN" value="" force="true"/>
+        <env name="TELEGRAM_ALERT_CHAT_ID" value="" force="true"/>
+        <env name="ALERT_EMAILS" value="" force="true"/>
+        <!-- Pages render without server-side rendering in tests (it would call the Vite dev server). -->
+        <env name="INERTIA_SSR_ENABLED" value="false" force="true"/>
     </php>
 </phpunit>

@@ -47,6 +47,24 @@ return [
         'webhook_verify_token' => env('META_WEBHOOK_VERIFY_TOKEN'),
     ],
 
+    /*
+     * Flitt (flitt.com): card payments for BusinessOS plans and AI chat top-ups. Test merchant: id 1549901, key "test".
+     * The first payment saves the card (rectoken); renewals charge it host-to-host, which Flitt must enable on a live
+     * merchant. Callbacks come from the listed IPs; leave callback_ips empty to accept any (signature is always checked).
+     */
+    'flitt' => [
+        'merchant_id' => env('FLITT_MERCHANT_ID'),
+        'secret_key' => env('FLITT_SECRET_KEY'),
+        'base_url' => env('FLITT_BASE_URL', 'https://pay.flitt.com'),
+        'callback_ips' => array_filter(explode(',', (string) env('FLITT_CALLBACK_IPS', ''))),
+    ],
+
+    /* Optional: operator alerts to Telegram (a bot from @BotFather, and the chat it should write to). */
+    'telegram' => [
+        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+        'alert_chat_id' => env('TELEGRAM_ALERT_CHAT_ID'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

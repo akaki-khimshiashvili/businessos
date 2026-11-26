@@ -12,6 +12,7 @@ use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Health\Alerter;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
@@ -106,7 +107,8 @@ class ClaudeChatAssistant implements ChatAssistant
                 }
             }
         } catch (AnthropicException $exception) {
-            Log::warning('Claude assistant unavailable, using the rule-based assistant', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+            app(Alerter::class)->raise('ai.unavailable', 'error', 'Claude is not answering: buyers get the simpler rule-based replies',
+                $exception->getMessage()."\nCheck the Anthropic status page, the API key and the account's credit.", ['conversation' => $conversation->id], $conversation->shop_id);
 
             return $this->fallback->decide($conversation);
         } catch (\Throwable $exception) {

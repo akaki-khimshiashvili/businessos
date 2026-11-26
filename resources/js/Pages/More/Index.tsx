@@ -1,5 +1,5 @@
 import { usePage } from "@inertiajs/react";
-import { FileText, LogOut, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
+import { FileText, Gauge, LifeBuoy, LogOut, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
 import { PageHeader } from "@/Components/PageHeader";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { Group, Row } from "@/Components/ui/Group";
@@ -76,6 +76,12 @@ export default function MoreIndex() {
                     </Group>
                 )}
 
+                {auth.user?.isAdmin && (
+                    <Group title="BusinessOS">
+                        <Row icon={<Gauge />} iconTint="bg-[#1c1c1e]" label="Admin panel" detail="Shops, payments and website health" href={route("admin.overview")} />
+                    </Group>
+                )}
+
                 <Group title={t("Preferences")}>
                     <Row
                         label={t("Language")}
@@ -84,6 +90,16 @@ export default function MoreIndex() {
                     <Row
                         label={t("Appearance")}
                         trailing={<ThemeSwitcher className="w-32" />}
+                    />
+                </Group>
+
+                <Group title={t("Help")}>
+                    <Row
+                        icon={<LifeBuoy />}
+                        iconTint="bg-[#0a84ff]"
+                        label={t("Help and ideas")}
+                        detail={t("Ask for help, report a problem or suggest a feature")}
+                        href={route("support.index")}
                     />
                 </Group>
 

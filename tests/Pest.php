@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AuthCodePurpose;
+use App\Http\Middleware\EnsureAdmin;
 use App\Mail\AuthCodeMail;
 use App\Models\Shop;
 use App\Models\User;
@@ -69,4 +70,23 @@ function lastEmailedCode(?AuthCodePurpose $purpose = null): string
 function inShop(Shop $shop, callable $callback): mixed
 {
     return app(CurrentShop::class)->runAs($shop, $callback);
+}
+
+/**
+ * Signed in to the admin console (its own guard and activity clock) as this admin.
+ */
+function asAdmin(User $admin): TestCase
+{
+    return test()->actingAs($admin, 'admin')->withSession([EnsureAdmin::LAST_ACTIVITY => now()->getTimestamp()]);
+}
+
+/**
+ * A verified user with admin access to the console.
+ */
+function adminUser(): User
+{
+    $admin = User::factory()->create(['email_verified_at' => now()]);
+    $admin->forceFill(['is_admin' => true])->save();
+
+    return $admin;
 }

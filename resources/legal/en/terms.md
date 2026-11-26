@@ -35,7 +35,7 @@ To keep the service fair and its costs predictable, the assistant has limits: ea
 - **AI chats included in a plan** are for that calendar month and do not carry over.
 - **Extra AI chats** you buy **do not expire**: they are used only after the month's included chats run out, and stay on your account until used.
 - Sale prices are shown with the regular price they replace and the date they end, if any.
-- You can change or cancel your plan at any time. Upgrades take effect at once. Cancellations and downgrades take effect at the end of the period you have paid for. Paid periods and extra chats you have bought are not refunded, unless the law says otherwise or we end the service without a reason from your side (see section 8).
+- You can change or cancel your plan at any time. Upgrades take effect at once. Cancellations and downgrades take effect at the end of the period you have paid for. Paid periods and extra chats you have bought are not refunded, except within one hour of paying: if you write to us within that hour, we return the full amount of that payment. Later refunds are made only when the law says so or we end the service without a reason from your side (see section 8).
 - If a payment fails, we will tell you. If it is still unpaid after 14 days, we may move the shop to the most basic plan or pause it until it is paid.
 - We will tell you at least 30 days before a price change for your plan takes effect.
 

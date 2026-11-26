@@ -1,6 +1,15 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\Admin\AdminAlertController;
+use App\Http\Controllers\Admin\AdminHealthController;
+use App\Http\Controllers\Admin\AdminLogController;
+use App\Http\Controllers\Admin\AdminLoginController;
+use App\Http\Controllers\Admin\AdminOverviewController;
+use App\Http\Controllers\Admin\AdminPaymentController;
+use App\Http\Controllers\Admin\AdminSecurityController;
+use App\Http\Controllers\Admin\AdminShopController;
+use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\AppPagesController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\InviteAcceptanceController;
@@ -23,7 +32,9 @@ use App\Http\Controllers\PreferencesController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImportController;
 use App\Http\Controllers\ShopSettingsController;
+use App\Http\Controllers\SupportRequestController;
 use App\Http\Controllers\TeamController;
+use App\Http\Middleware\UseConsoleLocale;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -59,6 +70,42 @@ Route::get('/privacy', [LegalController::class, 'privacy'])->name('legal.privacy
 Route::get('/terms', [LegalController::class, 'terms'])->name('legal.terms');
 Route::get('/dpa', [LegalController::class, 'dpa'])->name('legal.dpa');
 Route::get('/data-deletion', [LegalController::class, 'dataDeletion'])->middleware('throttle:30,1')->name('legal.data-deletion');
+
+/*
+|--------------------------------------------------------------------------
+| Admin console
+|--------------------------------------------------------------------------
+| BusinessOS operators only. Its own sign-in and session (the "admin" guard: password + emailed code every time),
+| independent of being signed in to a shop.
+*/
+Route::prefix('admin')->name('admin.')->middleware(UseConsoleLocale::class)->group(function (): void {
+    Route::get('/login', [AdminLoginController::class, 'create'])->name('login');
+    Route::post('/login', [AdminLoginController::class, 'store'])->middleware('throttle:10,1');
+    Route::get('/login/code', [AdminLoginController::class, 'code'])->name('login.code');
+    Route::post('/login/code', [AdminLoginController::class, 'verify'])->middleware('throttle:10,1');
+    Route::post('/login/code/resend', [AdminLoginController::class, 'resend'])->middleware('throttle:6,1')->name('login.code.resend');
+
+    Route::middleware('admin')->group(function (): void {
+        Route::post('/logout', [AdminLoginController::class, 'destroy'])->name('logout');
+        Route::get('/', AdminOverviewController::class)->name('overview');
+        Route::get('/shops', [AdminShopController::class, 'index'])->name('shops.index');
+        Route::get('/shops/{shop}', [AdminShopController::class, 'show'])->name('shops.show');
+        Route::post('/shops/{shop}/extend', [AdminShopController::class, 'extend'])->name('shops.extend');
+        Route::post('/shops/{shop}/credits', [AdminShopController::class, 'credits'])->name('shops.credits');
+        Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
+        Route::get('/health', [AdminHealthController::class, 'index'])->name('health');
+        Route::get('/health/errors/{error}', [AdminHealthController::class, 'showError'])->name('health.errors.show');
+        Route::patch('/health/errors/{error}', [AdminHealthController::class, 'resolve'])->name('health.errors.resolve');
+        Route::get('/logs', [AdminLogController::class, 'index'])->name('logs');
+        Route::get('/alerts', [AdminAlertController::class, 'index'])->name('alerts');
+        Route::patch('/alerts/{alert}', [AdminAlertController::class, 'resolve'])->name('alerts.resolve');
+        Route::post('/alerts/test', [AdminAlertController::class, 'test'])->middleware('throttle:5,1')->name('alerts.test');
+        Route::get('/security', [AdminSecurityController::class, 'index'])->name('security');
+        Route::get('/requests', [AdminSupportController::class, 'index'])->name('requests');
+        Route::get('/requests/{support}', [AdminSupportController::class, 'show'])->whereNumber('support')->name('requests.show');
+        Route::put('/requests/{support}', [AdminSupportController::class, 'update'])->whereNumber('support')->name('requests.update');
+    });
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -127,6 +174,8 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
 
             Route::get('/more', [AppPagesController::class, 'more'])->name('more');
+            Route::get('/support', [SupportRequestController::class, 'index'])->name('support.index');
+            Route::post('/support', [SupportRequestController::class, 'store'])->middleware('throttle:10,60')->name('support.store');
             Route::get('/account', [AppPagesController::class, 'account'])->name('account');
 
             Route::get('/team', [TeamController::class, 'index'])->name('team.index');
@@ -140,8 +189,10 @@ Route::middleware('auth')->group(function (): void {
             Route::delete('/settings/shop', [ShopSettingsController::class, 'destroy'])->middleware('throttle:6,1')->name('settings.shop.destroy');
 
             Route::get('/settings/plan', [PlanController::class, 'show'])->name('settings.plan');
-            Route::put('/settings/plan', [PlanController::class, 'update'])->name('settings.plan.update');
-            Route::post('/settings/plan/top-up', [PlanController::class, 'topUp'])->name('settings.plan.top-up');
+            Route::put('/settings/plan', [PlanController::class, 'update'])->middleware('throttle:10,1')->name('settings.plan.update');
+            Route::post('/settings/plan/top-up', [PlanController::class, 'topUp'])->middleware('throttle:10,1')->name('settings.plan.top-up');
+            Route::delete('/settings/plan/subscription', [PlanController::class, 'cancel'])->name('settings.plan.cancel');
+            Route::post('/settings/plan/subscription/resume', [PlanController::class, 'resume'])->name('settings.plan.resume');
 
             Route::get('/settings/channels', [ChannelConnectionController::class, 'index'])->name('settings.channels');
             Route::post('/settings/channels/{provider}/connect', [ChannelConnectionController::class, 'connect'])->name('settings.channels.connect');

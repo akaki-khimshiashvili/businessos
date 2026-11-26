@@ -86,9 +86,53 @@ return [
         /* Extra AI chats for the current month, on top of the plan. */
         'top_up' => ['ai_chats' => 100, 'price' => 2500],
 
-        /* Until online payment is connected, owners can switch plans and add chats themselves only where this is on
-           (local and test machines by default). On a live server the page shows the plans with "coming soon". */
+        /* With Flitt configured (services.flitt) owners pay at Flitt's checkout. Without it, owners can switch plans and
+           add chats for free only where this is on (local and test machines by default); a live server without Flitt
+           shows the plans with "coming soon". */
         'self_serve' => (bool) env('BILLING_SELF_SERVE', env('APP_ENV', 'production') !== 'production'),
+
+        /* The saved card is charged this many hours before the paid period ends, so a declined card can be retried
+           before the AI stops. */
+        'renew_hours_before' => 24,
+
+        /* Failed renewals are retried daily. The AI stops when the paid period ends unpaid (the rest of the app keeps
+           working); after this many failures retrying stops and the subscription expires. */
+        'renewal_attempts' => 3,
+    ],
+
+    /*
+     * Alerts to the operators (App\Services\Health\Alerter): by email to every admin plus ALERT_EMAILS, and by
+     * Telegram when services.telegram is set. Sent right away (not queued).
+     */
+    'alerts' => [
+        'emails' => array_values(array_filter(array_map('trim', explode(',', (string) env('ALERT_EMAILS', ''))))),
+        /* At most this many alert messages an hour; past it, one "too many alerts" note and the rest only in the console. */
+        'max_per_hour' => 30,
+        /* Share of requests failing with a server error (last 15 minutes) that raises an alert. */
+        'error_rate_percent' => 5,
+        /* Average page time (last 15 minutes) that raises a "slow" alert, in ms. */
+        'slow_average_ms' => 2000,
+        /* Wrong console passwords or codes within 15 minutes that raise a security alert. */
+        'admin_login_failures' => 5,
+    ],
+
+    /* The admin console: signed out after this many minutes without activity. */
+    'admin' => [
+        'idle_minutes' => (int) env('ADMIN_IDLE_MINUTES', 60),
+    ],
+
+    /* The admin panel's health page: grouped app errors and per-minute web traffic. */
+    'health' => [
+        'record_errors' => (bool) env('HEALTH_RECORD_ERRORS', true),
+        'record_requests' => (bool) env('HEALTH_RECORD_REQUESTS', true),
+        /* Traffic per minute is kept this many days. */
+        'metrics_days' => 14,
+
+        /* Secret part of the status URL for an outside uptime monitor (/status/{token}); empty turns the URL off. */
+        'status_token' => env('HEALTH_STATUS_TOKEN'),
+
+        /* Log lines in the admin Logs page are kept this many days (the log files have their own rotation). */
+        'log_days' => (int) env('LOG_DATABASE_DAYS', 14),
     ],
 
     'stock' => [

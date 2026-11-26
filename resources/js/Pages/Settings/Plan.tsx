@@ -1,6 +1,6 @@
 import { router } from "@inertiajs/react";
-import { Building2, Check, MessagesSquare, Package, Plus, Users, Wallet } from "lucide-react";
-import { useState } from "react";
+import { Building2, Check, CircleAlert, CreditCard, Lock, MessagesSquare, Package, Plus, Receipt, Undo2, Users, Wallet } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
 import { Button } from "@/Components/ui/Button";
@@ -35,8 +35,36 @@ interface Props {
     /** The sale behind the crossed-out prices; null when there is none. */
     sale: { label: string; endsOn: string | null } | null;
     freeMonths: number;
-    /** Switching and top-ups work here (online payment is not connected yet). */
+    /** Switching and top-ups work here: through Flitt, or for free on local machines. */
     selfServe: boolean;
+    /** "flitt": pay at Flitt's checkout; "free": local machines switch for free; "off": coming soon. */
+    billing: { mode: "flitt" | "free" | "off"; testMode: boolean };
+    subscription: Subscription | null;
+    /** The payment the owner just came back from. */
+    returnedPayment: { status: "pending" | "processing" | "approved" | "declined" | "expired" | "reversed"; kind: "subscription" | "renewal" | "top_up" } | null;
+    payments: { id: number; description: string; amount: number; paidOn: string | null; card: string | null }[];
+}
+
+interface Subscription {
+    status: "active" | "past_due" | "expired";
+    plan: string;
+    period: Period;
+    endsOn: string;
+    /** When the card is charged for the next period (a day before endsOn). */
+    renewsOn: string;
+    /** False once the period ended unpaid: the AI assistant is off until a payment goes through. */
+    aiActive: boolean;
+    cancelAtPeriodEnd: boolean;
+    pendingPlan: string | null;
+    pendingPeriod: Period | null;
+    card: { mask: string; type: string | null } | null;
+    /** Tetri the next renewal charges. */
+    renewalAmount: number;
+}
+
+/** Price per month of a plan for a period, to tell an upgrade (pay now) from a cheaper plan (starts at renewal). */
+function perMonth(plan: PlanOffer, period: Period) {
+    return period === "yearly" ? plan.yearly / 12 : plan.monthly;
 }
 
 /** What one plan costs for the chosen period, and the price it replaces (null when there is none). */
@@ -52,7 +80,7 @@ function priceOf(plan: PlanOffer, period: Period) {
  * The plan, the way a settings screen changes one: pick from a short list, then one button says what will happen.
  * Every plan has the whole app; they differ in how many chats the AI assistant answers each month.
  */
-export default function PlanSettings({ current, plans, usage, topUp, customFrom, sale, freeMonths, selfServe }: Props) {
+export default function PlanSettings({ current, plans, usage, topUp, customFrom, sale, freeMonths, selfServe, billing, subscription, returnedPayment, payments }: Props) {
     const t = useT();
     const locale = useLocale();
     const [period, setPeriod] = useState<Period>(current.period);
@@ -62,7 +90,31 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
     const currentPlan = plans.find((plan) => plan.id === current.plan);
     const chosen = plans.find((plan) => plan.id === selected) ?? plans[0];
     const chosenPrice = priceOf(chosen, period);
-    const isUnchanged = !current.isCustom && chosen.id === current.plan && period === current.period;
+    const viaFlitt = billing.mode === "flitt";
+    const paidUp = subscription !== null && subscription.status === "active";
+    const isCurrentChoice = !current.isCustom && chosen.id === current.plan && period === current.period;
+    // Through Flitt the plan only counts as yours once it is paid; a planned change is undone by picking the plan again.
+    const isUnchanged = viaFlitt ? isCurrentChoice && paidUp && subscription.pendingPlan === null : isCurrentChoice;
+    const startsAtRenewal =
+        viaFlitt &&
+        paidUp &&
+        subscription.card !== null &&
+        !isCurrentChoice &&
+        currentPlan !== undefined &&
+        ((current.period === "yearly" && period === "monthly") || perMonth(chosen, period) < perMonth(currentPlan, current.period));
+    const keepsCurrent = viaFlitt && paidUp && isCurrentChoice && subscription.pendingPlan !== null;
+
+    const buttonLabel = isUnchanged
+        ? t("Your plan")
+        : !selfServe
+          ? t("Coming soon")
+          : !viaFlitt
+            ? t("Switch to :plan", { plan: chosen.name })
+            : keepsCurrent
+              ? t("Stay on :plan", { plan: chosen.name })
+              : startsAtRenewal
+                ? t("Switch to :plan on :date", { plan: chosen.name, date: subscription?.endsOn ?? "" })
+                : t("Pay :price", { price: formatGel(chosenPrice.now, locale) });
 
     const switchPlan = () =>
         router.put(
@@ -76,6 +128,8 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
             <PageHeader back={{ href: route("more"), label: t("More") }} title={t("Plan")} />
 
             {/* Phones: your plan, then the plans, then the rest. Wide screens: the plans on the left, the rest beside them. */}
+            {returnedPayment && <ReturnedPayment payment={returnedPayment} />}
+
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-x-10">
                 <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6 lg:col-start-2 lg:row-start-1">
                         <div className="flex flex-col gap-0.5">
@@ -92,6 +146,7 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
                             </div>
                         </div>
                         <UsageMeter usage={usage} />
+                        {subscription && <SubscriptionStatus subscription={subscription} />}
                 </section>
 
 
@@ -146,17 +201,36 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
                             onClick={switchPlan}
                             icon={isUnchanged ? <Check className="size-5" /> : undefined}
                         >
-                            {isUnchanged ? t("Your plan") : !selfServe ? t("Coming soon") : t("Switch to :plan", { plan: chosen.name })}
+                            {buttonLabel}
                         </Button>
                         <p className="text-center text-footnote text-fg-3 tabular-nums">
                             {!selfServe
                                 ? t("Prices in lari. Online payment is coming soon: until then your plan stays as it is.")
+                                : viaFlitt && !isUnchanged && (startsAtRenewal || keepsCurrent)
+                                  ? t("Nothing to pay now.")
                                 : isUnchanged
                                   ? t("Prices in lari. Change your plan any time.")
                                   : period === "yearly"
                                     ? t(":price a year", { price: formatGel(chosenPrice.now, locale) }) + " · " + t("Works out at :price a month", { price: formatGel(chosenPrice.perMonth, locale, { whole: true }) })
                                     : t(":price a month", { price: formatGel(chosenPrice.now, locale) }) + " · " + t("Change your plan any time.")}
                         </p>
+                        {viaFlitt && (
+                            <p className="flex items-start justify-center gap-1.5 text-center text-footnote text-fg-3">
+                                <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                                {t("Secure card payment by Flitt. Your card is saved for renewals; cancel any time.")}
+                            </p>
+                        )}
+                        {selfServe && (
+                            <p className="flex items-start justify-center gap-1.5 text-center text-footnote text-fg-3">
+                                <Undo2 className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                                {t("Payments are not refunded, except in the first hour after paying: write to us within that hour and we return the full amount.")}
+                            </p>
+                        )}
+                        {billing.testMode && (
+                            <p className="rounded-2xl bg-warning-soft px-4 py-3 text-center text-footnote text-warning">
+                                {t("Test mode: no real money moves. Pay with card 4444 5555 1111 6666, any date and CVV.")}
+                            </p>
+                        )}
                     </div>
                 </section>
 
@@ -174,7 +248,7 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
                             iconTint="bg-accent"
                             label={t("+:count AI chats", { count: topUp.aiChats })}
                             detail={t("They do not expire: used only after your monthly chats run out.")}
-                            trailing={<TopUpButton price={topUp.price} selfServe={selfServe} />}
+                            trailing={<TopUpButton price={topUp.price} selfServe={selfServe} viaFlitt={viaFlitt} />}
                         />
                         <Row
                             icon={<Building2 />}
@@ -183,6 +257,21 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
                             detail={t("From :price a month. Write to us.", { price: formatGel(customFrom, locale, { whole: true }) })}
                         />
                     </Group>
+
+                    {payments.length > 0 && (
+                        <Group title={t("Payment history")}>
+                            {payments.map((payment) => (
+                                <Row
+                                    key={payment.id}
+                                    icon={<Receipt />}
+                                    iconTint="bg-[#34c759]"
+                                    label={payment.description}
+                                    detail={[payment.paidOn, payment.card].filter(Boolean).join(" · ")}
+                                    value={<span className="tabular-nums">{formatGel(payment.amount, locale)}</span>}
+                                />
+                            ))}
+                        </Group>
+                    )}
                 </aside>
             </div>
         </div>
@@ -244,7 +333,125 @@ function PlanRow({ plan, period, isSelected, isCurrent, onSelect }: { plan: Plan
     );
 }
 
-function TopUpButton({ price, selfServe }: { price: number; selfServe: boolean }) {
+/**
+ * Where the paid plan stands: renews on a date, ends on a date, waits for a card, or has ended; with the one action that fits.
+ */
+function SubscriptionStatus({ subscription }: { subscription: Subscription }) {
+    const t = useT();
+    const locale = useLocale();
+    const [processing, setProcessing] = useState(false);
+    const options = { preserveScroll: true, onStart: () => setProcessing(true), onFinish: () => setProcessing(false) };
+
+    const cancel = () => router.delete(route("settings.plan.cancel"), options);
+    const resume = () => router.post(route("settings.plan.resume"), {}, options);
+
+    if (!subscription.aiActive) {
+        return (
+            <Notice tone="danger" icon={<CircleAlert />}>
+                {t("Your plan was not renewed, so the AI assistant is off. Orders, chats and everything else still work. Choose a plan to turn the AI back on.")}
+            </Notice>
+        );
+    }
+
+    if (subscription.status === "past_due") {
+        return (
+            <Notice tone="warning" icon={<CircleAlert />}>
+                {t("We could not charge your card. We will try again; if it is not paid by :date, the AI assistant stops. To pay now, choose your plan.", { date: subscription.endsOn })}
+            </Notice>
+        );
+    }
+
+    return (
+        <div className="flex flex-col gap-3 border-t border-separator pt-4">
+            <div className="flex items-start gap-3">
+                <CreditCard className="mt-0.5 size-5 shrink-0 text-fg-3" aria-hidden="true" />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-callout text-fg tabular-nums">
+                        {subscription.cancelAtPeriodEnd
+                            ? t("Ends on :date", { date: subscription.endsOn })
+                            : t("Renews on :date for :price", { date: subscription.renewsOn, price: formatGel(subscription.renewalAmount, locale) })}
+                    </span>
+                    {subscription.pendingPlan && !subscription.cancelAtPeriodEnd && (
+                        <span className="text-footnote text-fg-2">{t(":plan starts then.", { plan: subscription.pendingPlan })}</span>
+                    )}
+                    {subscription.card && <span className="text-footnote text-fg-3 tabular-nums">{[subscription.card.type, subscription.card.mask].filter(Boolean).join(" ")}</span>}
+                </div>
+            </div>
+            {subscription.cancelAtPeriodEnd ? (
+                <Button variant="secondary" size="sm" loading={processing} onClick={resume} className="self-start">
+                    {t("Keep my plan")}
+                </Button>
+            ) : (
+                <button type="button" onClick={cancel} disabled={processing} className="self-start text-footnote font-semibold text-fg-3 transition-colors duration-100 hover:text-danger disabled:opacity-50">
+                    {t("Cancel renewal")}
+                </button>
+            )}
+        </div>
+    );
+}
+
+/**
+ * The answer to the payment the owner just came back from. A payment still in progress at the bank is checked again
+ * for a short while, so the page updates by itself.
+ */
+function ReturnedPayment({ payment }: { payment: NonNullable<Props["returnedPayment"]> }) {
+    const t = useT();
+    const checks = useRef(0);
+    const waiting = payment.status === "pending" || payment.status === "processing";
+
+    useEffect(() => {
+        if (!waiting || checks.current >= 6) {
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            checks.current += 1;
+            router.reload({ only: ["returnedPayment", "subscription", "current", "usage", "payments"] });
+        }, 2500);
+
+        return () => window.clearTimeout(timer);
+    }, [waiting, payment.status]);
+
+    if (payment.status === "approved") {
+        return (
+            <Notice tone="success" icon={<Check />} className="mb-6">
+                {payment.kind === "top_up" ? t("Payment received. Your extra AI chats are added.") : t("Payment received. Your plan is active.")}
+            </Notice>
+        );
+    }
+
+    if (waiting) {
+        return (
+            <Notice tone="neutral" icon={<CreditCard />} className="mb-6">
+                {t("Waiting for the bank to confirm your payment…")}
+            </Notice>
+        );
+    }
+
+    return (
+        <Notice tone="danger" icon={<CircleAlert />} className="mb-6">
+            {t("The payment did not go through and nothing was charged. Try again or use another card.")}
+        </Notice>
+    );
+}
+
+function Notice({ tone, icon, children, className }: { tone: "success" | "warning" | "danger" | "neutral"; icon: ReactNode; children: ReactNode; className?: string }) {
+    const tones = {
+        success: "bg-success-soft text-success",
+        warning: "bg-warning-soft text-warning",
+        danger: "bg-danger-soft text-danger",
+        neutral: "bg-surface-2 text-fg-2",
+    };
+
+    return (
+        <div role="status" className={cn("flex items-start gap-3 rounded-2xl px-4 py-3 text-callout [&_svg]:mt-0.5 [&_svg]:size-5 [&_svg]:shrink-0", tones[tone], className)}>
+            {icon}
+            <span>{children}</span>
+        </div>
+    );
+}
+
+function TopUpButton({ price, selfServe, viaFlitt }: { price: number; selfServe: boolean; viaFlitt: boolean }) {
     const t = useT();
     const locale = useLocale();
     const [processing, setProcessing] = useState(false);
@@ -253,7 +460,7 @@ function TopUpButton({ price, selfServe }: { price: number; selfServe: boolean }
 
     return (
         <Button variant="secondary" size="sm" disabled={!selfServe} loading={processing} onClick={add} className="shrink-0 tabular-nums">
-            {selfServe ? formatGel(price, locale) : t("Coming soon")}
+            {selfServe ? (viaFlitt ? t("Pay :price", { price: formatGel(price, locale) }) : formatGel(price, locale)) : t("Coming soon")}
         </Button>
     );
 }

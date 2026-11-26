@@ -10,12 +10,17 @@ use App\Services\Assistant\ClaudeChatAssistant;
 use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\SimulatedChatAnalyzer;
+use App\Services\Health\Alerter;
+use App\Services\Health\ErrorRecorder;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Notifications\Channels\DatabaseChannel;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
@@ -38,6 +43,9 @@ class AppServiceProvider extends ServiceProvider
             ? $app->make(ClaudeChatAssistant::class)
             : $app->make(RuleBasedChatAssistant::class));
 
+        // One recorder per process: it guards against recording its own failures.
+        $this->app->singleton(ErrorRecorder::class);
+
         // Stored notifications remember which shop they belong to.
         $this->app->bind(DatabaseChannel::class, ShopDatabaseChannel::class);
     }
@@ -51,6 +59,14 @@ class AppServiceProvider extends ServiceProvider
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
 
         Password::defaults(fn () => Password::min(8)->max(128)->rules([new NotCommonPassword]));
+
+        // A background job that gives up (AI replies, imports, notifications…) alerts the operators, once an hour per job.
+        Queue::failing(function (JobFailed $event): void {
+            $name = class_basename($event->job->resolveName());
+            app(Alerter::class)->raise("job.{$name}", 'error', "Background job failed: {$name}",
+                Str::limit($event->exception->getMessage(), 500)."\nRetry after fixing: php artisan queue:retry all",
+                ['queue' => $event->job->getQueue(), 'exception' => $event->exception::class]);
+        });
 
         // `php artisan dev`: run the scheduler (payment reminders) and pick up broadcasts within a second.
         DevCommands::artisan('schedule:work', 'scheduler');

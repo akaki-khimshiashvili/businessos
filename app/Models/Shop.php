@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -22,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $city
  * @property array<string, mixed>|null $settings
  * @property int $order_seq
+ * @property Carbon|null $created_at
  */
 #[Fillable(['name', 'phone', 'address', 'city', 'settings'])]
 class Shop extends Model
@@ -46,6 +49,36 @@ class Shop extends Model
     public function members(): HasMany
     {
         return $this->hasMany(ShopMember::class);
+    }
+
+    /**
+     * Whether the shop paid for a plan whose period has ended unpaid (renewal declined, or cancelled): the AI is off.
+     * Shops that never paid have no subscription and are not lapsed.
+     */
+    public function hasLapsedPlan(): bool
+    {
+        // Loaded on purpose: this runs on shops that came in a list (e.g. a member's shops), where lazy loading is refused.
+        $subscription = $this->loadMissing('subscription')->subscription;
+
+        return $subscription !== null && ! $subscription->givesAi();
+    }
+
+    /**
+     * The paid plan at Flitt; null for a shop that never paid.
+     *
+     * @return HasOne<Subscription, $this>
+     */
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class);
+    }
+
+    /**
+     * @return HasMany<Payment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
     }
 
     /**
@@ -82,6 +115,11 @@ class Shop extends Model
      */
     public function aiRepliesEnabled(): bool
     {
+        // A paid plan that was not renewed stops the AI completely; extra chats bought earlier wait until it is paid again.
+        if ($this->hasLapsedPlan()) {
+            return false;
+        }
+
         // A shop without any AI chats (no plan chats and no extra ones) has no assistant, whatever the switch says.
         return ($this->settings['ai_replies'] ?? false) === true && ($this->aiChatsPerMonth() > 0 || $this->aiChatCredits() > 0);
     }
@@ -117,6 +155,12 @@ class Shop extends Model
      */
     public function aiChatsPerMonth(): int
     {
+        // A paid plan whose period ended unpaid (renewal declined, cancelled) gives no AI chats until a payment succeeds.
+        // Everything else in the app keeps working.
+        if ($this->hasLapsedPlan()) {
+            return 0;
+        }
+
         return isset($this->settings['ai_chats_per_month']) ? (int) $this->settings['ai_chats_per_month'] : $this->plan()->aiChats();
     }
 

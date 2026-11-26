@@ -15,6 +15,7 @@ use App\Services\Assistant\ChatAssistant;
 use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
+use App\Services\Health\Alerter;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -97,7 +98,8 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 try {
                     $sender->send($conversation, $text, sender: null, byAssistant: true, assistantTag: $decision->tag);
                 } catch (MetaApiException $exception) {
-                    Log::warning('Assistant reply failed', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+                    app(Alerter::class)->raise('ai.reply_failed', 'warning', 'AI replies could not be sent to Instagram / Facebook',
+                        $exception->getMessage()."\nThe chats were handed to the shops' teams.", ['conversation' => $conversation->id], $conversation->shop_id);
                     $this->handOff($conversation, HandoffReason::Failed);
 
                     return;

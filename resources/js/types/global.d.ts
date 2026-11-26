@@ -19,9 +19,11 @@ export interface AuthUser {
     locale: Locale;
     theme: ThemePreference;
     emailVerified: boolean;
+    /** Operator of BusinessOS itself: sees the admin panel. */
+    isAdmin: boolean;
 }
 
-export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'expense' | 'assistant';
+export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'expense' | 'assistant' | 'billing' | 'support';
 
 /** One entry in the bell, already worded in the reader's language. */
 export interface NotificationItem {
@@ -51,6 +53,8 @@ export interface SharedProps {
     app: { name: string; locale: Locale; locales: Locale[] };
     auth: { user: AuthUser | null };
     shop: { id: number; name: string; role: ShopRole } | null;
+    /** Signed in to the admin console (its own sign-in); only on /admin pages. */
+    admin: { name: string; email: string; environment: string; testPayments: boolean; openAlerts: number; newRequests: number } | null;
     can: { manageShop: boolean; manageTeam: boolean; viewFinancials: boolean };
     /** What the shop sells and what a product's two options are called there. Null outside a shop. */
     catalog: { type: ShopType; options: [string, string]; quickValues: string[] } | null;

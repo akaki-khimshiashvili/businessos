@@ -1,7 +1,10 @@
 <?php
 
+use App\Jobs\RecordQueueHeartbeat;
+use App\Services\Health\HealthMonitor;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
@@ -24,3 +27,17 @@ Schedule::call(function (): void {
 })->name('prune-notifications')->dailyAt('03:20')->withoutOverlapping();
 
 Schedule::command('queue:prune-failed', ['--hours' => (int) config('businessos.legal.retention.failed_job_days') * 24])->dailyAt('03:30');
+
+/* Plans whose paid period ended: charge the saved card (failed ones are retried daily). */
+Schedule::command('billing:renew')->hourly()->withoutOverlapping();
+
+/* Alerts the operators when a check fails or the site gets slow or error-prone, and when it recovers. */
+Schedule::command('health:watch')->everyFiveMinutes()->withoutOverlapping();
+
+/* Heartbeats for the admin health page: the scheduler runs, and a queue worker picks up jobs. */
+Schedule::call(fn () => Cache::forever(HealthMonitor::SCHEDULER_HEARTBEAT, now()->getTimestamp()))->name('health-scheduler-heartbeat')->everyMinute();
+Schedule::job(new RecordQueueHeartbeat)->name('health-queue-heartbeat')->everyFiveMinutes();
+
+Schedule::call(function (): void {
+    DB::table('request_metrics')->where('bucket', '<', now()->subDays((int) config('businessos.health.metrics_days')))->delete();
+})->name('prune-request-metrics')->dailyAt('03:40')->withoutOverlapping();

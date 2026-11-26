@@ -22,4 +22,7 @@ enum AuthEventType: string
     case InviteRevoked = 'invite_revoked';
     case InviteAccepted = 'invite_accepted';
     case MemberRemoved = 'member_removed';
+    case AdminLoginSucceeded = 'admin_login_succeeded';
+    case AdminLoginFailed = 'admin_login_failed';
+    case AdminLogout = 'admin_logout';
 }

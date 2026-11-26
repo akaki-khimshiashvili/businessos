@@ -8,6 +8,7 @@ use App\Models\Scopes\ShopScope;
 use App\Services\Assistant\AssistantAllowance;
 use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
+use App\Services\Health\Alerter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -122,6 +123,8 @@ class ChannelConnectionController extends Controller
         }
 
         foreach ($accounts as $account) {
+            app(Alerter::class)->resolve("channel.{$account['external_id']}");
+
             // An account belongs to one shop: whoever proves access to it in Meta takes it over.
             ChannelConnection::withoutGlobalScope(ShopScope::class)->updateOrCreate(
                 ['provider' => $provider, 'external_id' => $account['external_id']],

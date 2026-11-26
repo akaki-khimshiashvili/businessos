@@ -70,6 +70,7 @@ it('connects every Facebook Page the owner shares, each subscribed to messages',
     [$owner, $shop] = ownerWithShop();
     Http::fake([
         'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'user-token']),
+        'graph.facebook.com/*/me?fields=id*' => Http::response(['id' => '9001']),
         'graph.facebook.com/*/me/accounts*' => Http::response(['data' => [
             ['id' => '1001', 'name' => 'ნინოს ბუტიკი', 'access_token' => 'page-token-1'],
             ['id' => '1002', 'name' => 'ნინოს აუთლეტი', 'access_token' => 'page-token-2'],

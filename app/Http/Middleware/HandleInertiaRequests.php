@@ -5,11 +5,16 @@ namespace App\Http\Middleware;
 use App\Enums\ChatStatus;
 use App\Enums\Locale;
 use App\Models\ChatConversation;
+use App\Models\OpsAlert;
+use App\Models\Scopes\ShopScope;
+use App\Models\SupportRequest;
 use App\Notifications\ShopNotification;
+use App\Services\Billing\FlittClient;
 use App\Services\Notifications\NotificationPresenter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Middleware;
 
@@ -51,8 +56,18 @@ class HandleInertiaRequests extends Middleware
                     'locale' => $user->locale,
                     'theme' => $user->theme->value,
                     'emailVerified' => $user->hasVerifiedEmail(),
+                    'isAdmin' => $user->is_admin,
                 ],
             ],
+            // Signed in to the admin console (its own guard); only shared on console pages.
+            'admin' => $request->is('admin', 'admin/*') ? fn (): ?array => ($admin = Auth::guard('admin')->user()) === null ? null : [
+                'name' => $admin->name,
+                'email' => $admin->email,
+                'environment' => app()->environment(),
+                'openAlerts' => OpsAlert::query()->whereNull('resolved_at')->count(),
+                'newRequests' => SupportRequest::withoutGlobalScope(ShopScope::class)->where('status', 'new')->count(),
+                'testPayments' => (string) config('services.flitt.merchant_id') === FlittClient::TEST_MERCHANT_ID,
+            ] : null,
             'shop' => $shop === null ? null : [
                 'id' => $shop->id,
                 'name' => $shop->name,

@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Enums\ShopRole;
+use App\Enums\Support\SupportCategory;
+use App\Enums\Support\SupportStatus;
+use App\Http\Controllers\Controller;
+use App\Models\Scopes\ShopScope;
+use App\Models\Shop;
+use App\Models\SupportRequest;
+use App\Models\User;
+use App\Notifications\SupportReplyNotification;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Requests from shops (help, problems, ideas, billing), sorted by category and state, answered from the console. The
+ * answer shows in the shop's app and reaches the person who wrote by notification and email.
+ */
+class AdminSupportController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $filters = $request->validate([
+            'category' => ['nullable', Rule::enum(SupportCategory::class)],
+            'status' => ['nullable', Rule::in(['open', 'all', ...array_map(fn (SupportStatus $status): string => $status->value, SupportStatus::cases())])],
+            'sort' => ['nullable', Rule::in(['newest', 'oldest', 'updated'])],
+            'q' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $status = $filters['status'] ?? 'open';
+        $sort = $filters['sort'] ?? 'newest';
+
+        $requests = $this->query()
+            ->with(['shop:id,name', 'user:id,name,email'])
+            ->when($filters['category'] ?? null, fn (Builder $query, string $category) => $query->where('category', $category))
+            ->when($status === 'open', fn (Builder $query) => $query->whereIn('status', [SupportStatus::New, SupportStatus::InProgress]))
+            ->when(! in_array($status, ['open', 'all'], true), fn (Builder $query) => $query->where('status', $status))
+            ->when($filters['q'] ?? null, fn (Builder $query, string $term) => $query->where(fn (Builder $query) => $query
+                ->where('subject', 'ilike', '%'.addcslashes($term, '%_\\').'%')
+                ->orWhere('message', 'ilike', '%'.addcslashes($term, '%_\\').'%')
+                ->orWhereHas('shop', fn (Builder $query) => $query->where('name', 'ilike', '%'.addcslashes($term, '%_\\').'%'))))
+            ->when($sort === 'oldest', fn (Builder $query) => $query->oldest(), fn (Builder $query) => $query->latest($sort === 'updated' ? 'updated_at' : 'created_at'))
+            ->paginate(30)
+            ->withQueryString()
+            ->through(fn (SupportRequest $support): array => $this->row($support));
+
+        // Open requests per category, for the category tabs.
+        $openByCategory = $this->query()->whereIn('status', [SupportStatus::New, SupportStatus::InProgress])
+            ->select('category', DB::raw('count(*) as total'))->groupBy('category')->pluck('total', 'category');
+
+        return Inertia::render('Admin/Requests', [
+            'requests' => $requests,
+            'filters' => ['category' => $filters['category'] ?? null, 'status' => $status, 'sort' => $sort, 'q' => $filters['q'] ?? null],
+            'categories' => array_map(fn (SupportCategory $category): array => [
+                'id' => $category->value,
+                'label' => $category->label(),
+                'open' => (int) ($openByCategory[$category->value] ?? 0),
+            ], SupportCategory::cases()),
+            'counts' => [
+                'new' => $this->query()->where('status', SupportStatus::New)->count(),
+                'open' => (int) $openByCategory->sum(),
+            ],
+        ]);
+    }
+
+    public function show(int $support): Response
+    {
+        $request = $this->query()->with(['shop', 'user'])->findOrFail($support);
+
+        return Inertia::render('Admin/RequestShow', [
+            'request' => [
+                ...$this->row($request),
+                'message' => $request->message,
+                'pageUrl' => $request->page_url,
+                'device' => $request->user_agent,
+                'reply' => $request->reply,
+                'repliedBy' => $request->replied_by,
+                'repliedAt' => $request->replied_at?->format('j M Y, H:i'),
+                'internalNote' => $request->internal_note,
+            ],
+            // Earlier requests from the same shop, for context.
+            'history' => $this->query()->where('shop_id', $request->shop_id)->whereKeyNot($request->id)->latest()->limit(10)->get()
+                ->map(fn (SupportRequest $other): array => $this->row($other))->all(),
+            'statuses' => array_map(fn (SupportStatus $status): array => ['id' => $status->value, 'label' => $status->label()], SupportStatus::cases()),
+        ]);
+    }
+
+    public function update(Request $request, int $support): RedirectResponse
+    {
+        $data = $request->validate([
+            'status' => ['required', Rule::enum(SupportStatus::class)],
+            'reply' => ['nullable', 'string', 'max:5000'],
+            'internal_note' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        $record = $this->query()->with('shop')->findOrFail($support);
+        $admin = Auth::guard('admin')->user();
+        $reply = trim((string) ($data['reply'] ?? ''));
+        $replyChanged = $reply !== '' && $reply !== trim((string) $record->reply);
+        $newStatus = SupportStatus::from($data['status']);
+        $finished = $newStatus !== $record->status && ! $newStatus->isOpen();
+
+        $record->update([
+            // Answering a new request means someone is on it.
+            'status' => $replyChanged && $newStatus === SupportStatus::New ? SupportStatus::InProgress : $newStatus,
+            'reply' => $reply !== '' ? $reply : $record->reply,
+            'replied_at' => $replyChanged ? now() : $record->replied_at,
+            'replied_by' => $replyChanged ? $admin?->email : $record->replied_by,
+            'internal_note' => $data['internal_note'] ?? null,
+        ]);
+
+        Log::info('Request updated in the console', ['request_id' => $record->id, 'status' => $record->status->value, 'replied' => $replyChanged, 'admin' => $admin?->email]);
+
+        if ($replyChanged || $finished) {
+            foreach ($this->recipients($record) as $person) {
+                $person->notify(new SupportReplyNotification($record->shop_id, $record->id, $record->subject, $record->status->value, $replyChanged));
+            }
+        }
+
+        Inertia::flash('success', $replyChanged || $finished ? 'Saved. The shop was notified.' : 'Saved.');
+
+        return back();
+    }
+
+    /**
+     * @return Builder<SupportRequest>
+     */
+    private function query(): Builder
+    {
+        return SupportRequest::withoutGlobalScope(ShopScope::class);
+    }
+
+    /**
+     * Who hears about the answer: the person who wrote, or the shop's owners when they are gone.
+     *
+     * @return iterable<User>
+     */
+    private function recipients(SupportRequest $request): iterable
+    {
+        $author = $request->user_id !== null ? User::query()->find($request->user_id) : null;
+
+        if ($author !== null && $request->shop instanceof Shop && $request->shop->members()->where('user_id', $author->id)->exists()) {
+            return [$author];
+        }
+
+        return $request->shop instanceof Shop ? $request->shop->recipients(ShopRole::Owner) : [];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function row(SupportRequest $support): array
+    {
+        return [
+            'id' => $support->id,
+            'category' => $support->category->value,
+            'categoryLabel' => $support->category->label(),
+            'subject' => $support->subject,
+            'preview' => mb_strimwidth($support->message, 0, 160, '…'),
+            'status' => $support->status->value,
+            'shop' => $support->shop === null ? null : ['id' => $support->shop->id, 'name' => $support->shop->name],
+            'author' => $support->user === null ? null : ['name' => $support->user->name, 'email' => $support->user->email],
+            'replied' => $support->replied_at !== null,
+            'createdAt' => $support->created_at->format('j M Y, H:i'),
+            'ago' => $support->created_at->diffForHumans(),
+        ];
+    }
+}

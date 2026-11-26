@@ -28,9 +28,11 @@ class AuthCodeMail extends Mailable implements ShouldQueue
         return new Content(
             markdown: 'mail.auth-code',
             with: [
-                'intro' => $this->purpose === AuthCodePurpose::Login
-                    ? __('Use this code to finish signing in to BusinessOS.')
-                    : __('Use this code to confirm your email address.'),
+                'intro' => match ($this->purpose) {
+                    AuthCodePurpose::Login => __('Use this code to finish signing in to BusinessOS.'),
+                    AuthCodePurpose::AdminLogin => __('Use this code to finish signing in to the BusinessOS admin console. If this was not you, change your password now.'),
+                    AuthCodePurpose::VerifyEmail => __('Use this code to confirm your email address.'),
+                },
                 'minutes' => config('businessos.auth.code_ttl_minutes'),
             ],
         );

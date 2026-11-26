@@ -676,3 +676,29 @@
         --scrollbar-thumb: rgb(255 255 255 / 0.5);
     }
 }
+
+/*
+ * Admin console: an operator tool, not the shop app. Same color tokens (light and dark), but its own type: one sans
+ * family, smaller headings, figures in tabular digits. Scoped to the console's layouts.
+ */
+.admin-console {
+    font-feature-settings: 'tnum' 1, 'cv11' 1;
+}
+
+.admin-console .text-large-title,
+.admin-console .text-title {
+    font-family: var(--font-sans);
+    letter-spacing: -0.015em;
+}
+
+.admin-console .text-large-title {
+    font-size: 1.5rem;
+    line-height: 2rem;
+    font-weight: 650;
+}
+
+.admin-console .text-title {
+    font-size: 1.375rem;
+    line-height: 1.75rem;
+    font-weight: 650;
+}

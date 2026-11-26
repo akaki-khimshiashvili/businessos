@@ -59,6 +59,12 @@ class NotificationPresenter
             'stock' => $this->stock($data),
             'expense' => $this->expense($data),
             'assistant' => $this->assistant($data),
+            'billing' => $this->billing($data),
+            'support' => [
+                ($data['hasReply'] ?? false) ? __('BusinessOS answered your request') : __('Your request was updated'),
+                '“'.(string) ($data['subject'] ?? '').'”',
+                route('support.index'),
+            ],
             default => [__('Update'), '', route('home')],
         };
 
@@ -117,6 +123,21 @@ class NotificationPresenter
             __($reason->label()),
             route('inbox.show', $data['conversationId']),
         ];
+    }
+
+    /**
+     * The plan's payment did not go through: declined (the AI works until the paid period ends) or lapsed (AI off).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{string, string, string}
+     */
+    private function billing(array $data): array
+    {
+        $date = Carbon::parse((string) $data['endsAt'])->locale(app()->getLocale())->translatedFormat('j F');
+
+        return ($data['stage'] ?? '') === 'lapsed'
+            ? [__('The AI assistant is off'), __('Your plan was not renewed. Everything else still works. Choose a plan to turn the AI back on.'), route('settings.plan')]
+            : [__('We could not charge your card'), __('Pay by :date to keep the AI assistant working.', ['date' => $date]), route('settings.plan')];
     }
 
     /**
