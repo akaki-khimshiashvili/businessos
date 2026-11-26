@@ -70,17 +70,20 @@ it('turns the AI assistant off for a shop with no AI chats', function () {
     expect($shop->fresh()->aiRepliesEnabled())->toBeFalse();
 });
 
-it('adds extra AI chats for this month only', function () {
+it('adds extra AI chats that do not expire', function () {
     [$owner, $shop] = ownerWithShop();
 
     $this->actingAs($owner)->post('/settings/plan/top-up')->assertSessionHasNoErrors();
     $this->actingAs($owner)->post('/settings/plan/top-up')->assertSessionHasNoErrors();
 
-    expect($shop->fresh()->aiChatsPerMonth())->toBe(500);
+    expect($shop->fresh()->aiChatCredits())->toBe(200)
+        ->and($shop->fresh()->aiChatsPerMonth())->toBe(300);
 
-    $this->travel(1)->months();
+    $this->travel(3)->months();
 
-    expect($shop->fresh()->aiChatsPerMonth())->toBe(300);
+    expect($shop->fresh()->aiChatCredits())->toBe(200);
+
+    $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page->where('usage.credits', 200));
 });
 
 it('does not switch plans or add chats on a live server until online payment is connected', function () {

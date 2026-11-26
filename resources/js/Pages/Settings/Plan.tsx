@@ -29,7 +29,7 @@ interface PlanOffer {
 interface Props {
     current: { plan: string; period: Period; isCustom: boolean };
     plans: PlanOffer[];
-    usage: AiUsage & { topUps: number };
+    usage: AiUsage;
     topUp: { aiChats: number; price: number };
     customFrom: number;
     /** The sale behind the crossed-out prices; null when there is none. */
@@ -92,7 +92,6 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
                             </div>
                         </div>
                         <UsageMeter usage={usage} />
-                        {usage.topUps > 0 && <p className="px-1 text-footnote text-fg-3">{t("Includes :count extra AI chats added this month.", { count: usage.topUps })}</p>}
                 </section>
 
 
@@ -174,7 +173,7 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
                             icon={<Plus />}
                             iconTint="bg-accent"
                             label={t("+:count AI chats", { count: topUp.aiChats })}
-                            detail={t("For this month only. For a busy month without changing your plan.")}
+                            detail={t("They do not expire: used only after your monthly chats run out.")}
                             trailing={<TopUpButton price={topUp.price} selfServe={selfServe} />}
                         />
                         <Row

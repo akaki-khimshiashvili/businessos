@@ -490,3 +490,49 @@ it('shows the owner how many AI chats are used this month', function () {
         ->where('aiUsage.allowance', 500)
         ->where('aiUsage.resetsOn', '1 December'));
 });
+
+it('uses the extra chats only after the month’s chats run out, and keeps them across months', function () {
+    config(['businessos.plans.start.ai_chats' => 1]);
+    metaGivesEachReplyAnId();
+    [, $shop, $connection] = shopWithAssistant();
+    $shop->update(['settings' => [...$shop->settings, 'ai_chat_credits' => 2]]);
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
+
+    // The plan's chat paid for the first one: the extra chats are untouched.
+    expect($shop->fresh()->aiChatCredits())->toBe(2);
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
+
+    expect($shop->fresh()->aiChatCredits())->toBe(1)
+        ->and(inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-2')->sole()->handoff_reason))->toBeNull();
+
+    // Next month the plan's chat is back first; the one extra chat left is still there.
+    $this->travel(1)->months();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-3');
+
+    expect($shop->fresh()->aiChatCredits())->toBe(1);
+});
+
+it('hands new chats to the owner only once both the month’s and the extra chats are used up', function () {
+    config(['businessos.plans.start.ai_chats' => 1]);
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+    $shop->update(['settings' => [...$shop->settings, 'ai_chat_credits' => 1]]);
+
+    foreach (range(1, 3) as $buyer) {
+        buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', "buyer-{$buyer}");
+    }
+
+    expect(sentToBuyer())->toHaveCount(2)
+        ->and($shop->fresh()->aiChatCredits())->toBe(0)
+        ->and(inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-3')->sole()->handoff_reason))->toBe(HandoffReason::AllowanceUsed);
+
+    $titles = Notification::sent($owner, AssistantAllowanceNotification::class)
+        ->map(fn (AssistantAllowanceNotification $notification): array => app(NotificationPresenter::class)->present('n', $notification->toArray($owner), null, now()))
+        ->values();
+
+    // The month's chat ran out while extra chats were left, then the extra chats ran out.
+    expect($titles->pluck('title')->all())->toBe(['AI chats for this month are used up', 'Extra AI chats are used up'])
+        ->and($titles[0]['body'])->toBe('The assistant now uses your extra chats: 1 left.');
+});

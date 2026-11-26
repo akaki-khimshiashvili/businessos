@@ -82,8 +82,8 @@ class Shop extends Model
      */
     public function aiRepliesEnabled(): bool
     {
-        // A plan without AI chats (Basic) has no assistant, whatever the switch says.
-        return ($this->settings['ai_replies'] ?? false) === true && $this->aiChatsPerMonth() > 0;
+        // A shop without any AI chats (no plan chats and no extra ones) has no assistant, whatever the switch says.
+        return ($this->settings['ai_replies'] ?? false) === true && ($this->aiChatsPerMonth() > 0 || $this->aiChatCredits() > 0);
     }
 
     /**
@@ -103,22 +103,21 @@ class Shop extends Model
     }
 
     /**
-     * Extra AI chats bought for this calendar month.
+     * Extra AI chats the shop bought and has not used yet. They never expire: the assistant uses them only once the
+     * plan's chats for the month have run out.
      */
-    public function aiTopUps(): int
+    public function aiChatCredits(): int
     {
-        return (int) ($this->settings['ai_top_ups'][now()->format('Y-m')] ?? 0);
+        return max(0, (int) ($this->settings['ai_chat_credits'] ?? 0));
     }
 
     /**
-     * How many chat sessions the AI assistant may take on this calendar month: the plan's chats plus this month's
-     * top-ups. A custom plan sets its own number in settings.ai_chats_per_month.
+     * How many chat sessions the plan gives the AI assistant each calendar month. A custom plan sets its own number in
+     * settings.ai_chats_per_month. Extra chats come on top (see aiChatCredits).
      */
     public function aiChatsPerMonth(): int
     {
-        $base = isset($this->settings['ai_chats_per_month']) ? (int) $this->settings['ai_chats_per_month'] : $this->plan()->aiChats();
-
-        return $base + $this->aiTopUps();
+        return isset($this->settings['ai_chats_per_month']) ? (int) $this->settings['ai_chats_per_month'] : $this->plan()->aiChats();
     }
 
     /**

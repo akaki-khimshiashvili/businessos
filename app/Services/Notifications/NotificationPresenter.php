@@ -129,11 +129,20 @@ class NotificationPresenter
     {
         $used = (int) $data['used'];
         $allowance = (int) $data['allowance'];
+        $credits = (int) ($data['credits'] ?? 0);
         $resetsOn = Carbon::parse((string) $data['resetsOn'])->locale(app()->getLocale())->translatedFormat('j F');
+        // Older notifications have no stage: they were either the warning or "used up".
+        $stage = (string) ($data['stage'] ?? ($used >= $allowance ? 'plan_used' : 'warning'));
 
-        return $used >= $allowance
-            ? [__('AI chats for this month are used up'), __('New chats come to you until :date.', ['date' => $resetsOn]), route('settings.plan')]
-            : [__(':used of :allowance AI chats used this month', ['used' => $used, 'allowance' => $allowance]), __('When they run out, new chats come to you until :date.', ['date' => $resetsOn]), route('settings.plan')];
+        [$title, $body] = match ($stage) {
+            'credits_used' => [__('Extra AI chats are used up'), __('New chats come to you until :date. You can buy more chats any time.', ['date' => $resetsOn])],
+            'plan_used' => $credits > 0
+                ? [__('AI chats for this month are used up'), __('The assistant now uses your extra chats: :count left.', ['count' => $credits])]
+                : [__('AI chats for this month are used up'), __('New chats come to you until :date. You can buy more chats any time.', ['date' => $resetsOn])],
+            default => [__(':used of :allowance AI chats used this month', ['used' => $used, 'allowance' => $allowance]), __('When they run out, new chats come to you until :date.', ['date' => $resetsOn])],
+        };
+
+        return [$title, $body, route('settings.plan')];
     }
 
     /**

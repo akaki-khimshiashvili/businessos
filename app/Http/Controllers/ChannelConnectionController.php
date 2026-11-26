@@ -50,6 +50,7 @@ class ChannelConnectionController extends Controller
             'aiUsage' => [
                 'used' => $allowance->used(),
                 'allowance' => $shop?->aiChatsPerMonth() ?? 0,
+                'credits' => $shop?->aiChatCredits() ?? 0,
                 'resetsOn' => now()->addMonthNoOverflow()->startOfMonth()->locale(app()->getLocale())->translatedFormat('j F'),
             ],
             // The assistant's first message: the owner's own (null = not written), and the built-in one shown as the placeholder.

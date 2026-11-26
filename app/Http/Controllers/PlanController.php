@@ -52,7 +52,8 @@ class PlanController extends Controller
             'usage' => [
                 'used' => $allowance->used(),
                 'allowance' => $shop->aiChatsPerMonth(),
-                'topUps' => $shop->aiTopUps(),
+                // Extra chats bought and not used yet: they never expire.
+                'credits' => $shop->aiChatCredits(),
                 'resetsOn' => now()->addMonthNoOverflow()->startOfMonth()->locale(app()->getLocale())->translatedFormat('j F'),
             ],
             'topUp' => ['aiChats' => (int) $topUp['ai_chats'], 'price' => (int) $topUp['price']],
@@ -77,7 +78,7 @@ class PlanController extends Controller
     }
 
     /**
-     * Adds a pack of AI chats to this month.
+     * Adds a pack of extra AI chats. They never expire: the assistant uses them once the plan's chats for the month run out.
      */
     public function topUp(): RedirectResponse
     {
@@ -86,13 +87,9 @@ class PlanController extends Controller
         $this->ensureSelfServe();
 
         $chats = (int) config('businessos.billing.top_up.ai_chats');
-        $month = now()->format('Y-m');
-        $settings = $shop->settings ?? [];
-        $settings['ai_top_ups'] = [$month => (int) ($settings['ai_top_ups'][$month] ?? 0) + $chats];
+        $shop->update(['settings' => [...($shop->settings ?? []), 'ai_chat_credits' => $shop->aiChatCredits() + $chats]]);
 
-        $shop->update(['settings' => $settings]);
-
-        Inertia::flash('success', __(':count AI chats added for this month.', ['count' => $chats]));
+        Inertia::flash('success', __(':count extra AI chats added. They do not expire.', ['count' => $chats]));
 
         return back();
     }
