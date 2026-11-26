@@ -7,14 +7,17 @@ use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Enums\OrderChannel;
 use App\Models\Concerns\BelongsToShop;
+use App\Models\Scopes\ShopScope;
 use Database\Factories\ChatConversationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * A buyer chat with what the analyzer understood from it.
@@ -63,6 +66,8 @@ class ChatConversation extends Model
 {
     /** @use HasFactory<ChatConversationFactory> */
     use BelongsToShop, HasFactory;
+
+    use Prunable;
 
     /**
      * @return array<string, string>
@@ -346,5 +351,27 @@ class ChatConversation extends Model
     public function channelConnection(): BelongsTo
     {
         return $this->belongsTo(ChannelConnection::class, 'channel_connection_id');
+    }
+
+    /**
+     * A chat with no new message for the retention period (config businessos.legal.retention.chat_months), with its photos and videos. Runs without a shop context, so the shop scope is lifted.
+     *
+     * @return Builder<ChatConversation>
+     */
+    public function prunable(): Builder
+    {
+        return static::withoutGlobalScope(ShopScope::class)->where('last_message_at', '<', now()->subMonths((int) config('businessos.legal.retention.chat_months')));
+    }
+
+    /**
+     * Deletes the chat's photos, videos and voice messages before the chat itself.
+     */
+    protected function pruning(): void
+    {
+        $paths = collect($this->messages)->pluck('media')->flatten(1)->pluck('path')->filter()->all();
+
+        if ($paths !== []) {
+            Storage::disk(config('filesystems.default'))->delete($paths);
+        }
     }
 }

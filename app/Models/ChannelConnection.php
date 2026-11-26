@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $shop_id
  * @property int|null $connected_by
+ * @property string|null $meta_user_id
  * @property ChannelProvider $provider
  * @property string $external_id Page id or Instagram user id (what webhooks are addressed to)
  * @property string $name
@@ -34,7 +35,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
-#[Fillable(['shop_id', 'connected_by', 'provider', 'external_id', 'name', 'username', 'access_token', 'token_expires_at', 'status', 'last_error', 'is_demo'])]
+#[Fillable(['shop_id', 'connected_by', 'meta_user_id', 'provider', 'external_id', 'name', 'username', 'access_token', 'token_expires_at', 'status', 'last_error', 'is_demo'])]
 #[Hidden(['access_token'])]
 class ChannelConnection extends Model
 {

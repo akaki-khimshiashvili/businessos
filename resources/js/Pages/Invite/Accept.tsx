@@ -3,6 +3,7 @@ import { Store } from "lucide-react";
 import type { FormEvent } from "react";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { PasswordField, TextField } from "@/Components/ui/TextField";
+import { TermsConsent } from "@/Components/legal/TermsConsent";
 import { useT } from "@/lib/i18n";
 
 interface Props {
@@ -30,6 +31,7 @@ export default function Accept({
         phone: phone?.replace(/^\+995/, "") ?? "",
         password: "",
         password_confirmation: "",
+        terms: false,
     });
     const errors = form.errors as Record<string, string | undefined>;
 
@@ -156,6 +158,7 @@ export default function Accept({
                             }
                             error={form.errors.password_confirmation}
                         />
+                        <TermsConsent checked={form.data.terms} onChange={(checked) => form.setData("terms", checked)} error={errors.terms} />
                         <Button
                             type="submit"
                             fullWidth

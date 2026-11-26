@@ -4,7 +4,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
@@ -21,6 +23,8 @@ use Illuminate\Support\Carbon;
 #[Hidden(['token_hash'])]
 class PasswordResetToken extends Model
 {
+    use Prunable;
+
     public const UPDATED_AT = null;
 
     /**
@@ -45,5 +49,15 @@ class PasswordResetToken extends Model
     public function isUsable(): bool
     {
         return $this->used_at === null && $this->expires_at->isFuture();
+    }
+
+    /**
+     * Password reset links, a day after they expire (config businessos.legal.retention.auth_code_hours).
+     *
+     * @return Builder<PasswordResetToken>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()->where('expires_at', '<', now()->subHours((int) config('businessos.legal.retention.auth_code_hours')));
     }
 }

@@ -1,5 +1,5 @@
 import { usePage } from "@inertiajs/react";
-import { Contact, LogOut, MessagesSquare, Plug, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
+import { FileText, LogOut, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
 import { PageHeader } from "@/Components/PageHeader";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { Group, Row } from "@/Components/ui/Group";
@@ -35,22 +35,6 @@ export default function MoreIndex() {
                     </div>
                 </div>
 
-                <Group>
-                    <Row
-                        icon={<MessagesSquare />}
-                        iconTint="bg-[#7088b0]"
-                        label={t("Chats")}
-                        detail={t("Buyer chats sorted by what they want")}
-                        href={route("inbox.index")}
-                    />
-                    <Row
-                        icon={<Contact />}
-                        iconTint="bg-accent"
-                        label={t("Customers")}
-                        detail={t("Phones, addresses, refused deliveries")}
-                        href={route("customers.index")}
-                    />
-                </Group>
 
                 {(can.manageShop || can.manageTeam) && (
                     <Group title={t("Shop")}>
@@ -101,6 +85,11 @@ export default function MoreIndex() {
                         label={t("Appearance")}
                         trailing={<ThemeSwitcher className="w-32" />}
                     />
+                </Group>
+
+                <Group title={t("Legal")}>
+                    <Row icon={<Shield />} iconTint="bg-[#30b0c7]" label={t("Privacy Policy")} href={route("legal.privacy")} />
+                    <Row icon={<FileText />} iconTint="bg-[#8e8e93]" label={t("Terms of Service")} detail={t("Terms, data processing agreement, data deletion")} href={route("legal.terms")} />
                 </Group>
 
                 <Group title={t("Account")}>

@@ -40,6 +40,8 @@ class AcceptInviteRequest extends FormRequest
             'email' => ['required', 'string', 'email:rfc', 'max:255', Rule::unique('users', 'email')],
             'phone' => ['required', 'string', new GeorgianMobile, Rule::unique('users', 'phone')],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
+            // The Terms and the Privacy Policy (the version is recorded with the account).
+            'terms' => ['accepted'],
         ];
     }
 
@@ -51,6 +53,7 @@ class AcceptInviteRequest extends FormRequest
         return [
             'email.unique' => __('An account with this email already exists. Log in to accept the invite.'),
             'phone.unique' => __('An account with this phone already exists. Log in to accept the invite.'),
+            'terms.accepted' => __('Please accept the Terms and the Privacy Policy.'),
         ];
     }
 }

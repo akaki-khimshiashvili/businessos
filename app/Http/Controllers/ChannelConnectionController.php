@@ -128,6 +128,7 @@ class ChannelConnectionController extends Controller
                 [
                     'shop_id' => $shop->id,
                     'connected_by' => $request->user()?->id,
+                    'meta_user_id' => $account['meta_user_id'] ?? null,
                     'name' => mb_substr($account['name'], 0, 160),
                     'username' => $account['username'],
                     'access_token' => $account['access_token'],

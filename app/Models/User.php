@@ -24,8 +24,10 @@ use Illuminate\Support\Carbon;
  * @property Theme $theme
  * @property int $failed_login_attempts
  * @property Carbon|null $locked_until
+ * @property Carbon|null $terms_accepted_at
+ * @property string|null $terms_version
  */
-#[Fillable(['name', 'email', 'phone', 'password', 'locale', 'theme'])]
+#[Fillable(['name', 'email', 'phone', 'password', 'locale', 'theme', 'terms_accepted_at', 'terms_version'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -53,6 +55,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'locked_until' => 'datetime',
+            'terms_accepted_at' => 'datetime',
             'password' => 'hashed',
             'theme' => Theme::class,
         ];

@@ -9,6 +9,7 @@ import { configureEcho } from '@laravel/echo-react';
 import { Toaster } from '@/Components/ui/Toaster';
 import AppShell from '@/Layouts/AppShell';
 import AuthLayout from '@/Layouts/AuthLayout';
+import LegalLayout from '@/Layouts/LegalLayout';
 import { authorizeChannel } from '@/lib/realtime';
 import { watchSystemTheme } from '@/lib/theme';
 
@@ -30,7 +31,7 @@ createInertiaApp({
     pages: './Pages',
     title: (title) => (title ? `${title} · BusinessOS` : 'BusinessOS'),
     // Persistent layouts: the tab bar / sidebar stay mounted between screens.
-    layout: (name) => (AUTH_PAGES.some((prefix) => name.startsWith(prefix)) ? AuthLayout : AppShell),
+    layout: (name) => (name.startsWith('Legal/') ? LegalLayout : AUTH_PAGES.some((prefix) => name.startsWith(prefix)) ? AuthLayout : AppShell),
     // The toaster lives outside the layouts so a toast survives a switch from auth screens to the app.
     withApp: (app) => (
         <>

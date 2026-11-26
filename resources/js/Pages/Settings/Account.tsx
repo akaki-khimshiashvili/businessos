@@ -1,6 +1,7 @@
 import { useForm, usePage } from "@inertiajs/react";
-import { LogOut, MonitorSmartphone } from "lucide-react";
+import { FileText, LogOut, MonitorSmartphone, Shield, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { ConfirmDeletionSheet } from "@/Components/legal/ConfirmDeletionSheet";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
@@ -12,6 +13,7 @@ export default function Account() {
     const t = useT();
     const { auth } = usePage().props;
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [deleteOpen, setDeleteOpen] = useState(false);
     const form = useForm({ password: "" });
 
     const submit = (event: FormEvent) => {
@@ -55,7 +57,25 @@ export default function Account() {
                         trailing={<span />}
                     />
                 </Group>
+
+                <Group
+                    title={t("Privacy")}
+                    footer={t("Deleting your account deletes the shops you own, with all their data. You are removed from shops where you are staff.")}
+                >
+                    <Row icon={<Shield />} iconTint="bg-[#30b0c7]" label={t("Privacy Policy")} href={route("legal.privacy")} />
+                    <Row icon={<FileText />} iconTint="bg-[#8e8e93]" label={t("Terms of Service")} href={route("legal.terms")} />
+                    <Row icon={<Trash2 />} iconTint="bg-danger" label={t("Delete my account")} onClick={() => setDeleteOpen(true)} danger />
+                </Group>
             </div>
+
+            <ConfirmDeletionSheet
+                open={deleteOpen}
+                onOpenChange={setDeleteOpen}
+                title={t("Delete your account?")}
+                description={t("This deletes your account and the shops you own, with all their data. It cannot be undone. Enter your password to confirm.")}
+                action={route("account.destroy")}
+                confirmLabel={t("Delete my account")}
+            />
 
             <Sheet
                 open={confirmOpen}

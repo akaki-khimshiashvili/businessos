@@ -27,6 +27,8 @@ class RegistrationService
                 'phone' => $data['phone'],
                 'password' => $data['password'],
                 'locale' => $data['locale'],
+                'terms_accepted_at' => now(),
+                'terms_version' => (string) config('businessos.legal.version'),
             ]);
 
             $shop = Shop::create([

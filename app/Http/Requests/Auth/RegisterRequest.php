@@ -34,6 +34,18 @@ class RegisterRequest extends FormRequest
             'email' => ['required', 'string', 'email:rfc', 'max:255', Rule::unique('users', 'email')],
             'phone' => ['required', 'string', new GeorgianMobile, Rule::unique('users', 'phone')],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
+            // The Terms and the Privacy Policy (the version is recorded with the account).
+            'terms' => ['accepted'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'terms.accepted' => __('Please accept the Terms and the Privacy Policy.'),
         ];
     }
 }

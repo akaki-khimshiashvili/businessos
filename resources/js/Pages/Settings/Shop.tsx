@@ -1,8 +1,10 @@
 import { useForm } from "@inertiajs/react";
-import { Apple, Gem, Lamp, LayoutGrid, Footprints, Shirt, Smartphone, SprayCan, Sparkles, Check, type LucideIcon } from "lucide-react";
+import { Apple, Download, Gem, Lamp, LayoutGrid, Footprints, Shirt, Smartphone, SprayCan, Sparkles, Check, Trash2, type LucideIcon } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { PaymentType } from "@/Components/orders/shared";
+import { ConfirmDeletionSheet } from "@/Components/legal/ConfirmDeletionSheet";
 import { PageHeader } from "@/Components/PageHeader";
+import { Group, Row } from "@/Components/ui/Group";
 import { Button } from "@/Components/ui/Button";
 import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
@@ -87,6 +89,8 @@ export default function ShopSettings({ details, presets }: Props) {
         event.preventDefault();
         form.put(route("settings.shop.update"), { preserveScroll: true });
     };
+
+    const [deleteOpen, setDeleteOpen] = useState(false);
 
     return (
         <div className="mx-auto w-full max-w-4xl">
@@ -271,6 +275,31 @@ export default function ShopSettings({ details, presets }: Props) {
                     </Button>
                 </div>
             </form>
+
+            {/* The shop's data: a full copy any time, and deleting everything for good. */}
+            <Group
+                title={t("Your shop's data")}
+                footer={t("The export is one file with your products, orders, customers, chats and finances. Deleting the shop removes all of it at once, with photos and videos, and cannot be undone.")}
+                className="mt-10"
+            >
+                <Row
+                    icon={<Download />}
+                    iconTint="bg-[#30b0c7]"
+                    label={t("Export the shop's data")}
+                    detail={t("Download everything as a file")}
+                    onClick={() => window.location.assign(route("settings.shop.export"))}
+                />
+                <Row icon={<Trash2 />} iconTint="bg-danger" label={t("Delete the shop")} onClick={() => setDeleteOpen(true)} danger />
+            </Group>
+
+            <ConfirmDeletionSheet
+                open={deleteOpen}
+                onOpenChange={setDeleteOpen}
+                title={t("Delete the shop?")}
+                description={t("Products, orders, customers, chats with their photos and videos, finances, the team and connected accounts are deleted at once. It cannot be undone. Export the data first if you want a copy. Enter your password to confirm.")}
+                action={route("settings.shop.destroy")}
+                confirmLabel={t("Delete the shop")}
+            />
         </div>
     );
 }

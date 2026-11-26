@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AppPagesController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\InviteAcceptanceController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\ChatInboxController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\LegalController;
 use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
@@ -52,6 +54,12 @@ Route::post('/invite/{token}', [InviteAcceptanceController::class, 'store'])->mi
 
 Route::patch('/preferences', [PreferencesController::class, 'update'])->middleware('throttle:30,1')->name('preferences.update');
 
+/* Legal pages: public for everyone, signed in or not (Meta and the law require them to be reachable). */
+Route::get('/privacy', [LegalController::class, 'privacy'])->name('legal.privacy');
+Route::get('/terms', [LegalController::class, 'terms'])->name('legal.terms');
+Route::get('/dpa', [LegalController::class, 'dpa'])->name('legal.dpa');
+Route::get('/data-deletion', [LegalController::class, 'dataDeletion'])->middleware('throttle:30,1')->name('legal.data-deletion');
+
 /*
 |--------------------------------------------------------------------------
 | Signed in
@@ -60,6 +68,7 @@ Route::patch('/preferences', [PreferencesController::class, 'update'])->middlewa
 Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
     Route::post('/logout/all', [LoginController::class, 'destroyAll'])->middleware('throttle:5,1')->name('logout.all');
+    Route::delete('/account', [AccountController::class, 'destroy'])->middleware('throttle:5,1')->name('account.destroy');
 
     Route::get('/verify-email', [EmailVerificationController::class, 'show'])->name('verification.notice');
     Route::post('/verify-email', [EmailVerificationController::class, 'store'])->middleware('throttle:20,1')->name('verification.verify');
@@ -127,6 +136,8 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/settings/shop', [ShopSettingsController::class, 'edit'])->name('settings.shop');
             Route::put('/settings/shop', [ShopSettingsController::class, 'update'])->name('settings.shop.update');
+            Route::get('/settings/shop/export', [ShopSettingsController::class, 'export'])->middleware('throttle:6,1')->name('settings.shop.export');
+            Route::delete('/settings/shop', [ShopSettingsController::class, 'destroy'])->middleware('throttle:6,1')->name('settings.shop.destroy');
 
             Route::get('/settings/plan', [PlanController::class, 'show'])->name('settings.plan');
             Route::put('/settings/plan', [PlanController::class, 'update'])->name('settings.plan.update');

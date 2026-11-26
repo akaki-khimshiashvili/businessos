@@ -4,7 +4,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
@@ -21,6 +23,8 @@ use Illuminate\Support\Carbon;
 #[Hidden(['token_hash'])]
 class TrustedDevice extends Model
 {
+    use Prunable;
+
     /**
      * @return array<string, string>
      */
@@ -38,5 +42,15 @@ class TrustedDevice extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Trusted devices, once they expire.
+     *
+     * @return Builder<TrustedDevice>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()->where('expires_at', '<', now());
     }
 }

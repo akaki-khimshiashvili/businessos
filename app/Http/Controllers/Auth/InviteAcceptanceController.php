@@ -58,6 +58,8 @@ class InviteAcceptanceController extends Controller
                 $user = User::create([
                     ...$request->safe()->only(['name', 'email', 'phone', 'password']),
                     'locale' => app()->getLocale(),
+                    'terms_accepted_at' => now(),
+                    'terms_version' => (string) config('businessos.legal.version'),
                 ]);
 
                 // The invite link went to this exact address, so the address is proven.

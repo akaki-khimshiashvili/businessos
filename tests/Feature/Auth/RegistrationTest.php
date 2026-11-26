@@ -21,6 +21,7 @@ function registrationData(array $overrides = []): array
         'phone' => '555 12 34 56',
         'password' => 'Tbilisi-Shop-2026',
         'password_confirmation' => 'Tbilisi-Shop-2026',
+        'terms' => '1',
         ...$overrides,
     ];
 }

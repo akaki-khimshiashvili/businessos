@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Enums\PaymentType;
 use App\Enums\ShopType;
+use App\Http\Requests\Settings\ConfirmPasswordRequest;
 use App\Http\Requests\Settings\UpdateShopRequest;
+use App\Services\Account\ShopData;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\ShopTypeDetector;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ShopSettingsController extends Controller
 {
@@ -64,5 +68,38 @@ class ShopSettingsController extends Controller
         Inertia::flash('success', __('Saved.'));
 
         return back();
+    }
+
+    /**
+     * Everything the shop keeps in the app, as one JSON file (the right to data portability).
+     */
+    public function export(ShopData $data): StreamedResponse
+    {
+        $shop = $this->currentShop->get();
+        Gate::authorize('update', $shop);
+
+        $name = Str::slug($shop->name) ?: 'shop';
+
+        return response()->streamDownload(
+            fn () => print (json_encode($data->export($shop), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)),
+            "{$name}-data-".now()->format('Y-m-d').'.json',
+            ['Content-Type' => 'application/json'],
+        );
+    }
+
+    /**
+     * Deletes the shop and everything in it, at once. Confirmed with the owner's password; cannot be undone.
+     */
+    public function destroy(ConfirmPasswordRequest $request, ShopData $data): RedirectResponse
+    {
+        $shop = $this->currentShop->get();
+        Gate::authorize('update', $shop);
+
+        $data->erase($shop);
+        $request->session()->forget('current_shop_id');
+
+        Inertia::flash('success', __('The shop and all its data were deleted.'));
+
+        return redirect()->route('home');
     }
 }

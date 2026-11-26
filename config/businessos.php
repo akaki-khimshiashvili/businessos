@@ -96,4 +96,44 @@ return [
         'low_threshold' => 3,
     ],
 
+    /*
+     * Privacy Policy, Terms, the data processing agreement and data deletion. The documents in resources/legal read
+     * these values, and the clean-up jobs (routes/console.php) delete data on exactly these schedules, so what the
+     * documents promise is what the app does.
+     */
+    'legal' => [
+        /* Bump when a document changes in substance: new accounts record the version they accepted. */
+        'version' => '2026-11-26',
+
+        /* Who runs the service (the data processor, and the controller for account data). Fill in before launch. */
+        'operator' => [
+            'name' => env('LEGAL_OPERATOR_NAME'),
+            'id_code' => env('LEGAL_OPERATOR_ID_CODE'),
+            'address' => env('LEGAL_OPERATOR_ADDRESS'),
+            'email' => env('LEGAL_CONTACT_EMAIL'),
+        ],
+
+        /* Where the app and its database run (named in the Privacy Policy). */
+        'hosting' => env('LEGAL_HOSTING', 'a cloud provider in the European Union'),
+
+        'retention' => [
+            /* A chat with no new message for this long is deleted, with its photos and videos. */
+            'chat_months' => 24,
+            /* Notifications in the bell. */
+            'notification_days' => 180,
+            /* The sign-in and security log. */
+            'security_log_months' => 12,
+            /* Login codes and password reset links, after they expire. */
+            'auth_code_hours' => 24,
+            /* Background tasks that failed (they may hold a message being processed). */
+            'failed_job_days' => 30,
+            /* Product import files that were uploaded but never imported. */
+            'abandoned_import_days' => 7,
+            /* Records of Meta data deletion requests (kept so the status page works). */
+            'deletion_request_months' => 12,
+            /* Backups roll over in this many days: deleted data is gone from backups after it. */
+            'backup_days' => 30,
+        ],
+    ],
+
 ];

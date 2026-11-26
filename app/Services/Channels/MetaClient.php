@@ -78,7 +78,7 @@ class MetaClient
     /**
      * Finishes the login: exchanges the code, finds the account(s) and subscribes them to message webhooks.
      *
-     * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null}>
+     * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null, meta_user_id: string|null}>
      */
     public function connect(ChannelProvider $provider, string $code, string $redirectUri): array
     {
@@ -234,7 +234,7 @@ class MetaClient
     }
 
     /**
-     * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null}>
+     * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null, meta_user_id: string|null}>
      */
     private function connectFacebook(string $code, string $redirectUri): array
     {
@@ -259,6 +259,7 @@ class MetaClient
 
         $pages = Http::get("{$base}/me/accounts", ['fields' => 'id,name,access_token', 'access_token' => $long->json('access_token')]);
         $this->ensure($pages, 'list your Facebook Pages', 'data');
+        $metaUserId = $this->metaUserId($base, (string) $long->json('access_token'));
 
         $accounts = [];
 
@@ -275,6 +276,7 @@ class MetaClient
                 'username' => null,
                 'access_token' => (string) $page['access_token'],
                 'token_expires_at' => null,
+                'meta_user_id' => $metaUserId,
             ];
         }
 
@@ -282,7 +284,7 @@ class MetaClient
     }
 
     /**
-     * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null}>
+     * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null, meta_user_id: string|null}>
      */
     private function connectInstagram(string $code, string $redirectUri): array
     {
@@ -300,6 +302,7 @@ class MetaClient
 
         $shared = Http::get("{$base}/me/assigned_instagram_accounts", ['fields' => 'id,username', 'access_token' => $token]);
         $this->ensure($shared, 'list your Instagram accounts', 'data');
+        $metaUserId = $this->metaUserId($base, $token);
 
         $accounts = [];
 
@@ -316,10 +319,21 @@ class MetaClient
                 'username' => $account['username'] ?? null,
                 'access_token' => $token,
                 'token_expires_at' => $this->expiry($login),
+                'meta_user_id' => $metaUserId,
             ];
         }
 
         return $accounts;
+    }
+
+    /**
+     * The id Meta gives this person in our app. Meta's deauthorize and data deletion callbacks name them by it.
+     */
+    private function metaUserId(string $base, string $token): ?string
+    {
+        $me = Http::get("{$base}/me", ['fields' => 'id', 'access_token' => $token]);
+
+        return $me->successful() && $me->json('id') !== null ? (string) $me->json('id') : null;
     }
 
     private function graph(ChannelConnection $connection): PendingRequest

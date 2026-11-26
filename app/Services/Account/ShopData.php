@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Services\Account;
+
+use App\Models\ChannelConnection;
+use App\Models\ChatConversation;
+use App\Models\Customer;
+use App\Models\Expense;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\RecurringExpense;
+use App\Models\Shop;
+use App\Models\ShopMember;
+use App\Support\Tenancy\CurrentShop;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * A shop's data as a whole: the export the owner can download at any time (the right to data portability), and the
+ * erasure when the owner deletes the shop (everything at once: rows and files).
+ */
+class ShopData
+{
+    /** Folders that hold a shop's files, one subfolder per shop. */
+    private const FILE_FOLDERS = ['chat-media', 'products', 'imports'];
+
+    public function __construct(private CurrentShop $currentShop) {}
+
+    /**
+     * Everything the shop keeps in the app, in plain JSON-friendly arrays. Runs in the shop's context. Secrets
+     * (access tokens) are left out; photos and videos are listed by file name.
+     *
+     * @return array<string, mixed>
+     */
+    public function export(Shop $shop): array
+    {
+        return $this->currentShop->runAs($shop, fn (): array => [
+            'exported_at' => now()->toIso8601String(),
+            'shop' => [
+                ...$shop->only(['name', 'address', 'city', 'phone', 'created_at']),
+                'settings' => collect($shop->settings ?? [])->except(['ai_chat_credits'])->all(),
+            ],
+            // Memberships are not shop-scoped automatically (see ShopMember): only this shop's.
+            'team' => ShopMember::query()->where('shop_id', $shop->id)->with('user:id,name,email,phone')->get()->map(fn (ShopMember $member): array => [
+                'name' => $member->user?->name,
+                'email' => $member->user?->email,
+                'phone' => $member->user?->phone,
+                'role' => $member->role->value,
+            ])->all(),
+            'products' => Product::query()->with('variants')->orderBy('id')->get()->map(fn (Product $product): array => [
+                ...$product->only(['id', 'name', 'sku', 'sell_price', 'cost_price', 'is_active', 'created_at']),
+                'variants' => $product->variants->map(fn ($variant): array => $variant->only(['size', 'color', 'stock_qty']))->all(),
+            ])->all(),
+            'customers' => Customer::query()->orderBy('id')->get()->map(fn (Customer $customer): array => $customer->attributesToArray())->all(),
+            'orders' => Order::query()->with(['items', 'events'])->orderBy('id')->get()->map(fn (Order $order): array => [
+                ...$order->attributesToArray(),
+                'items' => $order->items->map(fn ($item): array => $item->attributesToArray())->all(),
+                'events' => $order->events->map(fn ($event): array => $event->only(['type', 'payload', 'created_at']))->all(),
+            ])->all(),
+            'chats' => ChatConversation::query()->orderBy('id')->get()->map(fn (ChatConversation $chat): array => [
+                ...$chat->only(['id', 'channel', 'status', 'intent', 'buyer_name', 'language', 'extracted', 'created_at', 'last_message_at']),
+                'messages' => $chat->messages,
+            ])->all(),
+            'expenses' => Expense::query()->orderBy('id')->get()->map(fn (Expense $expense): array => $expense->attributesToArray())->all(),
+            'recurring_expenses' => RecurringExpense::query()->orderBy('id')->get()->map(fn (RecurringExpense $expense): array => $expense->attributesToArray())->all(),
+            'connected_accounts' => ChannelConnection::query()->get()->map(fn (ChannelConnection $connection): array => $connection->only(['provider', 'name', 'username', 'created_at']))->all(),
+        ]);
+    }
+
+    /**
+     * Deletes the shop and everything in it: every table that belongs to a shop is removed with it (the database
+     * cascades), then its photos, videos and import files.
+     */
+    public function erase(Shop $shop): void
+    {
+        DB::transaction(fn () => $shop->delete());
+
+        $disk = Storage::disk(config('filesystems.default'));
+
+        foreach (self::FILE_FOLDERS as $folder) {
+            $disk->deleteDirectory("{$folder}/{$shop->id}");
+        }
+    }
+}

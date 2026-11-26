@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from "@inertiajs/react";
 import type { FormEvent } from "react";
+import { TermsConsent } from "@/Components/legal/TermsConsent";
 import { Button } from "@/Components/ui/Button";
 import { PasswordField, TextField } from "@/Components/ui/TextField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
@@ -14,6 +15,7 @@ export default function Register() {
         phone: "",
         password: "",
         password_confirmation: "",
+        terms: false,
     });
 
     const submit = (event: FormEvent) => {
@@ -95,6 +97,8 @@ export default function Register() {
                     }
                     error={form.errors.password_confirmation}
                 />
+
+                <TermsConsent checked={form.data.terms} onChange={(checked) => form.setData("terms", checked)} error={form.errors.terms} />
 
                 <Button
                     type="submit"

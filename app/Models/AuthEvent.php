@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Enums\AuthEventType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Support\Carbon;
 
 /**
@@ -23,6 +25,8 @@ use Illuminate\Support\Carbon;
 #[Fillable(['user_id', 'shop_id', 'type', 'identifier', 'ip_address', 'user_agent', 'meta'])]
 class AuthEvent extends Model
 {
+    use Prunable;
+
     public const UPDATED_AT = null;
 
     /**
@@ -34,5 +38,15 @@ class AuthEvent extends Model
             'type' => AuthEventType::class,
             'meta' => 'array',
         ];
+    }
+
+    /**
+     * The sign-in and security log (config businessos.legal.retention.security_log_months).
+     *
+     * @return Builder<AuthEvent>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()->where('created_at', '<', now()->subMonths((int) config('businessos.legal.retention.security_log_months')));
     }
 }

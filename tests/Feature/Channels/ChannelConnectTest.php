@@ -43,6 +43,8 @@ it('connects the shared Instagram account when the owner comes back from Meta, a
         'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'system-user-token', 'token_type' => 'bearer']),
         'graph.facebook.com/*/me/assigned_instagram_accounts*' => Http::response(['data' => [['id' => '17841400000001', 'username' => 'ninos.boutique']]]),
         'graph.facebook.com/*/17841400000001/subscribed_apps' => Http::response(['success' => true]),
+        // Who connected it: Meta's deauthorize and data deletion callbacks name this id.
+        'graph.facebook.com/*/me?*' => Http::response(['id' => '9001']),
     ]);
 
     $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'instagram', 'shop' => $shop->id]])
@@ -57,6 +59,7 @@ it('connects the shared Instagram account when the owner comes back from Meta, a
         ->username->toBe('ninos.boutique')
         ->access_token->toBe('system-user-token')
         ->token_expires_at->toBeNull()
+        ->meta_user_id->toBe('9001')
         ->and(DB::table('channel_connections')->value('access_token'))->not->toBe('system-user-token');
 
     Http::assertSent(fn ($request) => str_contains($request->url(), 'oauth/access_token') && $request['client_secret'] === 'fb-secret');

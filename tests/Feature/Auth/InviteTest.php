@@ -76,6 +76,7 @@ it('lets a new person create an account from an email invite (email counts as ve
         'phone' => '577 12 34 56',
         'password' => 'Staff-Pass-2026',
         'password_confirmation' => 'Staff-Pass-2026',
+        'terms' => '1',
     ])->assertRedirect(route('orders.index'));
 
     $user = User::where('email', 'new@example.com')->sole();
@@ -95,6 +96,7 @@ it('sends a phone-invite signup to email verification', function () {
         'phone' => '577 12 34 56',
         'password' => 'Staff-Pass-2026',
         'password_confirmation' => 'Staff-Pass-2026',
+        'terms' => '1',
     ])->assertRedirect(route('verification.notice'));
 
     expect(User::where('email', 'ana@example.com')->sole()->hasVerifiedEmail())->toBeFalse();

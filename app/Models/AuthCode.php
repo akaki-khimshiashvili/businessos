@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Enums\AuthCodePurpose;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
@@ -23,6 +25,8 @@ use Illuminate\Support\Carbon;
 #[Hidden(['code_hash'])]
 class AuthCode extends Model
 {
+    use Prunable;
+
     public const UPDATED_AT = null;
 
     /**
@@ -44,5 +48,15 @@ class AuthCode extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Login codes, a day after they expire (config businessos.legal.retention.auth_code_hours).
+     *
+     * @return Builder<AuthCode>
+     */
+    public function prunable(): Builder
+    {
+        return static::query()->where('expires_at', '<', now()->subHours((int) config('businessos.legal.retention.auth_code_hours')));
     }
 }
