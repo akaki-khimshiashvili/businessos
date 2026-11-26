@@ -2,6 +2,7 @@ import { router, useForm } from "@inertiajs/react";
 import { Bot, Camera, CircleAlert, Clock, Hand, MessageSquareText, MessagesSquare, Plug, RotateCcw, Send, Unplug } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
+import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
 import { Badge } from "@/Components/ui/Badge";
 import { Button } from "@/Components/ui/Button";
 import { TextArea } from "@/Components/ui/TextArea";
@@ -33,12 +34,15 @@ interface Props {
     aiIntro: string | null;
     /** The built-in first message, shown as the placeholder. */
     aiIntroDefault: string;
+    /** This month's AI chats: taken on so far, the plan's allowance, and the day it starts again. */
+    aiUsage: AiUsage;
 }
+
 
 /**
  * Connected accounts: log in with Meta once, and new Messenger / Instagram messages arrive in Chats by themselves.
  */
-export default function ChannelSettings({ connections, configured, aiReplies, aiIntro, aiIntroDefault }: Props) {
+export default function ChannelSettings({ connections, configured, aiReplies, aiIntro, aiIntroDefault, aiUsage }: Props) {
     const t = useT();
 
     return (
@@ -67,7 +71,7 @@ export default function ChannelSettings({ connections, configured, aiReplies, ai
                     />
                 </div>
 
-                <AssistantCard enabled={aiReplies} hasConnections={connections.length > 0} intro={aiIntro} introDefault={aiIntroDefault} />
+                <AssistantCard enabled={aiReplies} hasConnections={connections.length > 0} intro={aiIntro} introDefault={aiIntroDefault} usage={aiUsage} />
 
                 <section className="grid grid-cols-1 gap-3 rounded-3xl bg-surface p-5 shadow-card sm:grid-cols-3 sm:gap-5 sm:p-6">
                     <Fact icon={<MessagesSquare />} title={t("One chat per person")}>
@@ -88,7 +92,7 @@ export default function ChannelSettings({ connections, configured, aiReplies, ai
 /**
  * The owner's switch for the AI assistant, with what it does and when it hands over, in plain words.
  */
-function AssistantCard({ enabled, hasConnections, intro, introDefault }: { enabled: boolean; hasConnections: boolean; intro: string | null; introDefault: string }) {
+function AssistantCard({ enabled, hasConnections, intro, introDefault, usage }: { enabled: boolean; hasConnections: boolean; intro: string | null; introDefault: string; usage: AiUsage }) {
     const t = useT();
 
     const toggle = (next: boolean) => router.put(route("settings.channels.assistant"), { enabled: next }, { preserveScroll: true });
@@ -117,6 +121,8 @@ function AssistantCard({ enabled, hasConnections, intro, introDefault }: { enabl
                     }
                 />
             </div>
+
+            <UsageMeter usage={usage} planLink />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5">
                 <Fact icon={<MessagesSquare />} title={t("What it does")}>

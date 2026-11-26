@@ -180,7 +180,7 @@ export default function CustomersIndex({
                     <div className="overflow-hidden rounded-3xl bg-surface shadow-card">
                         <div
                             aria-hidden="true"
-                            className="hidden grid-cols-[minmax(0,1.6fr)_10rem_minmax(0,1fr)_minmax(0,1fr)_1.25rem] gap-4 border-b border-separator px-5 py-2.5 text-caption font-semibold text-fg-3 md:grid"
+                            className="hidden grid-cols-[minmax(0,1.6fr)_10rem_minmax(0,1fr)_minmax(0,1fr)_1.25rem] gap-4 table-head px-5 py-3 md:grid"
                         >
                             <span className="pl-13">{t("Name")}</span>
                             <span>{t("Phone")}</span>

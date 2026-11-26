@@ -226,7 +226,7 @@ function Thread({ conversation, done, onStatus }: { conversation: ChatDetail; do
             <div ref={scroller} className="scroll-area flex min-h-0 flex-1 flex-col gap-5 px-4 py-6 sm:px-7 lg:overflow-y-auto">
                 <div className="flex items-center gap-3" aria-hidden="true">
                     <span className="h-px flex-1 bg-separator" />
-                    <span className="rounded-full bg-surface-2 px-3 py-1 text-caption font-semibold text-fg-3">{conversation.date}</span>
+                    <span className="rounded-full bg-surface-2 px-3 py-1 text-caption font-semibold text-fg-2">{conversation.date}</span>
                     <span className="h-px flex-1 bg-separator" />
                 </div>
 
@@ -294,7 +294,7 @@ function MessageGroup({ messages }: { messages: Message[] }) {
                 </span>
             )}
             <div className={cn('flex min-w-0 flex-col gap-1', mine ? 'items-end' : 'items-start')}>
-                <span className="px-1 pb-0.5 text-caption font-semibold text-fg-3">
+                <span className="px-1 pb-0.5 text-caption font-semibold text-fg-2">
                     {author}
                     {sentBy && <span className="font-normal"> ({sentBy})</span>}
                     {byAssistant && (

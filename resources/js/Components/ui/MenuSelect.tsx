@@ -89,7 +89,7 @@ export function MenuSelect<T extends string>({ label, value, onChange, groups, d
                             {groups.map((group, index) => (
                                 <Fragment key={group.label ?? index}>
                                     {index > 0 && <DropdownMenu.Separator className="mx-2 my-1.5 h-px bg-separator" />}
-                                    {group.label && <DropdownMenu.Label className="px-2.5 pt-1.5 pb-1 text-caption font-semibold text-fg-3">{group.label}</DropdownMenu.Label>}
+                                    {group.label && <DropdownMenu.Label className="px-2.5 pt-1.5 pb-1 text-footnote font-semibold text-fg-2">{group.label}</DropdownMenu.Label>}
                                     {group.options.map((option) => (
                                         <DropdownMenu.RadioItem
                                             key={option.value}

@@ -32,8 +32,17 @@ class ClaudeChatAssistant implements ChatAssistant
     /** @var Collection<int, Product>|null The shop's active products, looked up once per reply. */
     private ?Collection $activeProducts = null;
 
+    /** @var Collection<int, Product>|null The catalog with variants, looked up once per reply. */
+    private ?Collection $catalogProducts = null;
+
+    /** Most products whose sizes, colors and stock are sent with one reply. */
+    private const MAX_DETAILED_PRODUCTS = 20;
+
     /** How many of the latest messages the stronger reviewer reads (it only fixes the last answer). */
     private const REVIEW_MESSAGES = 6;
+
+    /** Longest message Claude reads; the rest is cut so one huge message cannot run up the cost of every reply. */
+    private const MAX_MESSAGE_CHARS = 1000;
 
     /** How many of the latest messages Claude reads; older details reach it through the order summary. */
     private const RECENT_MESSAGES = 12;
@@ -75,14 +84,27 @@ class ClaudeChatAssistant implements ChatAssistant
             $note .= ' The buyer\'s order is already with the team, who will confirm it: do not ask for the order details again or confirm the order. Answer their new message. Use "order_ready" only if the buyer changes the order (item, size, quantity, phone or address), otherwise "none" or another reason.';
         }
 
+        // A big catalog is sent as a short index (cached); sizes, colors and stock come only for the products in this chat.
+        $indexed = $this->catalogIsIndexed();
+
+        if ($indexed) {
+            $note .= "\n\n".$this->details('Details of the products in this chat', $shop, $this->productsInChat($conversation));
+        }
+
         try {
-            $draft = $this->ask(
-                model: (string) config('businessos.assistant.model'),
-                effort: 'low',
-                system: [['type' => 'text', 'text' => $this->instructions($shop), 'cacheControl' => ['type' => 'ephemeral']]],
-                messages: [...$messages, ['role' => 'system', 'content' => $note]],
-                conversation: $conversation,
-            );
+            $draft = $this->askQuick($shop, $messages, $note, $conversation, $indexed);
+
+            // It needs the details of products it found in the index: once more, with those details.
+            if ($indexed && is_array($draft) && $draft['lookup'] !== []) {
+                $looked = $this->productsNamed($draft['lookup']);
+
+                // This time it must answer: no second lookup (it otherwise sometimes asks for the same product again).
+                if ($looked->isNotEmpty()) {
+                    $note .= "\n\n".$this->details('Details you asked for', $shop, $looked)
+                        ."\nYou now have the details of the products you looked up: answer the buyer with them. \"lookup\" is not available any more.";
+                    $draft = $this->askQuick($shop, $messages, $note, $conversation, indexed: false);
+                }
+            }
         } catch (AnthropicException $exception) {
             Log::warning('Claude assistant unavailable, using the rule-based assistant', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
 
@@ -131,6 +153,94 @@ class ClaudeChatAssistant implements ChatAssistant
     }
 
     /**
+     * The quick model's answer to the chat.
+     *
+     * @param  list<array{role: string, content: string}>  $messages
+     * @return array{reply: string|null, handoff: HandoffReason|null, order: array<string, mixed>|null, unmatched: list<string>, lookup: list<string>}|'refusal'|null
+     *
+     * @throws AnthropicException
+     */
+    private function askQuick(Shop $shop, array $messages, string $note, ChatConversation $conversation, bool $indexed): array|string|null
+    {
+        return $this->ask(
+            model: (string) config('businessos.assistant.model'),
+            effort: 'low',
+            system: [['type' => 'text', 'text' => $this->instructions($shop), 'cacheControl' => ['type' => 'ephemeral']]],
+            messages: [...$messages, ['role' => 'system', 'content' => $note]],
+            conversation: $conversation,
+            withLookup: $indexed,
+        );
+    }
+
+    /**
+     * Whether the catalog is big enough to send as an index. Small catalogs go whole: cheap, and Claude sees everything.
+     */
+    private function catalogIsIndexed(): bool
+    {
+        return $this->catalogProducts()->count() > (int) config('businessos.assistant.whole_catalog_up_to');
+    }
+
+    /**
+     * @return Collection<int, Product> The shop's active products with their variants, looked up once per reply.
+     */
+    private function catalogProducts(): Collection
+    {
+        return $this->catalogProducts ??= Product::query()->where('is_active', true)->with('variants')->latest('id')->limit(self::MAX_PRODUCTS)->get();
+    }
+
+    /**
+     * The products this chat is about: recognised in the buyer's messages (names, links, photos), in the order so far,
+     * or named in the latest messages.
+     *
+     * @return \Illuminate\Support\Collection<int, Product>
+     */
+    private function productsInChat(ChatConversation $conversation): \Illuminate\Support\Collection
+    {
+        $messages = array_slice($conversation->currentMessages(), -self::RECENT_MESSAGES);
+        $ids = collect($messages)->pluck('productIds')->flatten()
+            ->merge(array_column($conversation->extracted['items'] ?? [], 'productId'))
+            ->filter()->map(fn (mixed $id): int => (int) $id)->unique();
+        $stems = collect(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(implode(' ', array_column(array_filter($messages, fn (array $message): bool => ! $message['fromShop']), 'text')))) ?: [])
+            ->filter(fn (string $word): bool => mb_strlen($word) >= 4)
+            ->map(fn (string $word): string => mb_substr($word, 0, 4))
+            ->unique();
+
+        return $this->catalogProducts()
+            ->filter(fn (Product $product): bool => $ids->contains($product->id)
+                || $stems->contains(fn (string $stem): bool => str_contains(mb_strtolower($product->name), $stem)))
+            ->take(self::MAX_DETAILED_PRODUCTS)
+            ->toBase()
+            ->values();
+    }
+
+    /**
+     * The catalog products Claude asked about by name.
+     *
+     * @param  list<string>  $names
+     * @return \Illuminate\Support\Collection<int, Product>
+     */
+    private function productsNamed(array $names): \Illuminate\Support\Collection
+    {
+        $ids = collect($names)->map(fn (string $name): ?int => $this->productNamed($name)?->id)->filter()->unique();
+
+        return $this->catalogProducts()->whereIn('id', $ids)->take(self::MAX_DETAILED_PRODUCTS)->toBase()->values();
+    }
+
+    /**
+     * Sizes, colors and stock of some products, said after the chat (not cached).
+     *
+     * @param  \Illuminate\Support\Collection<int, Product>  $products
+     */
+    private function details(string $heading, Shop $shop, \Illuminate\Support\Collection $products): string
+    {
+        [$firstOption, $secondOption] = $shop->optionLabels('en');
+
+        return $products->isEmpty()
+            ? "{$heading}: none yet (no product from the index is named in this chat so far)."
+            : "{$heading} (\"sold out\" means it cannot be ordered now):\n".$this->catalog($firstOption, $secondOption, $products);
+    }
+
+    /**
      * One Claude call, read into a draft decision. Null when the answer is not in the expected shape, "refusal" when
      * Claude declined.
      *
@@ -141,9 +251,10 @@ class ClaudeChatAssistant implements ChatAssistant
      *
      * @throws AnthropicException
      */
-    private function ask(string $model, string $effort, string|array $system, array $messages, ChatConversation $conversation, ?array $betas = null): array|string|null
+    private function ask(string $model, string $effort, string|array $system, array $messages, ChatConversation $conversation, ?array $betas = null, bool $withLookup = false): array|string|null
     {
-        $format = ['type' => 'json_schema', 'schema' => $this->schema()];
+        $schema = $this->schema($withLookup);
+        $format = ['type' => 'json_schema', 'schema' => $schema];
 
         $response = $betas === null
             ? $this->client->messages->create(
@@ -151,7 +262,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 messages: $messages,
                 model: $model,
                 system: $system,
-                outputConfig: OutputConfig::with(effort: $effort, format: JSONOutputFormat::with(schema: $this->schema())),
+                outputConfig: OutputConfig::with(effort: $effort, format: JSONOutputFormat::with(schema: $schema)),
             )
             : $this->client->beta->messages->create(
                 maxTokens: 4096,
@@ -201,6 +312,7 @@ class ClaudeChatAssistant implements ChatAssistant
             'handoff' => self::HANDOFFS[$decision['handoff']] ?? null,
             'order' => $this->order($decision['order'] ?? null, $unmatched),
             'unmatched' => $unmatched,
+            'lookup' => array_values(array_filter(array_map(self::text(...), is_array($decision['lookup'] ?? null) ? $decision['lookup'] : []))),
         ];
     }
 
@@ -233,6 +345,7 @@ class ClaudeChatAssistant implements ChatAssistant
             system: [['type' => 'text', 'text' => $this->instructions($shop), 'cacheControl' => ['type' => 'ephemeral']]],
             messages: [...$messages, ['role' => 'system', 'content' => $note]],
             conversation: $conversation,
+            withLookup: $this->catalogIsIndexed(),
         ));
 
         if ($fixed !== null) {
@@ -451,13 +564,13 @@ class ClaudeChatAssistant implements ChatAssistant
      *
      * @return array<string, mixed>
      */
-    private function schema(): array
+    private function schema(bool $withLookup = false): array
     {
         $optionalText = ['anyOf' => [['type' => 'string'], ['type' => 'null']]];
         $payments = $this->acceptedPayments();
         $deliveries = $this->deliveryChoices();
 
-        return [
+        $schema = [
             'type' => 'object',
             'properties' => [
                 'reply' => ['type' => 'string', 'description' => 'The message sent to the buyer. Empty when there is nothing useful to add before handing off.'],
@@ -493,6 +606,13 @@ class ClaudeChatAssistant implements ChatAssistant
             'required' => ['reply', 'handoff', 'order'],
             'additionalProperties' => false,
         ];
+
+        if ($withLookup) {
+            $schema['properties']['lookup'] = ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Index names of products whose details you need before answering. Empty when you have what you need.'];
+            $schema['required'][] = 'lookup';
+        }
+
+        return $schema;
     }
 
     /**
@@ -541,8 +661,7 @@ class ClaudeChatAssistant implements ChatAssistant
             Payment (the only ways this shop accepts; "payment" value in brackets):
             {$this->paymentLines($shop)}
 
-            Catalog (only these products exist; "sold out" means it cannot be ordered now):
-            {$this->catalog($firstOption, $secondOption, $products)}
+            {$this->catalogSection($firstOption, $secondOption, $products)}
             PROMPT;
     }
 
@@ -621,9 +740,35 @@ class ClaudeChatAssistant implements ChatAssistant
     /**
      * @param  \Illuminate\Support\Collection<int, Product>|null  $products
      */
+    /**
+     * The catalog part of the instructions: the whole catalog, or for a big one an index of names and prices with the
+     * rule for getting details.
+     *
+     * @param  \Illuminate\Support\Collection<int, Product>|null  $products  Only these, in full (the reviewer)
+     */
+    private function catalogSection(string $firstOption, string $secondOption, ?\Illuminate\Support\Collection $products = null): string
+    {
+        if ($products !== null || ! $this->catalogIsIndexed()) {
+            return "Catalog (only these products exist; \"sold out\" means it cannot be ordered now):\n".$this->catalog($firstOption, $secondOption, $products);
+        }
+
+        $index = $this->catalogProducts()->sortBy('name')->map(function (Product $product): string {
+            $soldOut = $product->variants->isNotEmpty() && $product->variants->every(fn ($variant): bool => $variant->stock_qty <= 0);
+
+            return "- {$product->name}: ".Money::format($product->sell_price, 'en').($soldOut ? ' (sold out)' : '');
+        })->implode("\n");
+
+        return <<<CATALOG
+            Catalog index (every product the shop sells, with its price; only these exist):
+            {$index}
+
+            Each {$firstOption}, {$secondOption} and whether it is in stock is given only for some products, under "Details" after the chat. Never say anything about a product's {$firstOption}, {$secondOption} or stock unless it is under "Details". When the buyer asks about a product that is only in the index, put its name exactly as in the index in "lookup", leave "reply" empty and use "none": you will then get its details and answer. Otherwise "lookup" is empty.
+            CATALOG;
+    }
+
     private function catalog(string $firstOption, string $secondOption, ?\Illuminate\Support\Collection $products = null): string
     {
-        $products ??= Product::query()->where('is_active', true)->with('variants')->latest('id')->limit(self::MAX_PRODUCTS)->get();
+        $products ??= $this->catalogProducts();
 
         if ($products->isEmpty()) {
             return '(the catalog is empty)';
@@ -688,7 +833,8 @@ class ClaudeChatAssistant implements ChatAssistant
                 }
             }
 
-            $content = trim(implode(' ', array_map(fn (string $note): string => "[{$note}]", $notes)).' '.$message['text']);
+            $text = mb_strlen($message['text']) > self::MAX_MESSAGE_CHARS ? mb_substr($message['text'], 0, self::MAX_MESSAGE_CHARS).'…' : $message['text'];
+            $content = trim(implode(' ', array_map(fn (string $note): string => "[{$note}]", $notes)).' '.$text);
 
             if ($content !== '') {
                 $transcript[] = ['role' => $role, 'content' => $content];

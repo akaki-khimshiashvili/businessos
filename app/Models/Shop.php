@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PaymentType;
+use App\Enums\Plan;
 use App\Enums\ShopRole;
 use App\Enums\ShopType;
 use Database\Factories\ShopFactory;
@@ -81,7 +82,43 @@ class Shop extends Model
      */
     public function aiRepliesEnabled(): bool
     {
-        return ($this->settings['ai_replies'] ?? false) === true;
+        // A plan without AI chats (Basic) has no assistant, whatever the switch says.
+        return ($this->settings['ai_replies'] ?? false) === true && $this->aiChatsPerMonth() > 0;
+    }
+
+    /**
+     * The subscription plan; the default one until the owner picks.
+     */
+    public function plan(): Plan
+    {
+        return Plan::tryFrom((string) ($this->settings['plan'] ?? '')) ?? Plan::from((string) config('businessos.billing.default_plan'));
+    }
+
+    /**
+     * Whether the plan is paid yearly.
+     */
+    public function paysYearly(): bool
+    {
+        return ($this->settings['billing_period'] ?? 'monthly') === 'yearly';
+    }
+
+    /**
+     * Extra AI chats bought for this calendar month.
+     */
+    public function aiTopUps(): int
+    {
+        return (int) ($this->settings['ai_top_ups'][now()->format('Y-m')] ?? 0);
+    }
+
+    /**
+     * How many chat sessions the AI assistant may take on this calendar month: the plan's chats plus this month's
+     * top-ups. A custom plan sets its own number in settings.ai_chats_per_month.
+     */
+    public function aiChatsPerMonth(): int
+    {
+        $base = isset($this->settings['ai_chats_per_month']) ? (int) $this->settings['ai_chats_per_month'] : $this->plan()->aiChats();
+
+        return $base + $this->aiTopUps();
     }
 
     /**

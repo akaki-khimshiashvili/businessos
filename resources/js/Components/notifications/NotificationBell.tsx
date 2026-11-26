@@ -7,6 +7,7 @@ import {
     Hand,
     PackageMinus,
     PackageX,
+    Sparkles,
     type LucideIcon,
 } from "lucide-react";
 import {
@@ -37,6 +38,11 @@ function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossTone } {
     // The AI assistant passed a chat to the team.
     if (item.kind === "handoff") {
         return { icon: Hand, tone: "rose" };
+    }
+
+    // The shop's monthly AI chats are running out or used up.
+    if (item.kind === "assistant") {
+        return { icon: Sparkles, tone: "amber" };
     }
 
     if (item.kind === "stock") {
@@ -314,7 +320,7 @@ function Section({
     return (
         <section className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-3 px-1 pb-1">
-                <h3 className="text-caption font-semibold text-fg-3">
+                <h3 className="text-footnote font-semibold text-fg-2">
                     {title}
                 </h3>
                 {action}

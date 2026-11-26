@@ -5,9 +5,9 @@ namespace App\Services\Chat;
 /**
  * Splits a pasted chat into messages and works out which side is the shop.
  *
- * Understands WhatsApp exports ("[21/11/2026, 14:02] Nino: …" and "21/11/2026, 14:02 - Nino: …"),
- * plain "Name: text" lines copied from Instagram or Messenger, and text with no names at all
- * (then everything is treated as the buyer's). Lines without a speaker continue the previous message.
+ * Understands WhatsApp exports ("[21/11/2026, 14:02] Nino: …" and "21/11/2026, 14:02 - Nino: …"), WhatsApp Web
+ * copies ("[14:02, 21/11/2026] Nino: …"), plain "Name: text" lines, and text with no names at all (then each line is
+ * its own message, all treated as the buyer's). Lines without a speaker continue the previous message.
  */
 class TranscriptParser
 {
@@ -19,18 +19,16 @@ class TranscriptParser
      */
     public function parse(string $transcript, ?string $shopName = null): array
     {
+        $lines = array_map($this->splitLine(...), array_values(array_filter(
+            array_map(trim(...), preg_split('/\R/u', trim($transcript)) ?: []),
+            fn (string $line): bool => $line !== '',
+        )));
+        $hasNames = array_filter($lines, fn (array $line): bool => $line[1] !== null) !== [];
         $messages = [];
 
-        foreach (preg_split('/\R/u', trim($transcript)) ?: [] as $line) {
-            $line = trim($line);
-
-            if ($line === '') {
-                continue;
-            }
-
-            [$time, $author, $text] = $this->splitLine($line);
-
-            if ($author === null && $messages !== []) {
+        foreach ($lines as [$time, $author, $text]) {
+            // With no names anywhere, nothing says two lines belong together: keep each one as its own message.
+            if ($author === null && $messages !== [] && $hasNames) {
                 $messages[array_key_last($messages)]['text'] .= "\n".$text;
 
                 continue;
@@ -43,6 +41,16 @@ class TranscriptParser
     }
 
     /**
+     * Whether every message has a named speaker, so the shop's side could be worked out without guessing.
+     *
+     * @param  list<array{author: string|null, fromShop: bool, text: string, time: string|null}>  $messages
+     */
+    public function namesEverySpeaker(array $messages): bool
+    {
+        return $messages !== [] && array_filter($messages, fn (array $message): bool => $message['author'] === null) === [];
+    }
+
+    /**
      * @return array{0: string|null, 1: string|null, 2: string}
      */
     private function splitLine(string $line): array
@@ -52,6 +60,10 @@ class TranscriptParser
         // WhatsApp: "[21/11/2026, 14:02] " or "21/11/2026, 14:02 - "
         if (preg_match('/^\[?(\d{1,2}[.\/]\d{1,2}[.\/]\d{2,4},?\s+(\d{1,2}:\d{2})(?::\d{2})?(?:\s?[AP]M)?)\]?\s*-?\s*/iu', $line, $match)) {
             $time = $match[2];
+            $line = substr($line, strlen($match[0]));
+        } elseif (preg_match('/^\[(\d{1,2}:\d{2})(?:\s?[AP]M)?,\s*\d{1,2}[.\/]\d{1,2}[.\/]\d{2,4}\]\s*/iu', $line, $match)) {
+            // WhatsApp Web copy: "[14:02, 21/11/2026] "
+            $time = $match[1];
             $line = substr($line, strlen($match[0]));
         } elseif (preg_match('/^\[?(\d{1,2}:\d{2})\]?\s+/u', $line, $match)) {
             $time = $match[1];

@@ -36,8 +36,59 @@ return [
         /* Checks a finished order only when the free checks in code find a problem (wrong product, size, stock or total). */
         'review_model' => env('ASSISTANT_REVIEW_MODEL', 'claude-sonnet-5-5'),
 
+        /* Catalogs with up to this many products are sent to Claude whole with every reply. Bigger ones go as a short
+           index (names and prices) plus the sizes, colors and stock of the products the chat is about: much cheaper. */
+        'whole_catalog_up_to' => (int) env('ASSISTANT_WHOLE_CATALOG_UP_TO', 40),
+
+        /* Most AI replies one buyer gets in one chat session (until the team presses "Finished") and in any 24 hours.
+           Past either, the chat goes to the owner, so one buyer who keeps writing cannot run up the AI bill.
+           A normal order takes about 8 replies. */
+        'max_replies_per_session' => (int) env('ASSISTANT_MAX_REPLIES_PER_SESSION', 20),
+        'max_replies_per_day' => (int) env('ASSISTANT_MAX_REPLIES_PER_DAY', 30),
+
+        /* A buyer waiting for a person who sends this many messages without an answer (and every this many after)
+           makes the team get a "keeps writing" alert. */
+        'busy_buyer_every' => (int) env('ASSISTANT_BUSY_BUYER_EVERY', 10),
+
         /* ffmpeg, to look at a few frames of videos buyers send (screen recordings, shared reels). Without it videos are only kept. */
         'ffmpeg' => env('FFMPEG_BINARY', 'ffmpeg'),
+    ],
+
+    /*
+     * Subscription plans (see App\Enums\Plan). Prices in tetri per month; "ai_chats" is how many chat sessions the AI
+     * assistant may take on each calendar month. Every plan has the whole app.
+     * "regular" is the price without the current sale (shown crossed out); null or equal to "price" means no sale. Only
+     * show a regular price the shop will really pay once the sale ends.
+     */
+    'plans' => [
+        'basic' => ['price' => 3900, 'regular' => 4900, 'ai_chats' => 100],
+        'start' => ['price' => 7900, 'regular' => 9900, 'ai_chats' => 300],
+        'business' => ['price' => 15900, 'regular' => 19900, 'ai_chats' => 900],
+        'pro' => ['price' => 32900, 'regular' => 39900, 'ai_chats' => 2500],
+    ],
+
+    'billing' => [
+        /* The plan a shop has until the owner picks one. */
+        'default_plan' => env('BILLING_DEFAULT_PLAN', 'start'),
+
+        /* A year paid at once costs this many months (two months free). */
+        'yearly_months' => 10,
+
+        /* Shops that need more than the biggest plan: a custom plan from this price (tetri per month). */
+        'custom_from' => 59000,
+
+        /* The sale shown next to the crossed-out regular prices: its name and, optionally, its last day (Y-m-d). */
+        'sale' => [
+            'label' => 'Launch price',
+            'ends_on' => env('BILLING_SALE_ENDS_ON'),
+        ],
+
+        /* Extra AI chats for the current month, on top of the plan. */
+        'top_up' => ['ai_chats' => 100, 'price' => 2500],
+
+        /* Until online payment is connected, owners can switch plans and add chats themselves only where this is on
+           (local and test machines by default). On a live server the page shows the plans with "coming soon". */
+        'self_serve' => (bool) env('BILLING_SELF_SERVE', env('APP_ENV', 'production') !== 'production'),
     ],
 
     'stock' => [

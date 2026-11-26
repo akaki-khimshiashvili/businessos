@@ -100,6 +100,7 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
     public function __construct(
         private TranscriptParser $parser,
         private CurrentShop $currentShop,
+        private AiTranscriptSplitter $splitter,
     ) {}
 
     public function name(): string
@@ -109,7 +110,15 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
 
     public function analyze(string $transcript): ChatAnalysis
     {
-        return $this->analyzeMessages($this->parser->parse($transcript, $this->currentShop->get()?->name));
+        $shopName = $this->currentShop->get()?->name;
+        $messages = $this->parser->parse($transcript, $shopName);
+
+        // A chat copied straight from Instagram or Messenger has no "Name:" on its lines: Claude works out who wrote what.
+        if (! $this->parser->namesEverySpeaker($messages)) {
+            $messages = $this->splitter->split($transcript, $shopName) ?? $messages;
+        }
+
+        return $this->analyzeMessages($messages);
     }
 
     public function analyzeMessages(array $messages): ChatAnalysis

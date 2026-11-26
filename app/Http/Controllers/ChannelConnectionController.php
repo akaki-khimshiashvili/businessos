@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ChannelProvider;
 use App\Models\ChannelConnection;
 use App\Models\Scopes\ShopScope;
+use App\Services\Assistant\AssistantAllowance;
 use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
 use App\Support\Tenancy\CurrentShop;
@@ -27,9 +28,10 @@ class ChannelConnectionController extends Controller
 
     public function __construct(private CurrentShop $currentShop, private MetaClient $meta) {}
 
-    public function index(): Response
+    public function index(AssistantAllowance $allowance): Response
     {
         Gate::authorize('update', $this->currentShop->get());
+        $shop = $this->currentShop->get();
 
         return Inertia::render('Settings/Channels', [
             'connections' => ChannelConnection::query()->oldest('id')->get()->map(fn (ChannelConnection $connection): array => [
@@ -44,6 +46,12 @@ class ChannelConnectionController extends Controller
                 'chatsCount' => $connection->conversations()->count(),
             ])->all(),
             'aiReplies' => $this->currentShop->get()?->aiRepliesEnabled() ?? false,
+            // This month's AI chats: how many the assistant took on, out of the plan's allowance, and when it starts again.
+            'aiUsage' => [
+                'used' => $allowance->used(),
+                'allowance' => $shop?->aiChatsPerMonth() ?? 0,
+                'resetsOn' => now()->addMonthNoOverflow()->startOfMonth()->locale(app()->getLocale())->translatedFormat('j F'),
+            ],
             // The assistant's first message: the owner's own (null = not written), and the built-in one shown as the placeholder.
             'aiIntro' => $this->currentShop->get()?->assistantIntro(),
             'aiIntroDefault' => __('Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $this->currentShop->get()?->name]),

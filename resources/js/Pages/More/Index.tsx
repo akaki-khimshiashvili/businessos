@@ -1,5 +1,5 @@
 import { usePage } from "@inertiajs/react";
-import { Contact, LogOut, MessagesSquare, Plug, ShieldCheck, Store, Users } from "lucide-react";
+import { Contact, LogOut, MessagesSquare, Plug, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
 import { PageHeader } from "@/Components/PageHeader";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { Group, Row } from "@/Components/ui/Group";
@@ -69,6 +69,15 @@ export default function MoreIndex() {
                                 label={t("Connected accounts")}
                                 detail={t("Instagram and Facebook messages arrive by themselves")}
                                 href={route("settings.channels")}
+                            />
+                        )}
+                        {can.manageShop && (
+                            <Row
+                                icon={<Sparkles />}
+                                iconTint="bg-[#7c5cff]"
+                                label={t("Plan")}
+                                detail={t("Your plan, AI chats this month, extra chats")}
+                                href={route("settings.plan")}
                             />
                         )}
                         {can.manageTeam && (

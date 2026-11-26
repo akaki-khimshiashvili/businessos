@@ -78,14 +78,23 @@ it('ignores what the shop writes when sorting', function () {
         ->and($analysis->messages[1]['fromShop'])->toBeTrue();
 });
 
-it('treats unlabelled text as the buyer and keeps multi-line messages together', function () {
+it('treats unlabelled text as the buyer, one message per line, when Claude is not set up', function () {
     [, $shop] = ownerWithShop();
 
     $analysis = analyze($shop, "გამარჯობა\nრა ღირს ჰუდი?");
 
-    expect($analysis->messages)->toHaveCount(1)
-        ->and($analysis->messages[0]['text'])->toBe("გამარჯობა\nრა ღირს ჰუდი?")
+    expect(array_column($analysis->messages, 'text'))->toBe(['გამარჯობა', 'რა ღირს ჰუდი?'])
+        ->and(array_column($analysis->messages, 'fromShop'))->toBe([false, false])
         ->and($analysis->buyerName)->toBeNull();
+});
+
+it('keeps a named message together with the unnamed lines under it', function () {
+    [, $shop] = ownerWithShop();
+
+    $analysis = analyze($shop, "ნინო: გამარჯობა\nრა ღირს ჰუდი?");
+
+    expect($analysis->messages)->toHaveCount(1)
+        ->and($analysis->messages[0]['text'])->toBe("გამარჯობა\nრა ღირს ჰუდი?");
 });
 
 it('does not read phone digits as a size', function () {

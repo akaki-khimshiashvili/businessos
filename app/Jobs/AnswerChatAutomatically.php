@@ -9,12 +9,14 @@ use App\Models\ChatConversation;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Notifications\ChatHandoffNotification;
+use App\Services\Assistant\AssistantAllowance;
 use App\Services\Assistant\AssistantDecision;
 use App\Services\Assistant\ChatAssistant;
 use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Support\Tenancy\CurrentShop;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -42,7 +44,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         return (string) $this->conversationId;
     }
 
-    public function handle(ChatAssistant $assistant, ChannelReplySender $sender, CurrentShop $currentShop): void
+    public function handle(ChatAssistant $assistant, ChannelReplySender $sender, CurrentShop $currentShop, AssistantAllowance $allowance): void
     {
         $conversation = ChatConversation::withoutGlobalScope(ShopScope::class)->find($this->conversationId);
         $shop = $conversation !== null ? Shop::query()->find($conversation->shop_id) : null;
@@ -51,7 +53,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             return;
         }
 
-        $currentShop->runAs($shop, function () use ($conversation, $shop, $assistant, $sender): void {
+        $currentShop->runAs($shop, function () use ($conversation, $shop, $assistant, $sender, $allowance): void {
             $conversation->load('channelConnection');
 
             if (! $this->isAssistantsTurn($conversation, $shop)) {
@@ -61,6 +63,21 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             // The account was disconnected or needs logging in again: a person has to answer in the app.
             if (! $conversation->canReplyInApp()) {
                 $this->handOff($conversation, HandoffReason::Failed);
+
+                return;
+            }
+
+            // The shop's AI chats for this month are used up: a new chat goes to the team (one already started keeps going).
+            if (! $allowance->takeOn($conversation, $shop)) {
+                $this->handOff($conversation, HandoffReason::AllowanceUsed);
+
+                return;
+            }
+
+            // One buyer who keeps writing does not get unlimited AI replies: past the limit a person takes over.
+            if ($this->reachedReplyLimit($conversation)) {
+                $this->sendHandoffNote($conversation, $sender, HandoffReason::TooManyMessages);
+                $this->handOff($conversation, HandoffReason::TooManyMessages);
 
                 return;
             }
@@ -106,6 +123,35 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             && $conversation->assistantMayAnswer()
             && $last !== null
             && ! $last['fromShop'];
+    }
+
+    /**
+     * Whether the assistant already answered this buyer as often as allowed: in this chat session (since the team last
+     * pressed "Finished"), or in the last 24 hours across sessions. One conversation is kept per buyer, so its messages
+     * are everything the assistant said to them.
+     */
+    private function reachedReplyLimit(ChatConversation $conversation): bool
+    {
+        $isReply = fn (array $message): bool => ($message['byAssistant'] ?? false) === true;
+        $inSession = collect($conversation->currentMessages())->filter($isReply)->count();
+        $inLastDay = collect($conversation->messages)
+            ->filter(fn (array $message): bool => $isReply($message) && isset($message['at']) && CarbonImmutable::parse($message['at'])->greaterThan(now()->subDay()))
+            ->count();
+
+        return $inSession >= (int) config('businessos.assistant.max_replies_per_session')
+            || $inLastDay >= (int) config('businessos.assistant.max_replies_per_day');
+    }
+
+    /**
+     * Tells the buyer, in their language, that a person will answer. A failed send changes nothing: the chat is handed over anyway.
+     */
+    private function sendHandoffNote(ChatConversation $conversation, ChannelReplySender $sender, HandoffReason $reason): void
+    {
+        try {
+            $sender->send($conversation, __((string) $reason->buyerMessage(), [], $conversation->buyerLocale()), sender: null, byAssistant: true);
+        } catch (MetaApiException $exception) {
+            Log::warning('Assistant handover note failed', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+        }
     }
 
     /**

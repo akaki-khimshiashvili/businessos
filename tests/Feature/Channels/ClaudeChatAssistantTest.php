@@ -490,3 +490,75 @@ it('reads lari amounts in a reply, without joining a phone number to a price', f
     expect(OrderCheck::amounts('119 ₾ + 6 ₾ = 125 ₾, ტელ. 592159966 89 ₾, სულ 1 250,50 ₾'))
         ->toBe([11900, 600, 12500, 8900, 125050]);
 });
+
+it('sends Claude at most 1,000 characters of one message', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => 'გმადლობთ!', 'handoff' => 'none']]);
+
+    buyerSends($connection, str_repeat('ა', 5000));
+
+    $sent = collect(claudeRequest($requests)['messages'])->firstWhere('role', 'user')['content'];
+    expect(mb_strlen($sent))->toBe(1001)
+        ->and($sent)->toEndWith('…');
+});
+
+/**
+ * Grows the shop's catalog past the size that is sent whole, with a pair of boots among the extra products.
+ */
+function bigCatalog(Shop $shop): void
+{
+    inShop($shop, function () use ($shop): void {
+        Product::factory()->count(40)->sequence(fn ($sequence) => ['name' => "Item {$sequence->index}"])->create(['shop_id' => $shop->id, 'sell_price' => 1000]);
+        $boots = Product::factory()->create(['shop_id' => $shop->id, 'name' => 'ზამთრის ჩექმა', 'sell_price' => 21900]);
+        ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $boots->id, 'size' => '38', 'color' => null, 'stock_qty' => 2]);
+    });
+}
+
+it('sends a big catalog as an index, with sizes and stock only for the products in the chat', function () {
+    [$shop, $connection] = shopForClaude();
+    bigCatalog($shop);
+    $requests = claudeAnswers([['reply' => 'შავი საღამოს კაბა 120 ₾ ღირს, M ზომა გვაქვს', 'handoff' => 'none', 'lookup' => []]]);
+
+    buyerSends($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    $request = claudeRequest($requests);
+    $note = collect($request['messages'])->last()['content'];
+
+    expect($request['system'][0]['text'])
+        ->toContain('Catalog index')
+        ->toContain('- შავი საღამოს კაბა: 120 ₾')
+        ->toContain('- ზამთრის ჩექმა: 219 ₾')
+        ->not->toContain('Size M: in stock')
+        ->and($note)->toContain('Details of the products in this chat')
+        ->toContain('- შავი საღამოს კაბა: 120 ₾ — Size M: in stock; Size L: sold out')
+        ->not->toContain('ზამთრის ჩექმა')
+        ->and($request['output_config']['format']['schema']['required'])->toContain('lookup');
+});
+
+it('gives Claude the details of a product it looks up in the index, then sends its answer', function () {
+    [$shop, $connection] = shopForClaude();
+    bigCatalog($shop);
+    $requests = claudeAnswers([
+        ['reply' => '', 'handoff' => 'none', 'lookup' => ['ზამთრის ჩექმა']],
+        ['reply' => 'ზამთრის ჩექმა 38 ზომაში გვაქვს, 219 ₾', 'handoff' => 'none', 'lookup' => []],
+    ]);
+
+    buyerSends($connection, 'boots 38 size?');
+
+    expect($requests)->toHaveCount(2)
+        ->and(collect(claudeRequest($requests, 1)['messages'])->last()['content'])
+        ->toContain('Details you asked for')
+        ->toContain('- ზამთრის ჩექმა: 219 ₾ — Size 38: in stock')
+        ->and(repliesSent()[0])->toContain('ზამთრის ჩექმა 38 ზომაში გვაქვს');
+});
+
+it('sends a small catalog whole, without the index', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => 'გვაქვს!', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    $request = claudeRequest($requests);
+    expect($request['system'][0]['text'])->not->toContain('Catalog index')
+        ->and($request['output_config']['format']['schema']['required'])->not->toContain('lookup');
+});

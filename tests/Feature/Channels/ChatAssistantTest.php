@@ -9,8 +9,11 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\User;
+use App\Notifications\AssistantAllowanceNotification;
+use App\Notifications\BuyerKeepsWritingNotification;
 use App\Notifications\ChatHandoffNotification;
 use App\Notifications\NewChatNotification;
+use App\Services\Notifications\NotificationPresenter;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -283,4 +286,207 @@ it('lets only the owner change the first message, and keeps it short', function 
 
     $this->actingAs(staffOf($shop))->put('/settings/channels/assistant/intro', ['intro' => 'სალამი'])->assertForbidden();
     $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => str_repeat('ა', 601)])->assertSessionHasErrors('intro');
+});
+
+/**
+ * Meta gives every sent reply its own id, so each one is kept as a separate message (the default fake reuses one id).
+ */
+function metaGivesEachReplyAnId(): void
+{
+    Http::swap(new HttpFactory);
+    Http::fake([
+        'graph.facebook.com/*/messages' => fn () => Http::response(['recipient_id' => 'igsid-1', 'message_id' => 'm_'.uniqid()]),
+        'graph.facebook.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+    ]);
+}
+
+it('hands the chat to the owner after 20 AI replies in one chat session', function () {
+    config(['businessos.assistant.max_replies_per_session' => 2]);
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    $sent = sentToBuyer();
+    expect($sent)->toHaveCount(3)
+        ->and($sent[2])->toBe('ჩატი ჩვენს გუნდს გადავეცი, მალე ადამიანი გიპასუხებთ.')
+        ->and(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBe(HandoffReason::TooManyMessages);
+    Notification::assertSentToTimes($owner, ChatHandoffNotification::class, 1);
+});
+
+it('lets the owner answer a chat the assistant handed over for its reply limit', function () {
+    config(['businessos.assistant.max_replies_per_session' => 1]);
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'გამარჯობა, ნინო ვარ მაღაზიიდან'])->assertSessionHasNoErrors();
+    buyerWrites($connection, 'კარგი, გმადლობთ');
+
+    expect(sentToBuyer())->toHaveCount(3)
+        ->and(sentToBuyer()[2])->toBe('გამარჯობა, ნინო ვარ მაღაზიიდან');
+});
+
+it('starts a new session for the assistant once the owner marks the chat finished', function () {
+    config(['businessos.assistant.max_replies_per_session' => 1]);
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $this->actingAs($owner)->patch("/inbox/{$chat->id}", ['status' => 'done'])->assertRedirect();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(sentToBuyer())->toHaveCount(3)
+        ->and(sentToBuyer()[2])->toContain('120 ₾')
+        ->and(inShop($shop, fn () => $chat->fresh()->handoff_reason))->toBeNull();
+});
+
+it('caps AI replies to one buyer per day across chat sessions', function () {
+    config(['businessos.assistant.max_replies_per_day' => 2]);
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $this->actingAs($owner)->patch("/inbox/{$chat->id}", ['status' => 'done'])->assertRedirect();
+    $this->travel(6)->hours();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(inShop($shop, fn () => $chat->fresh()->handoff_reason))->toBe(HandoffReason::TooManyMessages);
+
+    // A day later the assistant may answer this buyer again.
+    $this->actingAs($owner)->patch("/inbox/{$chat->id}", ['status' => 'done'])->assertRedirect();
+    $this->travel(25)->hours();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(inShop($shop, fn () => $chat->fresh()->handoff_reason))->toBeNull();
+});
+
+it('tells the owner when a handed-over buyer keeps writing without an answer', function () {
+    config(['businessos.assistant.max_replies_per_session' => 1, 'businessos.assistant.busy_buyer_every' => 3]);
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    foreach (range(1, 5) as $unused) {
+        buyerWrites($connection, 'გამარჯობა???');
+    }
+
+    Notification::assertSentToTimes($owner, BuyerKeepsWritingNotification::class, 1);
+    Notification::assertSentTo($owner, BuyerKeepsWritingNotification::class, function (BuyerKeepsWritingNotification $notification) use ($owner): bool {
+        $item = app(NotificationPresenter::class)->present('n1', $notification->toArray($owner), null, now());
+
+        return $item['kind'] === 'handoff' && $item['title'] === 'nino.b_92 keeps writing' && $item['body'] === '3 messages waiting for your answer';
+    });
+
+    // Once someone answers, the count starts again.
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'ერთი წუთით'])->assertSessionHasNoErrors();
+    buyerWrites($connection, 'კარგი');
+
+    Notification::assertSentToTimes($owner, BuyerKeepsWritingNotification::class, 1);
+});
+
+it('sends new chats to the owner once the shop used up its AI chats for the month', function () {
+    config(['businessos.plans.start.ai_chats' => 2]);
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-3');
+
+    $third = inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-3')->sole());
+
+    // The third buyer hears nothing from the assistant: the owner answers them.
+    expect(sentToBuyer())->toHaveCount(2)
+        ->and($third->handoff_reason)->toBe(HandoffReason::AllowanceUsed);
+    Notification::assertSentTo($owner, ChatHandoffNotification::class, fn (ChatHandoffNotification $notification): bool => $notification->toArray($owner)['conversationId'] === $third->id);
+});
+
+it('keeps answering a chat it already took on after the month’s AI chats run out', function () {
+    config(['businessos.plans.start.ai_chats' => 1]);
+    metaGivesEachReplyAnId();
+    [, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
+    buyerWrites($connection, 'შავი საღამოს კაბა M ზომა გაქვთ?', 'buyer-1');
+
+    expect(sentToBuyer())->toHaveCount(2)
+        ->and(inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-1')->sole()->handoff_reason))->toBeNull();
+});
+
+it('counts a new chat session of the same buyer as another AI chat', function () {
+    config(['businessos.plans.start.ai_chats' => 1]);
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $this->actingAs($owner)->patch("/inbox/{$chat->id}", ['status' => 'done'])->assertRedirect();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(inShop($shop, fn () => $chat->fresh()->handoff_reason))->toBe(HandoffReason::AllowanceUsed);
+});
+
+it('starts the AI chats again on the 1st of the month', function () {
+    $this->travelTo(now()->setDate(2026, 11, 28));
+    config(['businessos.plans.start.ai_chats' => 1]);
+    metaGivesEachReplyAnId();
+    [, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
+    $this->travelTo(now()->setDate(2026, 12, 1)->setTime(9, 0));
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
+
+    expect(sentToBuyer())->toHaveCount(2)
+        ->and(inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-2')->sole()->handoff_reason))->toBeNull();
+});
+
+it('tells the owner at 80% of the month’s AI chats and when they are used up', function () {
+    config(['businessos.plans.start.ai_chats' => 5]);
+    metaGivesEachReplyAnId();
+    [$owner, , $connection] = shopWithAssistant();
+
+    foreach (range(1, 6) as $buyer) {
+        buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', "buyer-{$buyer}");
+    }
+
+    $sent = Notification::sent($owner, AssistantAllowanceNotification::class)
+        ->map(fn (AssistantAllowanceNotification $notification): array => app(NotificationPresenter::class)->present('n', $notification->toArray($owner), null, now()))
+        ->values();
+
+    expect($sent)->toHaveCount(2)
+        ->and($sent[0]['title'])->toBe('4 of 5 AI chats used this month')
+        ->and($sent[0]['body'])->toBe('When they run out, new chats come to you until 1 December.')
+        ->and($sent[1]['title'])->toBe('AI chats for this month are used up')
+        ->and($sent[1]['url'])->toBe(route('settings.plan'));
+});
+
+it('shows the owner how many AI chats are used this month', function () {
+    config(['businessos.plans.start.ai_chats' => 500]);
+    metaGivesEachReplyAnId();
+    [$owner, , $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
+
+    $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn (Assert $page) => $page
+        ->where('aiUsage.used', 2)
+        ->where('aiUsage.allowance', 500)
+        ->where('aiUsage.resetsOn', '1 December'));
 });

@@ -13,6 +13,7 @@ use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
+use App\Notifications\BuyerKeepsWritingNotification;
 use App\Notifications\NewChatNotification;
 use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\LeadCapture;
@@ -136,12 +137,45 @@ class ChannelMessageIngestor
             AnswerChatAutomatically::dispatch($conversation->id)->delay(now()->addSeconds((int) config('businessos.assistant.reply_delay')));
         }
 
+        if ($changed && ! $incoming->fromShop && ! $incoming->isComment()) {
+            $this->alertIfBuyerKeepsWriting($shop, $conversation);
+        }
+
         // With the assistant answering, the team hears about the chat when it is handed to them (a comment is, straight away).
         if (($startedRequest || $parkedComment) && ! $assistantAnswers) {
             Notification::send($shop->recipients(), new NewChatNotification($conversation, $this->preview($incoming)));
         }
 
         return $conversation;
+    }
+
+    /**
+     * A buyer waiting for a person (handed over, or taken over by the team) who keeps writing without an answer: the
+     * team is told at every few unanswered messages, so a busy chat is not missed and one buyer cannot flood the bell.
+     */
+    private function alertIfBuyerKeepsWriting(Shop $shop, ChatConversation $conversation): void
+    {
+        $every = (int) config('businessos.assistant.busy_buyer_every');
+
+        if ($every < 1 || $conversation->status !== ChatStatus::Open || $conversation->handler !== ChatConversation::HANDLER_PERSON) {
+            return;
+        }
+
+        $waiting = 0;
+
+        foreach (array_reverse($conversation->currentMessages()) as $message) {
+            if ($message['fromShop']) {
+                break;
+            }
+
+            if (($message['comment'] ?? false) !== true) {
+                $waiting++;
+            }
+        }
+
+        if ($waiting > 0 && $waiting % $every === 0) {
+            Notification::send($shop->recipients(), new BuyerKeepsWritingNotification($conversation, $waiting));
+        }
     }
 
     /**

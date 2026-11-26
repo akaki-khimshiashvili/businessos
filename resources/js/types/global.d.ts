@@ -21,7 +21,7 @@ export interface AuthUser {
     emailVerified: boolean;
 }
 
-export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'expense';
+export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'expense' | 'assistant';
 
 /** One entry in the bell, already worded in the reader's language. */
 export interface NotificationItem {

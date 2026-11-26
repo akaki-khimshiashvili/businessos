@@ -25,6 +25,12 @@ enum HandoffReason: string
     /** The AI's reply could not be delivered. */
     case Failed = 'failed';
 
+    /** The assistant reached its reply limit for this buyer (per chat session or per day): the owner answers from here. */
+    case TooManyMessages = 'message_limit';
+
+    /** The shop used up its AI chats for this month: new chats go to the team without the assistant saying anything. */
+    case AllowanceUsed = 'ai_allowance';
+
     /** A comment under a post: the assistant only answers direct messages, so a person answers it (until the buyer writes in DMs). */
     case Comment = 'comment';
 
@@ -41,6 +47,8 @@ enum HandoffReason: string
             self::TakenOver => 'Taken over',
             self::Failed => 'AI reply failed',
             self::Comment => 'Comment under a post',
+            self::TooManyMessages => 'AI reply limit reached',
+            self::AllowanceUsed => 'AI chats for this month are used up',
         };
     }
 
@@ -54,7 +62,8 @@ enum HandoffReason: string
             self::OrderReady => 'Thank you! Someone from our team will confirm your order shortly.',
             self::Return => 'I am sorry to hear that. I have passed this to our team, they will help you shortly.',
             self::Unsure => 'Let me pass this to our team so they can answer you properly.',
-            self::TakenOver, self::Failed, self::Comment => null,
+            self::TooManyMessages => 'I have passed the chat to our team, a person will answer you soon.',
+            self::TakenOver, self::Failed, self::Comment, self::AllowanceUsed => null,
         };
     }
 }

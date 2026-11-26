@@ -58,6 +58,7 @@ class NotificationPresenter
             'handoff' => $this->handoff($data),
             'stock' => $this->stock($data),
             'expense' => $this->expense($data),
+            'assistant' => $this->assistant($data),
             default => [__('Update'), '', route('home')],
         };
 
@@ -102,11 +103,37 @@ class NotificationPresenter
         $name = $data['buyerName'] ?? null;
         $reason = HandoffReason::tryFrom((string) ($data['reason'] ?? '')) ?? HandoffReason::Requested;
 
+        // A buyer waiting for a person who keeps writing.
+        if (isset($data['waiting'])) {
+            return [
+                $name ? __(':name keeps writing', ['name' => $name]) : __('A buyer keeps writing'),
+                __(':count messages waiting for your answer', ['count' => (int) $data['waiting']]),
+                route('inbox.show', $data['conversationId']),
+            ];
+        }
+
         return [
             $name ? __(':name needs a person', ['name' => $name]) : __('A buyer needs a person'),
             __($reason->label()),
             route('inbox.show', $data['conversationId']),
         ];
+    }
+
+    /**
+     * The shop's monthly AI chats are running out, or used up.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{string, string, string}
+     */
+    private function assistant(array $data): array
+    {
+        $used = (int) $data['used'];
+        $allowance = (int) $data['allowance'];
+        $resetsOn = Carbon::parse((string) $data['resetsOn'])->locale(app()->getLocale())->translatedFormat('j F');
+
+        return $used >= $allowance
+            ? [__('AI chats for this month are used up'), __('New chats come to you until :date.', ['date' => $resetsOn]), route('settings.plan')]
+            : [__(':used of :allowance AI chats used this month', ['used' => $used, 'allowance' => $allowance]), __('When they run out, new chats come to you until :date.', ['date' => $resetsOn]), route('settings.plan')];
     }
 
     /**

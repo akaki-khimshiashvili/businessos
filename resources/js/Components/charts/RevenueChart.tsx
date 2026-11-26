@@ -63,8 +63,8 @@ export function RevenueChart({ points, periodLabel }: Props) {
             {asTable ? (
                 <div className="scroll-area max-h-72 overflow-auto rounded-xl border border-separator">
                     <table className="w-full text-left text-footnote">
-                        <thead className="sticky top-0 bg-surface">
-                            <tr className="border-b border-separator text-fg-2">
+                        <thead className="table-head sticky top-0">
+                            <tr>
                                 <th scope="col" className="px-3 py-2 font-semibold">{t('Date')}</th>
                                 <th scope="col" className="px-3 py-2 text-right font-semibold">{t('Revenue')}</th>
                                 <th scope="col" className="px-3 py-2 text-right font-semibold">{t('Profit')}</th>

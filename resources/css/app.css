@@ -18,11 +18,11 @@
     --surface-2: #f1f2f4;
     --surface-3: #e5e7eb;
     --line: rgb(16 20 28 / 0.08);
-    --separator: rgb(16 20 28 / 0.12);
+    --separator: rgb(16 20 28 / 0.14);
 
     --fg: #16181d;
     --fg-2: #555a64;
-    --fg-3: #6f747e;
+    --fg-3: #656a74;
 
     --accent: #262a31;
     --accent-hover: #383d46;
@@ -90,12 +90,12 @@
     --surface: #1a1c20;
     --surface-2: #24262b;
     --surface-3: #2f3238;
-    --line: rgb(255 255 255 / 0.06);
-    --separator: rgb(255 255 255 / 0.08);
+    --line: rgb(255 255 255 / 0.08);
+    --separator: rgb(255 255 255 / 0.11);
 
     --fg: #f2f3f5;
-    --fg-2: #a6aab3;
-    --fg-3: #868b95;
+    --fg-2: #b4b8c0;
+    --fg-3: #979ca6;
 
     --accent: #c9d4ea;
     --accent-hover: #dbe3f2;
@@ -484,6 +484,18 @@
     box-shadow: var(--glass-shadow);
     /* No backdrop blur: the fill is ~94% opaque, so a blur would be invisible yet recomputed for every panel while
        scrolling. Real blur stays on the translucent chrome (tab bar, sticky header), where it shows. */
+}
+
+/* Column headers of tables and table-like lists: a tinted band with secondary ink, so the labels read as
+   a separate layer from the rows instead of blending into them. Opaque, so it also works when sticky. */
+@utility table-head {
+    background-color: var(--surface-2);
+    color: var(--fg-2);
+    font-size: var(--text-footnote);
+    line-height: var(--text-footnote--line-height);
+    letter-spacing: 0.01em;
+    font-weight: 600;
+    border-bottom: 1px solid var(--separator);
 }
 
 /* A recessed area inside a glass panel. */

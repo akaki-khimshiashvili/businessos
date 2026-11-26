@@ -16,6 +16,7 @@ use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderStatusController;
+use App\Http\Controllers\PlanController;
 use App\Http\Controllers\PreferencesController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImportController;
@@ -126,6 +127,10 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/settings/shop', [ShopSettingsController::class, 'edit'])->name('settings.shop');
             Route::put('/settings/shop', [ShopSettingsController::class, 'update'])->name('settings.shop.update');
+
+            Route::get('/settings/plan', [PlanController::class, 'show'])->name('settings.plan');
+            Route::put('/settings/plan', [PlanController::class, 'update'])->name('settings.plan.update');
+            Route::post('/settings/plan/top-up', [PlanController::class, 'topUp'])->name('settings.plan.top-up');
 
             Route::get('/settings/channels', [ChannelConnectionController::class, 'index'])->name('settings.channels');
             Route::post('/settings/channels/{provider}/connect', [ChannelConnectionController::class, 'connect'])->name('settings.channels.connect');

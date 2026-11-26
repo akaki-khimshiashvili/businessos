@@ -155,8 +155,8 @@ function MappingStep({ data, fields }: { data: ImportData; fields: Field[] }) {
                 </h2>
                 <div className="scroll-area overflow-x-auto rounded-3xl bg-surface shadow-card">
                     <table className="w-full min-w-max text-left text-footnote">
-                        <thead>
-                            <tr className="border-b border-separator">
+                        <thead className="table-head">
+                            <tr>
                                 {mappedFields.map((field) => (
                                     <th
                                         key={field}

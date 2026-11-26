@@ -66,7 +66,7 @@ export function FilterMenu<T extends string>({ label, value, options, onChange, 
                         'starting:scale-[0.97] starting:opacity-0 motion-reduce:starting:scale-100',
                     )}
                 >
-                    <DropdownMenu.Label className="px-2.5 pt-1.5 pb-1 text-caption font-semibold text-fg-3">{label}</DropdownMenu.Label>
+                    <DropdownMenu.Label className="px-2.5 pt-1.5 pb-1 text-footnote font-semibold text-fg-2">{label}</DropdownMenu.Label>
                     <DropdownMenu.RadioGroup value={value ?? ''} onValueChange={(next) => onChange(next === '' ? null : (next as T))}>
                         {anyLabel !== undefined && <Item value="" label={anyLabel} />}
                         {options.map((option) => (

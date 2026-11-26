@@ -711,17 +711,20 @@ function ProductPicker({
     return (
         <Sheet open={open} onOpenChange={onOpenChange} title={t('Add an item')}>
             <div className="flex flex-col gap-3 pb-2">
-                <div className="flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 focus-within:bg-surface focus-within:shadow-[0_0_0_4px_var(--accent-soft),0_0_0_1px_var(--accent)]">
-                    <Search className="size-4.5 shrink-0 text-fg-3" aria-hidden="true" />
-                    <input
-                        type="search"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder={t('Search products')}
-                        aria-label={t('Search products')}
-                        autoFocus
-                        className="h-full min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-3"
-                    />
+                {/* Pinned above the list, with room on top so the focus ring is not clipped by the scroll area. */}
+                <div className="sticky top-0 z-10 -mx-5 -mb-1 bg-surface px-5 pt-1.5 pb-2">
+                    <div className="flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 focus-within:bg-surface focus-within:shadow-[0_0_0_4px_var(--accent-soft),0_0_0_1px_var(--accent)]">
+                        <Search className="size-4.5 shrink-0 text-fg-3" aria-hidden="true" />
+                        <input
+                            type="search"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder={t('Search products')}
+                            aria-label={t('Search products')}
+                            autoFocus
+                            className="h-full min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-3"
+                        />
+                    </div>
                 </div>
 
                 <button

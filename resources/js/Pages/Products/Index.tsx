@@ -147,7 +147,7 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
                 />
             ) : (
                 <div className="overflow-hidden rounded-3xl bg-surface shadow-card">
-                    <div aria-hidden="true" className={cn("hidden border-b border-separator px-5 py-2.5 text-caption font-semibold text-fg-3", COLUMNS)}>
+                    <div aria-hidden="true" className={cn("table-head hidden px-5 py-3", COLUMNS)}>
                         <span className="pl-15">{t("Product")}</span>
                         <span>{t(":options and stock", { options: catalog.both })}</span>
                         <span className="text-right">{t("Price")}</span>
