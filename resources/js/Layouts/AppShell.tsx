@@ -257,7 +257,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                                 : undefined
                                         }
                                         className={cn(
-                                            "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[clamp(9.5px,3vw,11px)] font-medium tracking-[-0.02em] min-[400px]:tracking-[0.01em]",
+                                            "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[clamp(9.5px,2.7vw,11px)] font-medium tracking-[-0.02em] min-[400px]:tracking-[0.01em]",
                                             (item.activeOnPhone ?? item.active)
                                                 ? "text-accent"
                                                 : "text-fg-3",

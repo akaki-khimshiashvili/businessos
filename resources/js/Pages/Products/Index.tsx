@@ -214,7 +214,7 @@ function StockTile({
             <span className="flex min-w-0 flex-col">
                 <span className={cn("text-title leading-tight tabular-nums", alert ? "text-(--tone)" : "text-fg")}>{count}</span>
                 {/* Phones: a third of the width, so the label may take two lines rather than being cut. */}
-                <span className="line-clamp-2 text-caption leading-snug font-semibold text-fg-2 sm:line-clamp-1 sm:text-footnote">{label}</span>
+                <span className="text-caption leading-snug font-semibold text-pretty text-fg-2 max-[359px]:text-[0.6875rem] sm:text-footnote">{label}</span>
             </span>
         </button>
     );
@@ -241,10 +241,10 @@ function ProductRow({ product, showsCost, lowThreshold }: { product: ProductList
                     <ProductThumb url={product.imageUrl} name={product.name} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="line-clamp-2 text-callout font-semibold text-fg">{product.name}</span>
+                            <span className="text-callout font-semibold text-pretty text-fg">{product.name}</span>
                             {!product.isActive && <Badge>{t("Hidden")}</Badge>}
                         </span>
-                        <span className="truncate text-footnote text-fg-3">{product.sku ?? t("No SKU")}</span>
+                        <span className="text-footnote text-fg-3">{product.sku ?? t("No SKU")}</span>
                     </span>
                     {/* Phones: price and total on the right of the name. */}
                     <span className="flex shrink-0 flex-col items-end gap-1 md:hidden">

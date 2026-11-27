@@ -1316,5 +1316,6 @@
     ":name is on the blacklist. The AI assistant will not answer them.": ":name შავ სიაშია. AI ასისტენტი მას აღარ უპასუხებს.",
     ":name is off the blacklist.": ":name შავი სიიდან ამოღებულია.",
     "Blocked from AI replies in a chat": "ჩატში AI პასუხებისთვის დაიბლოკა",
-    "Blocked from AI replies and added to the blacklist (Customers). The chat waits for you in “Blocked from AI”.": "AI პასუხებისთვის დაიბლოკა და შავ სიაში დაემატა (მომხმარებლები). ჩატი გელოდებათ განყოფილებაში „AI-სთვის დაბლოკილი“."
+    "Blocked from AI replies and added to the blacklist (Customers). The chat waits for you in “Blocked from AI”.": "AI პასუხებისთვის დაიბლოკა და შავ სიაში დაემატა (მომხმარებლები). ჩატი გელოდებათ განყოფილებაში „AI-სთვის დაბლოკილი“.",
+    "Loading…": "იტვირთება…"
 }

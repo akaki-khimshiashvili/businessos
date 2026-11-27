@@ -29,6 +29,19 @@
             })();
         </script>
 
+        {{-- The wordmark font, known before any script runs so the splash never flashes another font first. --}}
+        <link rel="preload" href="/fonts/sora-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+        <style>
+            @font-face {
+                font-family: 'Sora Wordmark';
+                src: url('/fonts/sora-latin-wght.woff2') format('woff2');
+                font-weight: 100 800;
+                font-style: normal;
+                /* Wait for it (it is preloaded and tiny) instead of drawing a fallback and swapping. */
+                font-display: block;
+            }
+        </style>
+
         @routes(nonce: Vite::cspNonce())
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx'])
@@ -37,6 +50,18 @@
         </x-inertia::head>
     </head>
     <body>
+        {{-- First open: the logo while the app loads. Hidden by CSS as soon as the app has drawn the page. --}}
+        <div class="boot-splash" role="status" aria-live="polite">
+            <svg viewBox="0 0 32 32" width="56" height="56" class="loader-mark" aria-hidden="true">
+                <rect width="32" height="32" rx="9" fill="var(--accent)" />
+                <rect class="loader-tile" style="--delay: 0ms" x="7" y="7" width="10" height="10" rx="3" fill="var(--accent-fg)" />
+                <rect class="loader-tile" style="--delay: 150ms" x="19" y="7" width="6" height="10" rx="2.5" fill="var(--accent-fg)" />
+                <rect class="loader-tile" style="--delay: 300ms" x="15" y="19" width="10" height="6" rx="2.5" fill="var(--accent-fg)" />
+                <rect class="loader-tile" style="--delay: 450ms" x="7" y="19" width="6" height="6" rx="2.5" fill="var(--accent-fg)" />
+            </svg>
+            <span class="boot-splash__name">BusinessOS</span>
+            <span class="sr-only">{{ __('Loading…') }}</span>
+        </div>
         <x-inertia::app />
     </body>
 </html>

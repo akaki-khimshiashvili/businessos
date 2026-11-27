@@ -7,6 +7,7 @@ import { createInertiaApp, router } from '@inertiajs/react';
 import { echo } from '@inertiajs/react/echo';
 import { configureEcho } from '@laravel/echo-react';
 import { Toaster } from '@/Components/ui/Toaster';
+import { NavigationLoader } from '@/Components/NavigationLoader';
 import AdminAuthLayout from '@/Layouts/AdminAuthLayout';
 import AdminLayout from '@/Layouts/AdminLayout';
 import AppShell from '@/Layouts/AppShell';
@@ -39,9 +40,11 @@ createInertiaApp({
         <>
             {app}
             <Toaster />
+            <NavigationLoader />
         </>
     ),
-    progress: { color: 'var(--accent)', delay: 200 },
+    // Our own loader (Components/NavigationLoader) instead of the default bar.
+    progress: false,
     // Prefetched pages open instantly. Fresh for 20s; after that (up to 5 min) the saved copy still shows at once
     // and is refreshed in the background. Hovering for a moment is enough to start loading.
     defaults: {
