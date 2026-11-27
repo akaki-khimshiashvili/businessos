@@ -1,6 +1,6 @@
 import { InfiniteScroll, Link, router, usePage } from '@inertiajs/react';
 import { useEcho } from '@laravel/echo-react';
-import { Bot, Check, ChevronRight, CircleCheck, ClipboardPaste, Copy, Hand, MessagesSquare, Plug, SearchX, Sparkles, TriangleAlert } from 'lucide-react';
+import { Ban, Bot, Check, ChevronRight, CircleCheck, ClipboardPaste, Copy, Hand, LifeBuoy, MessagesSquare, Plug, SearchX, Sparkles, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
     ChannelLabel,
@@ -48,6 +48,12 @@ interface ChatCardData {
     handler: 'ai' | 'person';
     /** Why the assistant passed it to a person. */
     handoff: { reason: string; label: string; at: string | null } | null;
+    /** The owner blocked this buyer from AI replies. */
+    blocked: boolean;
+    /** A long AI chat the owner may want to check ("Might need help"). */
+    needsReview: boolean;
+    /** Replies the assistant sent in this chat session. */
+    aiReplies: number;
     /** Open orders: what is still needed before sending (empty = ready). */
     missing: MissingField[] | null;
     total: number | null;
@@ -268,7 +274,9 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
 function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSection | null; counts: Props['counts']; aiEnabled: boolean; onSelect: (section: InboxSection) => void }) {
     const t = useT();
     // The assistant's piles show while it is on, or while something is still in them.
-    const sections = SECTIONS.filter((section) => !section.assistant || aiEnabled || counts[section.value] > 0);
+    const sections = SECTIONS.filter((section) =>
+        section.onlyWhenFilled ? counts[section.value] > 0 || current === section.value : !section.assistant || aiEnabled || counts[section.value] > 0,
+    );
 
     // A chat that just landed in another pile (e.g. the assistant handed it to a person) makes that pile's count glow for
     // a moment, so it is clear where it went.
@@ -297,8 +305,9 @@ function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSe
                 {sections.map((section) => {
                     const active = current === section.value;
                     const count = counts[section.value];
-                    // "Handled" is history and "AI is answering" is the assistant's: not the team's work, so their counts are quiet.
-                    const isWork = section.value !== 'done' && section.value !== 'ai';
+                    // "Handled" is history, "AI is answering" is the assistant's and blocked buyers are answered whenever the
+                    // team likes: not urgent work, so their counts are quiet.
+                    const isWork = section.value !== 'done' && section.value !== 'ai' && section.value !== 'blocked';
 
                     return (
                         <li key={section.value} className={cn('min-w-0', section.value === 'done' && 'lg:mt-2 lg:border-t lg:border-separator lg:pt-2')}>
@@ -459,6 +468,24 @@ function HandlerChip({ conversation }: { conversation: ChatCardData }) {
 
     if (conversation.status !== 'open') {
         return null;
+    }
+
+    if (conversation.blocked) {
+        return (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-caption font-semibold text-fg-2">
+                <Ban className="size-3" aria-hidden="true" />
+                {t('Blocked from AI')}
+            </span>
+        );
+    }
+
+    if (conversation.needsReview) {
+        return (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-caption font-semibold text-warning">
+                <LifeBuoy className="size-3" aria-hidden="true" />
+                {t(':count AI replies', { count: conversation.aiReplies })}
+            </span>
+        );
     }
 
     if (conversation.handoff) {
@@ -633,6 +660,11 @@ function SectionEmpty({ section, onPaste }: { section: InboxSection; onPaste: ()
 
     const copy: Record<InboxSection, { title: string; description: string }> = {
         person: { title: t('Nobody is waiting for a person'), description: t('When a buyer asks for a person, or the assistant needs help, the chat comes here.') },
+        review: {
+            title: t('No long AI chats'),
+            description: t('When the assistant has answered one buyer many times, the chat comes here so you can check it, take over or block the buyer from AI replies.'),
+        },
+        blocked: { title: t('Nobody is blocked'), description: t('Buyers you block from AI replies wait here. Only people answer them, whenever you like.') },
         ai: { title: t('The assistant is not answering anyone'), description: t('New Instagram and Facebook chats it is answering show up here. You can take over any of them.') },
         orders: { title: t('No orders waiting'), description: t('Chats where a buyer wants to buy show up here, with what is still missing.') },
         questions: { title: t('No questions waiting'), description: t('Questions about sizes, prices, stock and delivery land here with a reply ready to copy.') },

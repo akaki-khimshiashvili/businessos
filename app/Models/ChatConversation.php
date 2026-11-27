@@ -38,6 +38,11 @@ use Illuminate\Support\Facades\Storage;
  * @property string $handler Who answers an imported chat now: "ai" (the assistant, when the shop turned it on) or "person"
  * @property HandoffReason|null $handoff_reason Why it went to a person; null when nobody asked for one
  * @property Carbon|null $handoff_at
+ * @property int $ai_replies Answers the assistant sent in the current chat session
+ * @property bool $review_cleared The owner checked this long AI chat and let the assistant carry on ("Looks fine")
+ * @property Carbon|null $ai_blocked_at The owner blocked this buyer from AI replies: only people answer them
+ * @property int|null $ai_blocked_by
+ * @property Carbon|null $ai_resumed_at When someone from the team handed the chat back to the assistant ("Let AI answer")
  * @property ChatIntent $intent Main topic (the inbox tab)
  * @property list<string> $tags Other topics the chat also touches
  * @property int $confidence 0–100
@@ -59,7 +64,7 @@ use Illuminate\Support\Facades\Storage;
  * @property-read ChannelConnection|null $channelConnection
  */
 #[Fillable([
-    'shop_id', 'customer_id', 'created_by', 'channel_connection_id', 'external_thread_id', 'channel', 'status', 'handler', 'handoff_reason', 'handoff_at', 'intent', 'tags', 'confidence',
+    'shop_id', 'customer_id', 'created_by', 'channel_connection_id', 'external_thread_id', 'channel', 'status', 'handler', 'handoff_reason', 'handoff_at', 'ai_replies', 'review_cleared', 'ai_blocked_at', 'ai_blocked_by', 'ai_resumed_at', 'intent', 'tags', 'confidence',
     'analyzer', 'buyer_name', 'language', 'transcript', 'messages', 'request_from', 'request_started_at', 'last_message_at', 'last_buyer_message_at', 'pending_comment', 'extracted',
 ])]
 class ChatConversation extends Model
@@ -79,6 +84,10 @@ class ChatConversation extends Model
             'status' => ChatStatus::class,
             'handoff_reason' => HandoffReason::class,
             'handoff_at' => 'datetime',
+            'ai_replies' => 'integer',
+            'review_cleared' => 'boolean',
+            'ai_blocked_at' => 'datetime',
+            'ai_resumed_at' => 'datetime',
             'intent' => ChatIntent::class,
             'tags' => 'array',
             'confidence' => 'integer',
@@ -112,13 +121,15 @@ class ChatConversation extends Model
      *
      * @var array<string, mixed>
      */
-    protected $attributes = ['handler' => self::HANDLER_AI];
+    protected $attributes = ['handler' => self::HANDLER_AI, 'ai_replies' => 0, 'review_cleared' => false];
 
     /**
      * The inbox pile the chat is in:
      *
      * - done: handled;
+     * - blocked: the owner blocked the buyer from AI replies; people answer whenever they like;
      * - person: the assistant passed it to a person ("Needs a person");
+     * - review: the assistant is answering, but the chat has gone on long ("Might need help");
      * - ai: the assistant is answering it (only imported chats, only while the shop has it turned on);
      * - otherwise by topic: orders, questions, returns.
      */
@@ -126,10 +137,95 @@ class ChatConversation extends Model
     {
         return match (true) {
             $this->status === ChatStatus::Done => 'done',
+            $this->isBlockedFromAi() => 'blocked',
             $this->handoff_reason !== null => 'person',
+            $aiEnabled && $this->needsReview() => 'review',
             $aiEnabled && $this->isAnsweredByAi() => 'ai',
             default => $this->intent->section(),
         };
+    }
+
+    /**
+     * The assistant is answering and has sent more replies in this session than a normal chat needs: the owner may want
+     * to look (a buyer going in circles, or wasting the shop's AI replies). Hidden again once the owner says "Looks fine".
+     */
+    public function needsReview(): bool
+    {
+        return $this->isAnsweredByAi() && ! $this->review_cleared && $this->ai_replies > self::reviewAfterReplies();
+    }
+
+    public static function reviewAfterReplies(): int
+    {
+        return (int) config('businessos.assistant.review_after_replies');
+    }
+
+    public function isBlockedFromAi(): bool
+    {
+        return $this->ai_blocked_at !== null;
+    }
+
+    /**
+     * The owner blocks the buyer from AI replies: the assistant never answers them again (until unblocked), and their
+     * chat waits quietly in "Blocked from AI" for a person.
+     */
+    public function blockFromAi(User $by): void
+    {
+        $this->ai_blocked_at = now();
+        $this->ai_blocked_by = $by->id;
+        $this->handler = self::HANDLER_PERSON;
+    }
+
+    public function unblockFromAi(): void
+    {
+        $this->ai_blocked_at = null;
+        $this->ai_blocked_by = null;
+    }
+
+    /**
+     * Someone from the team wrote to the buyer (from here or in the Instagram / Messenger app). From now on people answer
+     * this chat until it is finished: the assistant must never cut into a conversation a person is having, also when the
+     * owner wrote first or wrote into a chat that was already handled (the buyer's answer then reopens it for the team).
+     */
+    public function personWrote(bool $aiEnabled): void
+    {
+        if (! $this->isImported()) {
+            return;
+        }
+
+        // With the assistant on, a chat it had (or a comment left for the team) shows up as taken over. Otherwise the
+        // chat simply stays with people, so turning the assistant on later does not hand it a conversation in progress.
+        if ($aiEnabled && ! $this->isBlockedFromAi() && ($this->handler === self::HANDLER_AI || $this->handoff_reason === HandoffReason::Comment)) {
+            $this->handOff(HandoffReason::TakenOver);
+
+            return;
+        }
+
+        $this->handler = self::HANDLER_PERSON;
+    }
+
+    /**
+     * Someone from the team wrote in this chat within the last few minutes (config businessos.assistant.person_quiet_minutes).
+     */
+    public function personWroteRecently(): bool
+    {
+        $since = now()->subMinutes((int) config('businessos.assistant.person_quiet_minutes'));
+
+        // Handed back on purpose: what the team wrote before that does not keep the assistant quiet.
+        if ($this->ai_resumed_at !== null && $this->ai_resumed_at->gte($since)) {
+            $since = $this->ai_resumed_at->copy()->addSecond();
+        }
+
+        foreach (array_reverse($this->messages) as $message) {
+            if (! isset($message['at']) || Carbon::parse($message['at'])->lt($since)) {
+                return false;
+            }
+
+            if ($message['fromShop'] && ($message['byAssistant'] ?? false) !== true) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -148,6 +244,14 @@ class ChatConversation extends Model
 
         $query->where('status', ChatStatus::Open);
 
+        if ($section === 'blocked') {
+            $query->whereNotNull('ai_blocked_at');
+
+            return;
+        }
+
+        $query->whereNull('ai_blocked_at');
+
         if ($section === 'person') {
             $query->whereNotNull('handoff_reason');
 
@@ -156,9 +260,17 @@ class ChatConversation extends Model
 
         $query->whereNull('handoff_reason');
         $aiAnswered = fn (Builder $query) => $query->whereNotNull('channel_connection_id')->where('handler', self::HANDLER_AI);
+        $longChat = fn (Builder $query) => $query->where('review_cleared', false)->where('ai_replies', '>', self::reviewAfterReplies());
 
-        if ($section === 'ai') {
-            $aiEnabled ? $aiAnswered($query) : $query->whereRaw('1 = 0');
+        if ($section === 'review' || $section === 'ai') {
+            if (! $aiEnabled) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+
+            $aiAnswered($query);
+            $section === 'review' ? $longChat($query) : $query->whereNot($longChat);
 
             return;
         }
@@ -171,7 +283,7 @@ class ChatConversation extends Model
      */
     public function isAnsweredByAi(): bool
     {
-        return $this->isImported() && $this->handler === self::HANDLER_AI && $this->handoff_reason === null;
+        return $this->isImported() && $this->handler === self::HANDLER_AI && $this->handoff_reason === null && ! $this->isBlockedFromAi();
     }
 
     /**
@@ -196,7 +308,7 @@ class ChatConversation extends Model
             return true;
         }
 
-        if (! $this->isImported() || $this->handler !== self::HANDLER_PERSON || $this->handoff_reason !== HandoffReason::OrderReady || $this->handoff_at === null) {
+        if (! $this->isImported() || $this->isBlockedFromAi() || $this->handler !== self::HANDLER_PERSON || $this->handoff_reason !== HandoffReason::OrderReady || $this->handoff_at === null) {
             return false;
         }
 
@@ -229,11 +341,32 @@ class ChatConversation extends Model
     }
 
     /**
-     * After "Finished": the next message from this buyer is the assistant's again.
+     * Whether someone from the team can hand this chat back to the assistant now ("Let AI answer"): an open imported
+     * chat that a person has (taken over, handed over, or the team simply wrote in it), not blocked, with the assistant on.
+     */
+    public function canResumeAi(bool $aiEnabled): bool
+    {
+        return $aiEnabled && $this->isImported() && $this->status === ChatStatus::Open && ! $this->isBlockedFromAi() && ! $this->isAnsweredByAi();
+    }
+
+    /**
+     * "Let AI answer": the assistant takes the chat back straight away, in the middle of the conversation. The team's
+     * earlier messages no longer keep it quiet, its reply limits start again, and the chat is not flagged as long again.
+     * Someone from the team writing again takes it back over.
+     */
+    public function resumeAi(): void
+    {
+        $this->handBackToAi();
+        $this->ai_resumed_at = now();
+        $this->review_cleared = true;
+    }
+
+    /**
+     * After "Finished": the next message from this buyer is the assistant's again (a blocked buyer stays with people).
      */
     public function handBackToAi(): void
     {
-        $this->handler = self::HANDLER_AI;
+        $this->handler = $this->isBlockedFromAi() ? self::HANDLER_PERSON : self::HANDLER_AI;
         $this->handoff_reason = null;
         $this->handoff_at = null;
     }

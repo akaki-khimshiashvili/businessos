@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { Bot, CircleCheck, CircleHelp, Hand, MessageCircleQuestion, PackageSearch, RefreshCcw, Ruler, ShoppingBag, Sparkles, Tag, Truck, type LucideIcon } from 'lucide-react';
+import { Ban, Bot, CircleCheck, CircleHelp, Hand, LifeBuoy, MessageCircleQuestion, PackageSearch, RefreshCcw, Ruler, ShoppingBag, Sparkles, Tag, Truck, type LucideIcon } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { Button } from '@/Components/ui/Button';
 import { GlossIcon, type GlossTone } from '@/Components/ui/Glass';
@@ -12,19 +12,22 @@ import { useT } from '@/lib/i18n';
 export type ChatIntent = 'order' | 'size' | 'price' | 'stock' | 'delivery' | 'return' | 'info';
 export type ChatChannel = 'instagram' | 'facebook' | 'whatsapp' | 'other';
 
-export type InboxSection = 'person' | 'orders' | 'questions' | 'returns' | 'ai' | 'done';
+export type InboxSection = 'person' | 'review' | 'orders' | 'questions' | 'returns' | 'ai' | 'blocked' | 'done';
 
 /**
  * The inbox piles, in the order an owner works through them: people waiting for a person first, then money, answers,
- * problems; then what the AI assistant is handling, and what is done. "Needs a person" and "AI is answering" only
- * appear while the assistant is on (or something is still in them).
+ * problems; then what the AI assistant is handling, buyers blocked from AI replies, and what is done. "Needs a person",
+ * "Might need help" (long AI chats) and "AI is answering" only appear while the assistant is on (or something is still
+ * in them); "Blocked from AI" only while someone is blocked.
  */
-export const SECTIONS: { value: InboxSection; label: string; icon: LucideIcon; tone: GlossTone; assistant?: boolean }[] = [
+export const SECTIONS: { value: InboxSection; label: string; icon: LucideIcon; tone: GlossTone; assistant?: boolean; onlyWhenFilled?: boolean }[] = [
     { value: 'person', label: 'Needs a person', icon: Hand, tone: 'rose', assistant: true },
+    { value: 'review', label: 'Might need help', icon: LifeBuoy, tone: 'amber', assistant: true },
     { value: 'orders', label: 'Orders', icon: ShoppingBag, tone: 'green' },
     { value: 'questions', label: 'Questions', icon: MessageCircleQuestion, tone: 'steel' },
     { value: 'returns', label: 'Returns', icon: RefreshCcw, tone: 'rose' },
     { value: 'ai', label: 'AI is answering', icon: Bot, tone: 'blue', assistant: true },
+    { value: 'blocked', label: 'Blocked from AI', icon: Ban, tone: 'slate', onlyWhenFilled: true },
     { value: 'done', label: 'Handled', icon: CircleCheck, tone: 'slate' },
 ];
 

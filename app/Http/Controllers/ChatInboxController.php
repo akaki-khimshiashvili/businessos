@@ -9,9 +9,11 @@ use App\Enums\OrderChannel;
 use App\Events\ChatUpdated;
 use App\Http\Requests\Inbox\StoreChatRequest;
 use App\Http\Requests\Inbox\UpdateChatRequest;
+use App\Jobs\AnswerChatAutomatically;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Customer;
+use App\Services\Assistant\AssistantAllowance;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Services\Chat\ChatIntake;
@@ -36,10 +38,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ChatInboxController extends Controller
 {
     /**
-     * Inbox piles: chats the AI assistant handed to a person, orders to send, questions to answer, problems to sort out,
-     * chats the assistant is answering, and what is handled.
+     * Inbox piles: chats the AI assistant handed to a person, long AI chats the owner may want to check, orders to send,
+     * questions to answer, problems to sort out, chats the assistant is answering, buyers blocked from AI replies, and
+     * what is handled.
      */
-    private const SECTIONS = ['person', 'orders', 'questions', 'returns', 'ai', 'done'];
+    private const SECTIONS = ['person', 'review', 'orders', 'questions', 'returns', 'ai', 'blocked', 'done'];
 
     public function index(Request $request, ChatPresenter $presenter, CurrentShop $currentShop): Response
     {
@@ -66,16 +69,22 @@ class ChatInboxController extends Controller
         // Every pile and question topic from one grouped query, sorted with the same rules as ChatConversation::section().
         $counts = array_fill_keys(self::SECTIONS, 0) + ['topics' => []];
         $groups = ChatConversation::query()
-            ->selectRaw('status, intent, handoff_reason is not null as handed_off, (channel_connection_id is not null and handler = ?) as by_ai, count(*) as aggregate', [ChatConversation::HANDLER_AI])
-            // By position: the same expressions as above, without binding the handler twice.
-            ->groupByRaw('1, 2, 3, 4')
+            ->selectRaw(
+                'status, intent, handoff_reason is not null as handed_off, (channel_connection_id is not null and handler = ?) as by_ai,'
+                .' ai_blocked_at is not null as blocked, (not review_cleared and ai_replies > ?) as long_chat, count(*) as aggregate',
+                [ChatConversation::HANDLER_AI, ChatConversation::reviewAfterReplies()],
+            )
+            // By position: the same expressions as above, without binding the values twice.
+            ->groupByRaw('1, 2, 3, 4, 5, 6')
             ->toBase()
             ->get();
 
         foreach ($groups as $group) {
             $section = match (true) {
                 $group->status === ChatStatus::Done->value => 'done',
+                (bool) $group->blocked => 'blocked',
                 (bool) $group->handed_off => 'person',
+                $aiEnabled && (bool) $group->by_ai && (bool) $group->long_chat => 'review',
                 $aiEnabled && (bool) $group->by_ai => 'ai',
                 default => (ChatIntent::tryFrom($group->intent) ?? ChatIntent::Info)->section(),
             };
@@ -87,12 +96,12 @@ class ChatInboxController extends Controller
             }
         }
 
-        // Waiting for the team (the assistant's own chats are not).
-        $waiting = $counts['person'] + $counts['orders'] + $counts['questions'] + $counts['returns'];
+        // Waiting for the team (the assistant's own chats are not, and blocked buyers are answered whenever the team likes).
+        $waiting = $counts['person'] + $counts['review'] + $counts['orders'] + $counts['questions'] + $counts['returns'];
 
-        // Without a choice, open the first pile that needs someone: handed-over chats, then orders, questions, returns.
+        // Without a choice, open the first pile that needs someone: handed-over chats, long AI chats, then orders, questions, returns.
         $section = $filters['section']
-            ?? collect(['person', 'orders', 'questions', 'returns'])->first(fn (string $name): bool => $counts[$name] > 0, $aiEnabled && $counts['ai'] > 0 ? 'ai' : 'orders');
+            ?? collect(['person', 'review', 'orders', 'questions', 'returns'])->first(fn (string $name): bool => $counts[$name] > 0, $aiEnabled && $counts['ai'] > 0 ? 'ai' : 'orders');
         $topic = $section === 'questions' ? ($filters['topic'] ?? null) : null;
 
         $conversations = ChatConversation::query()
@@ -228,6 +237,94 @@ class ChatInboxController extends Controller
         }
 
         Inertia::flash('success', __('You are answering this chat now. The assistant will not reply to it.'));
+
+        return back();
+    }
+
+    /**
+     * The owner checked a long AI chat ("Might need help") and lets the assistant carry on with it.
+     */
+    public function looksFine(ChatConversation $conversation): RedirectResponse
+    {
+        Gate::authorize('update', $conversation);
+
+        $conversation->update(['review_cleared' => true]);
+        ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+
+        Inertia::flash('success', __('The assistant keeps answering this chat.'));
+
+        return back();
+    }
+
+    /**
+     * Blocks the buyer from AI replies (someone wasting the shop's AI chats): only people answer them from now on.
+     */
+    public function block(Request $request, ChatConversation $conversation): RedirectResponse
+    {
+        Gate::authorize('update', $conversation);
+        abort_unless($conversation->isImported(), 404);
+
+        if (! $conversation->isBlockedFromAi()) {
+            $conversation->blockFromAi($request->user());
+            $conversation->save();
+            ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+        }
+
+        Inertia::flash('success', __('Blocked from AI replies. The chat waits for you in “Blocked from AI”.'));
+
+        return back();
+    }
+
+    /**
+     * "Let AI answer": someone from the team hands the chat back to the assistant mid-conversation (after taking it over,
+     * writing to the buyer themselves, or a handover). If the buyer's last message is still unanswered, it answers it now.
+     */
+    public function resumeAi(ChatConversation $conversation, CurrentShop $currentShop, AssistantAllowance $allowance): RedirectResponse
+    {
+        Gate::authorize('update', $conversation);
+        $shop = $currentShop->get() ?? abort(404);
+
+        if (! $conversation->canResumeAi($shop->aiRepliesEnabled())) {
+            Inertia::flash('error', __('The assistant cannot take this chat right now.'));
+
+            return back();
+        }
+
+        if (! $allowance->mayAnswer($conversation, $shop)) {
+            Inertia::flash('error', __('No AI chats are left this month. Add chats on the Plan page to let the assistant answer.'));
+
+            return back();
+        }
+
+        $conversation->resumeAi();
+        $conversation->save();
+        ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+
+        $last = collect($conversation->currentMessages())->reject(fn (array $message): bool => ($message['comment'] ?? false) === true)->last();
+
+        if ($last !== null && ! $last['fromShop']) {
+            AnswerChatAutomatically::dispatch($conversation->id);
+        }
+
+        Inertia::flash('success', __('The assistant is answering this chat again. Write to the buyer any time to take it back.'));
+
+        return back();
+    }
+
+    /**
+     * Lifts the block: the assistant can answer this buyer again ("Let AI answer", or after the chat is finished).
+     */
+    public function unblock(ChatConversation $conversation): RedirectResponse
+    {
+        Gate::authorize('update', $conversation);
+
+        if ($conversation->isBlockedFromAi()) {
+            $conversation->unblockFromAi();
+            $conversation->save();
+            ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+        }
+
+        Inertia::flash('success', __('Unblocked. Press “Let AI answer” for the assistant to take this chat back.'));
 
         return back();
     }

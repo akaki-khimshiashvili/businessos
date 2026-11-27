@@ -109,13 +109,19 @@ class ChannelMessageIngestor
             $startsRequest = ! $incoming->fromShop && (! $conversation->exists || $conversation->status === ChatStatus::Done);
             $this->append($conversation, $connection, $incoming, $startsRequest, $extras);
 
-            // Typed by someone in the Meta apps (not sent from here): a person is answering, so the assistant steps back.
-            if ($incoming->fromShop && $aiEnabled && $conversation->exists && $conversation->isAnsweredByAi()
-                && ! ChannelReplySender::wasSentFromHere($conversation->id, $incoming->text)) {
-                $conversation->handOff(HandoffReason::TakenOver);
+            // Typed by someone in the Meta apps (not sent from here): a person is talking to this buyer, so the assistant
+            // stays out of it. Also when the owner writes first (a chat we have not seen yet) or into a handled chat.
+            if ($incoming->fromShop && (! $conversation->exists || ! ChannelReplySender::wasSentFromHere($conversation->id, $incoming->text))) {
+                $conversation->personWrote($aiEnabled);
             }
 
             $parked = $aiEnabled && ! $incoming->fromShop && $this->routeForAssistant($conversation, $incoming);
+
+            // The buyer answers someone from the team who wrote a moment ago (even if they already pressed "Finished"):
+            // that is still their conversation, not the assistant's.
+            if ($aiEnabled && ! $incoming->fromShop && ! $incoming->isComment() && $conversation->isAnsweredByAi() && $conversation->personWroteRecently()) {
+                $conversation->handOff(HandoffReason::TakenOver);
+            }
 
             if (! $incoming->fromShop) {
                 $this->analyse($conversation, $startsRequest);
@@ -137,12 +143,13 @@ class ChannelMessageIngestor
             AnswerChatAutomatically::dispatch($conversation->id)->delay(now()->addSeconds((int) config('businessos.assistant.reply_delay')));
         }
 
-        if ($changed && ! $incoming->fromShop && ! $incoming->isComment()) {
+        // A buyer blocked from AI replies waits quietly: the team answers whenever they like, without alerts.
+        if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && ! $conversation->isBlockedFromAi()) {
             $this->alertIfBuyerKeepsWriting($shop, $conversation);
         }
 
         // With the assistant answering, the team hears about the chat when it is handed to them (a comment is, straight away).
-        if (($startedRequest || $parkedComment) && ! $assistantAnswers) {
+        if (($startedRequest || $parkedComment) && ! $assistantAnswers && ! $conversation->isBlockedFromAi()) {
             Notification::send($shop->recipients(), new NewChatNotification($conversation, $this->preview($incoming)));
         }
 
@@ -255,6 +262,9 @@ class ChannelMessageIngestor
             $conversation->request_from = count($messages);
             $conversation->request_started_at = $incoming->sentAt;
             $conversation->status = ChatStatus::Open;
+            // A new chat session: the assistant's replies are counted afresh (AI chat allowance, "Might need help").
+            $conversation->ai_replies = 0;
+            $conversation->review_cleared = false;
         }
 
         $messages[] = array_filter([

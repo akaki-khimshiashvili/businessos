@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { Bot, Check, ChevronRight, CircleCheck, Clock, Copy, ExternalLink, Hand, ImageIcon, MapPin, MessageCircle, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
+import { Ban, Bot, Check, ChevronRight, CircleCheck, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
 import { StatusBadge, type OrderStatus } from '@/Components/orders/shared';
@@ -100,6 +100,14 @@ interface ChatDetail {
     handler: 'ai' | 'person';
     /** Why the assistant passed it to a person. */
     handoff: { reason: string; label: string; at: string | null } | null;
+    /** The owner blocked this buyer from AI replies. */
+    blocked: boolean;
+    /** A long AI chat the owner may want to check ("Might need help"). */
+    needsReview: boolean;
+    /** Replies the assistant sent in this chat session. */
+    aiReplies: number;
+    /** A person has the chat and can hand it back to the assistant ("Let AI answer"). */
+    canResumeAi: boolean;
 }
 
 const MISSING_LABELS: Record<MissingField, string> = {
@@ -361,7 +369,39 @@ function MessageGroup({ messages }: { messages: Message[] }) {
  */
 function HandlerBar({ conversation }: { conversation: ChatDetail }) {
     const t = useT();
-    const [taking, setTaking] = useState(false);
+    const [busy, setBusy] = useState<string | null>(null);
+
+    const act = (name: string, method: 'post' | 'delete', url: string) =>
+        router.visit(url, { method, preserveScroll: true, onStart: () => setBusy(name), onFinish: () => setBusy(null) });
+
+    const blockButton = conversation.isImported && (
+        <Button size="sm" variant="secondary" loading={busy === 'block'} onClick={() => act('block', 'post', route('inbox.block', conversation.id))} icon={<Ban className="size-4" />}>
+            {t('Block from AI')}
+        </Button>
+    );
+
+    const resumeButton = conversation.canResumeAi && (
+        <Button size="sm" variant="secondary" loading={busy === 'resume'} onClick={() => act('resume', 'post', route('inbox.resume-ai', conversation.id))} icon={<Bot className="size-4" />}>
+            {t('Let AI answer')}
+        </Button>
+    );
+
+    // Shown even on a handled chat: the block lasts until someone lifts it.
+    if (conversation.blocked) {
+        return (
+            <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-separator bg-surface-2/70 px-4 py-3 sm:px-7">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fg-2 text-canvas" aria-hidden="true">
+                    <Ban className="size-4" />
+                </span>
+                <p className="min-w-0 flex-1 text-footnote text-fg-2">
+                    <span className="font-semibold text-fg">{t('Blocked from AI replies')}</span> · {t('The assistant never answers this buyer. Reply whenever you like.')}
+                </p>
+                <Button size="sm" variant="secondary" loading={busy === 'unblock'} onClick={() => act('unblock', 'delete', route('inbox.unblock', conversation.id))}>
+                    {t('Unblock')}
+                </Button>
+            </div>
+        );
+    }
 
     if (conversation.status !== 'open') {
         return null;
@@ -369,7 +409,7 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
 
     if (conversation.handoff) {
         return (
-            <div className="flex shrink-0 items-center gap-3 border-b border-separator bg-danger-soft/60 px-4 py-3 sm:px-7">
+            <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-separator bg-danger-soft/60 px-4 py-3 sm:px-7">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-danger text-white" aria-hidden="true">
                     <Hand className="size-4" />
                 </span>
@@ -377,11 +417,60 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
                     <span className="font-semibold text-fg">{t('Needs a person')}</span> · {conversation.handoff.label}
                     {conversation.handoff.at && <span className="text-fg-3"> · {conversation.handoff.at}</span>}
                 </p>
+                <div className="flex flex-wrap gap-2">
+                    {resumeButton}
+                    {blockButton}
+                </div>
+            </div>
+        );
+    }
+
+    // Someone from the team has the chat (they wrote to the buyer, or the assistant was off then): offer to hand it back.
+    if (conversation.canResumeAi) {
+        return (
+            <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-separator bg-surface-2/70 px-4 py-3 sm:px-7">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fg-2 text-canvas" aria-hidden="true">
+                    <UserRound className="size-4" />
+                </span>
+                <p className="min-w-0 flex-1 text-footnote text-fg-2">
+                    <span className="font-semibold text-fg">{t('You are answering this chat')}</span> · {t('The assistant stays quiet until you let it answer again.')}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                    {resumeButton}
+                    {blockButton}
+                </div>
             </div>
         );
     }
 
     if (conversation.handler === 'ai' && conversation.isImported) {
+        const takeOverButton = (
+            <Button size="sm" variant="secondary" loading={busy === 'take'} onClick={() => act('take', 'post', route('inbox.take-over', conversation.id))} icon={<Hand className="size-4" />}>
+                {t('Take over')}
+            </Button>
+        );
+
+        if (conversation.needsReview) {
+            return (
+                <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-separator bg-warning-soft/70 px-4 py-3 sm:px-7">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning text-canvas" aria-hidden="true">
+                        <LifeBuoy className="size-4" />
+                    </span>
+                    <p className="min-w-0 flex-1 text-footnote text-fg-2">
+                        <span className="font-semibold text-fg">{t('Might need help')}</span> ·{' '}
+                        {t('The assistant has replied :count times in this chat. Check that the buyer is not going in circles or wasting AI replies.', { count: conversation.aiReplies })}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="secondary" loading={busy === 'fine'} onClick={() => act('fine', 'post', route('inbox.looks-fine', conversation.id))} icon={<Check className="size-4" />}>
+                            {t('Looks fine')}
+                        </Button>
+                        {takeOverButton}
+                        {blockButton}
+                    </div>
+                </div>
+            );
+        }
+
         return (
             <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-separator bg-accent-soft/70 px-4 py-3 sm:px-7">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg" aria-hidden="true">
@@ -390,15 +479,10 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
                 <p className="min-w-0 flex-1 text-footnote text-fg-2">
                     <span className="font-semibold text-fg">{t('The AI assistant is answering')}</span> · {t('It hands the chat to you when the buyer asks for a person or an order is ready.')}
                 </p>
-                <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={taking}
-                    onClick={() => router.post(route('inbox.take-over', conversation.id), {}, { preserveScroll: true, onStart: () => setTaking(true), onFinish: () => setTaking(false) })}
-                    icon={<Hand className="size-4" />}
-                >
-                    {t('Take over')}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                    {takeOverButton}
+                    {blockButton}
+                </div>
             </div>
         );
     }

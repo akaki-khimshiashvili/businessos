@@ -61,6 +61,14 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 return;
             }
 
+            // Someone from the team wrote a moment ago (their message may have arrived after this reply was queued): the
+            // buyer is talking to them, so the assistant stays quiet.
+            if ($conversation->personWroteRecently()) {
+                $this->handOff($conversation, HandoffReason::TakenOver);
+
+                return;
+            }
+
             // The account was disconnected or needs logging in again: a person has to answer in the app.
             if (! $conversation->canReplyInApp()) {
                 $this->handOff($conversation, HandoffReason::Failed);
@@ -77,8 +85,17 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
             // One buyer who keeps writing does not get unlimited AI replies: past the limit a person takes over.
             if ($this->reachedReplyLimit($conversation)) {
-                $this->sendHandoffNote($conversation, $sender, HandoffReason::TooManyMessages);
+                $this->sendHandoffNote($conversation, $sender, (string) HandoffReason::TooManyMessages->buyerMessage());
                 $this->handOff($conversation, HandoffReason::TooManyMessages);
+
+                return;
+            }
+
+            // The first replies of a session are free; from this one on it counts as one of the shop's AI chats. If other
+            // chats used up what was left meanwhile, the team carries on with this buyer.
+            if ($conversation->ai_replies + 1 >= (int) config('businessos.assistant.count_from_reply') && ! $allowance->charge($conversation, $shop)) {
+                $this->sendHandoffNote($conversation, $sender, (string) HandoffReason::TooManyMessages->buyerMessage());
+                $this->handOff($conversation, HandoffReason::AllowanceUsed);
 
                 return;
             }
@@ -104,6 +121,9 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
                     return;
                 }
+
+                // Only this column: the sender already saved the message on a fresh copy of the chat.
+                $conversation->increment('ai_replies');
             }
 
             if ($decision->handoff !== null) {
@@ -134,7 +154,10 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
      */
     private function reachedReplyLimit(ChatConversation $conversation): bool
     {
-        $isReply = fn (array $message): bool => ($message['byAssistant'] ?? false) === true;
+        // Someone from the team handed the chat back on purpose ("Let AI answer"): the limits start again from there.
+        $resumedAt = $conversation->ai_resumed_at;
+        $isReply = fn (array $message): bool => ($message['byAssistant'] ?? false) === true
+            && ($resumedAt === null || (isset($message['at']) && CarbonImmutable::parse($message['at'])->greaterThan($resumedAt)));
         $inSession = collect($conversation->currentMessages())->filter($isReply)->count();
         $inLastDay = collect($conversation->messages)
             ->filter(fn (array $message): bool => $isReply($message) && isset($message['at']) && CarbonImmutable::parse($message['at'])->greaterThan(now()->subDay()))
@@ -147,10 +170,10 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
     /**
      * Tells the buyer, in their language, that a person will answer. A failed send changes nothing: the chat is handed over anyway.
      */
-    private function sendHandoffNote(ChatConversation $conversation, ChannelReplySender $sender, HandoffReason $reason): void
+    private function sendHandoffNote(ChatConversation $conversation, ChannelReplySender $sender, string $note): void
     {
         try {
-            $sender->send($conversation, __((string) $reason->buyerMessage(), [], $conversation->buyerLocale()), sender: null, byAssistant: true);
+            $sender->send($conversation, __($note, [], $conversation->buyerLocale()), sender: null, byAssistant: true);
         } catch (MetaApiException $exception) {
             Log::warning('Assistant handover note failed', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
         }

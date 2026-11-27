@@ -6,13 +6,18 @@ use App\Models\AssistantChat;
 use App\Models\ChatConversation;
 use App\Models\Shop;
 use App\Notifications\AssistantAllowanceNotification;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 /**
  * The shop's AI chats: how many chat sessions (from a buyer's first message until the team presses "Finished") the
  * assistant may take on. First the plan's chats for the calendar month; once those run out, the extra chats the shop
- * bought, which never expire. A session it already took on keeps going; with nothing left, new chats go to the team.
+ * bought, which never expire.
+ *
+ * A session is opened for free and only counts once the assistant sends its third reply (config
+ * businessos.assistant.count_from_reply): a buyer who only says "hi" or "thanks" does not use up the owner's chats.
+ * With nothing left, new chats go to the team, and a short chat that would start counting is handed over too.
  *
  * The owner is told at 80% of the plan's chats, when they run out, and when the extra chats run out.
  */
@@ -22,31 +27,59 @@ class AssistantAllowance
     private const WARN_AT = 0.8;
 
     /**
-     * The plan's AI chats the shop has used this calendar month (extra chats are counted separately).
+     * The plan's AI chats the shop has used this calendar month (extra chats are counted separately, short free chats not at all).
      */
     public function used(): int
     {
-        return AssistantChat::query()->where('from_credit', false)->where('created_at', '>=', now()->startOfMonth())->count();
+        return AssistantChat::query()->where('from_credit', false)->where('counted_at', '>=', now()->startOfMonth())->count();
     }
 
     /**
      * Whether the assistant may answer this chat session: yes when it already took it on, or when the shop has plan
-     * chats left this month or extra chats (then it uses one). Runs in the shop's context.
+     * chats or extra chats left (nothing is used up yet, see charge()). Runs in the shop's context.
      */
     public function takeOn(ChatConversation $conversation, Shop $shop): bool
     {
-        $taken = DB::transaction(function () use ($conversation, $shop): ?array {
-            // One session at a time per shop, so two chats arriving together cannot both take the last one.
+        if ($this->session($conversation)->exists()) {
+            return true;
+        }
+
+        if (! $this->hasRoom($shop)) {
+            return false;
+        }
+
+        AssistantChat::query()->firstOrCreate(
+            ['chat_conversation_id' => $conversation->id, 'session_from' => $conversation->request_from],
+            ['from_credit' => false, 'created_at' => now()],
+        );
+
+        return true;
+    }
+
+    /**
+     * The session starts counting: one of the plan's chats this month, else one extra chat. False when neither is left
+     * (other chats used them up meanwhile): the assistant then hands this chat to the team. Already counted: true.
+     */
+    public function charge(ChatConversation $conversation, Shop $shop): bool
+    {
+        $charged = DB::transaction(function () use ($conversation, $shop): ?array {
+            // One at a time per shop, so two chats reaching their third reply together cannot both take the last one.
             $locked = Shop::query()->whereKey($shop->id)->lockForUpdate()->firstOrFail();
 
-            if (AssistantChat::query()->where('chat_conversation_id', $conversation->id)->where('session_from', $conversation->request_from)->exists()) {
+            $session = $this->session($conversation)->first() ?? new AssistantChat([
+                'chat_conversation_id' => $conversation->id,
+                'session_from' => $conversation->request_from,
+                'created_at' => now(),
+            ]);
+
+            if ($session->counted_at !== null) {
                 return ['source' => 'existing'];
             }
 
             $used = $this->used();
 
             if ($used < $locked->aiChatsPerMonth()) {
-                $this->record($conversation, fromCredit: false);
+                $session->fill(['from_credit' => false, 'counted_at' => now()])->save();
 
                 return ['source' => 'plan', 'used' => $used + 1, 'credits' => $locked->aiChatCredits()];
             }
@@ -58,28 +91,39 @@ class AssistantAllowance
             }
 
             $locked->update(['settings' => [...($locked->settings ?? []), 'ai_chat_credits' => $credits - 1]]);
-            $this->record($conversation, fromCredit: true);
+            $session->fill(['from_credit' => true, 'counted_at' => now()])->save();
 
             return ['source' => 'credit', 'used' => $used, 'credits' => $credits - 1];
         });
 
-        if ($taken === null) {
+        if ($charged === null) {
             return false;
         }
 
-        $this->notify($shop, $taken);
+        $this->notify($shop, $charged);
 
         return true;
     }
 
-    private function record(ChatConversation $conversation, bool $fromCredit): void
+    /**
+     * Whether the assistant could answer this chat session now: it already took it on, or there are chats left.
+     */
+    public function mayAnswer(ChatConversation $conversation, Shop $shop): bool
     {
-        AssistantChat::create([
-            'chat_conversation_id' => $conversation->id,
-            'session_from' => $conversation->request_from,
-            'from_credit' => $fromCredit,
-            'created_at' => now(),
-        ]);
+        return $this->session($conversation)->exists() || $this->hasRoom($shop);
+    }
+
+    private function hasRoom(Shop $shop): bool
+    {
+        return $this->used() < $shop->aiChatsPerMonth() || $shop->aiChatCredits() > 0;
+    }
+
+    /**
+     * @return Builder<AssistantChat>
+     */
+    private function session(ChatConversation $conversation): Builder
+    {
+        return AssistantChat::query()->where('chat_conversation_id', $conversation->id)->where('session_from', $conversation->request_from);
     }
 
     /**
@@ -87,6 +131,10 @@ class AssistantAllowance
      */
     private function notify(Shop $shop, array $taken): void
     {
+        if ($taken['source'] === 'existing') {
+            return;
+        }
+
         $allowance = $shop->aiChatsPerMonth();
 
         $stage = match (true) {

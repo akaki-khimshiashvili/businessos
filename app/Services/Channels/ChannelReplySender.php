@@ -2,7 +2,6 @@
 
 namespace App\Services\Channels;
 
-use App\Enums\HandoffReason;
 use App\Events\ChatUpdated;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
@@ -119,10 +118,9 @@ class ChannelReplySender
                 $conversation->external_thread_id = $recipientId;
             }
 
-            // A person answering while the assistant is on (or a comment left for the team): it steps back for this chat.
-            if (! $byAssistant && ($conversation->isAnsweredByAi() || $conversation->handoff_reason === HandoffReason::Comment)
-                && $conversation->shop?->aiRepliesEnabled() === true) {
-                $conversation->handOff(HandoffReason::TakenOver);
+            // A person answering: the assistant stays out of this chat until it is finished.
+            if (! $byAssistant) {
+                $conversation->personWrote($conversation->shop?->aiRepliesEnabled() === true);
             }
 
             $conversation->save();

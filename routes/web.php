@@ -146,6 +146,10 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/inbox/{conversation}/reply', [ChatInboxController::class, 'reply'])->middleware('throttle:30,1')->name('inbox.reply');
             Route::get('/inbox/{conversation}/media/{media}', [ChatInboxController::class, 'media'])->middleware('signed')->name('inbox.media');
             Route::post('/inbox/{conversation}/take-over', [ChatInboxController::class, 'takeOver'])->name('inbox.take-over');
+            Route::post('/inbox/{conversation}/resume-ai', [ChatInboxController::class, 'resumeAi'])->name('inbox.resume-ai');
+            Route::post('/inbox/{conversation}/looks-fine', [ChatInboxController::class, 'looksFine'])->name('inbox.looks-fine');
+            Route::post('/inbox/{conversation}/block', [ChatInboxController::class, 'block'])->name('inbox.block');
+            Route::delete('/inbox/{conversation}/block', [ChatInboxController::class, 'unblock'])->name('inbox.unblock');
             Route::delete('/inbox/{conversation}', [ChatInboxController::class, 'destroy'])->name('inbox.destroy');
 
             Route::get('/products/import', [ProductImportController::class, 'create'])->name('products.import.create');

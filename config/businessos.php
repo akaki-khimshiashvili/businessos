@@ -46,6 +46,18 @@ return [
         'max_replies_per_session' => (int) env('ASSISTANT_MAX_REPLIES_PER_SESSION', 20),
         'max_replies_per_day' => (int) env('ASSISTANT_MAX_REPLIES_PER_DAY', 30),
 
+        /* A chat session only counts as one of the shop's AI chats from this AI reply on: a buyer who just says "hi" or
+           "thanks" (one or two AI replies) does not use up the owner's chats. */
+        'count_from_reply' => (int) env('ASSISTANT_COUNT_FROM_REPLY', 3),
+
+        /* An AI chat with more replies than this in one session goes to "Might need help", where the owner can check it,
+           let the assistant carry on, take over, or block the buyer from AI replies. */
+        'review_after_replies' => (int) env('ASSISTANT_REVIEW_AFTER_REPLIES', 6),
+
+        /* The assistant stays quiet in a chat where someone from the team wrote within this many minutes, even after
+           "Finished" (the buyer's "ok, thanks" is still part of their conversation with the person). */
+        'person_quiet_minutes' => (int) env('ASSISTANT_PERSON_QUIET_MINUTES', 30),
+
         /* A buyer waiting for a person who sends this many messages without an answer (and every this many after)
            makes the team get a "keeps writing" alert. */
         'busy_buyer_every' => (int) env('ASSISTANT_BUSY_BUYER_EVERY', 10),

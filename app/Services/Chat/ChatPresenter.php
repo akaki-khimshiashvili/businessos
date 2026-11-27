@@ -105,6 +105,12 @@ class ChatPresenter
             'isImported' => $conversation->isImported(),
             // Who is answering: the assistant, or a person (and why it was passed to one).
             'handler' => $conversation->isAnsweredByAi() && $this->aiEnabled() ? 'ai' : 'person',
+            // The owner blocked this buyer from AI replies; a long AI chat may need a look ("Might need help").
+            'blocked' => $conversation->isBlockedFromAi(),
+            'needsReview' => $section === 'review',
+            'aiReplies' => $conversation->ai_replies,
+            // A person has the chat and can hand it back to the assistant ("Let AI answer").
+            'canResumeAi' => $conversation->canResumeAi($this->aiEnabled()),
             'handoff' => $conversation->handoff_reason === null ? null : [
                 'reason' => $conversation->handoff_reason->value,
                 'label' => __($conversation->handoff_reason->label()),
@@ -124,7 +130,7 @@ class ChatPresenter
             $card['total'] = $this->total($items);
         }
 
-        if ($isOpen && $topicSection === 'questions' && $section !== 'ai') {
+        if ($isOpen && $topicSection === 'questions' && ! in_array($section, ['ai', 'review'], true)) {
             $card['reply'] = $this->reply($conversation, $this->itemsWithStock($conversation->extracted['items']), []);
         }
 

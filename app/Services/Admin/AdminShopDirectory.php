@@ -27,7 +27,7 @@ class AdminShopDirectory
         $ids = $shops->pluck('id')->all();
         $orders = $this->countBy('orders', $ids);
         $recentOrders = $this->countBy('orders', $ids, now()->subDays(30));
-        $aiChats = DB::table('assistant_chats')->whereIn('shop_id', $ids)->where('created_at', '>=', now()->startOfMonth())
+        $aiChats = DB::table('assistant_chats')->whereIn('shop_id', $ids)->where('counted_at', '>=', now()->startOfMonth())
             ->where('from_credit', false)->groupBy('shop_id')->selectRaw('shop_id, count(*) as total')->pluck('total', 'shop_id');
         $lastOrderAt = DB::table('orders')->whereIn('shop_id', $ids)->groupBy('shop_id')->selectRaw('shop_id, max(created_at) as last')->pluck('last', 'shop_id');
 
