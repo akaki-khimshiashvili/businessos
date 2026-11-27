@@ -16,6 +16,7 @@ use App\Services\Health\Alerter;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -90,10 +91,24 @@ class ClaudeChatAssistant implements ChatAssistant
 
         if ($indexed) {
             $note .= "\n\n".$this->details('Details of the products in this chat', $shop, $this->productsInChat($conversation));
+        } else {
+            // The whole catalog is in the instructions, but the small model sometimes misses a product whose catalog
+            // name is worded differently ("პიჟამა" vs "პიჟამის კომპლექტი"): name the ones the buyer's words point to.
+            $pointed = $this->productsInChat($conversation)->pluck('name');
+
+            if ($pointed->isNotEmpty()) {
+                $note .= "\nCatalog products the buyer's words seem to point to (check these first): ".$pointed->implode('; ').'.';
+            }
         }
 
         try {
             $draft = $this->askQuick($shop, $messages, $note, $conversation, $indexed);
+
+            // Once in a while the reply comes back in another language than the buyer's: ask once more, firmly.
+            if (is_array($draft) && $this->inWrongScript($draft['reply'], $conversation)) {
+                $retry = $this->askQuick($shop, $messages, $note."\nYour previous answer was in the wrong language. Write the reply in ".$this->replyLanguage($conversation).'.', $conversation, $indexed);
+                $draft = is_array($retry) && ! $this->inWrongScript($retry['reply'], $conversation) ? $retry : null;
+            }
 
             // It needs the details of products it found in the index: once more, with those details.
             if ($indexed && is_array($draft) && $draft['lookup'] !== []) {
@@ -776,7 +791,8 @@ class ClaudeChatAssistant implements ChatAssistant
             return '(the catalog is empty)';
         }
 
-        return $products->sortBy('name')->map(function (Product $product) use ($firstOption, $secondOption): string {
+        // Cheapest first, so "what is your cheapest…" is read off the top instead of searched for.
+        return $products->sortBy([['sell_price', 'asc'], ['name', 'asc']])->map(function (Product $product) use ($firstOption, $secondOption): string {
             $variants = $product->variants->map(function ($variant) use ($firstOption, $secondOption): string {
                 $options = array_filter([
                     $variant->size !== null ? "{$firstOption} {$variant->size}" : null,
@@ -806,12 +822,18 @@ class ClaudeChatAssistant implements ChatAssistant
             ->pluck('name', 'id');
 
         $transcript = [];
+        $opening = $this->shopOpening($conversation, $messages);
 
         foreach ($messages as $message) {
             $role = $message['fromShop'] ? 'assistant' : 'user';
 
             if ($transcript === [] && $role === 'assistant') {
                 continue;
+            }
+
+            // What the shop wrote first (Claude's conversation has to start with the buyer): the buyer is answering it.
+            if ($transcript === [] && $opening !== null) {
+                $message['text'] = '[before this, the shop wrote to the buyer: "'.$opening.'"] '.$message['text'];
             }
 
             $notes = [];
@@ -847,6 +869,46 @@ class ClaudeChatAssistant implements ChatAssistant
     }
 
     /**
+     * What the shop wrote right before the buyer's first message here, if anything: the owner writing first ("the leather
+     * bag is back in brown"), which the buyer is now answering. It may sit just before the current request (a chat the
+     * owner started is history until the buyer answers). Only recent messages, at most a few.
+     *
+     * @param  list<array<string, mixed>>  $messages  The latest messages of the current request
+     */
+    private function shopOpening(ChatConversation $conversation, array $messages): ?string
+    {
+        $texts = [];
+
+        foreach ($messages as $message) {
+            if (! $message['fromShop']) {
+                break;
+            }
+
+            $texts[] = $message['text'];
+        }
+
+        // The slice starts where the request starts: look just before it too.
+        if (count($conversation->currentMessages()) <= self::RECENT_MESSAGES) {
+            $firstAt = isset($messages[0]['at']) ? Carbon::parse($messages[0]['at']) : now();
+            $before = [];
+
+            foreach (array_reverse(array_slice($conversation->messages, 0, $conversation->request_from)) as $message) {
+                if (! $message['fromShop'] || count($before) >= 3 || ! isset($message['at']) || Carbon::parse($message['at'])->lt($firstAt->copy()->subDays(7))) {
+                    break;
+                }
+
+                array_unshift($before, $message['text']);
+            }
+
+            $texts = [...$before, ...$texts];
+        }
+
+        $texts = array_values(array_filter(array_map('trim', $texts)));
+
+        return $texts === [] ? null : mb_strimwidth(implode(' / ', $texts), 0, 500, '…');
+    }
+
+    /**
      * What the assistant already worked out about the order (it updates this on every reply), as a few lines; null while
      * nothing is known. This is Claude's memory of the chat beyond the latest messages.
      */
@@ -873,6 +935,25 @@ class ClaudeChatAssistant implements ChatAssistant
         ]);
 
         return $lines === [] ? null : implode("\n", $lines);
+    }
+
+    /**
+     * Whether a reply is plainly in another alphabet than the buyer's language: Cyrillic in a Georgian or English chat,
+     * Latin or Georgian only in a Russian one, Latin only in a Georgian one. Georgian product names are fine anywhere,
+     * and a reply without letters (an emoji) is never wrong.
+     */
+    private function inWrongScript(?string $reply, ChatConversation $conversation): bool
+    {
+        $reply ??= '';
+        $cyrillic = preg_match('/\p{Cyrillic}/u', $reply) === 1;
+        $georgian = preg_match('/\p{Georgian}/u', $reply) === 1;
+        $latin = preg_match('/\p{Latin}/u', $reply) === 1;
+
+        return match ($this->replyLanguage($conversation)) {
+            'Russian' => ! $cyrillic && ($latin || $georgian),
+            'English' => $cyrillic,
+            default => $cyrillic || ($latin && ! $georgian),
+        };
     }
 
     /**

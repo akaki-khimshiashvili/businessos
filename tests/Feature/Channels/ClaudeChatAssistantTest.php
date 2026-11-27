@@ -2,6 +2,7 @@
 
 use Anthropic\Client;
 use App\Enums\HandoffReason;
+use App\Jobs\AnswerChatAutomatically;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
@@ -131,7 +132,7 @@ it('sends Claude’s answer to the buyer, with the shop’s live catalog and the
         ->and($request['output_config']['format']['schema']['properties']['order']['properties']['payment']['anyOf'][0]['enum'])->toBe(['bank_transfer', 'cod'])
         ->and($request['messages'])->toBe([
             ['role' => 'user', 'content' => 'შავი კაბა რა ღირს?'],
-            ['role' => 'system', 'content' => 'Write the reply in Georgian (Georgian letters only, no Latin letters inside words).'],
+            ['role' => 'system', 'content' => "Write the reply in Georgian (Georgian letters only, no Latin letters inside words).\nCatalog products the buyer's words seem to point to (check these first): შავი საღამოს კაბა."],
         ]);
 
     expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
@@ -561,4 +562,44 @@ it('sends a small catalog whole, without the index', function () {
     $request = claudeRequest($requests);
     expect($request['system'][0]['text'])->not->toContain('Catalog index')
         ->and($request['output_config']['format']['schema']['required'])->not->toContain('lookup');
+});
+
+it('asks Claude once more when its reply comes back in the wrong language', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        ['reply' => 'Вечернее платье стоит 120 ₾.', 'handoff' => 'none', 'order' => null],
+        ['reply' => 'შავი საღამოს კაბა 120 ₾ ღირს.', 'handoff' => 'none', 'order' => null],
+    ]);
+
+    buyerSends($connection, 'შავი კაბა რა ღირს?');
+
+    expect($requests)->toHaveCount(2)
+        ->and(end(claudeRequest($requests, 1)['messages'])['content'])->toContain('Your previous answer was in the wrong language')
+        ->and(repliesSent()[0])->toContain('120 ₾ ღირს')->not->toContain('Вечернее');
+});
+
+it('shows Claude what the owner wrote first when the buyer answers it', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => 'შავი საღამოს კაბა 120 ₾ ღირს.', 'handoff' => 'none', 'order' => null]]);
+
+    // The owner wrote first from the Instagram app, then handed the chat to the assistant.
+    ProcessMetaWebhook::dispatchSync([
+        'object' => 'instagram',
+        'entry' => [['id' => $connection->external_id, 'messaging' => [[
+            'sender' => ['id' => $connection->external_id], 'recipient' => ['id' => 'igsid-1'], 'timestamp' => now()->getTimestampMs(),
+            'message' => ['mid' => 'm_owner', 'text' => 'შავი საღამოს კაბა ისევ შემოვიდა!', 'is_echo' => true],
+        ]]]],
+    ]);
+    buyerSends($connection, 'რა ღირს?');
+    inShop($shop, function (): void {
+        $chat = ChatConversation::sole();
+        $chat->resumeAi();
+        $chat->save();
+    });
+    AnswerChatAutomatically::dispatchSync(inShop($shop, fn () => ChatConversation::sole()->id));
+
+    expect(claudeRequest($requests)['messages'][0])->toBe([
+        'role' => 'user',
+        'content' => '[before this, the shop wrote to the buyer: "შავი საღამოს კაბა ისევ შემოვიდა!"] რა ღირს?',
+    ]);
 });
