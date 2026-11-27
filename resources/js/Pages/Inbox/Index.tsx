@@ -301,7 +301,7 @@ function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSe
 
     return (
         <nav aria-label={t('Sections')} className="lg:glass lg:sticky lg:top-6 lg:rounded-[28px] lg:p-2">
-            <ul className={cn('grid grid-cols-2 gap-2.5 lg:flex lg:flex-col lg:gap-1.5', sections.length > 4 ? 'sm:grid-cols-3' : 'sm:grid-cols-4')}>
+            <ul className={cn('grid auto-rows-fr grid-cols-2 gap-2.5 lg:flex lg:flex-col lg:gap-1.5', sections.length > 4 ? 'sm:grid-cols-3' : 'sm:grid-cols-4')}>
                 {sections.map((section) => {
                     const active = current === section.value;
                     const count = counts[section.value];
@@ -310,13 +310,13 @@ function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSe
                     const isWork = section.value !== 'done' && section.value !== 'ai' && section.value !== 'blocked';
 
                     return (
-                        <li key={section.value} className={cn('min-w-0', section.value === 'done' && 'lg:mt-2 lg:border-t lg:border-separator lg:pt-2')}>
+                        <li key={section.value} className={cn('flex min-w-0', section.value === 'done' && 'lg:mt-2 lg:border-t lg:border-separator lg:pt-2')}>
                             <button
                                 type="button"
                                 onClick={() => onSelect(section.value)}
                                 aria-current={active ? 'page' : undefined}
                                 className={cn(
-                                    'group pressable flex min-h-11 w-full items-center gap-1.5 rounded-[22px] px-3 py-1.5 text-left text-footnote leading-tight font-semibold transition-[background-color,color,box-shadow] duration-150',
+                                    'group pressable flex min-h-11 w-full flex-1 items-center gap-1.5 rounded-[22px] px-3 py-1.5 text-left text-footnote leading-tight font-semibold transition-[background-color,color,box-shadow] duration-150',
                                     'lg:h-auto lg:gap-2.5 lg:rounded-2xl lg:px-2 lg:py-2 lg:whitespace-normal',
                                     active
                                         ? 'bg-fg text-canvas lg:bg-surface/85 lg:text-fg lg:shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0_0_1px_var(--glass-well-edge)] lg:dark:bg-white/7'
