@@ -380,6 +380,8 @@ class OrderController extends Controller
             'instagram' => $customer->instagram_handle ?? '',
             'isRisky' => $customer->isRisky(),
             'refusedCount' => $customer->refused_count,
+            'isBlacklisted' => $customer->isBlacklisted(),
+            'blacklistReason' => $customer->blacklist_reason,
         ];
     }
 

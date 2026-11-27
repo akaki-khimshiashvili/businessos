@@ -150,7 +150,7 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
                                         </GlossIcon>
                                         <span className="min-w-0 flex-1">
                                             <span className="block text-callout font-semibold text-fg">{t(kind.label)}</span>
-                                            <span className="block truncate text-footnote text-fg-3">{t(kind.example)}</span>
+                                            <span className="block text-footnote text-pretty text-fg-3">{t(kind.example)}</span>
                                         </span>
                                         {active && <Check className="size-4 shrink-0 text-accent" aria-hidden="true" />}
                                     </button>
@@ -201,7 +201,7 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
                                                         <span className="size-10 shrink-0 rounded-xl bg-surface-2" aria-hidden="true" />
                                                     )}
                                                     <span className="min-w-0 flex-1">
-                                                        <span className="block truncate text-callout text-fg">{product.name}</span>
+                                                        <span className="block text-callout text-pretty text-fg">{product.name}</span>
                                                         {!product.isActive && <span className="text-caption text-fg-3">{t('Hidden from buyers')}</span>}
                                                     </span>
                                                     <span className="shrink-0 text-right text-footnote tabular-nums">

@@ -1303,5 +1303,18 @@
     "Try:": "სცადეთ:",
     "1+1 on all dresses until Sunday": "1+1 ყველა კაბაზე კვირამდე",
     "−20% on jeans this weekend": "−20% ჯინსებზე ამ შაბათ-კვირას",
-    "Any 2 items for 150 ₾": "ნებისმიერი 2 ნივთი 150 ₾-ად"
+    "Any 2 items for 150 ₾": "ნებისმიერი 2 ნივთი 150 ₾-ად",
+    "Blacklist": "შავი სია",
+    "Blacklisted": "შავ სიაშია",
+    "On the blacklist": "შავ სიაშია",
+    "The AI assistant does not answer this person. Their chats wait for you in “Blocked from AI”.": "AI ასისტენტი ამ ადამიანს არ პასუხობს. მისი ჩატები გელოდებათ განყოფილებაში „AI-სთვის დაბლოკილი“.",
+    "Remove from blacklist": "შავი სიიდან ამოღება",
+    "Add to blacklist": "შავ სიაში დამატება",
+    "The AI assistant will stop answering this person in every chat. You can still reply yourself.": "AI ასისტენტი ამ ადამიანს აღარცერთ ჩატში აღარ უპასუხებს. თქვენ კვლავ შეგიძლიათ თავად მისწეროთ.",
+    "Reason (optional)": "მიზეზი (არასავალდებულო)",
+    "e.g. Orders and never picks up": "მაგ. უკვეთავს და შეკვეთას არ იღებს",
+    ":name is on the blacklist. The AI assistant will not answer them.": ":name შავ სიაშია. AI ასისტენტი მას აღარ უპასუხებს.",
+    ":name is off the blacklist.": ":name შავი სიიდან ამოღებულია.",
+    "Blocked from AI replies in a chat": "ჩატში AI პასუხებისთვის დაიბლოკა",
+    "Blocked from AI replies and added to the blacklist (Customers). The chat waits for you in “Blocked from AI”.": "AI პასუხებისთვის დაიბლოკა და შავ სიაში დაემატა (მომხმარებლები). ჩატი გელოდებათ განყოფილებაში „AI-სთვის დაბლოკილი“."
 }

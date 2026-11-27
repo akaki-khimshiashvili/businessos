@@ -278,7 +278,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
                 <span className={cn("size-2 shrink-0 rounded-full", needsLogin ? "bg-warning" : "bg-success shadow-[0_0_0_3px_var(--success-soft)]")} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
                     <p className="truncate text-callout font-semibold text-fg">{connection.name}</p>
-                    <p className="truncate text-footnote text-fg-3">
+                    <p className="text-footnote text-pretty text-fg-3">
                         {[connection.username && `@${connection.username}`, t(":count chats", { count: connection.chatsCount }), t("since :date", { date: connection.connectedAt })]
                             .filter(Boolean)
                             .join(" · ")}

@@ -1,5 +1,5 @@
 import { Link, useForm } from '@inertiajs/react';
-import { Check, MessageSquareText, PackagePlus, PenLine, Plus, Search, Sparkles, TriangleAlert, UserRound, X } from 'lucide-react';
+import { Ban, Check, MessageSquareText, PackagePlus, PenLine, Plus, Search, Sparkles, TriangleAlert, UserRound, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { PasteChatSheet, type SampleChat } from '@/Components/inbox/shared';
 import { CHANNELS, COURIERS, PAYMENT_TYPES, type Courier, type OrderChannel, type OrderStatus, type PaymentType } from '@/Components/orders/shared';
@@ -31,6 +31,9 @@ interface DraftCustomer {
     instagram: string;
     isRisky: boolean;
     refusedCount: number;
+    /** On the shop's blacklist. */
+    isBlacklisted?: boolean;
+    blacklistReason?: string | null;
 }
 
 interface DraftItem {
@@ -97,6 +100,8 @@ interface Suggestion {
     isRisky: boolean;
     refusedCount: number;
     isLead: boolean;
+    isBlacklisted: boolean;
+    blacklistReason: string | null;
 }
 
 let keySeed = 0;
@@ -178,7 +183,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
     };
 
     const chooseCustomer = (customer: Suggestion) => {
-        setSelectedCustomer({ id: customer.id, name: customer.name, phone: customer.phone, instagram: customer.instagram, isRisky: customer.isRisky, refusedCount: customer.refusedCount });
+        setSelectedCustomer({ id: customer.id, name: customer.name, phone: customer.phone, instagram: customer.instagram, isRisky: customer.isRisky, refusedCount: customer.refusedCount, isBlacklisted: customer.isBlacklisted, blacklistReason: customer.blacklistReason });
         form.setData((data) => ({
             ...data,
             customer_id: customer.id,
@@ -267,6 +272,15 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                         {t('Change')}
                                     </Button>
                                 </div>
+                                {selectedCustomer.isBlacklisted && (
+                                    <p className="flex items-start gap-2 rounded-2xl bg-danger-soft p-3.5 text-footnote text-danger">
+                                        <Ban className="mt-px size-4 shrink-0" aria-hidden="true" />
+                                        <span>
+                                            <span className="font-semibold">{t('On the blacklist')}</span>
+                                            {selectedCustomer.blacklistReason ? ` · ${selectedCustomer.blacklistReason}` : ''}
+                                        </span>
+                                    </p>
+                                )}
                                 {selectedCustomer.isRisky && (
                                     <p className="flex items-start gap-2 rounded-2xl bg-warning-soft p-3.5 text-footnote text-warning">
                                         <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />

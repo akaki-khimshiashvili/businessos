@@ -180,11 +180,11 @@
     /* Type scale: size / leading / tracking chosen per size (tight when large, open when small).
        The larger sizes are fluid: they step down on phones (~360px) and reach full size around tablet width,
        so long Georgian titles fit without dwarfing the content. Footnote and caption stay fixed to remain legible. */
-    --text-large-title: clamp(1.75rem, 1.4rem + 1.5vw, 2.375rem);
+    --text-large-title: clamp(1.5rem, 1.15rem + 1.6vw, 2.375rem);
     --text-large-title--line-height: 1.12;
     --text-large-title--letter-spacing: -0.01em;
     --text-large-title--font-weight: 700;
-    --text-title: clamp(1.25rem, 1.1rem + 0.7vw, 1.5rem);
+    --text-title: clamp(1.125rem, 1rem + 0.7vw, 1.5rem);
     --text-title--line-height: 1.22;
     --text-title--letter-spacing: -0.004em;
     --text-title--font-weight: 650;
@@ -216,6 +216,20 @@
         transition: background-color 200ms ease;
         /* Reserve the scrollbar's lane so pages never shift sideways when content grows or a sheet locks scroll. */
         scrollbar-gutter: stable;
+    }
+
+    /* Small phones: every size in the app is in rem, so a slightly smaller root scales text and spacing together and
+       long Georgian words fit their boxes (inputs keep 16px, see below, so iOS does not zoom). */
+    @media (max-width: 400px) {
+        html {
+            font-size: 93.75%;
+        }
+    }
+
+    @media (max-width: 350px) {
+        html {
+            font-size: 87.5%;
+        }
     }
 
     body {

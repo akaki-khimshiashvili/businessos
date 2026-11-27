@@ -1,5 +1,6 @@
 import { InfiniteScroll, Link, router } from "@inertiajs/react";
 import {
+    Ban,
     ChevronDown,
     ChevronRight,
     Plus,
@@ -11,7 +12,7 @@ import { PageHeader } from "@/Components/PageHeader";
 import { SearchField } from "@/Components/SearchField";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
-import { SegmentedControl } from "@/Components/ui/SegmentedControl";
+import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 
 interface CustomerListItem {
@@ -24,17 +25,21 @@ interface CustomerListItem {
     isRisky: boolean;
     /** Wrote to the shop (saved from a chat) but has not bought yet. */
     isLead: boolean;
+    /** On the shop's blacklist: the AI assistant never answers them. */
+    isBlacklisted: boolean;
+    blacklistReason: string | null;
     lastContact: string | null;
 }
 
-type Show = "all" | "leads" | "risky";
+type Show = "all" | "leads" | "risky" | "blacklist";
 
 interface Props {
     customers: { data: CustomerListItem[] };
-    filters: { q: string; risky: boolean; leads: boolean };
+    filters: { q: string; risky: boolean; leads: boolean; blacklisted: boolean };
     /** Everyone matching the current filter; the list holds the first pages of them. */
     total: number;
     leadCount: number;
+    blacklistCount: number;
     hasAnyCustomers: boolean;
 }
 
@@ -43,10 +48,11 @@ export default function CustomersIndex({
     filters,
     total,
     leadCount,
+    blacklistCount,
     hasAnyCustomers,
 }: Props) {
     const t = useT();
-    const show: Show = filters.risky ? "risky" : filters.leads ? "leads" : "all";
+    const show: Show = filters.blacklisted ? "blacklist" : filters.risky ? "risky" : filters.leads ? "leads" : "all";
 
     const visit = (next: { q?: string; show?: Show }) => {
         const params = {
@@ -60,13 +66,14 @@ export default function CustomersIndex({
                 ...(params.q ? { q: params.q } : {}),
                 ...(params.show === "risky" ? { risky: 1 } : {}),
                 ...(params.show === "leads" ? { stage: "lead" } : {}),
+                ...(params.show === "blacklist" ? { blacklisted: 1 } : {}),
             },
             {
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
                 // `reset` alone would reload only the list and leave `filters` stale.
-                only: ["customers", "filters", "total", "leadCount", "hasAnyCustomers"],
+                only: ["customers", "filters", "total", "leadCount", "blacklistCount", "hasAnyCustomers"],
                 reset: ["customers"],
             },
         );
@@ -116,29 +123,45 @@ export default function CustomersIndex({
                     placeholder={t("Search by phone, name or Instagram")}
                     className="sm:flex-1"
                 />
-                <SegmentedControl<Show>
-                    label={t("Show")}
-                    value={show}
-                    onChange={(value) => visit({ show: value })}
-                    options={[
-                        { value: "all", label: t("All") },
-                        {
-                            value: "leads",
-                            label: (
-                                <span className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
-                                    <span>{t("Potential")}</span>
-                                    {leadCount > 0 && (
-                                        <span className="shrink-0 rounded-full bg-accent px-1.5 text-caption text-accent-fg tabular-nums">
-                                            {leadCount}
-                                        </span>
-                                    )}
-                                </span>
-                            ),
-                        },
-                        { value: "risky", label: t("Often refuse") },
-                    ]}
-                    className="min-h-11 sm:w-auto sm:shrink-0 sm:[&>button]:flex-auto sm:[&>button]:px-4"
-                />
+                <div role="radiogroup" aria-label={t("Show")} className="flex flex-wrap gap-2 sm:shrink-0">
+                    {(
+                        [
+                            { value: "all", label: t("All"), count: 0 },
+                            { value: "leads", label: t("Potential"), count: leadCount },
+                            { value: "risky", label: t("Often refuse"), count: 0 },
+                            { value: "blacklist", label: t("Blacklist"), count: blacklistCount },
+                        ] satisfies { value: Show; label: string; count: number }[]
+                    ).map((option) => {
+                        const active = show === option.value;
+
+                        return (
+                            <button
+                                key={option.value}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                onClick={() => visit({ show: option.value })}
+                                className={cn(
+                                    "pressable inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-footnote font-semibold transition-colors duration-150",
+                                    active ? "bg-fg text-canvas" : "bg-surface text-fg-2 shadow-card hover:text-fg",
+                                )}
+                            >
+                                {option.value === "blacklist" && <Ban className="size-3.5" aria-hidden="true" />}
+                                {option.label}
+                                {option.count > 0 && (
+                                    <span
+                                        className={cn(
+                                            "rounded-full px-1.5 text-caption tabular-nums",
+                                            active ? "bg-canvas/20" : option.value === "blacklist" ? "bg-surface-2 text-fg-2" : "bg-accent text-accent-fg",
+                                        )}
+                                    >
+                                        {option.count}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
             </div>
 
             {customers.data.length === 0 ? (
@@ -203,9 +226,10 @@ export default function CustomersIndex({
                                                     <span className="max-w-full truncate text-callout font-semibold text-fg">{customer.name}</span>
                                                     {customer.isLead && <LeadBadge />}
                                                     {customer.isRisky && <RiskBadge count={customer.refusedCount} />}
+                                                    {customer.isBlacklisted && <BlacklistBadge />}
                                                 </span>
                                                 {/* Phones: the details on one line under the name. */}
-                                                <span className="truncate text-footnote text-fg-3 tabular-nums md:hidden">
+                                                <span className="text-footnote text-pretty text-fg-3 tabular-nums md:hidden">
                                                     {[customer.phone, customer.city, customer.instagram ? `@${customer.instagram}` : null].filter(Boolean).join("  ·  ")}
                                                 </span>
                                                 {customer.isLead && customer.lastContact && (
@@ -277,6 +301,18 @@ export function LeadBadge() {
         <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2 text-caption font-semibold text-fg-2 ring-1 ring-separator ring-inset">
             <span className="size-1.5 rounded-full bg-[#7088b0]" aria-hidden="true" />
             {t("Potential")}
+        </span>
+    );
+}
+
+/** On the shop's blacklist: the AI assistant does not answer them. */
+export function BlacklistBadge() {
+    const t = useT();
+
+    return (
+        <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-danger-soft px-2 text-caption font-semibold text-danger">
+            <Ban className="size-3.5" aria-hidden="true" />
+            {t("Blacklisted")}
         </span>
     );
 }

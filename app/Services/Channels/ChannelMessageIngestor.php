@@ -125,6 +125,8 @@ class ChannelMessageIngestor
 
             if (! $incoming->fromShop) {
                 $this->analyse($conversation, $startsRequest);
+                // Someone on the shop's blacklist: the AI does not answer this chat either.
+                $conversation->followCustomerBlacklist();
             }
 
             $conversation->save();

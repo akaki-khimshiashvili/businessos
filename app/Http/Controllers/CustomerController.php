@@ -7,6 +7,7 @@ use App\Http\Requests\Customers\SaveCustomerRequest;
 use App\Models\ChatConversation;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\User;
 use App\Services\Auth\PhoneNormalizer;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\JsonResponse;
@@ -29,12 +30,15 @@ class CustomerController extends Controller
         Gate::authorize('viewAny', Customer::class);
 
         $search = trim($request->string('q')->toString());
-        $riskyOnly = $request->boolean('risky');
-        $leadsOnly = ! $riskyOnly && $request->string('stage')->toString() === CustomerStage::Lead->value;
+        $blacklistOnly = $request->boolean('blacklisted');
+        $riskyOnly = ! $blacklistOnly && $request->boolean('risky');
+        $leadsOnly = ! $blacklistOnly && ! $riskyOnly && $request->string('stage')->toString() === CustomerStage::Lead->value;
 
         $customers = Customer::query()
             ->search($search)
             ->when($riskyOnly, fn ($query) => $query->where('refused_count', '>=', Customer::RISKY_REFUSALS))
+            // The blacklist: most recently added first.
+            ->when($blacklistOnly, fn ($query) => $query->blacklisted()->orderByDesc('blacklisted_at'))
             // Potential customers: whoever wrote most recently first, so follow-ups are at the top.
             ->when($leadsOnly, fn ($query) => $query->where('stage', CustomerStage::Lead)->orderByRaw('last_contacted_at desc nulls last'))
             ->orderBy('name')
@@ -50,16 +54,19 @@ class CustomerController extends Controller
                 'refusedCount' => $customer->refused_count,
                 'isRisky' => $customer->isRisky(),
                 'isLead' => $customer->isLead(),
+                'isBlacklisted' => $customer->isBlacklisted(),
+                'blacklistReason' => $customer->blacklist_reason,
                 'lastContact' => $customer->last_contacted_at?->locale(app()->getLocale())->diffForHumans(),
             ]);
 
         return Inertia::render('Customers/Index', [
             'customers' => Inertia::scroll($customers),
-            'filters' => ['q' => $search, 'risky' => $riskyOnly, 'leads' => $leadsOnly],
+            'filters' => ['q' => $search, 'risky' => $riskyOnly, 'leads' => $leadsOnly, 'blacklisted' => $blacklistOnly],
             // For "Showing 20 of 54" under the list.
             'total' => $customers->total(),
             'leadCount' => Customer::query()->where('stage', CustomerStage::Lead)->count(),
-            'hasAnyCustomers' => $search === '' && ! $riskyOnly && ! $leadsOnly ? $customers->total() > 0 : Customer::query()->exists(),
+            'blacklistCount' => Customer::query()->blacklisted()->count(),
+            'hasAnyCustomers' => $search === '' && ! $riskyOnly && ! $leadsOnly && ! $blacklistOnly ? $customers->total() > 0 : Customer::query()->exists(),
         ]);
     }
 
@@ -93,6 +100,8 @@ class CustomerController extends Controller
                 'isRisky' => $customer->isRisky(),
                 'refusedCount' => $customer->refused_count,
                 'isLead' => $customer->isLead(),
+                'isBlacklisted' => $customer->isBlacklisted(),
+                'blacklistReason' => $customer->blacklist_reason,
             ])->all();
 
         return response()->json(['customers' => $customers]);
@@ -134,6 +143,11 @@ class CustomerController extends Controller
                 'refusedCount' => $customer->refused_count,
                 'isRisky' => $customer->isRisky(),
                 'isLead' => $customer->isLead(),
+                'blacklist' => $customer->isBlacklisted() ? [
+                    'reason' => $customer->blacklist_reason,
+                    'since' => $customer->blacklisted_at?->locale(app()->getLocale())->translatedFormat('j F Y'),
+                    'by' => $customer->blacklisted_by !== null ? User::query()->whereKey($customer->blacklisted_by)->value('name') : null,
+                ] : null,
                 'sourceChannel' => $customer->source_channel?->value,
                 'lastContact' => $customer->last_contacted_at?->locale(app()->getLocale())->diffForHumans(),
                 'totalSpent' => $shop !== null && ($request->user()?->can('viewFinancials', $shop) ?? false) ? $customer->total_spent : null,
@@ -211,6 +225,32 @@ class CustomerController extends Controller
         $customer->update(['stage' => $stage]);
 
         Inertia::flash('success', $stage === CustomerStage::Customer ? __(':name is now a customer.', ['name' => $customer->name]) : __(':name moved back to potential customers.', ['name' => $customer->name]));
+
+        return back();
+    }
+
+    /**
+     * Puts the person on the shop's blacklist: the AI assistant stops answering all their chats, and they are flagged.
+     */
+    public function blacklist(Request $request, Customer $customer): RedirectResponse
+    {
+        Gate::authorize('update', $customer);
+        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:300']])['reason'] ?? null;
+
+        $customer->blacklist($request->user(), $reason);
+
+        Inertia::flash('success', __(':name is on the blacklist. The AI assistant will not answer them.', ['name' => $customer->name]));
+
+        return back();
+    }
+
+    public function removeFromBlacklist(Customer $customer): RedirectResponse
+    {
+        Gate::authorize('update', $customer);
+
+        $customer->removeFromBlacklist();
+
+        Inertia::flash('success', __(':name is off the blacklist.', ['name' => $customer->name]));
 
         return back();
     }

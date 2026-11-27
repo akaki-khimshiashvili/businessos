@@ -89,12 +89,12 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
                             }
                         }}
                         className={cn(
-                            'relative flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-center text-footnote leading-tight font-semibold transition-colors duration-150 sm:px-3',
+                            'relative flex min-w-0 flex-1 basis-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-1 text-center text-footnote leading-tight font-semibold transition-colors duration-150 sm:px-3',
                             isSelected ? 'text-fg' : 'text-fg-2 hover:text-fg',
                         )}
                     >
-                        {/* A label that does not fit its segment wraps to a second line (the control grows) instead of being cut. */}
-                        <span className="relative flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 [overflow-wrap:normal] [&>span]:line-clamp-2 [&>svg]:size-4 [&>svg]:shrink-0">
+                        {/* Segments share the width equally; a label that does not fit wraps between words (the control grows) instead of being cut. */}
+                        <span className="relative flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 [overflow-wrap:normal] [&>span]:text-pretty [&>svg]:size-4 [&>svg]:shrink-0">
                             {typeof option.label === 'string' ? <span>{option.label}</span> : option.label}
                         </span>
                     </button>

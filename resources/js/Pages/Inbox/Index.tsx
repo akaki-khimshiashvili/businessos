@@ -316,7 +316,7 @@ function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSe
                                 onClick={() => onSelect(section.value)}
                                 aria-current={active ? 'page' : undefined}
                                 className={cn(
-                                    'group pressable flex h-11 w-full items-center gap-1.5 rounded-full px-3 text-left text-footnote font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] duration-150',
+                                    'group pressable flex min-h-11 w-full items-center gap-1.5 rounded-[22px] px-3 py-1.5 text-left text-footnote leading-tight font-semibold transition-[background-color,color,box-shadow] duration-150',
                                     'lg:h-auto lg:gap-2.5 lg:rounded-2xl lg:px-2 lg:py-2 lg:whitespace-normal',
                                     active
                                         ? 'bg-fg text-canvas lg:bg-surface/85 lg:text-fg lg:shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0_0_1px_var(--glass-well-edge)] lg:dark:bg-white/7'
@@ -327,7 +327,7 @@ function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSe
                                 <GlossIcon tone={section.tone} size="md" active={active} interactive className="hidden lg:flex">
                                     <section.icon strokeWidth={active ? 2.2 : 1.8} />
                                 </GlossIcon>
-                                <span className="min-w-0 flex-1 truncate lg:text-callout lg:font-semibold lg:whitespace-normal">{t(section.label)}</span>
+                                <span className="min-w-0 flex-1 text-pretty lg:text-callout lg:font-semibold">{t(section.label)}</span>
                                 {count > 0 && (
                                     <span
                                         className={cn(
@@ -409,7 +409,7 @@ function CardShell({ conversation, children, footer, headline, aside, quiet = fa
                     >
                         <meta.icon strokeWidth={2.2} />
                     </span>
-                    <span className="min-w-0 truncate text-footnote font-semibold text-fg-2">{t(meta.label)}</span>
+                    <span className="min-w-0 text-footnote leading-tight font-semibold text-pretty text-fg-2">{t(meta.label)}</span>
                     <span className="ml-auto shrink-0 text-footnote text-fg-3 tabular-nums">{conversation.createdAt}</span>
                     <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
                 </div>
@@ -437,8 +437,8 @@ function BuyerMessage({ conversation }: { conversation: ChatCardData }) {
     return (
         <figure className="flex flex-col items-start gap-1.5">
             <blockquote className="line-clamp-3 max-w-[92%] rounded-[18px] rounded-tl-md bg-surface-2 px-3.5 py-2.5 text-callout text-fg">{conversation.preview}</blockquote>
-            <figcaption className="flex min-w-0 max-w-full items-center gap-2 px-1 text-footnote text-fg-3">
-                <span className="min-w-0 truncate font-medium text-fg-2">{conversation.buyerName ?? t('Buyer')}</span>
+            <figcaption className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 px-1 text-footnote text-fg-3">
+                <span className="max-w-full truncate font-medium text-fg-2">{conversation.buyerName ?? t('Buyer')}</span>
                 <ChannelLabel channel={conversation.channel} className="shrink-0" />
                 {conversation.isRisky && <RiskNote />}
                 <HandlerChip conversation={conversation} />
@@ -457,7 +457,7 @@ function SuggestedReply({ text }: { text: string }) {
                 <Sparkles className="size-3.5" aria-hidden="true" />
                 {t('Suggested reply')}
             </span>
-            <p className="line-clamp-4 max-w-[92%] rounded-[18px] rounded-tr-md bg-accent-soft px-3.5 py-2.5 text-callout whitespace-pre-line text-fg">{text}</p>
+            <p data-allow-cut className="line-clamp-4 max-w-[92%] rounded-[18px] rounded-tr-md bg-accent-soft px-3.5 py-2.5 text-callout whitespace-pre-line text-fg">{text}</p>
         </div>
     );
 }

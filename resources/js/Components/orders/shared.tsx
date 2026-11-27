@@ -271,7 +271,7 @@ export function OrderRow({
                     </p>
                     <span className="shrink-0 text-callout font-semibold text-fg tabular-nums md:hidden">{formatGel(order.total, locale)}</span>
                 </div>
-                <p className="truncate text-footnote text-fg-2">
+                <p className="line-clamp-2 text-footnote text-pretty text-fg-2 sm:line-clamp-1">
                     <span className="text-fg-3 tabular-nums">#{order.number} · </span>
                     {order.summary}
                     {order.moreItems > 0 && <span className="text-fg-3"> {t('+:count more', { count: order.moreItems })}</span>}

@@ -76,7 +76,7 @@ export function IntentBadge({ intent, size = 'md' }: { intent: ChatIntent; size?
             <GlossIcon tone={meta.tone} size="sm" active className={size === 'sm' ? 'size-5 [&_svg]:size-4' : undefined}>
                 <meta.icon strokeWidth={2} />
             </GlossIcon>
-            <span className="min-w-0 truncate">{t(meta.label)}</span>
+            <span className="min-w-0 leading-tight text-pretty">{t(meta.label)}</span>
         </span>
     );
 }

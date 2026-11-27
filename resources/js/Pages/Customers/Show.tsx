@@ -1,6 +1,7 @@
 import { Link, router } from "@inertiajs/react";
 import {
     AtSign,
+    Ban,
     ClipboardList,
     MapPin,
     MessageCircle,
@@ -20,6 +21,9 @@ import { EmptyState } from "@/Components/ui/EmptyState";
 import { Group, Row } from "@/Components/ui/Group";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
+import { useForm } from "@inertiajs/react";
+import { useState } from "react";
+import { TextArea } from "@/Components/ui/TextArea";
 import { formatGel } from "@/lib/money";
 import { Avatar, LeadBadge } from "./Index";
 import { ChannelLabel, IntentBadge, type ChatChannel, type ChatIntent } from "@/Components/inbox/shared";
@@ -39,6 +43,8 @@ interface CustomerDetail {
     isRisky: boolean;
     /** Wrote to the shop (saved from a chat) but has not bought yet. */
     isLead: boolean;
+    /** On the shop's blacklist (the AI assistant never answers them); null when not. */
+    blacklist: { reason: string | null; since: string | null; by: string | null } | null;
     sourceChannel: ChatChannel | null;
     lastContact: string | null;
     totalSpent: number | null;
@@ -136,6 +142,8 @@ export default function CustomerShow({
             {/* Desktop: profile on the left, order history on the right. Phones keep one column. */}
             <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <div className="contents lg:flex lg:flex-col lg:gap-7">
+                    {customer.blacklist && <BlacklistedNote customer={customer} canEdit={canEdit} />}
+
                     {customer.isRisky && (
                         <div
                             role="note"
@@ -289,6 +297,8 @@ export default function CustomerShow({
                         )}
                     </Group>
 
+                    {canEdit && !customer.blacklist && <AddToBlacklist customerId={customer.id} />}
+
                     {canDelete && (
                         <Button
                             variant="danger-soft"
@@ -314,8 +324,8 @@ export default function CustomerShow({
                                         href={route("inbox.show", chat.id)}
                                         className="flex flex-col gap-1.5 px-4 py-3 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2"
                                     >
-                                        <span className="flex items-center gap-2">
-                                            <span className="min-w-0 flex-1">
+                                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                            <span className="min-w-[8rem] flex-1">
                                                 <IntentBadge intent={chat.intent} size="sm" />
                                             </span>
                                             {chat.status === "open" && <Badge tone="accent">{t("Needs reply")}</Badge>}
@@ -429,5 +439,94 @@ function ContactButton({
             {icon}
             {label}
         </a>
+    );
+}
+
+/** On the shop's blacklist: why, since when, and the way back. */
+function BlacklistedNote({ customer, canEdit }: { customer: CustomerDetail; canEdit: boolean }) {
+    const t = useT();
+    const [removing, setRemoving] = useState(false);
+    const blacklist = customer.blacklist;
+
+    if (!blacklist) {
+        return null;
+    }
+
+    return (
+        <div role="note" className="flex flex-col gap-3 rounded-2xl bg-danger-soft p-4 sm:flex-row sm:items-center">
+            <Ban className="size-5 shrink-0 text-danger max-sm:hidden" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+                <p className="text-callout font-semibold text-danger">{t("On the blacklist")}</p>
+                <p className="mt-0.5 text-footnote text-pretty text-fg-2">
+                    {blacklist.reason ?? t("The AI assistant does not answer this person. Their chats wait for you in “Blocked from AI”.")}
+                </p>
+                {(blacklist.since || blacklist.by) && (
+                    <p className="mt-1 text-caption text-fg-3">
+                        {[blacklist.since, blacklist.by].filter(Boolean).join(" · ")}
+                    </p>
+                )}
+            </div>
+            {canEdit && (
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={removing}
+                    className="self-start sm:self-center"
+                    onClick={() =>
+                        router.delete(route("customers.blacklist.destroy", customer.id), {
+                            preserveScroll: true,
+                            onStart: () => setRemoving(true),
+                            onFinish: () => setRemoving(false),
+                        })
+                    }
+                >
+                    {t("Remove from blacklist")}
+                </Button>
+            )}
+        </div>
+    );
+}
+
+/** Puts the person on the blacklist, with an optional reason the team will see. */
+function AddToBlacklist({ customerId }: { customerId: number }) {
+    const t = useT();
+    const [open, setOpen] = useState(false);
+    const form = useForm({ reason: "" });
+
+    if (!open) {
+        return (
+            <Button variant="secondary" onClick={() => setOpen(true)} icon={<Ban className="size-4.5" />} className="self-start max-lg:order-last">
+                {t("Add to blacklist")}
+            </Button>
+        );
+    }
+
+    return (
+        <form
+            className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-card max-lg:order-last"
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.post(route("customers.blacklist", customerId), { preserveScroll: true, onSuccess: () => setOpen(false) });
+            }}
+        >
+            <p className="text-callout text-pretty text-fg">{t("The AI assistant will stop answering this person in every chat. You can still reply yourself.")}</p>
+            <TextArea
+                label={t("Reason (optional)")}
+                value={form.data.reason}
+                onChange={(event) => form.setData("reason", event.target.value)}
+                error={form.errors.reason}
+                rows={2}
+                maxLength={300}
+                placeholder={t("e.g. Orders and never picks up")}
+            />
+            <div className="flex flex-wrap gap-2">
+                <Button type="submit" variant="danger" loading={form.processing} icon={<Ban className="size-4.5" />}>
+                    {t("Add to blacklist")}
+                </Button>
+                <Button variant="secondary" onClick={() => setOpen(false)}>
+                    {t("Cancel")}
+                </Button>
+            </div>
+        </form>
     );
 }

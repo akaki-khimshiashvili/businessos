@@ -172,6 +172,8 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/customers/lookup', [CustomerController::class, 'lookup'])->middleware('throttle:120,1')->name('customers.lookup');
             Route::patch('/customers/{customer}/stage', [CustomerController::class, 'updateStage'])->name('customers.stage');
+            Route::post('/customers/{customer}/blacklist', [CustomerController::class, 'blacklist'])->name('customers.blacklist');
+            Route::delete('/customers/{customer}/blacklist', [CustomerController::class, 'removeFromBlacklist'])->name('customers.blacklist.destroy');
             Route::resource('customers', CustomerController::class);
             Route::get('/money', [MoneyController::class, 'index'])->name('money.index');
             Route::get('/money/export', [ExportController::class, 'money'])->middleware('throttle:10,1')->name('money.export');

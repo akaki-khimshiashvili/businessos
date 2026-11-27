@@ -182,7 +182,7 @@ export default function Expenses({
                 />
             ) : (
                 <div className="flex flex-col gap-7">
-                    <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">
                         <SummaryTile
                             tone="steel"
                             icon={<Wallet />}
@@ -546,7 +546,7 @@ export default function Expenses({
                                                         category={item.category}
                                                     />
                                                     <span className="flex min-w-0 flex-1 flex-col">
-                                                        <span className="flex items-center gap-1.5 truncate text-callout text-fg">
+                                                        <span className="flex items-center gap-1.5 text-callout text-pretty text-fg">
                                                             {item.note ??
                                                                 t(
                                                                     CATEGORIES[
@@ -628,7 +628,7 @@ function SummaryTile({
     hintTone?: string;
 }) {
     return (
-        <GlassPanel className="justify-between gap-4 max-sm:gap-3 max-sm:p-4">
+        <GlassPanel className="justify-between gap-4 max-sm:gap-3 max-sm:p-3.5">
             {/* Phones: icon above the label so long Georgian labels get the full tile width. */}
             <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2.5">
                 <GlossIcon tone={tone} size="sm">
@@ -645,7 +645,7 @@ function SummaryTile({
                 {hint && (
                     <p
                         className={cn(
-                            "mt-0.5 text-footnote text-fg-3",
+                            "mt-0.5 text-footnote text-fg-3 max-sm:text-caption",
                             hintTone,
                         )}
                     >

@@ -103,7 +103,7 @@ export default function ShopSettings({ details, presets }: Props) {
                         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent shadow-card">
                             {automatic ? <Sparkles className="size-4.5" aria-hidden="true" /> : <EffectiveIcon className="size-4.5" aria-hidden="true" />}
                         </span>
-                        <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex min-w-[10rem] flex-1 flex-col">
                             <span className="text-callout font-semibold text-fg">{effectiveType === "other" && automatic ? t("Any kind of goods") : typeLabel(effectiveType)}</span>
                             <span className="text-footnote text-fg-3">
                                 {automatic

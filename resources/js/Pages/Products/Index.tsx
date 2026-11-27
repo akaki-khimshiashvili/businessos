@@ -283,8 +283,8 @@ function VariantChip({ label, stock, lowThreshold }: { label: string; stock: num
     const tone = stock <= 0 ? "bg-danger-soft text-danger" : stock <= lowThreshold ? "bg-warning-soft text-warning" : "bg-surface-2 text-fg-2";
 
     return (
-        <span className={cn("inline-flex h-6 items-center gap-1 rounded-lg px-2 text-caption font-semibold", tone)} title={t(":label: :count in stock", { label, count: stock })}>
-            <span className={cn("max-w-28 truncate", stock <= 0 && "line-through decoration-1")}>{label}</span>
+        <span className={cn("inline-flex h-6 max-w-full items-center gap-1 rounded-lg px-2 text-caption font-semibold", tone)} title={t(":label: :count in stock", { label, count: stock })}>
+            <span className={cn("max-w-48 truncate", stock <= 0 && "line-through decoration-1")}>{label}</span>
             <span className="tabular-nums opacity-80">{stock}</span>
         </span>
     );

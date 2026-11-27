@@ -5,6 +5,7 @@ use App\Enums\HandoffReason;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
+use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
@@ -787,4 +788,95 @@ it('does not hand a blocked buyer back to the assistant', function () {
 
     expect(sentToBuyer())->toHaveCount(1)
         ->and(inShop($shop, fn () => $chat->fresh()->section(true)))->toBe('blocked');
+});
+
+/*
+| The customer blacklist: the AI never answers people on it, and buyers blocked from AI replies in a chat join it.
+*/
+
+it('puts a buyer blocked from AI replies in a chat on the customer blacklist', function () {
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/block")->assertRedirect();
+
+    $customer = inShop($shop, fn () => $chat->fresh()->customer);
+    expect($customer)->not->toBeNull()
+        ->and($customer->isBlacklisted())->toBeTrue();
+
+    $this->actingAs($owner)->get('/customers?blacklisted=1')->assertInertia(fn (Assert $page) => $page
+        ->where('blacklistCount', 1)
+        ->where('customers.data.0.id', $customer->id)
+        ->where('customers.data.0.isBlacklisted', true));
+
+    // Unblocking the chat takes them off the blacklist.
+    $this->actingAs($owner)->delete("/inbox/{$chat->id}/block")->assertRedirect();
+
+    expect(inShop($shop, fn () => $customer->fresh()->isBlacklisted()))->toBeFalse();
+});
+
+it('stops the AI answering a customer the owner blacklists, also in their later chats, until removed', function () {
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $customer = inShop($shop, fn () => $chat->fresh()->customer);
+
+    $this->actingAs($owner)->post("/customers/{$customer->id}/blacklist", ['reason' => 'არ იღებს შეკვეთებს'])->assertRedirect();
+
+    expect(inShop($shop, fn () => $chat->fresh()->isBlockedFromAi()))->toBeTrue();
+
+    // The chat is finished; the same person writes again later: still no AI.
+    $this->actingAs($owner)->patch("/inbox/{$chat->id}", ['status' => 'done'])->assertRedirect();
+    $this->travel(2)->hours();
+    buyerWrites($connection, 'M ზომა გაქვთ?');
+
+    expect(sentToBuyer())->toHaveCount(1);
+
+    $this->actingAs($owner)->get("/customers/{$customer->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('customer.blacklist.reason', 'არ იღებს შეკვეთებს'));
+
+    $this->actingAs($owner)->delete("/customers/{$customer->id}/blacklist")->assertRedirect();
+    $this->actingAs($owner)->patch("/inbox/{$chat->id}", ['status' => 'done'])->assertRedirect();
+    $this->travel(2)->hours();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(sentToBuyer())->toHaveCount(2);
+});
+
+it('blocks a new chat as soon as it is recognised as a blacklisted customer', function () {
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+    $customer = inShop($shop, fn () => Customer::factory()->create(['shop_id' => $shop->id, 'name' => 'Nino', 'instagram_handle' => 'nino.b_92']));
+    inShop($shop, fn () => $customer->blacklist($owner));
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect(sentToBuyer())->toBe([])
+        ->and($chat->customer_id)->toBe($customer->id)
+        ->and($chat->isBlockedFromAi())->toBeTrue();
+    Notification::assertNotSentTo($owner, NewChatNotification::class);
+});
+
+it('warns about a blacklisted customer in the order form', function () {
+    [$owner, $shop] = ownerWithShop();
+    $customer = inShop($shop, fn () => Customer::factory()->create(['shop_id' => $shop->id]));
+    inShop($shop, fn () => $customer->blacklist($owner, 'ყალბი შეკვეთები'));
+
+    $this->actingAs($owner)->get("/orders/new?customer={$customer->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('draft.customer.isBlacklisted', true)
+        ->where('draft.customer.blacklistReason', 'ყალბი შეკვეთები'));
+});
+
+it('lets only the team members who can edit customers change the blacklist', function () {
+    [, $shop] = ownerWithShop();
+    $customer = inShop($shop, fn () => Customer::factory()->create(['shop_id' => $shop->id]));
+    [$otherOwner] = ownerWithShop();
+
+    $this->actingAs($otherOwner)->post("/customers/{$customer->id}/blacklist")->assertNotFound();
 });

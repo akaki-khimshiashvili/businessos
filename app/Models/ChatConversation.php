@@ -168,11 +168,30 @@ class ChatConversation extends Model
      * The owner blocks the buyer from AI replies: the assistant never answers them again (until unblocked), and their
      * chat waits quietly in "Blocked from AI" for a person.
      */
-    public function blockFromAi(User $by): void
+    public function blockFromAi(?User $by): void
     {
         $this->ai_blocked_at = now();
-        $this->ai_blocked_by = $by->id;
+        $this->ai_blocked_by = $by?->id;
         $this->handler = self::HANDLER_PERSON;
+    }
+
+    /**
+     * A chat from someone on the shop's blacklist is blocked from AI replies too (for a new chat, once the buyer is
+     * recognised as that customer).
+     */
+    public function followCustomerBlacklist(): void
+    {
+        if ($this->isBlockedFromAi() || $this->customer_id === null || ! $this->isImported()) {
+            return;
+        }
+
+        $customer = Customer::query()->find($this->customer_id);
+
+        if ($customer?->isBlacklisted() === true) {
+            $this->ai_blocked_at = now();
+            $this->ai_blocked_by = $customer->blacklisted_by;
+            $this->handler = self::HANDLER_PERSON;
+        }
     }
 
     public function unblockFromAi(): void

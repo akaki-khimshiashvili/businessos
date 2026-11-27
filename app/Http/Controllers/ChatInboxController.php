@@ -258,19 +258,28 @@ class ChatInboxController extends Controller
 
     /**
      * Blocks the buyer from AI replies (someone wasting the shop's AI chats): only people answer them from now on.
+     * The buyer goes on the shop's blacklist (Customers), saved as a customer first if they were not yet, so every
+     * chat of theirs stays blocked and the team sees them there.
      */
-    public function block(Request $request, ChatConversation $conversation): RedirectResponse
+    public function block(Request $request, ChatConversation $conversation, LeadCapture $leads): RedirectResponse
     {
         Gate::authorize('update', $conversation);
         abort_unless($conversation->isImported(), 404);
 
         if (! $conversation->isBlockedFromAi()) {
             $conversation->blockFromAi($request->user());
+
+            if ($conversation->customer_id === null) {
+                $extracted = $conversation->extracted;
+                $conversation->customer_id = $leads->capture($conversation->channel, $conversation->buyer_name, $extracted['phone'], $extracted['city'], $extracted['address'], force: true)?->id;
+            }
+
             $conversation->save();
+            $conversation->customer?->blacklist($request->user(), __('Blocked from AI replies in a chat'));
             ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
         }
 
-        Inertia::flash('success', __('Blocked from AI replies. The chat waits for you in “Blocked from AI”.'));
+        Inertia::flash('success', __('Blocked from AI replies and added to the blacklist (Customers). The chat waits for you in “Blocked from AI”.'));
 
         return back();
     }
@@ -321,6 +330,8 @@ class ChatInboxController extends Controller
         if ($conversation->isBlockedFromAi()) {
             $conversation->unblockFromAi();
             $conversation->save();
+            // Off the blacklist too (which also unblocks their other chats).
+            $conversation->customer?->removeFromBlacklist();
             ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
         }
 

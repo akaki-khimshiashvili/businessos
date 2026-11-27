@@ -480,11 +480,11 @@ function StatTile({
 }) {
     return (
         <GlassPanel className="justify-between gap-4">
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-col items-start gap-2 min-[420px]:flex-row min-[420px]:items-center min-[420px]:gap-2.5">
                 <GlossIcon tone={tone} size="sm">
                     {icon}
                 </GlossIcon>
-                <h2 className="line-clamp-2 min-w-0 text-footnote leading-snug font-semibold text-fg-2">
+                <h2 className="min-w-0 text-footnote leading-snug font-semibold text-pretty text-fg-2">
                     {label}
                 </h2>
             </div>
