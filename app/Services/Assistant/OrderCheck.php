@@ -5,6 +5,7 @@ namespace App\Services\Assistant;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
+use App\Services\Catalog\PromotionPricer;
 use Illuminate\Support\Collection;
 
 /**
@@ -15,6 +16,8 @@ use Illuminate\Support\Collection;
  */
 class OrderCheck
 {
+    public function __construct(private PromotionPricer $pricer) {}
+
     /**
      * @param  array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}  $order
      * @param  list<string>  $unmatched  Product names the assistant used that are not in the catalog
@@ -55,45 +58,23 @@ class OrderCheck
         $said = self::amounts((string) $reply);
 
         if ($total !== null && $said !== [] && ! in_array($total, $said, true)) {
-            $issues[] = sprintf('The reply gives the buyer a total that is not right: the items plus delivery come to %s ₾.', self::lari($total));
+            $issues[] = sprintf('The reply gives the buyer a total that is not right: the items with the running sales, plus delivery, come to %s ₾.', self::lari($total));
         }
 
         return $issues;
     }
 
     /**
-     * What the buyer pays, in tetri: the items at their catalog prices, plus the delivery fee for a courier delivery.
-     * Null when it cannot be known (an unknown product, or courier delivery without a set fee).
+     * What the buyer pays, in tetri: the items with the running sales (see PromotionPricer), plus the delivery fee for a
+     * courier delivery unless a sale makes it free. Null when it cannot be known (an unknown product, or courier
+     * delivery without a set fee).
      *
      * @param  array{items: list<array{productId: int, quantity: int}>, delivery: string|null}  $order
      * @param  Collection<int, Product>|null  $products
      */
     public function total(array $order, Shop $shop, ?Collection $products = null): ?int
     {
-        $products ??= $this->products($order);
-        $sum = 0;
-
-        foreach ($order['items'] as $item) {
-            $product = $products->get($item['productId']);
-
-            if ($product === null) {
-                return null;
-            }
-
-            $sum += $product->sell_price * $item['quantity'];
-        }
-
-        if ($order['delivery'] === 'courier') {
-            $fee = $shop->settings['delivery_fee'] ?? null;
-
-            if (! is_numeric($fee)) {
-                return null;
-            }
-
-            $sum += (int) $fee;
-        }
-
-        return $sum;
+        return $this->pricer->quote($order['items'], $shop, $products ?? $this->products($order), $order['delivery'] === 'courier' ? 'courier' : null)['total'];
     }
 
     /**

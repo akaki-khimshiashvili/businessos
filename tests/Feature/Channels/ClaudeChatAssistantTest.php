@@ -2,12 +2,14 @@
 
 use Anthropic\Client;
 use App\Enums\HandoffReason;
+use App\Enums\PromotionType;
 use App\Jobs\AnswerChatAutomatically;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Promotion;
 use App\Models\Shop;
 use App\Notifications\ChatHandoffNotification;
 use App\Services\Assistant\OrderCheck;
@@ -602,4 +604,22 @@ it('shows Claude what the owner wrote first when the buyer answers it', function
         'role' => 'user',
         'content' => '[before this, the shop wrote to the buyer: "შავი საღამოს კაბა ისევ შემოვიდა!"] რა ღირს?',
     ]);
+});
+
+it('tells Claude the running sales and the sale prices, so it never quotes the old price', function () {
+    [$shop, $connection] = shopForClaude();
+    $dress = inShop($shop, fn () => Product::query()->where('name', 'შავი საღამოს კაბა')->sole());
+    inShop($shop, function () use ($shop, $dress): void {
+        $sale = Promotion::factory()->ofType(PromotionType::Percent, ['percent' => 25])
+            ->create(['shop_id' => $shop->id, 'name' => 'შავი პარასკევი', 'all_products' => false, 'ends_on' => now()->addDays(3)->toDateString()]);
+        $sale->products()->sync([$dress->id]);
+    });
+    $requests = claudeAnswers([['reply' => 'შავი საღამოს კაბა ახლა 90 ₾ ღირს.', 'handoff' => 'none', 'order' => null]]);
+
+    buyerSends($connection, 'შავი კაბა რა ღირს?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('- შავი საღამოს კაბა: 90 ₾ (on sale "შავი პარასკევი", regular price 120 ₾)')
+        ->toContain('Sales running now')
+        ->toContain('"შავი პარასკევი": 25% off each item. On: შავი საღამოს კაბა.');
 });

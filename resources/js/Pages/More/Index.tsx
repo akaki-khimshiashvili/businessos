@@ -1,5 +1,5 @@
 import { usePage } from "@inertiajs/react";
-import { FileText, Gauge, LifeBuoy, LogOut, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
+import { BadgePercent, FileText, Gauge, LifeBuoy, LogOut, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
 import { PageHeader } from "@/Components/PageHeader";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { Group, Row } from "@/Components/ui/Group";
@@ -35,6 +35,16 @@ export default function MoreIndex() {
                     </div>
                 </div>
 
+
+                <Group>
+                    <Row
+                        icon={<BadgePercent />}
+                        iconTint="bg-[#e0457b]"
+                        label={t("Promotions")}
+                        detail={t("Discounts, 1+1 and other deals the AI assistant tells buyers about")}
+                        href={route("sales.index")}
+                    />
+                </Group>
 
                 {(can.manageShop || can.manageTeam) && (
                     <Group title={t("Shop")}>

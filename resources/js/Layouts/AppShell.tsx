@@ -1,5 +1,6 @@
 import { Link, usePage } from "@inertiajs/react";
 import {
+    BadgePercent,
     ClipboardList,
     Ellipsis,
     MessagesSquare,
@@ -69,6 +70,15 @@ function useNavItems(): NavItem[] {
             tone: "amber",
         },
         {
+            key: "sales",
+            label: t("Promotions"),
+            href: route("sales.index"),
+            icon: BadgePercent,
+            active: is("sales.*"),
+            desktopOnly: true,
+            tone: "rose",
+        },
+        {
             key: "customers",
             label: t("Customers"),
             href: route("customers.index"),
@@ -103,6 +113,7 @@ function useNavItems(): NavItem[] {
                 "more",
                 "inbox.*",
                 "customers.*",
+                "sales.*",
                 "team.*",
                 "settings.*",
                 "account",

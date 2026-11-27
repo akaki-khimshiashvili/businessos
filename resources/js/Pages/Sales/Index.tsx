@@ -1,0 +1,172 @@
+import { Link, router } from '@inertiajs/react';
+import { BadgePercent, CalendarClock, ChevronRight, Pause, Play, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { PageHeader } from '@/Components/PageHeader';
+import { DescribeSale, saleType, type PromotionType } from '@/Components/sales/shared';
+import { LinkButton } from '@/Components/ui/Button';
+import { EmptyState } from '@/Components/ui/EmptyState';
+import { GlossIcon } from '@/Components/ui/Glass';
+import { cn } from '@/lib/cn';
+import { useT } from '@/lib/i18n';
+
+type SaleState = 'running' | 'scheduled' | 'paused' | 'ended';
+
+interface Sale {
+    id: number;
+    name: string;
+    type: PromotionType;
+    typeLabel: string;
+    /** The headline: "−20%", "1+1", "3 for 100 ₾". */
+    rule: string;
+    state: SaleState;
+    startsOn: string | null;
+    endsOn: string | null;
+    daysLeft: number | null;
+    allProducts: boolean;
+    productCount: number;
+    productNames: string[];
+    note: string | null;
+}
+
+interface Props {
+    promotions: Sale[];
+    counts: Record<SaleState, number>;
+    canManage: boolean;
+}
+
+const STATE_STYLE: Record<SaleState, { label: string; className: string }> = {
+    running: { label: 'Running', className: 'bg-success-soft text-success' },
+    scheduled: { label: 'Starts later', className: 'bg-accent-soft text-accent' },
+    paused: { label: 'Paused', className: 'bg-surface-2 text-fg-2' },
+    ended: { label: 'Ended', className: 'bg-surface-2 text-fg-3' },
+};
+
+export default function SalesIndex({ promotions, counts, canManage }: Props) {
+    const t = useT();
+    const running = promotions.filter((sale) => sale.state === 'running');
+    const others = promotions.filter((sale) => sale.state !== 'running');
+
+    return (
+        <>
+            <PageHeader
+                title={t('Promotions')}
+                subtitle={counts.running > 0 ? t(':count running now. The AI assistant quotes these prices.', { count: counts.running }) : t('No sale is running. The AI assistant quotes regular prices.')}
+                actions={
+                    canManage && (
+                        <LinkButton href={route('sales.create')} icon={<Plus className="size-4.5" />}>
+                            {t('New sale')}
+                        </LinkButton>
+                    )
+                }
+            />
+
+            <div className="flex flex-col gap-6">
+                {canManage && <DescribeSale />}
+
+                {promotions.length === 0 ? (
+                    <EmptyState
+                        icon={<BadgePercent />}
+                        title={t('No sales yet')}
+                        description={t('Create a sale (−20%, 1+1, 3 for 100 ₾, free delivery…) and the AI assistant will tell buyers the new prices and count them in every total.')}
+                    />
+                ) : (
+                    <>
+                        {running.length > 0 && <SaleGroup title={t('Running now')} sales={running} canManage={canManage} />}
+                        {others.length > 0 && <SaleGroup title={t('Other sales')} sales={others} canManage={canManage} />}
+                    </>
+                )}
+            </div>
+        </>
+    );
+}
+
+function SaleGroup({ title, sales, canManage }: { title: string; sales: Sale[]; canManage: boolean }) {
+    return (
+        <section className="flex flex-col gap-3">
+            <h2 className="text-headline text-fg">{title}</h2>
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                {sales.map((sale) => (
+                    <li key={sale.id}>
+                        <SaleCard sale={sale} canManage={canManage} />
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
+function SaleCard({ sale, canManage }: { sale: Sale; canManage: boolean }) {
+    const t = useT();
+    const meta = saleType(sale.type);
+    const state = STATE_STYLE[sale.state];
+    const [toggling, setToggling] = useState(false);
+    const inactive = sale.state === 'paused' || sale.state === 'ended';
+
+    const products = sale.allProducts
+        ? t('All products')
+        : sale.productNames.join(', ') + (sale.productCount > sale.productNames.length ? ' ' + t('and :count more', { count: sale.productCount - sale.productNames.length }) : '');
+
+    const dates =
+        sale.startsOn && sale.endsOn
+            ? t(':from – :to', { from: sale.startsOn, to: sale.endsOn })
+            : sale.endsOn
+              ? t('Until :date', { date: sale.endsOn })
+              : sale.startsOn
+                ? t('From :date', { date: sale.startsOn })
+                : t('No end date');
+
+    const body = (
+        <>
+            <div className="flex items-start gap-3">
+                <GlossIcon tone={meta.tone} size="md">
+                    <meta.icon />
+                </GlossIcon>
+                <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className={cn('rounded-full px-2 py-0.5 text-caption font-semibold', state.className)}>{t(state.label)}</span>
+                        <span className="text-footnote text-fg-3">{sale.typeLabel}</span>
+                    </div>
+                    <h3 className="mt-1 truncate text-headline text-fg">{sale.name}</h3>
+                </div>
+                <span className={cn('shrink-0 text-title text-fg tabular-nums', inactive && 'text-fg-3')}>{sale.rule}</span>
+            </div>
+            <p className="line-clamp-2 text-footnote text-fg-2">{products}</p>
+            <p className="flex items-center gap-1.5 text-footnote text-fg-3">
+                <CalendarClock className="size-3.5" aria-hidden="true" />
+                {dates}
+                {sale.daysLeft !== null && sale.daysLeft <= 3 && (
+                    <span className="font-semibold text-warning">· {sale.daysLeft === 0 ? t('last day') : t(':count days left', { count: sale.daysLeft })}</span>
+                )}
+            </p>
+        </>
+    );
+
+    return (
+        <div className={cn('flex h-full flex-col gap-3 rounded-3xl bg-surface p-5 shadow-card', inactive && 'opacity-80')}>
+            {canManage ? (
+                <Link href={route('sales.edit', sale.id)} className="pressable flex flex-col gap-3 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                    {body}
+                </Link>
+            ) : (
+                body
+            )}
+            {canManage && sale.state !== 'ended' && (
+                <div className="mt-auto flex items-center justify-between gap-2 border-t border-separator pt-3">
+                    <button
+                        type="button"
+                        disabled={toggling}
+                        onClick={() => router.patch(route('sales.toggle', sale.id), {}, { preserveScroll: true, onStart: () => setToggling(true), onFinish: () => setToggling(false) })}
+                        className="pressable inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-footnote font-semibold text-fg-2 hover:bg-fg/5 disabled:opacity-50"
+                    >
+                        {sale.state === 'paused' ? <Play className="size-4" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}
+                        {sale.state === 'paused' ? t('Turn on') : t('Pause')}
+                    </button>
+                    <Link href={route('sales.edit', sale.id)} className="inline-flex items-center gap-1 text-footnote font-semibold text-accent">
+                        {t('Edit')}
+                        <ChevronRight className="size-4" aria-hidden="true" />
+                    </Link>
+                </div>
+            )}
+        </div>
+    );
+}

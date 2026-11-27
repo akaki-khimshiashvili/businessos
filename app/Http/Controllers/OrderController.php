@@ -16,6 +16,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Catalog\PromotionPricer;
 use App\Services\Chat\SampleChats;
 use App\Services\Orders\OrderListFilters;
 use App\Services\Orders\OrderPresenter;
@@ -38,7 +39,7 @@ class OrderController extends Controller
 {
     public const PER_PAGE = 20;
 
-    public function __construct(private CurrentShop $currentShop, private OrderPresenter $presenter) {}
+    public function __construct(private CurrentShop $currentShop, private OrderPresenter $presenter, private PromotionPricer $pricer) {}
 
     public function index(Request $request): Response
     {
@@ -211,7 +212,9 @@ class OrderController extends Controller
                     'id' => $product->id,
                     'name' => $product->name,
                     'sku' => $product->sku,
-                    'price' => $product->sell_price,
+                    // The price now: a running sale lowers it (multi-buy deals are worked out on orders from chats).
+                    'price' => $this->pricer->unitPrice($product),
+                    'regularPrice' => $product->sell_price,
                     'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
                         'id' => $variant->id,
                         'size' => $variant->size,
@@ -276,7 +279,7 @@ class OrderController extends Controller
                 'variantId' => $matching->count() === 1 ? $matching->first()?->id : ($product->variants->count() === 1 ? $product->variants->first()?->id : null),
                 'name' => $product->name,
                 'qty' => max(1, $item['quantity']),
-                'unitPrice' => Money::toInput($product->sell_price),
+                'unitPrice' => Money::toInput($this->pricer->unitPrice($product)),
             ];
         }
 
@@ -284,6 +287,8 @@ class OrderController extends Controller
         $draft = $this->blankDraft($customer);
         // Collected in person: no courier, no delivery fee (every courier delivery pays it), no address.
         $pickup = ($extracted['delivery'] ?? null) === 'pickup';
+        $sales = $this->salesForDraft($extracted['items'], $pickup);
+        $items = [...$items, ...$sales['gifts']];
 
         return [
             ...$draft,
@@ -301,7 +306,39 @@ class OrderController extends Controller
             'paymentType' => PaymentType::tryFrom((string) ($extracted['payment'] ?? ''))->value ?? $draft['paymentType'],
             'city' => $pickup ? '' : ($extracted['city'] ?? $customer->city ?? ''),
             'address' => $pickup ? '' : ($extracted['address'] ?? $customer->address ?? ''),
-            ...($pickup ? ['courier' => null, 'deliveryFee' => '0', 'note' => __('The buyer collects it in person.')] : []),
+            'discount' => $sales['discount'],
+            ...($sales['freeDelivery'] ? ['deliveryFee' => '0'] : []),
+            'note' => $sales['note'],
+            ...($pickup ? ['courier' => null, 'deliveryFee' => '0', 'note' => trim(__('The buyer collects it in person.').'
+'.$sales['note'])] : []),
+        ];
+    }
+
+    /**
+     * What the running sales do to an order from a chat (item prices are already sale prices): the multi-buy and order
+     * discount, free delivery, free gifts as extra items, and a note naming the sales.
+     *
+     * @param  list<array{productId: int|null, quantity: int}>  $chatItems
+     * @return array{discount: string, freeDelivery: bool, gifts: list<array<string, mixed>>, note: string}
+     */
+    private function salesForDraft(array $chatItems, bool $pickup): array
+    {
+        $shop = $this->currentShop->get() ?? abort(404);
+        $quote = $this->pricer->quote(array_map(fn (array $item): array => ['productId' => $item['productId'], 'quantity' => max(1, $item['quantity'])], $chatItems), $shop, delivery: $pickup ? 'pickup' : 'courier');
+
+        $gifts = array_map(fn (Product $gift): array => [
+            'productId' => $gift->id,
+            'variantId' => $gift->variants()->count() === 1 ? $gift->variants()->value('id') : null,
+            'name' => $gift->name,
+            'qty' => 1,
+            'unitPrice' => '0',
+        ], $quote['gifts']);
+
+        return [
+            'discount' => $quote['discount'] > 0 ? Money::toInput($quote['discount']) : '',
+            'freeDelivery' => ! $pickup && $quote['deliveryFee'] === 0,
+            'gifts' => $gifts,
+            'note' => $quote['deals'] === [] ? '' : __('Sales: :names', ['names' => implode(', ', $quote['deals'])]),
         ];
     }
 

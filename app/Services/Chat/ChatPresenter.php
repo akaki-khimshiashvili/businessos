@@ -7,6 +7,7 @@ use App\Enums\ChatStatus;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Catalog\PromotionPricer;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
@@ -35,7 +36,7 @@ class ChatPresenter
         'comment' => 'Commented on your post',
     ];
 
-    public function __construct(private CurrentShop $currentShop) {}
+    public function __construct(private CurrentShop $currentShop, private PromotionPricer $pricer) {}
 
     /**
      * Clothes and shoes are bought by fit, so replies talk about sizes and body measurements.
@@ -344,7 +345,8 @@ class ChatPresenter
             return [
                 ...$item,
                 'name' => $product->name,
-                'price' => $product->sell_price,
+                // What the buyer pays now (a running sale lowers it).
+                'price' => $this->pricer->unitPrice($product),
                 'stock' => $stock,
                 'available' => $available,
                 'sizesInStock' => $sizesInStock,

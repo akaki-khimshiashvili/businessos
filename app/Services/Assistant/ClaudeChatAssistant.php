@@ -12,6 +12,7 @@ use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Catalog\PromotionPricer;
 use App\Services\Health\Alerter;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
@@ -61,6 +62,7 @@ class ClaudeChatAssistant implements ChatAssistant
         private RuleBasedChatAssistant $fallback,
         private CurrentShop $currentShop,
         private OrderCheck $check,
+        private PromotionPricer $pricer,
     ) {}
 
     public function decide(ChatConversation $conversation): AssistantDecision
@@ -428,13 +430,15 @@ class ClaudeChatAssistant implements ChatAssistant
             You correct the last answer of the direct-message assistant of "{$shop->name}", a small online shop in Georgia. Reply with the corrected answer as JSON: "reply" (the message to the buyer), "handoff" and "order".
             - "handoff": "order_ready" only when the item with its options, the phone, how they get it (the address for courier delivery) and the way to pay are all known and possible; "none" when you still need something from the buyer or must tell them something is not possible.
             - "order": items by their names exactly as in the catalog ("product"), their {$firstOption} ("size"), {$secondOption} ("color") and quantity; phone, city, address, "delivery" and "payment" as the buyer gave them.
-            - The total is the items at catalog prices plus the courier delivery fee (none when collected in person). Never confirm the order (a person does), never invent anything.
+            - The total is the items at their catalog prices (sale prices where given) with the running sales below, plus the courier delivery fee unless a sale makes delivery free (none when collected in person). Never confirm the order (a person does), never invent anything.
             - Reply in short, friendly plain text, in the language asked for; do not say a team member will follow up.
 
             {$this->deliveryLines($shop, $deliveryFee)}
 
             Payment ("payment" value in brackets):
             {$this->paymentLines($shop)}
+
+            {$this->salesSection()}
 
             Catalog (the products that matter here):
             {$this->catalog($firstOption, $secondOption, $products)}
@@ -678,6 +682,8 @@ class ClaudeChatAssistant implements ChatAssistant
             Payment (the only ways this shop accepts; "payment" value in brackets):
             {$this->paymentLines($shop)}
 
+            {$this->salesSection()}
+
             {$this->catalogSection($firstOption, $secondOption, $products)}
             PROMPT;
     }
@@ -772,7 +778,7 @@ class ClaudeChatAssistant implements ChatAssistant
         $index = $this->catalogProducts()->sortBy('name')->map(function (Product $product): string {
             $soldOut = $product->variants->isNotEmpty() && $product->variants->every(fn ($variant): bool => $variant->stock_qty <= 0);
 
-            return "- {$product->name}: ".Money::format($product->sell_price, 'en').($soldOut ? ' (sold out)' : '');
+            return "- {$product->name}: ".$this->priceText($product).($soldOut ? ' (sold out)' : '');
         })->implode("\n");
 
         return <<<CATALOG
@@ -781,6 +787,39 @@ class ClaudeChatAssistant implements ChatAssistant
 
             Each {$firstOption}, {$secondOption} and whether it is in stock is given only for some products, under "Details" after the chat. Never say anything about a product's {$firstOption}, {$secondOption} or stock unless it is under "Details". When the buyer asks about a product that is only in the index, put its name exactly as in the index in "lookup", leave "reply" empty and use "none": you will then get its details and answer. Otherwise "lookup" is empty.
             CATALOG;
+    }
+
+    /**
+     * A product's price now: the sale price with the old one for reference while a sale lowers it.
+     */
+    private function priceText(Product $product): string
+    {
+        $sale = $this->pricer->itemPromotion($product);
+
+        return $sale === null
+            ? Money::format($product->sell_price, 'en')
+            : Money::format($sale['price'], 'en').' (on sale "'.$sale['promotion']->name.'", regular price '.Money::format($product->sell_price, 'en').')';
+    }
+
+    /**
+     * The sales running now, and how to talk about them. Part of the cached instructions: they change only when the
+     * owner changes a sale.
+     */
+    private function salesSection(): string
+    {
+        $sales = $this->pricer->describeForAssistant();
+
+        if ($sales === null) {
+            return 'Sales: none are running now. Never offer a discount.';
+        }
+
+        return <<<SALES
+            Sales running now (the owner set these; they are the only discounts that exist):
+            {$sales}
+            - Always quote the price buyers pay now: the sale price, never the old one as if it were current. You may mention the regular price next to it ("95 ₾ instead of 119 ₾").
+            - When a buyer asks about a product on sale, or about discounts, tell them about the sale that fits and until when it lasts. Mention multi-buy deals (like 1+1) when they help the buyer, without pushing.
+            - Totals include every sale the order qualifies for; with a multi-buy deal, say which items are discounted.
+            SALES;
     }
 
     private function catalog(string $firstOption, string $secondOption, ?\Illuminate\Support\Collection $products = null): string
@@ -792,7 +831,7 @@ class ClaudeChatAssistant implements ChatAssistant
         }
 
         // Cheapest first, so "what is your cheapest…" is read off the top instead of searched for.
-        return $products->sortBy([['sell_price', 'asc'], ['name', 'asc']])->map(function (Product $product) use ($firstOption, $secondOption): string {
+        return $products->sortBy([fn (Product $a, Product $b): int => $this->pricer->unitPrice($a) <=> $this->pricer->unitPrice($b), ['name', 'asc']])->map(function (Product $product) use ($firstOption, $secondOption): string {
             $variants = $product->variants->map(function ($variant) use ($firstOption, $secondOption): string {
                 $options = array_filter([
                     $variant->size !== null ? "{$firstOption} {$variant->size}" : null,
@@ -803,7 +842,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 return $options === [] ? $availability : implode(', ', $options).": {$availability}";
             });
 
-            return "- {$product->name}: ".Money::format($product->sell_price, 'en').' — '.$variants->implode('; ');
+            return "- {$product->name}: ".$this->priceText($product).' — '.$variants->implode('; ');
         })->implode("\n");
     }
 

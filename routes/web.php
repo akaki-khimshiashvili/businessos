@@ -31,6 +31,7 @@ use App\Http\Controllers\PlanController;
 use App\Http\Controllers\PreferencesController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImportController;
+use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\ShopSettingsController;
 use App\Http\Controllers\SupportRequestController;
 use App\Http\Controllers\TeamController;
@@ -159,6 +160,15 @@ Route::middleware('auth')->group(function (): void {
             Route::delete('/products/import/{import}', [ProductImportController::class, 'destroy'])->name('products.import.destroy');
             Route::get('/products/{product}/image', [ProductController::class, 'image'])->middleware('signed')->name('products.image');
             Route::resource('products', ProductController::class)->except('show');
+
+            Route::get('/sales', [PromotionController::class, 'index'])->name('sales.index');
+            Route::get('/sales/new', [PromotionController::class, 'create'])->name('sales.create');
+            Route::post('/sales/draft', [PromotionController::class, 'draft'])->middleware('throttle:20,1')->name('sales.draft');
+            Route::post('/sales', [PromotionController::class, 'store'])->name('sales.store');
+            Route::get('/sales/{promotion}/edit', [PromotionController::class, 'edit'])->name('sales.edit');
+            Route::put('/sales/{promotion}', [PromotionController::class, 'update'])->name('sales.update');
+            Route::patch('/sales/{promotion}/active', [PromotionController::class, 'toggle'])->name('sales.toggle');
+            Route::delete('/sales/{promotion}', [PromotionController::class, 'destroy'])->name('sales.destroy');
 
             Route::get('/customers/lookup', [CustomerController::class, 'lookup'])->middleware('throttle:120,1')->name('customers.lookup');
             Route::patch('/customers/{customer}/stage', [CustomerController::class, 'updateStage'])->name('customers.stage');
