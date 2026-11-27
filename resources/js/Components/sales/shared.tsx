@@ -1,8 +1,8 @@
 import { useForm } from '@inertiajs/react';
-import { BadgePercent, Gift, Layers, Package, Percent, Sparkles, Tag, Truck, Wand2, type LucideIcon } from 'lucide-react';
+import { ArrowUp, BadgePercent, Gift, Layers, Package, Percent, Sparkles, Tag, Truck, Wand2, type LucideIcon } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { Button } from '@/Components/ui/Button';
 import { GlossIcon, type GlossTone } from '@/Components/ui/Glass';
+import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 
@@ -24,30 +24,39 @@ export function saleType(type: PromotionType) {
     return SALE_TYPES.find((entry) => entry.value === type) ?? SALE_TYPES[0];
 }
 
+/** Ready-made descriptions the owner can tap to start from. */
+const SUGGESTIONS = ['1+1 on all dresses until Sunday', '−20% on jeans this weekend', 'Any 2 items for 150 ₾', 'Free delivery from 150 ₾'];
+
 /**
  * The owner writes the sale in their own words; the AI fills in the form (nothing is saved until they check it and save).
+ * A chat-style composer: the send button sits in the field, and a few examples can be tapped to start from.
  */
-export function DescribeSale({ initialText = '', compact = false }: { initialText?: string; compact?: boolean }) {
+export function DescribeSale({ initialText = '', compact = false, className }: { initialText?: string; compact?: boolean; className?: string }) {
     const t = useT();
     const form = useForm({ text: initialText });
+    const canSend = form.data.text.trim().length >= 3 && !form.processing;
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.post(route('sales.draft'), { preserveScroll: true });
+
+        if (canSend) {
+            form.post(route('sales.draft'), { preserveScroll: true });
+        }
     };
 
     return (
-        <form onSubmit={submit} className={cn('flex flex-col gap-3 rounded-3xl bg-accent-soft/60 p-4 shadow-[inset_0_0_0_1px_var(--line)] sm:p-5', compact && 'gap-2.5')}>
-            <div className="flex items-center gap-3">
-                <GlossIcon tone="blue" size="sm">
+        <form onSubmit={submit} className={cn('flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6', className)}>
+            <div className="flex items-start gap-3">
+                <GlossIcon tone="blue" size="md">
                     <Wand2 />
                 </GlossIcon>
                 <div className="min-w-0">
                     <h2 className="text-headline text-fg">{t('Tell the AI about your sale')}</h2>
-                    {!compact && <p className="text-footnote text-fg-2">{t('Write it like a post: what is on sale, the deal, and until when. The form fills in for you to check.')}</p>}
+                    {!compact && <p className="mt-0.5 max-w-prose text-footnote text-fg-2">{t('Write it like a post: what is on sale, the deal, and until when. The form fills in for you to check.')}</p>}
                 </div>
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+
+            <div className="relative rounded-2xl bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)] transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_2px_var(--accent)]">
                 <label className="sr-only" htmlFor="describe-sale">
                     {t('Describe the sale')}
                 </label>
@@ -56,20 +65,43 @@ export function DescribeSale({ initialText = '', compact = false }: { initialTex
                     value={form.data.text}
                     onChange={(event) => form.setData('text', event.target.value)}
                     onKeyDown={(event) => {
-                        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                        if (event.key === 'Enter' && !event.shiftKey) {
                             submit(event);
                         }
                     }}
-                    rows={2}
+                    rows={compact ? 2 : 3}
                     maxLength={1000}
                     placeholder={t('e.g. 1+1 on all dresses until Sunday, free delivery from 150 ₾')}
-                    className="min-h-12 flex-1 resize-none rounded-2xl bg-surface px-4 py-3 text-body text-fg shadow-[inset_0_0_0_1px_var(--line)] outline-none placeholder:text-fg-3 focus:shadow-[inset_0_0_0_2px_var(--accent)]"
+                    className="block w-full resize-none bg-transparent px-4 pt-3.5 pr-16 pb-3.5 text-body text-fg outline-none placeholder:text-fg-3"
                 />
-                <Button type="submit" loading={form.processing} disabled={form.data.text.trim().length < 3} icon={<Sparkles className="size-4" />}>
-                    {t('Fill in the sale')}
-                </Button>
+                <button
+                    type="submit"
+                    disabled={!canSend}
+                    aria-label={t('Fill in the sale')}
+                    title={t('Fill in the sale')}
+                    className="pressable absolute right-2.5 bottom-2.5 flex size-10 items-center justify-center rounded-full bg-accent text-accent-fg shadow-[0_6px_16px_-8px_var(--accent)] transition-opacity duration-150 disabled:opacity-35"
+                >
+                    {form.processing ? <Spinner className="size-4.5" /> : <ArrowUp className="size-5" strokeWidth={2.4} aria-hidden="true" />}
+                </button>
             </div>
-            {form.errors.text && <p className="text-footnote text-danger">{form.errors.text}</p>}
+
+            {form.errors.text && <p className="-mt-2 text-footnote text-danger">{form.errors.text}</p>}
+
+            {!compact && (
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-footnote text-fg-3">{t('Try:')}</span>
+                    {SUGGESTIONS.map((suggestion) => (
+                        <button
+                            key={suggestion}
+                            type="button"
+                            onClick={() => form.setData('text', t(suggestion))}
+                            className="pressable inline-flex h-8 items-center rounded-full bg-surface-2 px-3 text-footnote font-medium text-fg-2 transition-colors duration-150 hover:bg-surface-3 hover:text-fg"
+                        >
+                            {t(suggestion)}
+                        </button>
+                    ))}
+                </div>
+            )}
         </form>
     );
 }

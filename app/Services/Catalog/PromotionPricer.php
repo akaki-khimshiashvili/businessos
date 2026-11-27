@@ -171,7 +171,9 @@ class PromotionPricer
     {
         $lines = $this->running()->map(function (Promotion $promotion): string {
             $scope = $promotion->all_products ? 'every product' : $promotion->products->pluck('name')->implode(', ');
-            $until = $promotion->ends_on !== null ? ' Ends after '.$promotion->ends_on->format('j F').'.' : '';
+            $until = $promotion->ends_on !== null
+                ? ' Ends after '.$promotion->ends_on->format('j F').'.'
+                : ' No end date is set: say it is on now, without promising how long it lasts.';
             $note = $promotion->note !== null ? ' Conditions: '.$promotion->note : '';
 
             return "- \"{$promotion->name}\": ".$this->rule($promotion)." On: {$scope}.{$until}{$note}";
@@ -193,9 +195,15 @@ class PromotionPricer
             PromotionType::AmountOff => $money($promotion->setting('amount')).' off each item.',
             PromotionType::FixedPrice => 'Each item costs '.$money($promotion->setting('price')).'.',
             PromotionType::BuyGet => sprintf(
-                '%d+%d: buy %d, get %d more %s (the cheapest items of the group are the discounted ones; items can be mixed).',
+                '%d+%d: buy %d, get %d more %s (in each group of %d items, the %s are the discounted ones; items can be mixed).',
                 $promotion->setting('buy'), $promotion->setting('get'), $promotion->setting('buy'), $promotion->setting('get'),
-                $promotion->setting('get_percent') >= 100 ? 'free' : 'at '.$promotion->setting('get_percent').'% off',
+                match (true) {
+                    $promotion->setting('get_price') !== null => 'for '.$money($promotion->setting('get_price')).' each',
+                    $promotion->setting('get_percent') >= 100 => 'free',
+                    default => 'at '.$promotion->setting('get_percent').'% off',
+                },
+                $promotion->setting('buy') + $promotion->setting('get'),
+                self::discountsPriciest($promotion) ? 'most expensive '.$promotion->setting('get') : 'cheapest '.$promotion->setting('get'),
             ),
             PromotionType::Bundle => 'Any '.$promotion->setting('quantity').' items together for '.$money($promotion->setting('price')).'.',
             PromotionType::OrderDiscount => ($promotion->setting('percent') ? $promotion->setting('percent').'% off the order' : $money($promotion->setting('amount')).' off the order').$from().'.',
@@ -283,7 +291,7 @@ class PromotionPricer
             $prices = array_map(fn (int $key): int => $units[$key]['price'], $group);
 
             $groupSaved = $promotion->type === PromotionType::BuyGet
-                ? (int) round(array_sum(array_slice($prices, -max(1, (int) $promotion->setting('get')))) * min(100, (int) $promotion->setting('get_percent')) / 100)
+                ? $this->buyGetSaving($promotion, $prices)
                 : max(0, array_sum($prices) - (int) $promotion->setting('price'));
 
             if ($groupSaved > 0) {
@@ -293,6 +301,33 @@ class PromotionPricer
         }
 
         return [$saved, $used];
+    }
+
+    /**
+     * What one "buy X, get Y" group saves. The owner chooses which items of the group are discounted (the cheapest, the
+     * default, or the most expensive) and how: a percent off (100 = free), or a set price for each of them.
+     *
+     * @param  list<int>  $prices  The group's prices, most expensive first
+     */
+    private function buyGetSaving(Promotion $promotion, array $prices): int
+    {
+        $get = max(1, (int) $promotion->setting('get'));
+        $discounted = self::discountsPriciest($promotion) ? array_slice($prices, 0, $get) : array_slice($prices, -$get);
+        $setPrice = $promotion->setting('get_price');
+
+        if ($setPrice !== null) {
+            return array_sum(array_map(fn (int $price): int => max(0, $price - $setPrice), $discounted));
+        }
+
+        return (int) round(array_sum($discounted) * min(100, (int) $promotion->setting('get_percent')) / 100);
+    }
+
+    /**
+     * In a "buy X, get Y" deal, whether the most expensive items of each group are the discounted ones (else the cheapest).
+     */
+    public static function discountsPriciest(Promotion $promotion): bool
+    {
+        return ($promotion->settings['discount_on'] ?? 'cheapest') === 'priciest';
     }
 
     /**

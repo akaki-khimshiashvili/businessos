@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Promotion;
 use App\Models\Shop;
+use App\Models\User;
 use App\Notifications\ChatHandoffNotification;
 use App\Services\Assistant\OrderCheck;
 use GuzzleHttp\Client as GuzzleClient;
@@ -20,6 +21,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia;
 
 /*
 | With an Anthropic API key set, Claude writes the assistant's answers. Claude's API is faked here: each test
@@ -622,4 +624,31 @@ it('tells Claude the running sales and the sale prices, so it never quotes the o
         ->toContain('- შავი საღამოს კაბა: 90 ₾ (on sale "შავი პარასკევი", regular price 120 ₾)')
         ->toContain('Sales running now')
         ->toContain('"შავი პარასკევი": 25% off each item. On: შავი საღამოს კაბა.');
+});
+
+it('has Claude fill in a sale described in Latin-letter Georgian, within the structured-output limits', function () {
+    [$shop] = shopForClaude();
+    $owner = User::query()->whereHas('memberships', fn ($query) => $query->where('shop_id', $shop->id))->firstOrFail();
+    $requests = claudeAnswers([[
+        'understood' => true, 'name' => '2 ნივთი 150 ლარად', 'type' => 'bundle', 'percent' => null, 'amount_lari' => null, 'price_lari' => 150,
+        'buy' => null, 'get' => null, 'get_percent' => null, 'get_price_lari' => null, 'discount_on' => 'cheapest', 'quantity' => 2, 'min_total_lari' => null,
+        'gift_product' => '', 'all_products' => true, 'products' => [], 'unmatched' => [], 'starts_on' => now()->toDateString(), 'ends_on' => now()->endOfWeek()->toDateString(),
+        'note' => '', 'summary' => 'ნებისმიერი 2 ნივთი ერთად 150 ₾, კვირის ბოლომდე.',
+    ]]);
+
+    $this->actingAs($owner)->post('/sales/draft', ['text' => 'gamikete aqcia sadac nebismieri 2 nivti ertad kompleqti 150 lari iqneba dgeidan kviris bolomde'])->assertRedirect('/sales/new');
+
+    // Claude refuses schemas with more than 16 nullable / union fields.
+    $schema = claudeRequest($requests)['output_config']['format']['schema'];
+    $unions = collect($schema['properties'])->filter(fn (array $property): bool => isset($property['anyOf']) || is_array($property['type'] ?? null))->count();
+    expect($unions)->toBeLessThanOrEqual(16);
+
+    $this->actingAs($owner)->get('/sales/new')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('ai.byAi', true)
+        ->where('ai.understood', true)
+        ->where('promotion.type', 'bundle')
+        ->where('promotion.quantity', '2')
+        ->where('promotion.price', '150')
+        ->where('promotion.all_products', true)
+        ->where('promotion.ends_on', now()->endOfWeek()->toDateString()));
 });

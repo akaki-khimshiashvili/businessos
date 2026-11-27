@@ -20,7 +20,7 @@ use Illuminate\Support\Carbon;
  * @property int $shop_id
  * @property string $name
  * @property PromotionType $type
- * @property array{percent?: int, amount?: int, price?: int, buy?: int, get?: int, get_percent?: int, quantity?: int, min_total?: int|null, gift_product_id?: int} $settings
+ * @property array{percent?: int, amount?: int, price?: int, buy?: int, get?: int, get_percent?: int|null, get_price?: int|null, discount_on?: 'cheapest'|'priciest', quantity?: int, min_total?: int|null, gift_product_id?: int} $settings
  * @property bool $all_products
  * @property CarbonImmutable|null $starts_on
  * @property CarbonImmutable|null $ends_on
@@ -95,6 +95,9 @@ class Promotion extends Model
         return $this->all_products || $this->products->contains('id', $productId);
     }
 
+    /**
+     * A number from the settings; null when it is not set.
+     */
     public function setting(string $key): ?int
     {
         $value = $this->settings[$key] ?? null;

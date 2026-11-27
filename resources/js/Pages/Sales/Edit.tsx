@@ -6,6 +6,7 @@ import { DescribeSale, SALE_TYPES, type PromotionType } from '@/Components/sales
 import { Button } from '@/Components/ui/Button';
 import { GlossIcon } from '@/Components/ui/Glass';
 import { MenuSelect } from '@/Components/ui/MenuSelect';
+import { SegmentedControl } from '@/Components/ui/SegmentedControl';
 import { TextArea } from '@/Components/ui/TextArea';
 import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
@@ -21,7 +22,10 @@ interface SaleForm {
     price: string;
     buy: string;
     get: string;
+    get_mode: 'percent' | 'price';
     get_percent: string;
+    get_price: string;
+    discount_on: 'cheapest' | 'priciest';
     quantity: string;
     min_total: string;
     gift_product_id: number | null;
@@ -117,7 +121,7 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
         <>
             <PageHeader title={isNew ? t('New sale') : t('Edit sale')} back={{ href: route('sales.index'), label: t('Promotions') }} />
 
-            <div className="mb-6 flex flex-col gap-3">
+            <div className="mb-6 flex flex-col gap-3 lg:max-w-3xl">
                 {ai && <AiResult ai={ai} />}
                 {isNew && <DescribeSale initialText={ai?.text ?? ''} compact={ai !== null} />}
             </div>
@@ -301,6 +305,7 @@ function DealFields({
     products: CatalogProduct[];
 }) {
     const t = useT();
+    const locale = useLocale();
     const lari = <span className="pr-4 text-body text-fg-3 select-none">₾</span>;
     const percentSign = <span className="pr-4 text-body text-fg-3 select-none">%</span>;
     const minimum = (
@@ -325,7 +330,19 @@ function DealFields({
         case 'fixed_price':
             return <TextField label={t('New price of each item')} inputMode="decimal" value={data.price} onChange={(event) => setData('price', event.target.value)} error={errors.price} placeholder="50" trailing={lari} />;
         case 'buy_get': {
-            const free = Number(data.get_percent) >= 100;
+            const buy = Math.max(1, Number(data.buy) || 1);
+            const get = Math.max(1, Number(data.get) || 1);
+            const byPrice = data.get_mode === 'price';
+            const priciest = data.discount_on === 'priciest';
+            // A worked example with made-up prices, most expensive first, so the owner sees what the buyer pays.
+            const sample = Array.from({ length: Math.min(buy + get, 6) }, (_, index) => [12000, 8000, 6000, 4000, 3000, 2000][index]);
+            const discounted = priciest ? sample.slice(0, get) : sample.slice(-get);
+            const setPrice = parseGel(data.get_price);
+            const saved = discounted.reduce(
+                (sum, price) => sum + (byPrice ? Math.max(0, price - (setPrice ?? price)) : Math.round((price * Math.min(100, Number(data.get_percent) || 0)) / 100)),
+                0,
+            );
+            const full = sample.reduce((sum, price) => sum + price, 0);
 
             return (
                 <div className="flex flex-col gap-4">
@@ -335,29 +352,84 @@ function DealFields({
                             ['2', '1', '100'],
                             ['1', '2', '100'],
                             ['1', '1', '50'],
-                        ].map(([buy, get, percent]) => (
+                        ].map(([presetBuy, presetGet, percent]) => (
                             <QuickDate
-                                key={`${buy}-${get}-${percent}`}
-                                active={data.buy === buy && data.get === get && data.get_percent === percent}
+                                key={`${presetBuy}-${presetGet}-${percent}`}
+                                active={!byPrice && data.buy === presetBuy && data.get === presetGet && data.get_percent === percent}
                                 onClick={() => {
-                                    setData('buy', buy);
-                                    setData('get', get);
+                                    setData('buy', presetBuy);
+                                    setData('get', presetGet);
+                                    setData('get_mode', 'percent');
                                     setData('get_percent', percent);
                                 }}
                             >
-                                {percent === '100' ? `${buy}+${get}` : t('Second one −50%')}
+                                {percent === '100' ? `${presetBuy}+${presetGet}` : t('Second one −50%')}
                             </QuickDate>
                         ))}
                     </div>
-                    <div className="grid grid-cols-3 gap-3">
+
+                    <div className="grid grid-cols-2 gap-3">
                         <TextField label={t('Buy')} inputMode="numeric" value={data.buy} onChange={(event) => setData('buy', event.target.value)} error={errors.buy} />
                         <TextField label={t('Get')} inputMode="numeric" value={data.get} onChange={(event) => setData('get', event.target.value)} error={errors.get} />
-                        <TextField label={t('Off those')} inputMode="numeric" value={data.get_percent} onChange={(event) => setData('get_percent', event.target.value)} error={errors.get_percent} trailing={percentSign} />
                     </div>
+
+                    <div className="flex flex-col gap-2">
+                        <SegmentedControl
+                            label={t('The items you get')}
+                            value={data.get_mode}
+                            onChange={(mode) => setData('get_mode', mode)}
+                            options={[
+                                { value: 'percent', label: t('Percent off') },
+                                { value: 'price', label: t('Set price') },
+                            ]}
+                        />
+                        {byPrice ? (
+                            <TextField
+                                label={t('Price of each of them')}
+                                inputMode="decimal"
+                                value={data.get_price}
+                                onChange={(event) => setData('get_price', event.target.value)}
+                                error={errors.get_price}
+                                placeholder="10"
+                                trailing={lari}
+                                hint={t('e.g. “second one for 10 ₾”. 0 makes them free.')}
+                            />
+                        ) : (
+                            <TextField
+                                label={t('Off those')}
+                                inputMode="numeric"
+                                value={data.get_percent}
+                                onChange={(event) => setData('get_percent', event.target.value)}
+                                error={errors.get_percent}
+                                trailing={percentSign}
+                                hint={t('100% makes them free.')}
+                            />
+                        )}
+                    </div>
+
+                    <SegmentedControl
+                        label={t('Which items get the discount')}
+                        value={data.discount_on}
+                        onChange={(which) => setData('discount_on', which)}
+                        options={[
+                            { value: 'cheapest', label: t('The cheapest') },
+                            { value: 'priciest', label: t('The most expensive') },
+                        ]}
+                    />
+
                     <p className="rounded-xl bg-surface-2 px-4 py-3 text-footnote text-fg-2">
-                        {free
-                            ? t('Buy :buy, get :get free. The cheapest items of each group are the free ones; buyers can mix products.', { buy: data.buy || '1', get: data.get || '1' })
-                            : t('Buy :buy, get :get at −:percent%. The cheapest items of each group get the discount.', { buy: data.buy || '1', get: data.get || '1', percent: data.get_percent })}
+                        {priciest
+                            ? t('In each group of :size items, the :get most expensive are discounted. Buyers can mix products.', { size: buy + get, get })
+                            : t('In each group of :size items, the buyer pays for the most expensive and the :get cheapest are discounted. Buyers can mix products.', { size: buy + get, get })}{' '}
+                        {sample.length === buy + get && (
+                            <span className="text-fg">
+                                {t('Example: :items, the buyer pays :total instead of :full.', {
+                                    items: sample.map((price) => formatGel(price, locale)).join(' + '),
+                                    total: formatGel(full - saved, locale),
+                                    full: formatGel(full, locale),
+                                })}
+                            </span>
+                        )}
                     </p>
                 </div>
             );

@@ -17,7 +17,7 @@ use Illuminate\Validation\Validator;
  */
 class SavePromotionRequest extends FormRequest
 {
-    private const MONEY_FIELDS = ['amount', 'price', 'min_total'];
+    private const MONEY_FIELDS = ['amount', 'price', 'min_total', 'get_price'];
 
     public function authorize(): bool
     {
@@ -63,7 +63,12 @@ class SavePromotionRequest extends FormRequest
             'price' => [Rule::requiredIf($is(PromotionType::FixedPrice, PromotionType::Bundle)), 'nullable', 'integer', 'min:1', 'max:100000000'],
             'buy' => [Rule::requiredIf($is(PromotionType::BuyGet)), 'nullable', 'integer', 'min:1', 'max:20'],
             'get' => [Rule::requiredIf($is(PromotionType::BuyGet)), 'nullable', 'integer', 'min:1', 'max:20'],
-            'get_percent' => [Rule::requiredIf($is(PromotionType::BuyGet)), 'nullable', 'integer', 'min:1', 'max:100'],
+            /* The discounted items: a percent off (100 = free), or a set price for each. */
+            'get_mode' => ['nullable', Rule::in(['percent', 'price'])],
+            'get_percent' => [Rule::requiredIf($is(PromotionType::BuyGet) && $this->input('get_mode') !== 'price'), 'nullable', 'integer', 'min:1', 'max:100'],
+            'get_price' => [Rule::requiredIf($is(PromotionType::BuyGet) && $this->input('get_mode') === 'price'), 'nullable', 'integer', 'min:0', 'max:100000000'],
+            /* Which items of each group are discounted: the cheapest (default) or the most expensive. */
+            'discount_on' => ['nullable', Rule::in(['cheapest', 'priciest'])],
             'quantity' => [Rule::requiredIf($is(PromotionType::Bundle)), 'nullable', 'integer', 'min:2', 'max:20'],
             'min_total' => [Rule::requiredIf($is(PromotionType::OrderDiscount)), 'nullable', 'integer', 'min:0', 'max:100000000'],
             'gift_product_id' => [Rule::requiredIf($is(PromotionType::Gift)), 'nullable', 'integer', $products],
@@ -104,12 +109,13 @@ class SavePromotionRequest extends FormRequest
             'amount.integer' => $money,
             'price.integer' => $money,
             'min_total.integer' => $money,
+            'get_price.integer' => $money,
             'ends_on.after_or_equal' => __('The last day must be on or after the first day.'),
         ];
     }
 
     /**
-     * @return array{name: string, type: PromotionType, settings: array<string, int|null>, all_products: bool, starts_on: string|null, ends_on: string|null, is_active: bool, note: string|null}
+     * @return array{name: string, type: PromotionType, settings: array<string, int|string|null>, all_products: bool, starts_on: string|null, ends_on: string|null, is_active: bool, note: string|null}
      */
     public function promotionAttributes(): array
     {
@@ -120,7 +126,12 @@ class SavePromotionRequest extends FormRequest
             PromotionType::Percent => ['percent' => $int('percent')],
             PromotionType::AmountOff => ['amount' => $int('amount')],
             PromotionType::FixedPrice => ['price' => $int('price')],
-            PromotionType::BuyGet => ['buy' => $int('buy'), 'get' => $int('get'), 'get_percent' => $int('get_percent')],
+            PromotionType::BuyGet => [
+                'buy' => $int('buy'),
+                'get' => $int('get'),
+                ...($this->input('get_mode') === 'price' ? ['get_price' => $int('get_price')] : ['get_percent' => $int('get_percent')]),
+                'discount_on' => $this->input('discount_on') === 'priciest' ? 'priciest' : 'cheapest',
+            ],
             PromotionType::Bundle => ['quantity' => $int('quantity'), 'price' => $int('price')],
             PromotionType::OrderDiscount => $int('percent') !== null
                 ? ['min_total' => $int('min_total'), 'percent' => $int('percent')]

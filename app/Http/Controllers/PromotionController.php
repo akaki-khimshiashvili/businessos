@@ -96,7 +96,10 @@ class PromotionController extends Controller
                 'price' => $money('price'),
                 'buy' => (string) ($settings['buy'] ?? '1'),
                 'get' => (string) ($settings['get'] ?? '1'),
+                'get_mode' => isset($settings['get_price']) ? 'price' : 'percent',
                 'get_percent' => (string) ($settings['get_percent'] ?? '100'),
+                'get_price' => $money('get_price'),
+                'discount_on' => $settings['discount_on'] ?? 'cheapest',
                 'quantity' => (string) ($settings['quantity'] ?? '2'),
                 'min_total' => $money('min_total'),
                 'gift_product_id' => $settings['gift_product_id'] ?? null,
@@ -184,9 +187,11 @@ class PromotionController extends Controller
             PromotionType::Percent => '−'.$promotion->setting('percent').'%',
             PromotionType::AmountOff => '−'.$money($promotion->setting('amount')),
             PromotionType::FixedPrice => __('Each :price', ['price' => $money($promotion->setting('price'))]),
-            PromotionType::BuyGet => $promotion->setting('get_percent') >= 100
+            PromotionType::BuyGet => $promotion->setting('get_price') !== null
+                ? __('Buy :buy, get :get for :price', ['buy' => $promotion->setting('buy'), 'get' => $promotion->setting('get'), 'price' => $money($promotion->setting('get_price'))])
+                : ($promotion->setting('get_percent') >= 100
                 ? $promotion->setting('buy').'+'.$promotion->setting('get')
-                : __('Buy :buy, get :get at −:percent%', ['buy' => $promotion->setting('buy'), 'get' => $promotion->setting('get'), 'percent' => $promotion->setting('get_percent')]),
+                : __('Buy :buy, get :get at −:percent%', ['buy' => $promotion->setting('buy'), 'get' => $promotion->setting('get'), 'percent' => $promotion->setting('get_percent')])),
             PromotionType::Bundle => __(':count for :price', ['count' => $promotion->setting('quantity'), 'price' => $money($promotion->setting('price'))]),
             PromotionType::OrderDiscount => ($promotion->setting('percent') ? '−'.$promotion->setting('percent').'%' : '−'.$money($promotion->setting('amount'))).$from,
             PromotionType::FreeDelivery => __('Free delivery').$from,
@@ -201,7 +206,7 @@ class PromotionController extends Controller
     {
         return [
             'name' => '', 'type' => PromotionType::Percent->value, 'percent' => '', 'amount' => '', 'price' => '', 'buy' => '1', 'get' => '1',
-            'get_percent' => '100', 'quantity' => '2', 'min_total' => '', 'gift_product_id' => null, 'all_products' => false, 'product_ids' => [],
+            'get_mode' => 'percent', 'get_percent' => '100', 'get_price' => '', 'discount_on' => 'cheapest', 'quantity' => '2', 'min_total' => '', 'gift_product_id' => null, 'all_products' => false, 'product_ids' => [],
             'starts_on' => '', 'ends_on' => '', 'is_active' => true, 'note' => '',
         ];
     }

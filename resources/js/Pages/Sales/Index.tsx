@@ -61,7 +61,12 @@ export default function SalesIndex({ promotions, counts, canManage }: Props) {
             />
 
             <div className="flex flex-col gap-6">
-                {canManage && <DescribeSale />}
+                {canManage && (
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(16rem,1fr)]">
+                        <DescribeSale />
+                        <AtAGlance counts={counts} />
+                    </div>
+                )}
 
                 {promotions.length === 0 ? (
                     <EmptyState
@@ -77,6 +82,39 @@ export default function SalesIndex({ promotions, counts, canManage }: Props) {
                 )}
             </div>
         </>
+    );
+}
+
+/** The bento tile next to the AI box: how many sales are on, coming, or paused, and what that means for buyers. */
+function AtAGlance({ counts }: { counts: Record<SaleState, number> }) {
+    const t = useT();
+    const rows: { state: SaleState; label: string; dot: string }[] = [
+        { state: 'running', label: 'Running now', dot: 'bg-success' },
+        { state: 'scheduled', label: 'Starts later', dot: 'bg-accent' },
+        { state: 'paused', label: 'Paused', dot: 'bg-fg-3' },
+    ];
+
+    return (
+        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+            <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-headline text-fg">{t('At a glance')}</h2>
+                <span className="text-large-title leading-none text-fg tabular-nums">{counts.running}</span>
+            </div>
+            <ul className="flex flex-col gap-2.5">
+                {rows.map((row) => (
+                    <li key={row.state} className="flex items-center gap-2.5 text-callout text-fg-2">
+                        <span className={cn('size-2 shrink-0 rounded-full', row.dot)} aria-hidden="true" />
+                        <span className="flex-1">{t(row.label)}</span>
+                        <span className="font-semibold text-fg tabular-nums">{counts[row.state]}</span>
+                    </li>
+                ))}
+            </ul>
+            <p className="mt-auto rounded-2xl bg-surface-2 px-4 py-3 text-footnote text-fg-2">
+                {counts.running > 0
+                    ? t('The AI assistant quotes the sale prices in chats and counts them in every total.')
+                    : t('Nothing is on sale: the AI assistant quotes regular prices.')}
+            </p>
+        </section>
     );
 }
 

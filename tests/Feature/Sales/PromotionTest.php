@@ -183,7 +183,8 @@ it('fills in the sale form from the owner’s own words (without AI: common patt
         ->where('promotion.get', '1')
         ->where('promotion.get_percent', '100')
         ->where('ai.understood', true)
-        ->where('ai.byAi', false));
+        ->where('ai.byAi', false)
+        ->has('ai.key'));
 });
 
 it('fills an order from a chat with the sale prices, the deal discount and free delivery', function () {
@@ -203,4 +204,46 @@ it('fills an order from a chat with the sale prices, the deal discount and free 
         ->where('draft.discount', '90')
         ->where('draft.deliveryFee', '0')
         ->where('draft.note', fn (string $note): bool => str_contains($note, '1+1')));
+});
+
+it('lets the owner make the most expensive item the discounted one, or set its price', function () {
+    [, $shop] = ownerWithShop();
+    $dress = productIn($shop, 'კაბა', 10000);
+    $scarf = productIn($shop, 'შარფი', 4000);
+    saleIn($shop, PromotionType::BuyGet, ['buy' => 1, 'get' => 1, 'get_percent' => 50, 'discount_on' => 'priciest']);
+
+    // The 100 ₾ dress is the half-price one: 50 + 40.
+    expect(quoteIn($shop, [[$dress, 1], [$scarf, 1]])['total'])->toBe(9000);
+
+    [, $other] = ownerWithShop();
+    $jeans = productIn($other, 'ჯინსი', 9000);
+    saleIn($other, PromotionType::BuyGet, ['buy' => 1, 'get' => 1, 'get_price' => 1000]);
+
+    // Second pair for 10 ₾.
+    expect(quoteIn($other, [[$jeans, 2]])['total'])->toBe(10000);
+});
+
+it('saves a “second one for a set price” deal from the form', function () {
+    [$owner, $shop] = ownerWithShop();
+
+    $this->actingAs($owner)->post('/sales', [
+        'name' => 'მეორე 10 ლარად', 'type' => 'buy_get', 'buy' => 1, 'get' => 1, 'get_mode' => 'price', 'get_price' => '10', 'get_percent' => '',
+        'discount_on' => 'cheapest', 'all_products' => true, 'is_active' => true,
+    ])->assertSessionHasNoErrors();
+
+    expect(inShop($shop, fn () => Promotion::sole()->settings))->toBe(['buy' => 1, 'get' => 1, 'get_price' => 1000, 'discount_on' => 'cheapest']);
+});
+
+it('reads a set price typed in Latin-letter Georgian even without AI', function () {
+    [$owner, $shop] = ownerWithShop();
+    productIn($shop, 'კაბა', 10000);
+
+    $this->actingAs($owner)->post('/sales/draft', ['text' => 'nebismieri 2 nivti ertad kompleqti 150 lari'])->assertRedirect('/sales/new');
+
+    $this->actingAs($owner)->get('/sales/new')->assertInertia(fn (Assert $page) => $page
+        ->where('ai.understood', true)
+        ->where('promotion.type', 'bundle')
+        ->where('promotion.quantity', '2')
+        ->where('promotion.price', '150')
+        ->where('promotion.all_products', true));
 });
