@@ -1,5 +1,5 @@
 import { usePage } from "@inertiajs/react";
-import { BadgePercent, FileText, Gauge, LifeBuoy, LogOut, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
+import { BadgePercent, BookOpen, FileText, Gauge, LifeBuoy, LogOut, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
 import { PageHeader } from "@/Components/PageHeader";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { Group, Row } from "@/Components/ui/Group";
@@ -104,6 +104,13 @@ export default function MoreIndex() {
                 </Group>
 
                 <Group title={t("Help")}>
+                    <Row
+                        icon={<BookOpen />}
+                        iconTint="bg-[#34c759]"
+                        label={t("Setup guide")}
+                        detail={t("Connect Instagram and Facebook, step by step")}
+                        href={route("guide")}
+                    />
                     <Row
                         icon={<LifeBuoy />}
                         iconTint="bg-[#0a84ff]"

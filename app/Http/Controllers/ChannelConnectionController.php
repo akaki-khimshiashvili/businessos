@@ -124,6 +124,24 @@ class ChannelConnectionController extends Controller
             return redirect()->route('settings.channels');
         }
 
+        // A shop has one Instagram account: its chats, its AI replies and its buyers all belong to that one profile.
+        if ($provider === ChannelProvider::Instagram) {
+            if (count($accounts) > 1) {
+                Inertia::flash('error', __('Choose only one Instagram account: a shop connects one. Connect again and pick just the shop’s account.'));
+
+                return redirect()->route('settings.channels');
+            }
+
+            $current = ChannelConnection::query()->where('provider', ChannelProvider::Instagram)->where('is_demo', false)->first();
+
+            // Logging in again with the same account renews it; a different one needs the current one disconnected first.
+            if ($current !== null && $current->external_id !== $accounts[0]['external_id']) {
+                Inertia::flash('error', __(':name is already connected. Disconnect it first to connect another Instagram account.', ['name' => $current->name]));
+
+                return redirect()->route('settings.channels');
+            }
+        }
+
         foreach ($accounts as $account) {
             app(Alerter::class)->resolve("channel.{$account['external_id']}");
 

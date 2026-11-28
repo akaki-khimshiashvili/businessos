@@ -196,3 +196,90 @@ it('keeps imported chats when the account is disconnected', function () {
         ->channel_connection_id->toBeNull()
         ->status->toBe(ChatStatus::Open);
 });
+
+/**
+ * Meta's answers when the owner comes back, one login after another, with these Instagram accounts shared.
+ *
+ * @param  list<array{id: string, username: string}>  ...$logins
+ */
+function metaSharesInstagram(array ...$logins): void
+{
+    $shared = Http::sequence();
+
+    foreach ($logins as $accounts) {
+        $shared->push(['data' => $accounts]);
+    }
+
+    Http::fake([
+        'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'system-user-token', 'token_type' => 'bearer']),
+        'graph.facebook.com/*/me/assigned_instagram_accounts*' => $shared,
+        'graph.facebook.com/*/subscribed_apps' => Http::response(['success' => true]),
+        'graph.facebook.com/*/me?*' => Http::response(['id' => '9001']),
+    ]);
+}
+
+it('connects one Instagram account per shop: a second one waits until the first is disconnected', function () {
+    [$owner, $shop] = ownerWithShop();
+    $back = fn () => $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'instagram', 'shop' => $shop->id]])
+        ->get('/settings/channels/instagram/callback?code=c&state=abc');
+
+    metaSharesInstagram(
+        [['id' => '17841400000001', 'username' => 'ninos.boutique']],
+        [['id' => '17841400000002', 'username' => 'other.shop']],
+        [['id' => '17841400000001', 'username' => 'ninos.boutique']],
+    );
+
+    $back()->assertRedirect('/settings/channels');
+
+    // Another account is refused while the first is connected.
+    $back()->assertRedirect('/settings/channels')->assertInertiaFlash('error');
+    expect(inShop($shop, fn () => ChannelConnection::query()->pluck('username')->all()))->toBe(['ninos.boutique']);
+
+    // Logging in again with the same account renews it.
+    $back()->assertRedirect('/settings/channels')->assertInertiaFlash('success');
+    expect(inShop($shop, fn () => ChannelConnection::query()->count()))->toBe(1);
+});
+
+it('refuses several Instagram accounts shared at once', function () {
+    [$owner, $shop] = ownerWithShop();
+    metaSharesInstagram([['id' => '17841400000001', 'username' => 'ninos.boutique'], ['id' => '17841400000002', 'username' => 'other.shop']]);
+
+    $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'instagram', 'shop' => $shop->id]])
+        ->get('/settings/channels/instagram/callback?code=c&state=abc')
+        ->assertRedirect('/settings/channels')
+        ->assertInertiaFlash('error');
+
+    expect(inShop($shop, fn () => ChannelConnection::query()->count()))->toBe(0);
+});
+
+it('sends the owner to Meta’s login for Pages with the permissions, or with the login configuration when there is one', function () {
+    [$owner] = ownerWithShop();
+    $location = fn () => $this->actingAs($owner)->post('/settings/channels/facebook/connect', [], ['X-Inertia' => 'true'])->headers->get('X-Inertia-Location');
+
+    config(['services.meta.facebook_config_id' => null]);
+    expect($location())->toContain('scope=pages_show_list')->not->toContain('config_id=');
+
+    config(['services.meta.facebook_config_id' => 'fb-config']);
+
+    expect($location())->toContain('config_id=fb-config')->not->toContain('scope=');
+});
+
+it('still connects a Page for messages when Meta refuses the comments subscription', function () {
+    [$owner, $shop] = ownerWithShop();
+    Http::fake([
+        'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'user-token', 'token_type' => 'bearer']),
+        'graph.facebook.com/*/me/accounts*' => Http::response(['data' => [['id' => '555', 'name' => 'Nino Boutique', 'access_token' => 'page-token']]]),
+        'graph.facebook.com/*/me?*' => Http::response(['id' => '9001']),
+        'graph.facebook.com/*/555/subscribed_apps' => Http::sequence()
+            ->push(['error' => ['message' => '(#200) Requires pages_read_engagement']], 403)
+            ->push(['success' => true]),
+    ]);
+
+    $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'facebook', 'shop' => $shop->id]])
+        ->get('/settings/channels/facebook/callback?code=c&state=abc')
+        ->assertRedirect('/settings/channels')
+        ->assertInertiaFlash('success');
+
+    expect(inShop($shop, fn () => ChannelConnection::sole()->name))->toBe('Nino Boutique');
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/555/subscribed_apps') && $request['subscribed_fields'] === 'messages,message_echoes');
+});

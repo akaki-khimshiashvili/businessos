@@ -23,6 +23,17 @@ class AppPagesController extends Controller
         return Inertia::render('More/Index');
     }
 
+    /**
+     * Step-by-step setup: connecting Instagram and Facebook, with what to press on every screen.
+     */
+    public function guide(Request $request, CurrentShop $currentShop): Response
+    {
+        return Inertia::render('Guide/Index', [
+            // Only someone who manages the shop can connect accounts; others read the guide and pass it on.
+            'canConnect' => $request->user()?->can('update', $currentShop->get()) ?? false,
+        ]);
+    }
+
     public function account(): Response
     {
         return Inertia::render('Settings/Account');

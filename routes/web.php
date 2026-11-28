@@ -191,6 +191,7 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
 
             Route::get('/more', [AppPagesController::class, 'more'])->name('more');
+            Route::get('/guide', [AppPagesController::class, 'guide'])->name('guide');
             Route::get('/support', [SupportRequestController::class, 'index'])->name('support.index');
             Route::post('/support', [SupportRequestController::class, 'store'])->middleware('throttle:10,60')->name('support.store');
             Route::get('/account', [AppPagesController::class, 'account'])->name('account');

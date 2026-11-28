@@ -9,6 +9,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * The few Graph API calls the app needs, for both providers:
@@ -56,11 +57,14 @@ class MetaClient
     public function authorizeUrl(ChannelProvider $provider, string $redirectUri, string $state): string
     {
         return match ($provider) {
+            // Apps on "Facebook Login for Business" may require a login configuration; without one, the permissions are asked directly.
             ChannelProvider::Facebook => 'https://www.facebook.com/'.$this->version().'/dialog/oauth?'.http_build_query([
                 'client_id' => config('services.meta.app_id'),
                 'redirect_uri' => $redirectUri,
                 'state' => $state,
-                'scope' => implode(',', self::FACEBOOK_SCOPES),
+                ...(filled(config('services.meta.facebook_config_id'))
+                    ? ['config_id' => config('services.meta.facebook_config_id'), 'override_default_response_type' => 'true']
+                    : ['scope' => implode(',', self::FACEBOOK_SCOPES)]),
                 'response_type' => 'code',
             ]),
             // The permissions come from the login configuration, so no scope is sent.
@@ -268,6 +272,17 @@ class MetaClient
                 'subscribed_fields' => 'messages,message_echoes,feed',
                 'access_token' => $page['access_token'],
             ]);
+
+            // Comments ("feed") need the Page engagement permissions, which a login configuration may not include yet:
+            // messages still connect, and comments start once those permissions are added and the Page is connected again.
+            if (! $subscribe->successful() || $subscribe->json('success') !== true) {
+                Log::info('Facebook Page subscribed without comments (permissions for them missing)', ['page' => $page['id'], 'error' => $subscribe->json('error.message')]);
+                $subscribe = Http::post("{$base}/{$page['id']}/subscribed_apps", [
+                    'subscribed_fields' => 'messages,message_echoes',
+                    'access_token' => $page['access_token'],
+                ]);
+            }
+
             $this->ensure($subscribe, "subscribe “{$page['name']}” to messages", 'success');
 
             $accounts[] = [

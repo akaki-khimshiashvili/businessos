@@ -1,5 +1,5 @@
-import { router, useForm } from "@inertiajs/react";
-import { Bot, Camera, CircleAlert, Clock, Hand, MessageSquareText, MessagesSquare, Plug, RotateCcw, Send, Unplug } from "lucide-react";
+import { Link, router, useForm } from "@inertiajs/react";
+import { BookOpen, Bot, Camera, ChevronRight, CircleAlert, Clock, Hand, MessageSquareText, MessagesSquare, Plug, RotateCcw, Send, Unplug } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
@@ -54,6 +54,16 @@ export default function ChannelSettings({ connections, configured, aiReplies, ai
                 title={t("Connected accounts")}
                 subtitle={t("New messages from these accounts arrive in Chats by themselves, already sorted.")}
             />
+
+            {/* First time? The guide shows every screen and what to press. */}
+            <Link
+                href={route("guide")}
+                className="mb-6 flex items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-callout text-fg transition-colors duration-150 hover:bg-accent-soft/70"
+            >
+                <BookOpen className="size-5 shrink-0 text-accent" aria-hidden="true" />
+                <span className="min-w-0 flex-1 text-pretty">{t("Not sure how? Follow the step-by-step guide with pictures.")}</span>
+                <ChevronRight className="size-4.5 shrink-0 text-fg-3" aria-hidden="true" />
+            </Link>
 
             <div className="flex flex-col gap-6">
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -268,7 +278,7 @@ function ProviderCard({
                 </ul>
             )}
 
-            <div className="mt-auto flex flex-col gap-2">
+            <div className="flex flex-col gap-2">
                 <Button
                     variant={connections.length > 0 ? "secondary" : "primary"}
                     onClick={connect}
@@ -277,11 +287,23 @@ function ProviderCard({
                     icon={<Plug className="size-4.5" />}
                     fullWidth
                 >
-                    {connections.some((connection) => !connection.isDemo) ? t("Connect another") : t("Connect :network", { network: title })}
+                    {/* One Instagram account per shop: once connected, the button only renews its login. Facebook can add more Pages. */}
+                    {!connections.some((connection) => !connection.isDemo)
+                        ? t("Connect :network", { network: title })
+                        : provider === "instagram"
+                          ? t("Log in again")
+                          : t("Connect another")}
                 </Button>
                 {!configured && <p className="px-1 text-center text-footnote text-fg-3">{t("Connecting is not set up on this server yet.")}</p>}
-                {configured && provider === "instagram" && (
-                    <p className="px-1 text-center text-footnote text-fg-3">{t("Needs an Instagram professional account (Business or Creator).")}</p>
+                {/* What each needs, under the button on both cards, so the two cards line up. */}
+                {configured && (
+                    <p className="px-1 text-center text-footnote text-fg-3">
+                        {provider === "instagram"
+                            ? connections.some((connection) => !connection.isDemo)
+                                ? t("A shop connects one Instagram account. To use another, disconnect this one first.")
+                                : t("Needs an Instagram professional account (Business or Creator).")
+                            : t("Needs a Facebook Page that you manage.")}
+                    </p>
                 )}
             </div>
         </section>

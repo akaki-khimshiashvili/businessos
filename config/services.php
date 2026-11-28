@@ -43,6 +43,9 @@ return [
         'app_secret' => env('META_APP_SECRET'),
         /* "Instagram API with Unified Login": the login configuration's id (Use cases → Instagram → API setup with Unified login). */
         'instagram_config_id' => env('META_INSTAGRAM_CONFIG_ID'),
+        /* Optional: a "Facebook Login for Business" configuration for Pages (user access token, with the Pages messaging
+           permissions). When set, connecting Facebook uses it instead of asking for the permissions directly. */
+        'facebook_config_id' => env('META_FACEBOOK_CONFIG_ID'),
         /* Any random string; the same value goes into the webhook settings in the Meta app dashboard. */
         'webhook_verify_token' => env('META_WEBHOOK_VERIFY_TOKEN'),
     ],
