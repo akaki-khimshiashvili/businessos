@@ -396,6 +396,9 @@ class ChatConversation extends Model
     /** A comment can be answered with one private message for this long. */
     public const COMMENT_REPLY_DAYS = 7;
 
+    /** After the 24-hour window a person (never the assistant) may still answer for this long, tagged as a human agent reply. */
+    public const HUMAN_AGENT_DAYS = 7;
+
     public function isImported(): bool
     {
         return $this->channel_connection_id !== null;
@@ -403,10 +406,20 @@ class ChatConversation extends Model
 
     /**
      * Whether a reply can be sent from the app right now: the account is connected and the buyer wrote within the window.
+     * A person from the team gets Meta's longer human agent window; the assistant only the 24-hour one.
      */
-    public function canReplyInApp(): bool
+    public function canReplyInApp(bool $byPerson = false): bool
     {
-        return $this->channelConnection?->isActive() === true && ($this->dmWindowOpen() || $this->answerableComment() !== null);
+        return $this->channelConnection?->isActive() === true
+            && ($this->dmWindowOpen() || ($byPerson && $this->humanAgentWindowOpen()) || $this->answerableComment() !== null);
+    }
+
+    /**
+     * The buyer wrote a direct message within the last 7 days: a person may answer with Meta's human agent tag.
+     */
+    public function humanAgentWindowOpen(): bool
+    {
+        return $this->last_buyer_message_at !== null && $this->last_buyer_message_at->gt(now()->subDays(self::HUMAN_AGENT_DAYS));
     }
 
     /**

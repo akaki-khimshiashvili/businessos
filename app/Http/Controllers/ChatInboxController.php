@@ -24,6 +24,7 @@ use App\Services\Chat\SampleChats;
 use App\Services\Chat\SuggestedReplyDrafter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,6 +48,12 @@ class ChatInboxController extends Controller
      */
     private const SECTIONS = ['person', 'review', 'orders', 'questions', 'returns', 'ai', 'blocked', 'done'];
 
+    /** When handled chats were finished: today by default, so the pile stays short. */
+    private const DONE_PERIODS = ['today', 'yesterday', 'week', 'month', 'all'];
+
+    /** Handled chats load a page at a time, with a button. */
+    public const DONE_PER_PAGE = 12;
+
     public function index(Request $request, ChatPresenter $presenter, CurrentShop $currentShop): Response
     {
         Gate::authorize('viewAny', ChatConversation::class);
@@ -57,6 +64,7 @@ class ChatInboxController extends Controller
             'section' => ['nullable', Rule::in(self::SECTIONS)],
             'topic' => ['nullable', Rule::in($questionTopics)],
             'q' => ['nullable', 'string', 'max:100'],
+            'period' => ['nullable', Rule::in(self::DONE_PERIODS)],
         ]);
 
         // A search looks through every chat, open or handled, whatever section it was sorted into.
@@ -106,6 +114,8 @@ class ChatInboxController extends Controller
         $section = $filters['section']
             ?? collect(['person', 'review', 'orders', 'questions', 'returns'])->first(fn (string $name): bool => $counts[$name] > 0, $aiEnabled && $counts['ai'] > 0 ? 'ai' : 'orders');
         $topic = $section === 'questions' ? ($filters['topic'] ?? null) : null;
+        $showingDone = $search === '' && $section === 'done';
+        $period = $showingDone ? ($filters['period'] ?? 'today') : null;
 
         $conversations = ChatConversation::query()
             ->with('customer')
@@ -113,17 +123,20 @@ class ChatInboxController extends Controller
                 // Chats still waiting for a reply come before handled ones.
                 ->orderByRaw('case when status = ? then 0 else 1 end', [ChatStatus::Open->value]))
             ->when($search === '', fn ($query) => $query->inSection($section, $aiEnabled, $topic !== null ? [$topic] : $intentsOf($section)))
+            ->when($period !== null, fn ($query) => $this->finishedWithin($query, $period))
             // Latest activity first: an imported thread that just got a message comes to the top.
-            ->latest($search === '' && $section === 'done' ? 'updated_at' : 'last_message_at')
+            ->latest($showingDone ? 'updated_at' : 'last_message_at')
             ->latest('id')
-            ->paginate(24)
+            ->paginate($showingDone ? self::DONE_PER_PAGE : 24)
             ->withQueryString();
 
         $presenter->preload($conversations->getCollection());
 
         return Inertia::render('Inbox/Index', [
             'conversations' => Inertia::scroll($conversations->through(fn (ChatConversation $conversation): array => $presenter->listItem($conversation))),
-            'filters' => ['section' => $section, 'topic' => $topic, 'q' => $search],
+            'filters' => ['section' => $section, 'topic' => $topic, 'q' => $search, 'period' => $period],
+            // How many handled chats each period holds, for the chips above the list.
+            'periodCounts' => $showingDone ? $this->donePeriodCounts() : null,
             'resultCount' => $search !== '' ? $conversations->total() : null,
             'counts' => $counts,
             'openCount' => $waiting,
@@ -132,6 +145,37 @@ class ChatInboxController extends Controller
             'samples' => array_map(fn (array $sample): array => [...$sample, 'label' => __($sample['label'])], SampleChats::all()),
             'hasConnections' => ChannelConnection::query()->exists(),
         ]);
+    }
+
+    /**
+     * Handled chats finished in a period (a chat's last change is when it was finished), in the shop's time zone.
+     *
+     * @param  Builder<ChatConversation>  $query
+     * @return Builder<ChatConversation>
+     */
+    private function finishedWithin(Builder $query, string $period): Builder
+    {
+        $today = now()->startOfDay();
+
+        return match ($period) {
+            'today' => $query->where('updated_at', '>=', $today),
+            'yesterday' => $query->where('updated_at', '>=', $today->copy()->subDay())->where('updated_at', '<', $today),
+            'week' => $query->where('updated_at', '>=', $today->copy()->subDays(6)),
+            'month' => $query->where('updated_at', '>=', $today->copy()->subDays(29)),
+            default => $query,
+        };
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function donePeriodCounts(): array
+    {
+        return collect(self::DONE_PERIODS)
+            ->mapWithKeys(fn (string $period): array => [
+                $period => $this->finishedWithin(ChatConversation::query()->where('status', ChatStatus::Done), $period)->count(),
+            ])
+            ->all();
     }
 
     public function store(StoreChatRequest $request, ChatIntake $intake, CurrentShop $currentShop): RedirectResponse

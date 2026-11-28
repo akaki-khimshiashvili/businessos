@@ -72,9 +72,9 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
     };
 
     const permissionsStep: Step = {
-        title: t("Allow the permissions"),
+        title: t("Review and save"),
         text: t("BusinessOS needs them to read and answer your messages. It never posts anything for you."),
-        path: ["Save / Confirm", "Got it"],
+        path: ["Save", "Got it"],
         screen: {
             brand: "facebook",
             title: "Review what BusinessOS can do",
@@ -205,7 +205,7 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
             {
                 title: t("Choose your shop’s Page"),
                 text: t("Tick the Page buyers write to, then continue. Tick only the Pages BusinessOS should answer."),
-                path: ["Nino's boutique", "Continue"],
+                path: ["Opt in to current Pages only", "Nino's boutique", "Continue"],
                 screen: {
                     brand: "facebook",
                     title: "Choose Pages",
@@ -257,10 +257,10 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
             sent,
             t("Click “:label” in the menu on the left. The message appears within a few seconds, already sorted.", { label: t("Chats") }),
         ],
-        // The connected account, as it really shows once connected (taken for Instagram).
+        // Connected accounts with Instagram and Facebook both connected, as it really shows.
         photos: {
-            phone: [network === "instagram" ? shot("phone", "instagram-4-connected") : null, null, shot("phone", "chats-1-menu")],
-            computer: [network === "instagram" ? shot("computer", "instagram-4-connected") : null, null, shot("computer", "chats-1-menu")],
+            phone: [shot("phone", "connected-both"), null, shot("phone", "chats-1-menu")],
+            computer: [shot("computer", "connected-both"), null, shot("computer", "chats-1-menu")],
         },
     });
 
@@ -277,14 +277,25 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
             t("Otherwise click “Log in to another account”, enter that account’s email or phone number and password, and click “Log in”."),
             t("If Facebook asks for a code, enter it and click “Continue”."),
         ],
+        // Facebook's "Continue as …" window, as it shows when connecting a Page.
+        ...(network === "facebook" && {
+            photos: {
+                phone: [null, shot("computer", "facebook-meta-1-continue-as"), null, null],
+                computer: [null, shot("computer", "facebook-meta-1-continue-as"), null, null],
+            },
+        }),
     };
 
     const allow: How = {
         both: [
-            t("Facebook lists what BusinessOS will be able to do. Leave every switch on: without them messages cannot be read or answered."),
-            t("Press the blue button at the bottom (“Save”, “Confirm” or “Continue”, depending on the screen)."),
-            t("When Facebook says BusinessOS is connected, press “Got it” or “OK”. You are taken back to BusinessOS."),
+            t("Facebook shows “Review BusinessOS’s access request”: what BusinessOS may do with your Page, such as reading and answering Messenger chats. Each line says “1 Page selected”."),
+            t("Press “Save”."),
+            t("Facebook says you are connected to BusinessOS. Press “Got it”: you are taken back to BusinessOS."),
         ],
+        photos: {
+            phone: [null, shot("computer", "facebook-meta-3-review"), shot("computer", "facebook-meta-4-connected")],
+            computer: [null, shot("computer", "facebook-meta-3-review"), shot("computer", "facebook-meta-4-connected")],
+        },
     };
 
     const how: Record<Network, How[]> = {
@@ -367,9 +378,14 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
             logIn,
             {
                 both: [
-                    t("Facebook lists the Pages you manage. Tick the shop’s Page."),
-                    t("Leave other Pages unticked and press “Continue”."),
+                    t("Facebook asks which Pages BusinessOS may access. Choose “Opt in to current Pages only”."),
+                    t("Tick the shop’s Page and leave the other Pages unticked."),
+                    t("Press “Continue”."),
                 ],
+                photos: {
+                    phone: [null, null, shot("computer", "facebook-meta-2-choose-page")],
+                    computer: [null, null, shot("computer", "facebook-meta-2-choose-page")],
+                },
             },
             allow,
             openChats(t("From another Facebook account, send the Page a message in Messenger.")),

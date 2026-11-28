@@ -226,13 +226,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
             {/* Phone dock: a floating translucent pill inset from the screen edges; content scrolls underneath. */}
             <nav
                 aria-label={t("Main")}
-                className="material fixed inset-x-2 bottom-[max(0.75rem,var(--safe-bottom))] z-40 mx-auto max-w-lg rounded-[26px] px-0.5 min-[380px]:inset-x-3 min-[380px]:px-1 shadow-[inset_0_1px_0_var(--material-edge),0_0_0_1px_var(--line),0_18px_40px_-12px_rgb(0_0_0/0.35)] lg:hidden"
+                className="material fixed inset-x-1.5 bottom-[max(0.75rem,var(--safe-bottom))] z-40 mx-auto max-w-lg rounded-[26px] px-0.5 min-[380px]:inset-x-3 min-[380px]:px-1 shadow-[inset_0_1px_0_var(--material-edge),0_0_0_1px_var(--line),0_18px_40px_-12px_rgb(0_0_0/0.35)] lg:hidden"
             >
                 <ul className="flex h-(--tabbar-height) items-stretch">
                     {items
                         .filter((item) => !item.desktopOnly)
                         .map((item) => (
-                            <li key={item.key} className={cn("flex min-w-0", item.primary ? "w-12 shrink-0 min-[360px]:w-14 min-[400px]:w-16" : "flex-1")}>
+                            <li key={item.key} className={cn("flex min-w-0", item.primary ? "w-11.5 shrink-0 min-[360px]:w-14 min-[400px]:w-16" : "flex-1")}>
                                 {item.primary ? (
                                     <Link
                                         href={item.href}
@@ -257,19 +257,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                                 : undefined
                                         }
                                         className={cn(
-                                            "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[clamp(9.5px,2.7vw,11px)] font-medium tracking-[-0.02em] min-[400px]:tracking-[0.01em]",
+                                            // The whole tab (icon and label) sits on a soft pill when active; no animation, tab switches must feel instant.
+                                            "my-1.5 flex min-w-0 flex-1 flex-col min-[360px]:mx-0.5 items-center justify-center gap-0.5 rounded-[20px] text-[clamp(9.5px,2.7vw,11px)] font-medium tracking-[-0.02em] min-[400px]:tracking-[0.01em]",
                                             (item.activeOnPhone ?? item.active)
-                                                ? "text-accent"
+                                                ? "bg-accent-soft font-semibold text-accent"
                                                 : "text-fg-3",
                                         )}
                                     >
-                                        {/* Active tab sits on a soft pill; no animation, tab switches must feel instant. */}
-                                        <span
-                                            className={cn(
-                                                "flex h-7 w-12 items-center justify-center rounded-full",
-                                                (item.activeOnPhone ?? item.active) && "bg-accent-soft",
-                                            )}
-                                        >
+                                        <span className="flex h-7 w-12 items-center justify-center">
                                             <item.icon
                                                 className="size-5.5"
                                                 strokeWidth={

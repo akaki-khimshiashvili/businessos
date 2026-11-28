@@ -6,6 +6,7 @@ use App\Models\ChatConversation;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use Carbon\CarbonInterface;
 use Inertia\Testing\AssertableInertia as Assert;
 
 const ORDER_CHAT = "მარიამ: შავი კაბა M ზომაში ავიღებ\nმარიამ: 599 12 34 56, თბილისი, პეკინის ქ. 24";
@@ -79,6 +80,36 @@ it('groups chats into orders, questions, returns and handled', function () {
 
     $this->actingAs($owner)->get('/inbox?section=returns')->assertInertia(fn (Assert $page) => $page->has('conversations.data', 1));
     $this->actingAs($owner)->get('/inbox?section=done')->assertInertia(fn (Assert $page) => $page->has('conversations.data', 1));
+});
+
+it('shows chats finished today on the handled pile, with earlier periods a chip away', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, function () use ($shop) {
+        $finished = fn (CarbonInterface $at) => ChatConversation::factory()->intent(ChatIntent::Price)->done()->create(['shop_id' => $shop->id])
+            ->forceFill(['updated_at' => $at])->saveQuietly();
+
+        $finished(now()->subMinutes(5));
+        $finished(now()->subDay()->startOfDay()->addHours(10));
+        $finished(now()->subDays(4));
+        $finished(now()->subDays(20));
+        $finished(now()->subDays(60));
+    });
+
+    $page = fn (string $query = '') => $this->actingAs($owner)->get('/inbox?section=done'.$query);
+
+    $page()->assertInertia(fn (Assert $page) => $page
+        ->where('filters.period', 'today')
+        ->has('conversations.data', 1)
+        ->where('periodCounts', ['today' => 1, 'yesterday' => 1, 'week' => 3, 'month' => 4, 'all' => 5]));
+
+    $page('&period=yesterday')->assertInertia(fn (Assert $page) => $page->has('conversations.data', 1));
+    $page('&period=week')->assertInertia(fn (Assert $page) => $page->has('conversations.data', 3));
+    $page('&period=all')->assertInertia(fn (Assert $page) => $page->has('conversations.data', 5));
+
+    // Other piles ignore the period.
+    $this->actingAs($owner)->get('/inbox?section=questions')->assertInertia(fn (Assert $page) => $page
+        ->where('filters.period', null)
+        ->where('periodCounts', null));
 });
 
 it('searches every chat by name, phone or message, open ones first', function () {

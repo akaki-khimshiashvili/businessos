@@ -63,7 +63,14 @@ export default function OrdersIndex({ filters, counts, hasAnyOrders, list, total
                 ...(merged.payment ? { payment: merged.payment } : {}),
                 ...(merged.q ? { q: merged.q } : {}),
             },
-            { preserveState: true, preserveScroll: true, replace: true, reset: ['list'] },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                // `reset` alone would reload only the list and leave the filters and tile counts stale.
+                only: ['list', 'filters', 'counts', 'total', 'hasAnyOrders'],
+                reset: ['list'],
+            },
         );
     };
 

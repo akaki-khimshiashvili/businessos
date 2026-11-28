@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { cn } from '@/lib/cn';
 import { Spinner } from './Spinner';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-soft';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-soft' | 'success' | 'success-soft';
 type Size = 'sm' | 'md' | 'lg';
 
 const variants: Record<Variant, string> = {
@@ -12,6 +12,9 @@ const variants: Record<Variant, string> = {
     ghost: 'bg-transparent text-accent hover:bg-accent-soft',
     danger: 'bg-danger text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_6px_16px_-8px_var(--danger)] hover:opacity-90',
     'danger-soft': 'bg-danger-soft text-danger hover:opacity-80',
+    // Moving a sale forward (creating an order): green, like money coming in. Dark text on the brighter dark-mode green.
+    success: 'sheen bg-success text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_6px_16px_-8px_var(--success)] hover:brightness-105 dark:text-[#06210f]',
+    'success-soft': 'bg-success-soft text-success hover:bg-success/20',
 };
 
 /* Heights keep tap targets at 44px+ on phones. */

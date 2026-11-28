@@ -19,8 +19,9 @@ export default function MoreIndex() {
         <>
             <PageHeader title={t("More")} />
 
-            <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8 lg:gap-y-8">
-                <div className="flex items-center gap-4 rounded-2xl bg-surface p-4 shadow-card lg:col-span-2 lg:p-5">
+            {/* One column at a readable width, aligned left: rows this short look lost stretched across a wide screen. */}
+            <div className="flex w-full max-w-2xl flex-col gap-8">
+                <div className="flex items-center gap-4 rounded-2xl bg-surface p-4 shadow-card lg:p-5">
                     <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-headline text-accent">
                         {initials}
                     </span>

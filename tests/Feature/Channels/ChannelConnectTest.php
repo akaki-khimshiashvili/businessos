@@ -86,6 +86,32 @@ it('connects every Facebook Page the owner shares, each subscribed to messages',
         ->toBe(['1001' => 'page-token-1', '1002' => 'page-token-2']);
 });
 
+it('connects the Page ticked in Facebook Login for Business when Meta leaves it out of the Page list', function () {
+    [$owner, $shop] = ownerWithShop();
+    Http::fake([
+        'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'user-token']),
+        'graph.facebook.com/*/me?fields=id*' => Http::response(['id' => '9001']),
+        'graph.facebook.com/*/me/accounts*' => Http::response(['data' => []]),
+        'graph.facebook.com/*/debug_token*' => Http::response(['data' => ['type' => 'USER', 'granular_scopes' => [
+            ['scope' => 'pages_show_list', 'target_ids' => ['1003']],
+            ['scope' => 'pages_messaging', 'target_ids' => ['1003']],
+            ['scope' => 'public_profile'],
+        ]]]),
+        'graph.facebook.com/*/1003?*' => Http::response(['id' => '1003', 'name' => 'Nino Boutique', 'access_token' => 'page-token-3']),
+        'graph.facebook.com/*/1003/subscribed_apps' => Http::response(['success' => true]),
+    ]);
+
+    $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'facebook', 'shop' => $shop->id]])
+        ->get('/settings/channels/facebook/callback?code=c&state=abc')
+        ->assertRedirect('/settings/channels')
+        ->assertInertiaFlash('success');
+
+    expect(inShop($shop, fn () => ChannelConnection::sole()))
+        ->external_id->toBe('1003')
+        ->name->toBe('Nino Boutique')
+        ->access_token->toBe('page-token-3');
+});
+
 it('refuses a login it did not start', function () {
     [$owner, $shop] = ownerWithShop();
     Http::fake();
@@ -159,9 +185,26 @@ it('sends the reply into the buyer’s Instagram thread and does not add Meta’
         ->and($messages[1])->toMatchArray(['fromShop' => true, 'text' => 'კი, გვაქვს!', 'mid' => 'm_sent', 'sentBy' => $owner->name]);
 });
 
-it('does not send once Meta’s 24-hour window has closed', function () {
+it('sends a person’s reply as a human agent message after the 24-hour window, for 7 days', function () {
     [$owner, , , $chat] = importedChat(chat: ['last_buyer_message_at' => now()->subHours(25)]);
+    Http::fake(['graph.facebook.com/*/messages' => Http::response(['recipient_id' => 'igsid-1', 'message_id' => 'm_late'])]);
+
+    $this->actingAs($owner)->get("/inbox/{$chat->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('conversation.reach.canSend', true)
+        ->where('conversation.reach.humanAgent', true));
+
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'ბოდიში დაგვიანებისთვის'])->assertSessionHasNoErrors();
+
+    Http::assertSent(fn ($request) => $request['messaging_type'] === 'MESSAGE_TAG' && $request['tag'] === 'HUMAN_AGENT');
+});
+
+it('does not send once Meta’s 7-day human agent window has closed', function () {
+    [$owner, , , $chat] = importedChat(chat: ['last_buyer_message_at' => now()->subDays(8)]);
     Http::fake();
+
+    $this->actingAs($owner)->get("/inbox/{$chat->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('conversation.reach.canSend', false)
+        ->where('conversation.reach.windowClosed', true));
 
     $this->actingAs($owner)->post("/inbox/{$chat->id}/reply", ['text' => 'გამარჯობა'])->assertSessionHasErrors('text');
 

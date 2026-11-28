@@ -28,6 +28,16 @@ import type { NotificationBroadcast } from '@/types/global';
 
 type MissingField = 'product' | 'size' | 'color' | 'phone' | 'address';
 type QuestionTopic = Exclude<ChatIntent, 'order' | 'return'>;
+/** When handled chats were finished. */
+type DonePeriod = 'today' | 'yesterday' | 'week' | 'month' | 'all';
+
+const DONE_PERIODS: { value: DonePeriod; label: string }[] = [
+    { value: 'today', label: 'Today' },
+    { value: 'yesterday', label: 'Yesterday' },
+    { value: 'week', label: 'Last 7 days' },
+    { value: 'month', label: 'Last 30 days' },
+    { value: 'all', label: 'All' },
+];
 
 interface ChatCardData {
     id: number;
@@ -61,7 +71,9 @@ interface ChatCardData {
 
 interface Props {
     conversations: { data: ChatCardData[] };
-    filters: { section: InboxSection; topic: QuestionTopic | null; q: string };
+    filters: { section: InboxSection; topic: QuestionTopic | null; q: string; period: DonePeriod | null };
+    /** Handled chats per period (only on the handled pile). */
+    periodCounts: Record<DonePeriod, number> | null;
     /** Set while searching: matches across all sections. */
     resultCount: number | null;
     counts: Record<InboxSection, number> & { topics: Partial<Record<QuestionTopic, number>> };
@@ -86,11 +98,11 @@ const MISSING_LABELS: Record<MissingField, string> = {
  * Props a filter visit must refresh. `reset` alone turns a visit into a partial reload of just the list,
  * which would leave the selected section and the counts stale.
  */
-const INBOX_PROPS = ['conversations', 'filters', 'counts', 'openCount', 'hasAnyChats', 'resultCount', 'aiEnabled'];
+const INBOX_PROPS = ['conversations', 'filters', 'periodCounts', 'counts', 'openCount', 'hasAnyChats', 'resultCount', 'aiEnabled'];
 
 const QUESTION_TOPICS = INTENTS.filter((intent) => intent.value !== 'order' && intent.value !== 'return');
 
-export default function InboxIndex({ conversations, filters, counts, openCount, hasAnyChats, samples, resultCount, hasConnections, aiEnabled }: Props) {
+export default function InboxIndex({ conversations, filters, periodCounts, counts, openCount, hasAnyChats, samples, resultCount, hasConnections, aiEnabled }: Props) {
     const t = useT();
     const [pasteOpen, setPasteOpen] = useState(false);
     const { shop, can } = usePage().props;
@@ -149,11 +161,11 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
 
     const searching = filters.q !== '';
 
-    // Picking a section leaves search; typing a search looks through every section.
-    const visit = (section: InboxSection, topic: QuestionTopic | null = null, q = '') => {
+    // Picking a section leaves search; typing a search looks through every section. Handled chats open on today's.
+    const visit = (section: InboxSection, topic: QuestionTopic | null = null, q = '', period: DonePeriod | null = null) => {
         router.get(
             route('inbox.index'),
-            { section, ...(topic ? { topic } : {}), ...(q ? { q } : {}) },
+            { section, ...(topic ? { topic } : {}), ...(q ? { q } : {}), ...(period && period !== 'today' ? { period } : {}) },
             { preserveState: true, preserveScroll: true, replace: true, only: INBOX_PROPS, reset: ['conversations'] },
         );
     };
@@ -225,9 +237,19 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
                         <TopicFilter current={filters.topic} counts={counts.topics} total={counts.questions} onSelect={(topic) => visit('questions', topic)} />
                     )}
 
+                    {!searching && filters.section === 'done' && periodCounts && (
+                        <PeriodFilter current={filters.period ?? 'today'} counts={periodCounts} onSelect={(period) => visit('done', null, '', period)} />
+                    )}
+
                     {conversations.data.length === 0 ? (
                         searching ? (
                             <EmptyState icon={<SearchX />} title={t('Nothing found')} description={t('No chats match “:q”.', { q: filters.q })} />
+                        ) : filters.section === 'done' && filters.period !== 'all' && counts.done > 0 ? (
+                            <EmptyState
+                                icon={<CircleCheck />}
+                                title={filters.period === 'yesterday' ? t('No chats finished yesterday') : filters.period === 'today' ? t('No chats finished today') : t('No chats finished in this period')}
+                                description={t('Pick a longer period above to see earlier ones.')}
+                            />
                         ) : (
                             <SectionEmpty section={filters.section} onPaste={() => setPasteOpen(true)} />
                         )
@@ -236,11 +258,25 @@ export default function InboxIndex({ conversations, filters, counts, openCount, 
                             data="conversations"
                             buffer={400}
                             itemsElement="#chat-cards"
-                            loading={() => (
-                                <div className="flex justify-center py-4 text-fg-3">
-                                    <Spinner />
-                                </div>
-                            )}
+                            // Handled chats are history: the next page loads with a button, not by scrolling.
+                            manual={!searching && filters.section === 'done'}
+                            next={({ fetch, loading, hasMore, manualMode }) =>
+                                manualMode &&
+                                hasMore && (
+                                    <div className="flex justify-center pt-4">
+                                        <Button variant="secondary" loading={loading} onClick={fetch}>
+                                            {t('Show more')}
+                                        </Button>
+                                    </div>
+                                )
+                            }
+                            loading={({ manualMode }) =>
+                                !manualMode && (
+                                    <div className="flex justify-center py-4 text-fg-3">
+                                        <Spinner />
+                                    </div>
+                                )
+                            }
                         >
                             <ul id="chat-cards" className={cn('grid grid-cols-1 gap-3', filters.section === 'done' ? 'md:grid-cols-2 2xl:grid-cols-3' : 'xl:grid-cols-2')}>
                                 {conversations.data.map((conversation) => (
@@ -382,6 +418,35 @@ function TopicFilter({ current, counts, total, onSelect }: { current: QuestionTo
                         </button>
                     );
                 })}
+        </div>
+    );
+}
+
+/** When handled chats were finished: today first, so the pile stays short. */
+function PeriodFilter({ current, counts, onSelect }: { current: DonePeriod; counts: Record<DonePeriod, number>; onSelect: (period: DonePeriod) => void }) {
+    const t = useT();
+
+    return (
+        <div role="group" aria-label={t('Finished')} className="flex flex-wrap gap-1.5">
+            {DONE_PERIODS.map((period) => {
+                const active = current === period.value;
+
+                return (
+                    <button
+                        key={period.value}
+                        type="button"
+                        onClick={() => onSelect(period.value)}
+                        aria-pressed={active}
+                        className={cn(
+                            'pressable inline-flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-footnote font-semibold ring-1 transition-[background-color,color,box-shadow] duration-150 ring-inset',
+                            active ? 'bg-fg text-canvas ring-transparent' : 'text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg',
+                        )}
+                    >
+                        <span className="truncate">{t(period.label)}</span>
+                        <span className="tabular-nums opacity-70">{counts[period.value]}</span>
+                    </button>
+                );
+            })}
         </div>
     );
 }

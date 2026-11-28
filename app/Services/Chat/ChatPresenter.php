@@ -282,17 +282,23 @@ class ChatPresenter
     /**
      * How the reply gets to the buyer: sent from here (imported, within Meta's window), or copied into their app.
      *
-     * @return array{canSend: bool, account: string|null, windowClosed: bool, disconnected: bool, isDemo: bool}
+     * @return array{canSend: bool, viaComment: bool, humanAgent: bool, pasted: bool, account: string|null, windowClosed: bool, disconnected: bool, isDemo: bool}
      */
     private function reach(ChatConversation $conversation): array
     {
         $connection = $conversation->isImported() && $conversation->relationLoaded('channelConnection') ? $conversation->channelConnection : null;
-        $canSend = $connection !== null && $conversation->canReplyInApp();
+        // The person reading this page is the one who would send.
+        $canSend = $connection !== null && $conversation->canReplyInApp(byPerson: true);
+        $viaComment = $canSend && ! $conversation->dmWindowOpen() && $conversation->answerableComment() !== null;
 
         return [
             'canSend' => $canSend,
             // Answered as a private reply to their comment (they have not written a direct message in the last 24 hours).
-            'viaComment' => $canSend && ! $conversation->dmWindowOpen(),
+            'viaComment' => $viaComment,
+            // Past the 24-hour window but within 7 days: sent as a human agent reply.
+            'humanAgent' => $canSend && ! $viaComment && ! $conversation->dmWindowOpen(),
+            // Pasted in by hand: not linked to an Instagram or Facebook conversation, so there is nothing to send into.
+            'pasted' => ! $conversation->isImported(),
             'account' => $connection?->name,
             // Imported, but the buyer's last message is older than Meta allows replies to.
             'windowClosed' => $connection !== null && $connection->isActive() && ! $canSend,
