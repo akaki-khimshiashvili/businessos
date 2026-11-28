@@ -93,6 +93,53 @@ class MetaClient
     }
 
     /**
+     * The account's conversations that changed since a moment, newest first, each with its latest messages (newest
+     * first, as Meta lists them). Used to catch messages whose webhook Meta did not deliver.
+     *
+     * @return list<array{id: string, updated_time: string, messages?: array{data?: list<array<string, mixed>>}}>
+     *
+     * @throws MetaApiException
+     */
+    public function recentConversations(ChannelConnection $connection, Carbon $since): array
+    {
+        $query = [
+            'platform' => $connection->provider === ChannelProvider::Facebook ? 'messenger' : 'instagram',
+            'fields' => 'updated_time,messages.limit(20){id,created_time,from,to,message,attachments,shares,story}',
+            'limit' => 10,
+        ];
+        $conversations = [];
+
+        // A handful of pages at most: anything older is a backlog the account had before (or a long outage), not news.
+        for ($page = 0; $page < 5; $page++) {
+            try {
+                $response = $this->graph($connection)->get("{$connection->external_id}/conversations", $query);
+            } catch (ConnectionException $exception) {
+                throw new MetaApiException('Meta could not be reached: '.$exception->getMessage());
+            }
+
+            $this->ensure($response, 'list the conversations', 'data');
+
+            foreach ((array) $response->json('data') as $conversation) {
+                if (Carbon::parse((string) ($conversation['updated_time'] ?? '1970-01-01'))->lt($since)) {
+                    return $conversations;
+                }
+
+                $conversations[] = $conversation;
+            }
+
+            $after = $response->json('paging.cursors.after');
+
+            if ($response->json('paging.next') === null || ! is_string($after)) {
+                break;
+            }
+
+            $query['after'] = $after;
+        }
+
+        return $conversations;
+    }
+
+    /**
      * The buyer's display name (and Instagram username), best effort: null when Meta does not share it.
      *
      * @return array{name: string|null, username: string|null}
@@ -121,14 +168,19 @@ class MetaClient
     /**
      * Sends a text reply into the buyer's thread. Returns Meta's message id.
      *
+     * @param  bool  $humanAgent  A person answering after the 24-hour window (allowed for 7 days with the human agent tag)
+     *
      * @throws MetaApiException
      */
-    public function send(ChannelConnection $connection, string $buyerId, string $text): string
+    public function send(ChannelConnection $connection, string $buyerId, string $text, bool $humanAgent = false): string
     {
         $path = $connection->external_id.'/messages';
         $payload = ['recipient' => ['id' => $buyerId], 'message' => ['text' => $text]];
 
-        if ($connection->provider === ChannelProvider::Facebook) {
+        if ($humanAgent) {
+            $payload['messaging_type'] = 'MESSAGE_TAG';
+            $payload['tag'] = 'HUMAN_AGENT';
+        } elseif ($connection->provider === ChannelProvider::Facebook) {
             // A reply to a message the buyer sent within the last 24 hours.
             $payload['messaging_type'] = 'RESPONSE';
         }
@@ -261,13 +313,22 @@ class MetaClient
         ]);
         $this->ensure($long, 'extend the Facebook login', 'access_token');
 
-        $pages = Http::get("{$base}/me/accounts", ['fields' => 'id,name,access_token', 'access_token' => $long->json('access_token')]);
+        $userToken = (string) $long->json('access_token');
+        $pages = Http::get("{$base}/me/accounts", ['fields' => 'id,name,access_token', 'access_token' => $userToken]);
         $this->ensure($pages, 'list your Facebook Pages', 'data');
-        $metaUserId = $this->metaUserId($base, (string) $long->json('access_token'));
+        $metaUserId = $this->metaUserId($base, $userToken);
+
+        /** @var list<array{id: string, name: string, access_token: string}> $shared */
+        $shared = $pages->json('data');
+
+        // Facebook Login for Business records the ticked Pages on the token, and /me/accounts may leave them out.
+        if ($shared === []) {
+            $shared = $this->grantedPages($base, $userToken);
+        }
 
         $accounts = [];
 
-        foreach ($pages->json('data') as $page) {
+        foreach ($shared as $page) {
             $subscribe = Http::post("{$base}/{$page['id']}/subscribed_apps", [
                 'subscribed_fields' => 'messages,message_echoes,feed',
                 'access_token' => $page['access_token'],
@@ -339,6 +400,49 @@ class MetaClient
         }
 
         return $accounts;
+    }
+
+    /**
+     * The Pages the person ticked in Meta's login window, read from the token's granted permissions, each with its own
+     * Page token. Empty when Meta lists none.
+     *
+     * @return list<array{id: string, name: string, access_token: string}>
+     */
+    private function grantedPages(string $base, string $userToken): array
+    {
+        $debug = Http::get("{$base}/debug_token", [
+            'input_token' => $userToken,
+            'access_token' => config('services.meta.app_id').'|'.config('services.meta.app_secret'),
+        ]);
+
+        $pageIds = collect($debug->json('data.granular_scopes') ?? [])
+            ->filter(fn (array $scope): bool => in_array($scope['scope'] ?? null, ['pages_messaging', 'pages_show_list', 'pages_manage_metadata'], true))
+            ->flatMap(fn (array $scope): array => $scope['target_ids'] ?? [])
+            ->unique()
+            ->values();
+
+        Log::info('Facebook /me/accounts was empty; Pages read from the login instead', [
+            'token_type' => $debug->json('data.type'),
+            'granted' => $debug->json('data.scopes'),
+            'pages' => $pageIds->all(),
+            'error' => $debug->json('error.message'),
+        ]);
+
+        return $pageIds
+            ->map(fn (string $pageId): Response => Http::get("{$base}/{$pageId}", ['fields' => 'id,name,access_token', 'access_token' => $userToken]))
+            ->filter(function (Response $page): bool {
+                $usable = $page->successful() && is_string($page->json('access_token'));
+
+                // Usually the person reaches the Page only through a business portfolio, without a role on the Page itself.
+                if (! $usable) {
+                    Log::warning('Facebook did not give a token for a granted Page', ['status' => $page->status(), 'page' => $page->json('id'), 'fields' => array_keys($page->json() ?? []), 'error' => $page->json('error')]);
+                }
+
+                return $usable;
+            })
+            ->map(fn (Response $page): array => ['id' => (string) $page->json('id'), 'name' => (string) $page->json('name'), 'access_token' => (string) $page->json('access_token')])
+            ->values()
+            ->all();
     }
 
     /**

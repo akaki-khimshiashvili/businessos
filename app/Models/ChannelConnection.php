@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ChannelProvider;
 use App\Models\Concerns\BelongsToShop;
+use App\Services\Health\Alerter;
 use Database\Factories\ChannelConnectionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -31,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $token_expires_at
  * @property string $status active | error
  * @property string|null $last_error
+ * @property Carbon|null $messages_checked_at When Meta was last asked for new messages (see MetaInboxPoller)
  * @property bool $is_demo
  * @property Carbon $created_at
  * @property Carbon $updated_at
@@ -55,6 +57,7 @@ class ChannelConnection extends Model
             'provider' => ChannelProvider::class,
             'access_token' => 'encrypted',
             'token_expires_at' => 'datetime',
+            'messages_checked_at' => 'datetime',
             'is_demo' => 'boolean',
         ];
     }
@@ -62,6 +65,19 @@ class ChannelConnection extends Model
     public function isActive(): bool
     {
         return $this->status === self::STATUS_ACTIVE;
+    }
+
+    /**
+     * Meta says the login expired or was revoked: the account shows as broken on the Connected accounts page until the
+     * owner reconnects it, and the operators are alerted once a day while it stays broken.
+     */
+    public function markLoginExpired(string $error): void
+    {
+        $this->update(['status' => self::STATUS_ERROR, 'last_error' => mb_strimwidth($error, 0, 250, '…')]);
+
+        app(Alerter::class)->raise("channel.{$this->external_id}", 'warning', "A shop's {$this->provider->value} connection stopped working",
+            "{$this->name}: the login expired or was revoked, so messages cannot be imported or answered. The owner has to reconnect it (Settings → Connected accounts).",
+            ['error' => $error], $this->shop_id, remindAfterMinutes: 60 * 24);
     }
 
     /**

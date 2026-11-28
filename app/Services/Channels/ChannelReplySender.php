@@ -6,7 +6,6 @@ use App\Events\ChatUpdated;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\User;
-use App\Services\Health\Alerter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -46,7 +45,7 @@ class ChannelReplySender
     {
         $connection = $conversation->channelConnection;
 
-        if ($connection === null || ! $conversation->canReplyInApp()) {
+        if ($connection === null || ! $conversation->canReplyInApp(byPerson: ! $byAssistant)) {
             throw new MetaApiException(__('This chat cannot be answered from here right now.'));
         }
 
@@ -56,6 +55,8 @@ class ChannelReplySender
         // The assistant only talks in direct messages: answering comments (privately or publicly) is left to people.
         $comment = $byAssistant ? null : $conversation->answerableComment();
         $viaComment = ! $conversation->dmWindowOpen() && $comment !== null;
+        // Past the 24-hour window, a person's message goes out as a human agent reply (allowed for 7 days).
+        $humanAgent = ! $byAssistant && ! $viaComment && ! $conversation->dmWindowOpen();
         $recipientId = null;
 
         try {
@@ -64,15 +65,12 @@ class ChannelReplySender
             } elseif ($viaComment) {
                 ['recipientId' => $recipientId, 'mid' => $mid] = $this->meta->privateReply($connection, $comment['id'], $text);
             } else {
-                $mid = $this->meta->send($connection, (string) $conversation->external_thread_id, $text);
+                $mid = $this->meta->send($connection, (string) $conversation->external_thread_id, $text, $humanAgent);
             }
         } catch (MetaApiException $exception) {
             // An expired or revoked login shows up on the Connected accounts page until the owner reconnects.
             if ($exception->isExpiredLogin()) {
-                $connection->update(['status' => ChannelConnection::STATUS_ERROR, 'last_error' => mb_strimwidth($exception->getMessage(), 0, 250, '…')]);
-                app(Alerter::class)->raise("channel.{$connection->external_id}", 'warning', "A shop's {$connection->provider->value} connection stopped working",
-                    "{$connection->name}: the login expired or was revoked, so messages cannot be answered. The owner has to reconnect it (Settings → Connected accounts).",
-                    ['error' => $exception->getMessage()], $connection->shop_id, remindAfterMinutes: 60 * 24);
+                $connection->markLoginExpired($exception->getMessage());
             }
 
             throw $exception;

@@ -28,6 +28,12 @@ Schedule::call(function (): void {
 
 Schedule::command('queue:prune-failed', ['--hours' => (int) config('businessos.legal.retention.failed_job_days') * 24])->dailyAt('03:30');
 
+/*
+ * Instagram / Messenger messages whose webhook Meta did not deliver (or delivered late): every connected account is
+ * checked every few seconds, so a buyer's message reaches the inbox either way.
+ */
+Schedule::command('channels:poll')->everyFiveSeconds()->withoutOverlapping();
+
 /* Plans whose paid period ended: charge the saved card (failed ones are retried daily). */
 Schedule::command('billing:renew')->hourly()->withoutOverlapping();
 

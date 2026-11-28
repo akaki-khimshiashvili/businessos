@@ -142,7 +142,7 @@ class ChannelMessageIngestor
 
         // Only direct messages are answered automatically; comments under posts are for the team.
         if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && $assistantAnswers) {
-            AnswerChatAutomatically::dispatch($conversation->id)->delay(now()->addSeconds((int) config('businessos.assistant.reply_delay')));
+            AnswerChatAutomatically::dispatch($conversation->id)->delay(now()->addSeconds($this->replyWait($incoming)));
         }
 
         // A buyer blocked from AI replies waits quietly: the team answers whenever they like, without alerts.
@@ -372,6 +372,17 @@ class ChannelMessageIngestor
             ->map(fn (Product $product): array => ['productId' => $product->id, 'name' => $product->name, 'size' => null, 'color' => null, 'quantity' => 1])
             ->values()
             ->all();
+    }
+
+    /**
+     * Seconds the assistant still waits before answering. The pause (for a burst of messages to get one reply) counts
+     * from when the buyer wrote, so a message that reached the app late (found by the inbox check) is answered at once.
+     */
+    private function replyWait(IncomingMessage $incoming): int
+    {
+        $elapsed = max(0, now()->getTimestamp() - $incoming->sentAt->getTimestamp());
+
+        return max(0, (int) config('businessos.assistant.reply_delay') - $elapsed);
     }
 
     private function preview(IncomingMessage $incoming): string
