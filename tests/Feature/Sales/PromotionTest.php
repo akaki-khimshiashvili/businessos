@@ -247,3 +247,13 @@ it('reads a set price typed in Latin-letter Georgian even without AI', function 
         ->where('promotion.price', '150')
         ->where('promotion.all_products', true));
 });
+
+it('creates sales from the owner’s words on Lite and with the month’s AI chats used up', function () {
+    [$owner, $shop] = ownerWithShop();
+    $shop->update(['settings' => ['plan' => 'lite']]);
+    productIn($shop, 'საღამოს კაბა', 10000);
+
+    $this->actingAs($owner)->post('/sales/draft', ['text' => '1+1 ყველა კაბაზე'])->assertRedirect('/sales/new');
+
+    $this->actingAs($owner)->get('/sales/new')->assertInertia(fn (Assert $page) => $page->where('promotion.type', 'buy_get')->where('ai.understood', true));
+});

@@ -73,6 +73,8 @@ return [
      * show a regular price the shop will really pay once the sale ends.
      */
     'plans' => [
+        // No AI replies (Plan::answersChats): the AI sorts chats and drafts sales only.
+        'lite' => ['price' => 2900, 'regular' => null, 'ai_chats' => 0],
         'basic' => ['price' => 3900, 'regular' => 4900, 'ai_chats' => 100],
         'start' => ['price' => 7900, 'regular' => 9900, 'ai_chats' => 300],
         'business' => ['price' => 15900, 'regular' => 19900, 'ai_chats' => 900],
@@ -97,6 +99,10 @@ return [
 
         /* Extra AI chats for the current month, on top of the plan. */
         'top_up' => ['ai_chats' => 100, 'price' => 2500],
+
+        /* With a paid plan running and AI chats left, the next plan can be bought this many days before it ends (it
+           starts when the current one ends). Once the month's AI chats run out, a new plan can start right away. */
+        'next_plan_days' => 7,
 
         /* With Flitt configured (services.flitt) owners pay at Flitt's checkout. Without it, owners can switch plans and
            add chats for free only where this is on (local and test machines by default); a live server without Flitt

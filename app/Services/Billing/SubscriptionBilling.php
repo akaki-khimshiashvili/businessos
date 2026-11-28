@@ -12,6 +12,7 @@ use App\Models\Shop;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\BillingNotification;
+use App\Services\Assistant\AssistantAllowance;
 use App\Services\Health\Alerter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,8 @@ use Illuminate\Support\Str;
  *
  * - Choosing a plan opens Flitt's checkout page. The approved payment starts a period (a month or a year) and saves the
  *   card (rectoken). Days left on a previous plan are not lost: their value is added to the new period.
- * - A cheaper plan (or monthly instead of yearly) chosen mid-period does not charge: it starts at the next renewal.
+ * - While a paid plan runs, another plan is bought by the rule in changeRule(): it starts when the current one ends
+ *   (from a few days before), or right away once the month's AI chats run out. A new plan starts with all its AI chats.
  * - A day before a period ends the saved card is charged for the next one (billing:renew). A declined charge is
  *   retried daily. If the period ends unpaid the AI assistant stops (the rest of the app keeps working) until a
  *   payment succeeds; after config('businessos.billing.renewal_attempts') failures retrying stops (Expired).
@@ -33,7 +35,7 @@ use Illuminate\Support\Str;
  */
 class SubscriptionBilling
 {
-    public function __construct(private FlittClient $flitt) {}
+    public function __construct(private FlittClient $flitt, private AssistantAllowance $allowance) {}
 
     public function isEnabled(): bool
     {
@@ -41,20 +43,40 @@ class SubscriptionBilling
     }
 
     /**
-     * Whether choosing this plan waits for the next renewal instead of charging now (it costs less than what is paid).
+     * How another plan can be bought while a paid plan runs, so nothing paid for is wasted:
+     *
+     * - "now": no paid plan is running, this month's AI chats are used up, or the new plan adds AI replies the current
+     *   one lacks (Lite). It starts today with all its AI chats; unused days of the old plan become extra time.
+     * - "queue": the last days of the current plan (config billing.next_plan_days). It keeps working with its chats until
+     *   it ends; then the new plan starts with fresh AI chats and the saved card is charged.
+     * - "locked": earlier than that, with AI chats left. The owner can add extra chats meanwhile.
+     *
+     * @return array{mode: 'now'|'queue'|'locked', opensOn: Carbon|null}
      */
-    public function startsAtRenewal(Shop $shop, Plan $plan, string $period): bool
+    public function changeRule(Shop $shop, Plan $plan): array
     {
         $subscription = $shop->subscription;
+        $now = ['mode' => 'now', 'opensOn' => null];
 
-        if ($subscription === null || $subscription->status !== SubscriptionStatus::Active || $subscription->card_token === null) {
-            return false;
+        if (! $this->isEnabled() || $subscription === null || $subscription->status !== SubscriptionStatus::Active || ! $subscription->current_period_ends_at->isFuture()) {
+            return $now;
         }
 
-        $perMonth = fn (Plan $plan, string $period): float => Subscription::priceOf($plan, $period) / ($period === 'yearly' ? 12 : 1);
+        $addsAiReplies = $plan->answersChats() && ! $subscription->plan->answersChats();
+        $chatsUsedUp = $subscription->plan->answersChats() && ! $this->allowance->hasChatsLeft($shop);
 
-        return ($subscription->paysYearly() && $period === 'monthly')
-            || $perMonth($plan, $period) < $perMonth($subscription->plan, $subscription->period);
+        if ($addsAiReplies || $chatsUsedUp) {
+            return $now;
+        }
+
+        $opensOn = $subscription->current_period_ends_at->copy()->subDays((int) config('businessos.billing.next_plan_days'));
+
+        if (now()->greaterThanOrEqualTo($opensOn)) {
+            // Without a saved card the renewal could not charge for it: pay now instead (unused days still carry over).
+            return $subscription->card_token !== null ? ['mode' => 'queue', 'opensOn' => null] : $now;
+        }
+
+        return ['mode' => 'locked', 'opensOn' => $opensOn];
     }
 
     /**
@@ -276,7 +298,15 @@ class SubscriptionBilling
             ] : []),
         ]);
 
-        $shop->update(['settings' => [...($shop->settings ?? []), 'plan' => $plan->value, 'billing_period' => $period]]);
+        // A new plan (bought now, or a queued one starting at renewal) starts with all its AI chats.
+        $isNewPlan = $payment->kind !== ChargeKind::Renewal || $subscription?->plan !== $plan;
+
+        $shop->update(['settings' => [
+            ...($shop->settings ?? []),
+            'plan' => $plan->value,
+            'billing_period' => $period,
+            ...($isNewPlan ? ['ai_usage_from' => now()->toIso8601String()] : []),
+        ]]);
 
         // Paid again: any decline or lapse alert for this shop is settled.
         $alerter = app(Alerter::class);

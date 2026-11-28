@@ -1,4 +1,4 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, useHttp, usePage } from '@inertiajs/react';
 import { Ban, Bot, Check, ChevronRight, CircleCheck, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
@@ -68,6 +68,8 @@ interface ChatDetail {
         attachment?: Attachment;
         sentBy?: string;
         byAssistant?: boolean;
+        /** Shown the moment it is sent, before the server confirms it went out (client-side only). */
+        pending?: boolean;
         /** A comment under a post (not a direct message). */
         comment?: boolean;
         /** Saved photos, videos, voice notes and files; url is a short-lived private link (null when it could not be saved). */
@@ -89,7 +91,6 @@ interface ChatDetail {
     items: ChatItem[];
     total: number | null;
     missing: MissingField[];
-    reply: string;
     customer: { id: number; name: string; isRisky: boolean; refusedCount: number; isLead: boolean; chatsCount: number } | null;
     /** The order made from this chat. */
     order: { id: number; number: number; status: OrderStatus } | null;
@@ -118,7 +119,13 @@ const MISSING_LABELS: Record<MissingField, string> = {
     address: 'Delivery address',
 };
 
-export default function InboxShow({ conversation, canDelete }: { conversation: ChatDetail; canDelete: boolean }) {
+/** Whether the team may ask the AI for a reply, and why not: the plan has no AI replies, or this month's AI chats are used up. */
+interface AiDrafts {
+    allowed: boolean;
+    reason: 'plan' | 'used_up' | null;
+}
+
+export default function InboxShow({ conversation, canDelete, aiDrafts }: { conversation: ChatDetail; canDelete: boolean; aiDrafts: AiDrafts }) {
     const t = useT();
     const done = conversation.status === 'done';
 
@@ -157,7 +164,7 @@ export default function InboxShow({ conversation, canDelete }: { conversation: C
             {/* Desktop: the chat (messages + reply box) stays in view on the left while the context column scrolls beside it.
                 The side column is display:contents on phones so order-* interleaves its cards around the chat. */}
             <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_26rem]">
-                <Thread conversation={conversation} done={done} onStatus={(status) => update({ status })} />
+                <Thread conversation={conversation} aiDrafts={aiDrafts} done={done} onStatus={(status) => update({ status })} />
 
                 <div className="contents lg:flex lg:flex-col lg:gap-5">
                     <AnalysisCard conversation={conversation} onMove={(intent) => update({ intent })} />
@@ -206,7 +213,7 @@ function initials(name: string | null): string {
  * happen in one straight line. On desktop it is sticky and as tall as the window at most;
  * long chats scroll inside it, starting at the latest message.
  */
-function Thread({ conversation, done, onStatus }: { conversation: ChatDetail; done: boolean; onStatus: (status: 'open' | 'done') => void }) {
+function Thread({ conversation, aiDrafts, done, onStatus }: { conversation: ChatDetail; aiDrafts: AiDrafts; done: boolean; onStatus: (status: 'open' | 'done') => void }) {
     const t = useT();
     const scroller = useRef<HTMLDivElement>(null);
 
@@ -259,7 +266,7 @@ function Thread({ conversation, done, onStatus }: { conversation: ChatDetail; do
                 ))}
             </div>
 
-            <Composer conversation={conversation} done={done} onStatus={onStatus} />
+            <Composer conversation={conversation} aiDrafts={aiDrafts} done={done} onStatus={onStatus} />
         </section>
     );
 }
@@ -306,12 +313,12 @@ function MessageGroup({ messages }: { messages: Message[] }) {
                     {author}
                     {sentBy && <span className="font-normal"> ({sentBy})</span>}
                     {byAssistant && (
-                        <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-accent-soft px-1.5 py-px align-middle text-[0.6875rem] font-semibold text-accent">
+                        <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-accent-soft px-1.5 py-px align-middle text-caption font-semibold text-accent">
                             <Bot className="size-3" aria-hidden="true" />
                             {t('AI')}
                         </span>
                     )}
-                    {time && <span className="font-normal"> · {time}</span>}
+                    {messages.at(-1)?.pending ? <span className="font-normal"> · {t('Sending…')}</span> : time && <span className="font-normal"> · {time}</span>}
                 </span>
                 {messages.map((message, index) => {
                     const isFirst = index === 0;
@@ -327,7 +334,8 @@ function MessageGroup({ messages }: { messages: Message[] }) {
                             {(message.text !== '' || unsavedLabel) && (
                                 <p
                                     className={cn(
-                                        'rounded-[22px] px-4.5 py-3 text-body leading-relaxed whitespace-pre-line',
+                                        'rounded-[22px] px-4.5 py-3 text-body leading-relaxed wrap-break-word whitespace-pre-line transition-opacity duration-200',
+                                        message.pending && 'opacity-60',
                                         mine ? 'sheen bg-accent text-accent-fg' : 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]',
                                         // The corner nearest the speaker tightens through a run of bubbles, like a messenger.
                                         mine ? [!isFirst && 'rounded-tr-lg', !isLast && 'rounded-br-lg', isLast && 'rounded-br-md'] : [!isFirst && 'rounded-tl-lg', !isLast && 'rounded-bl-lg', isLast && 'rounded-bl-md'],
@@ -393,7 +401,7 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fg-2 text-canvas" aria-hidden="true">
                     <Ban className="size-4" />
                 </span>
-                <p className="min-w-0 flex-1 text-footnote text-fg-2">
+                <p className="min-w-0 flex-[1_1_14rem] text-footnote text-fg-2">
                     <span className="font-semibold text-fg">{t('Blocked from AI replies')}</span> · {t('The assistant never answers this buyer. Reply whenever you like.')}
                 </p>
                 <Button size="sm" variant="secondary" loading={busy === 'unblock'} onClick={() => act('unblock', 'delete', route('inbox.unblock', conversation.id))}>
@@ -413,7 +421,7 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-danger text-white" aria-hidden="true">
                     <Hand className="size-4" />
                 </span>
-                <p className="min-w-0 flex-1 text-footnote text-fg-2">
+                <p className="min-w-0 flex-[1_1_14rem] text-footnote text-fg-2">
                     <span className="font-semibold text-fg">{t('Needs a person')}</span> · {conversation.handoff.label}
                     {conversation.handoff.at && <span className="text-fg-3"> · {conversation.handoff.at}</span>}
                 </p>
@@ -432,7 +440,7 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fg-2 text-canvas" aria-hidden="true">
                     <UserRound className="size-4" />
                 </span>
-                <p className="min-w-0 flex-1 text-footnote text-fg-2">
+                <p className="min-w-0 flex-[1_1_14rem] text-footnote text-fg-2">
                     <span className="font-semibold text-fg">{t('You are answering this chat')}</span> · {t('The assistant stays quiet until you let it answer again.')}
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -456,7 +464,7 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-warning text-canvas" aria-hidden="true">
                         <LifeBuoy className="size-4" />
                     </span>
-                    <p className="min-w-0 flex-1 text-footnote text-fg-2">
+                    <p className="min-w-0 flex-[1_1_14rem] text-footnote text-fg-2">
                         <span className="font-semibold text-fg">{t('Might need help')}</span> ·{' '}
                         {t('The assistant has replied :count times in this chat. Check that the buyer is not going in circles or wasting AI replies.', { count: conversation.aiReplies })}
                     </p>
@@ -476,7 +484,7 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg" aria-hidden="true">
                     <Bot className="size-4" />
                 </span>
-                <p className="min-w-0 flex-1 text-footnote text-fg-2">
+                <p className="min-w-0 flex-[1_1_14rem] text-footnote text-fg-2">
                     <span className="font-semibold text-fg">{t('The AI assistant is answering')}</span> · {t('It hands the chat to you when the buyer asks for a person or an order is ready.')}
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -496,7 +504,7 @@ function ContextCard({ context }: { context: NonNullable<Message['context']> }) 
     const text = context.title ?? context.caption;
 
     return (
-        <div className="flex w-72 max-w-full items-center gap-3 rounded-2xl bg-surface p-2 shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="flex w-[min(18rem,100%)] items-center gap-3 rounded-2xl bg-surface p-2 shadow-[inset_0_0_0_1px_var(--line)]">
             {context.imageUrl ? (
                 <a href={context.imageUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
                     <img src={context.imageUrl} alt="" loading="lazy" decoding="async" className="size-14 rounded-xl object-cover" />
@@ -534,17 +542,17 @@ function MediaStrip({ media }: { media: NonNullable<Message['media']> }) {
                 if (item.type === 'image' || item.type === 'sticker') {
                     return (
                         <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="pressable block overflow-hidden rounded-2xl shadow-[inset_0_0_0_1px_var(--line)]">
-                            <img src={item.url} alt={t('Photo')} loading="lazy" decoding="async" className={cn('object-cover', item.type === 'sticker' ? 'size-28 object-contain' : 'max-h-72 w-56 sm:w-64')} />
+                            <img src={item.url} alt={t('Photo')} loading="lazy" decoding="async" className={cn('object-cover', item.type === 'sticker' ? 'size-28 object-contain' : 'max-h-72 w-[min(16rem,62vw)]')} />
                         </a>
                     );
                 }
 
                 if (item.type === 'video') {
-                    return <video key={item.id} src={item.url} controls preload="metadata" className="max-h-80 w-64 rounded-2xl bg-black" />;
+                    return <video key={item.id} src={item.url} controls preload="metadata" className="max-h-80 w-[min(16rem,62vw)] rounded-2xl bg-black" />;
                 }
 
                 if (item.type === 'audio') {
-                    return <audio key={item.id} src={item.url} controls preload="none" className="w-64 max-w-full" />;
+                    return <audio key={item.id} src={item.url} controls preload="none" className="w-[min(16rem,100%)]" />;
                 }
 
                 return (
@@ -630,45 +638,77 @@ function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMo
 }
 
 /** The reply box docked under the messages: what is still missing, the editable draft, and the actions. */
-function Composer({ conversation, done, onStatus }: { conversation: ChatDetail; done: boolean; onStatus: (status: 'open' | 'done') => void }) {
+function Composer({ conversation, aiDrafts, done, onStatus }: { conversation: ChatDetail; aiDrafts: AiDrafts; done: boolean; onStatus: (status: 'open' | 'done') => void }) {
     const t = useT();
     const catalog = useCatalog();
     const missingLabel = (field: MissingField) => (field === "size" ? catalog.first : field === "color" ? catalog.second : t(MISSING_LABELS[field]));
-    const [reply, setReply] = useState(conversation.reply);
+    const [reply, setReply] = useState('');
     const [copied, setCopied] = useState(false);
-    // Once the draft is typed in (or sent), live updates no longer replace it.
-    const [touched, setTouched] = useState(false);
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
     const reach = conversation.reach;
-
-    // A new suggestion (a new message, or the chat moved to another topic) replaces the draft, unless it is being edited.
-    useEffect(() => {
-        if (!touched) {
-            setReply(conversation.reply);
-        }
-    }, [conversation.reply, touched]);
+    const aiAnswering = conversation.handler === 'ai' && conversation.isImported && !conversation.blocked && !done;
+    // Only the owner manages the plan.
+    const canManageShop = usePage().props.can.manageShop;
+    const suggestion = useHttp<Record<string, never>, { reply: string | null }>({});
+    const [suggestionNote, setSuggestionNote] = useState<string | null>(null);
 
     // Another chat: start fresh.
     useEffect(() => {
-        setTouched(false);
+        setReply('');
         setSendError(null);
+        setSuggestionNote(null);
     }, [conversation.id]);
 
+    // "AI suggestion": only on request, the assistant reads the chat and drafts what to write now. It fills the box to edit.
+    const suggest = async () => {
+        setSuggestionNote(null);
+
+        try {
+            const { reply: drafted } = await suggestion.post(route('inbox.suggest', conversation.id));
+
+            if (drafted) {
+                setReply(drafted);
+            } else {
+                setSuggestionNote(t('Nothing to suggest for this chat right now. Write your own reply.'));
+            }
+        } catch {
+            setSuggestionNote(t('Could not get a suggestion. Try again in a moment.'));
+        }
+    };
+
+    // The message shows in the thread and the box clears at once, like a messenger; it settles when the server
+    // confirms it went out, and comes back into the box (with the reason) if it could not be sent.
     const send = () => {
+        const text = reply;
+        let delivered = false;
+
         setSendError(null);
+        setReply('');
         router.post(
             route('inbox.reply', conversation.id),
-            { text: reply },
+            { text },
             {
                 preserveScroll: true,
+                optimistic: (props) => {
+                    const current = props.conversation as ChatDetail;
+                    const author = [...current.messages].reverse().find((message) => message.fromShop)?.author ?? reach.account;
+
+                    return { conversation: { ...current, messages: [...current.messages, { author, fromShop: true, text, time: null, pending: true }] } };
+                },
                 onStart: () => setSending(true),
-                onFinish: () => setSending(false),
                 onSuccess: () => {
-                    setReply('');
-                    setTouched(true);
+                    delivered = true;
                 },
                 onError: (errors) => setSendError(errors.text ?? null),
+                // Not sent (refused, or the connection dropped): the text goes back into the box unless something new was typed.
+                onFinish: () => {
+                    setSending(false);
+
+                    if (!delivered) {
+                        setReply((current) => (current === '' ? text : current));
+                    }
+                },
             },
         );
     };
@@ -698,13 +738,42 @@ function Composer({ conversation, done, onStatus }: { conversation: ChatDetail; 
 
     return (
         <div className="flex shrink-0 flex-col gap-3.5 border-t border-separator bg-surface-2/50 px-4 pt-4 pb-5 sm:px-7 sm:pt-5 sm:pb-6">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <label htmlFor="chat-reply" className="inline-flex items-center gap-1.5 text-footnote font-semibold text-fg-2">
-                    <Sparkles className="size-4 text-accent" aria-hidden="true" />
-                    {t('Suggested reply')}
-                </label>
-                <span className="text-footnote text-fg-3">{t('Check it and change anything before sending.')}</span>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
+                    <label htmlFor="chat-reply" className="text-footnote font-semibold text-fg-2">
+                        {t('Your reply')}
+                    </label>
+                    {aiAnswering && <span className="text-footnote text-fg-3">{t('The assistant is answering this chat. Writing here takes it over.')}</span>}
+                </div>
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={suggest}
+                    loading={suggestion.processing}
+                    disabled={!aiDrafts.allowed}
+                    icon={<Sparkles className="size-4 text-accent" />}
+                    className="shrink-0"
+                >
+                    {t('AI suggestion')}
+                </Button>
             </div>
+
+            {/* Writing to buyers is what AI chats pay for. Sorting chats and creating sales with AI keep working. */}
+            {!aiDrafts.allowed && (
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-surface px-3.5 py-2.5 text-footnote text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]">
+                    <Sparkles className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                    <span className="min-w-0 flex-[1_1_14rem]">
+                        {aiDrafts.reason === 'plan'
+                            ? t('AI reply suggestions are not in your plan. The AI still sorts your chats and helps create sales.')
+                            : t('This month’s AI chats are used up, so AI reply suggestions are paused. The AI still sorts your chats and helps create sales.')}
+                    </span>
+                    {canManageShop && (
+                        <Link href={route('settings.plan')} className="hit-area font-semibold text-accent hover:underline">
+                            {aiDrafts.reason === 'plan' ? t('See plans') : t('Add AI chats')}
+                        </Link>
+                    )}
+                </p>
+            )}
 
             {conversation.missing.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-warning-soft px-3.5 py-2.5">
@@ -717,14 +786,14 @@ function Composer({ conversation, done, onStatus }: { conversation: ChatDetail; 
                 </div>
             )}
 
+            <div className="relative grid">
             <textarea
                 id="chat-reply"
                 rows={Math.min(8, Math.max(3, reply.split('\n').length))}
                 value={reply}
-                onChange={(event) => {
-                    setReply(event.target.value);
-                    setTouched(true);
-                }}
+                placeholder={suggestion.processing ? '' : t('Write a reply…')}
+                aria-busy={suggestion.processing}
+                onChange={(event) => setReply(event.target.value)}
                 onKeyDown={(event) => {
                     // Ctrl/⌘ + Enter sends, like in messengers on a computer.
                     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && reach.canSend && reply.trim() !== '') {
@@ -732,9 +801,38 @@ function Composer({ conversation, done, onStatus }: { conversation: ChatDetail; 
                         send();
                     }
                 }}
-                className="scroll-area resize-y rounded-[20px] border border-transparent bg-surface px-4.5 py-3.5 text-body leading-relaxed text-fg shadow-[inset_0_0_0_1px_var(--line)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]"
+                className="scroll-area resize-y rounded-[20px] border border-transparent bg-surface py-3.5 pr-12 pl-4.5 text-body leading-relaxed text-fg shadow-[inset_0_0_0_1px_var(--line)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] placeholder:text-fg-3"
             />
+            {/* Copy: a small icon in the box's corner, for pasting into Instagram, WhatsApp or anywhere else. */}
+            <button
+                type="button"
+                onClick={copy}
+                disabled={reply.trim() === ''}
+                aria-label={copied ? t('Copied') : t('Copy reply')}
+                title={copied ? t('Copied') : t('Copy reply')}
+                className="hit-area absolute top-2.5 right-2.5 flex size-8 items-center justify-center rounded-full text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-40"
+            >
+                {copied ? <Check className="size-4 text-success" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+            </button>
+            {/* The assistant is reading the chat: a placeholder until its draft arrives. */}
+            {suggestion.processing && reply === '' && (
+                <div className="pointer-events-none absolute inset-0 flex flex-col gap-2.5 px-4.5 py-3.5" aria-hidden="true">
+                    <span className="inline-flex items-center gap-1.5 text-footnote font-semibold text-accent">
+                        <Sparkles className="size-3.5 animate-pulse" />
+                        {t('Writing a reply from the chat…')}
+                    </span>
+                    <span className="h-3 w-[85%] animate-pulse rounded-full bg-surface-3" />
+                    <span className="h-3 w-[60%] animate-pulse rounded-full bg-surface-3" />
+                </div>
+            )}
+            </div>
 
+            {suggestionNote && (
+                <p role="status" className="flex items-start gap-2 px-1 text-footnote text-fg-3">
+                    <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    {suggestionNote}
+                </p>
+            )}
             {sendError && (
                 <p role="alert" className="flex items-start gap-2 rounded-2xl bg-danger-soft px-3.5 py-2.5 text-footnote text-danger">
                     <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -766,15 +864,6 @@ function Composer({ conversation, done, onStatus }: { conversation: ChatDetail; 
                         {reach.isDemo ? t('Send (demo)') : t('Send to :network', { network: conversation.channel === 'instagram' ? 'Instagram' : 'Messenger' })}
                     </Button>
                 )}
-                <Button
-                    variant={reach.canSend ? 'secondary' : 'primary'}
-                    onClick={copy}
-                    disabled={reply.trim() === ''}
-                    icon={copied ? <Check className="size-4.5" /> : <Copy className="size-4.5" />}
-                    className={reach.canSend ? 'flex-[1_1_8rem]' : 'min-w-40 flex-[2_1_10rem]'}
-                >
-                    {copied ? t('Copied') : reach.canSend ? t('Copy') : t('Copy reply')}
-                </Button>
                 {whatsapp && (
                     <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-12 flex-[1_1_8rem] items-center justify-center gap-2 rounded-xl bg-[#25d366]/15 px-5 text-callout font-semibold text-[#128c4a] hover:bg-[#25d366]/25 dark:text-[#4ade80]">
                         WhatsApp

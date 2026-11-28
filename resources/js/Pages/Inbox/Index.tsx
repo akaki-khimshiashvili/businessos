@@ -1,6 +1,6 @@
 import { InfiniteScroll, Link, router, usePage } from '@inertiajs/react';
 import { useEcho } from '@laravel/echo-react';
-import { Ban, Bot, Check, ChevronRight, CircleCheck, ClipboardPaste, Copy, Hand, LifeBuoy, MessagesSquare, Plug, SearchX, Sparkles, TriangleAlert } from 'lucide-react';
+import { Ban, Bot, ChevronRight, CircleCheck, ClipboardPaste, Hand, LifeBuoy, MessagesSquare, Plug, SearchX, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
     ChannelLabel,
@@ -57,8 +57,6 @@ interface ChatCardData {
     /** Open orders: what is still needed before sending (empty = ready). */
     missing: MissingField[] | null;
     total: number | null;
-    /** Open questions: the answer, ready to copy. */
-    reply: string | null;
 }
 
 interface Props {
@@ -447,21 +445,6 @@ function BuyerMessage({ conversation }: { conversation: ChatCardData }) {
     );
 }
 
-/** The ready answer, as an outgoing bubble: the card reads like the chat it will become. */
-function SuggestedReply({ text }: { text: string }) {
-    const t = useT();
-
-    return (
-        <div className="flex flex-col items-end gap-1.5">
-            <span className="inline-flex items-center gap-1 px-1 text-caption font-semibold text-accent">
-                <Sparkles className="size-3.5" aria-hidden="true" />
-                {t('Suggested reply')}
-            </span>
-            <p data-allow-cut className="line-clamp-4 max-w-[92%] rounded-[18px] rounded-tr-md bg-accent-soft px-3.5 py-2.5 text-callout whitespace-pre-line text-fg">{text}</p>
-        </div>
-    );
-}
-
 /** Who has the chat: why it needs a person, or that the AI assistant is on it. */
 function HandlerChip({ conversation }: { conversation: ChatCardData }) {
     const t = useT();
@@ -555,56 +538,19 @@ function OrderCard({ conversation }: { conversation: ChatCardData }) {
     );
 }
 
-/** Questions: the answer is already on the card, so most can be handled without opening the chat. */
+/** Questions: what the buyer asks, ready to open and answer (an AI suggestion is one press away in the chat). */
 function QuestionCard({ conversation }: { conversation: ChatCardData }) {
     const t = useT();
-    const [copied, setCopied] = useState(false);
     const alsoAsks = conversation.tags.filter((tag) => tag !== 'order' && tag !== 'return' && tag !== conversation.intent);
 
-    useEffect(() => {
-        if (!copied) {
-            return;
-        }
-
-        const timer = window.setTimeout(() => setCopied(false), 2000);
-
-        return () => window.clearTimeout(timer);
-    }, [copied]);
-
-    const copy = async () => {
-        if (!conversation.reply) {
-            return;
-        }
-
-        try {
-            await navigator.clipboard.writeText(conversation.reply);
-            setCopied(true);
-        } catch {
-            window.prompt(t('Copy the reply'), conversation.reply);
-        }
-    };
-
     return (
-        <CardShell
-            conversation={conversation}
-            footer={
-                <>
-                    {conversation.reply && (
-                        <Button size="sm" onClick={copy} icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}>
-                            {copied ? t('Copied') : t('Copy reply')}
-                        </Button>
-                    )}
-                    <MarkDoneButton id={conversation.id} />
-                </>
-            }
-        >
+        <CardShell conversation={conversation} footer={<MarkDoneButton id={conversation.id} />}>
             {alsoAsks.length > 0 && (
                 <p className="-mt-1.5 text-footnote text-fg-2">
                     <span className="text-fg-3">{t('Also asks about')}:</span> {alsoAsks.map((tag) => t(intentMeta(tag).tab)).join(', ')}
                 </p>
             )}
             <BuyerMessage conversation={conversation} />
-            {conversation.reply && <SuggestedReply text={conversation.reply} />}
         </CardShell>
     );
 }

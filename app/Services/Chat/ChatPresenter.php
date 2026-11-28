@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\URL;
 /**
  * Turns a stored chat analysis into what the inbox shows.
  *
- * Stock, prices, the summary and the suggested reply are worked out on every view, not stored,
+ * Stock, prices, the summary and the template reply (the rule-based assistant's answer) are worked out on every view, not stored,
  * so they follow the live catalog and the viewer's language. The reply is written in the buyer's language.
  */
 class ChatPresenter
@@ -119,7 +119,6 @@ class ChatPresenter
             ],
             'missing' => null,
             'total' => null,
-            'reply' => null,
         ];
 
         // The topic decides what the card shows, whichever pile it is in.
@@ -129,10 +128,6 @@ class ChatPresenter
             $items = $this->itemsWithStock($conversation->extracted['items']);
             $card['missing'] = $this->missing($conversation, $items);
             $card['total'] = $this->total($items);
-        }
-
-        if ($isOpen && $topicSection === 'questions' && ! in_array($section, ['ai', 'review'], true)) {
-            $card['reply'] = $this->reply($conversation, $this->itemsWithStock($conversation->extracted['items']), []);
         }
 
         return $card;
@@ -183,7 +178,6 @@ class ChatPresenter
             'items' => $items,
             'total' => $this->total($items),
             'missing' => $missing,
-            'reply' => $this->reply($conversation, $items, $missing),
             'customer' => $customer === null ? null : [
                 'id' => $customer->id,
                 'name' => $customer->name,

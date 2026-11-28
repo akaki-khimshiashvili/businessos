@@ -6,7 +6,9 @@ use App\Models\AssistantChat;
 use App\Models\ChatConversation;
 use App\Models\Shop;
 use App\Notifications\AssistantAllowanceNotification;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -23,15 +25,33 @@ use Illuminate\Support\Facades\Notification;
  */
 class AssistantAllowance
 {
+    public function __construct(private CurrentShop $currentShop) {}
+
     /** Share of the plan's chats at which the owner gets an early warning. */
     private const WARN_AT = 0.8;
 
     /**
      * The plan's AI chats the shop has used this calendar month (extra chats are counted separately, short free chats not at all).
+     * A new plan starts with all its chats: only chats since it started count (settings.ai_usage_from).
      */
-    public function used(): int
+    public function used(?Shop $shop = null): int
     {
-        return AssistantChat::query()->where('from_credit', false)->where('counted_at', '>=', now()->startOfMonth())->count();
+        $from = now()->startOfMonth();
+        $reset = ($shop ?? $this->currentShop->get())?->settings['ai_usage_from'] ?? null;
+
+        if (is_string($reset) && Carbon::parse($reset)->greaterThan($from)) {
+            $from = Carbon::parse($reset);
+        }
+
+        return AssistantChat::query()->where('from_credit', false)->where('counted_at', '>=', $from)->count();
+    }
+
+    /**
+     * Whether the shop still has AI chats to answer with: the plan's chats this month, or extra ones.
+     */
+    public function hasChatsLeft(Shop $shop): bool
+    {
+        return $this->hasRoom($shop);
     }
 
     /**
@@ -76,7 +96,7 @@ class AssistantAllowance
                 return ['source' => 'existing'];
             }
 
-            $used = $this->used();
+            $used = $this->used($locked);
 
             if ($used < $locked->aiChatsPerMonth()) {
                 $session->fill(['from_credit' => false, 'counted_at' => now()])->save();
@@ -113,9 +133,18 @@ class AssistantAllowance
         return $this->session($conversation)->exists() || $this->hasRoom($shop);
     }
 
+    /**
+     * Whether the team may ask the AI for a reply to a buyer ("AI suggestion"): the plan has AI replies, it is paid up,
+     * and there are AI chats left this month (or extra ones). Sorting chats and drafting sales do not depend on this.
+     */
+    public function mayDraftReplies(Shop $shop): bool
+    {
+        return ! $shop->hasLapsedPlan() && $shop->aiAnswersInPlan() && $this->hasRoom($shop);
+    }
+
     private function hasRoom(Shop $shop): bool
     {
-        return $this->used() < $shop->aiChatsPerMonth() || $shop->aiChatCredits() > 0;
+        return $this->used($shop) < $shop->aiChatsPerMonth() || $shop->aiChatCredits() > 0;
     }
 
     /**

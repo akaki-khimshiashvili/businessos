@@ -37,8 +37,12 @@ it('sorts a pasted chat and shows what it found with a reply to send', function 
         ->where('conversation.items.0.stock', 'in')
         ->where('conversation.total', 11900)
         ->where('conversation.missing', [])
-        ->where('conversation.reply', fn (string $reply) => str_contains($reply, 'მარიამ') && str_contains($reply, '119 ₾'))
         ->where('canDelete', false));
+
+    // A reply is drafted only when asked for ("AI suggestion").
+    $this->actingAs($staff)->postJson("/inbox/{$conversation->id}/suggest")
+        ->assertOk()
+        ->assertJsonPath('reply', fn (?string $reply) => $reply !== null && str_contains($reply, 'მარიამ') && str_contains($reply, '119 ₾'));
 });
 
 it('groups chats into orders, questions, returns and handled', function () {
@@ -65,10 +69,10 @@ it('groups chats into orders, questions, returns and handled', function () {
         ->where('openCount', 5)
         ->has('samples', 5));
 
-    // All question topics share one section, each card carrying a reply to copy.
+    // All question topics share one section. No reply is drafted for the cards: it is one press away in the chat.
     $this->actingAs($owner)->get('/inbox?section=questions')->assertInertia(fn (Assert $page) => $page
         ->has('conversations.data', 2)
-        ->where('conversations.data.0.reply', fn (?string $reply) => $reply !== null && $reply !== ''));
+        ->missing('conversations.data.0.reply'));
     $this->actingAs($owner)->get('/inbox?section=questions&topic=size')->assertInertia(fn (Assert $page) => $page
         ->has('conversations.data', 1)
         ->where('filters.topic', 'size'));

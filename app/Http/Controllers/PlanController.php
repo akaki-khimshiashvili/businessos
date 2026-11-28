@@ -51,6 +51,7 @@ class PlanController extends Controller
                 'period' => $shop->paysYearly() ? 'yearly' : 'monthly',
                 // A custom number of AI chats (bigger shops) instead of the plan's.
                 'isCustom' => isset($shop->settings['ai_chats_per_month']),
+                'answersChats' => $shop->aiAnswersInPlan(),
             ],
             'plans' => array_map(fn (Plan $plan): array => [
                 'id' => $plan->value,
@@ -61,6 +62,9 @@ class PlanController extends Controller
                 'regular' => $sale !== null ? $plan->regularPrice() : null,
                 'yearly' => $plan->yearlyPrice(),
                 'aiChats' => $plan->aiChats(),
+                'answersChats' => $plan->answersChats(),
+                // How it can be bought now while a paid plan runs (see SubscriptionBilling::changeRule).
+                'change' => $this->changeProps($shop, $plan),
                 'popular' => $plan->isPopular(),
             ], Plan::cases()),
             'usage' => [
@@ -121,6 +125,13 @@ class PlanController extends Controller
         $shop = $this->currentShop->get();
         Gate::authorize('update', $shop);
 
+        // Extra AI chats are for AI replies, which Lite does not have.
+        if (! $shop->aiAnswersInPlan()) {
+            Inertia::flash('error', __('Your plan has no AI replies. Choose a plan with AI chats first.'));
+
+            return back();
+        }
+
         if ($this->billing->isEnabled()) {
             return $this->toCheckout(fn (): string => $this->billing->checkoutForTopUp($shop, $request->user()));
         }
@@ -165,14 +176,32 @@ class PlanController extends Controller
         $subscription = $shop->subscription;
         $isCurrent = $subscription !== null && $subscription->status === SubscriptionStatus::Active && $plan === $subscription->plan && $period === $subscription->period;
 
-        // Going back to the plan already paid for (dropping a planned change) or to a cheaper one: nothing to pay now.
-        if ($subscription !== null && ($isCurrent || $this->billing->startsAtRenewal($shop, $plan, $period))) {
+        // Going back to the plan already paid for drops a planned change: nothing to pay.
+        if ($isCurrent) {
             $this->billing->scheduleChange($subscription, $plan, $period);
-            Log::info('Plan change scheduled for the next renewal', ['shop_id' => $shop->id, 'plan' => $plan->value, 'period' => $period]);
+            Inertia::flash('success', __('You stay on :plan.', ['plan' => __($plan->label())]));
 
-            Inertia::flash('success', $isCurrent
-                ? __('You stay on :plan.', ['plan' => __($plan->label())])
-                : __(':plan starts on :date, when your current plan ends.', ['plan' => __($plan->label()), 'date' => $this->date($subscription->current_period_ends_at)]));
+            return back();
+        }
+
+        $rule = $this->billing->changeRule($shop, $plan);
+
+        // A paid plan is running with AI chats left: the next one can be bought in its last days (the page says when).
+        if ($rule['mode'] === 'locked') {
+            Inertia::flash('error', __('You already have :plan until :date. You can buy your next plan from :opens, or as soon as this month’s AI chats run out.', [
+                'plan' => __($subscription->plan->label()),
+                'date' => $this->date($subscription->current_period_ends_at),
+                'opens' => $this->date($rule['opensOn']),
+            ]));
+
+            return back();
+        }
+
+        // The last days of the current plan: it keeps working with its chats, the new one starts when it ends.
+        if ($rule['mode'] === 'queue') {
+            $this->billing->scheduleChange($subscription, $plan, $period);
+            Log::info('Next plan queued for the renewal', ['shop_id' => $shop->id, 'plan' => $plan->value, 'period' => $period]);
+            Inertia::flash('success', __(':plan starts on :date, when your current plan ends.', ['plan' => __($plan->label()), 'date' => $this->date($subscription->current_period_ends_at)]));
 
             return back();
         }
@@ -218,10 +247,22 @@ class PlanController extends Controller
             'aiActive' => $subscription->givesAi(),
             'cancelAtPeriodEnd' => $subscription->cancel_at_period_end,
             'pendingPlan' => $subscription->pending_plan !== null ? __($subscription->pending_plan->label()) : null,
+            'pendingPlanId' => $subscription->pending_plan?->value,
+            'planName' => __($subscription->plan->label()),
             'pendingPeriod' => $subscription->pending_period,
             'card' => $subscription->card_mask !== null ? ['mask' => $subscription->card_mask, 'type' => $subscription->card_type] : null,
             'renewalAmount' => Subscription::priceOf($subscription->renewalPlan(), $subscription->renewalPeriod()),
         ];
+    }
+
+    /**
+     * @return array{mode: string, opensOn: string|null}
+     */
+    private function changeProps(Shop $shop, Plan $plan): array
+    {
+        $rule = $this->billing->changeRule($shop, $plan);
+
+        return ['mode' => $rule['mode'], 'opensOn' => $rule['opensOn'] !== null ? $this->date($rule['opensOn']) : null];
     }
 
     /**

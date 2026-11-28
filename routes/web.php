@@ -145,6 +145,7 @@ Route::middleware('auth')->group(function (): void {
             Route::patch('/inbox/{conversation}', [ChatInboxController::class, 'update'])->name('inbox.update');
             Route::post('/inbox/{conversation}/customer', [ChatInboxController::class, 'saveCustomer'])->name('inbox.customer');
             Route::post('/inbox/{conversation}/reply', [ChatInboxController::class, 'reply'])->middleware('throttle:30,1')->name('inbox.reply');
+            Route::post('/inbox/{conversation}/suggest', [ChatInboxController::class, 'suggest'])->middleware('throttle:20,1')->name('inbox.suggest');
             Route::get('/inbox/{conversation}/media/{media}', [ChatInboxController::class, 'media'])->middleware('signed')->name('inbox.media');
             Route::post('/inbox/{conversation}/take-over', [ChatInboxController::class, 'takeOver'])->name('inbox.take-over');
             Route::post('/inbox/{conversation}/resume-ai', [ChatInboxController::class, 'resumeAi'])->name('inbox.resume-ai');

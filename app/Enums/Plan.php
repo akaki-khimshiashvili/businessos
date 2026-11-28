@@ -3,12 +3,16 @@
 namespace App\Enums;
 
 /**
- * The shop's subscription plan. Every plan has the whole app (orders, products, chats, finances, team); they differ in
- * how many chats the AI assistant may take on each month. Prices and chats live in config('businessos.plans').
+ * The shop's subscription plan. Every plan has the whole app (orders, products, chats, finances, team) and the AI that
+ * sorts chats and drafts sales; they differ in how many chats the AI assistant may answer each month (none on Lite).
+ * Prices and chats live in config('businessos.plans').
  */
 enum Plan: string
 {
-    /** The entry plan: the whole app and a small number of AI chats. */
+    /** The whole app with AI sorting and AI sale drafts, but no AI replies to buyers: the team answers every chat. */
+    case Lite = 'lite';
+
+    /** The entry plan with AI replies: a small number of AI chats. */
     case Basic = 'basic';
 
     case Start = 'start';
@@ -52,6 +56,14 @@ enum Plan: string
         return (int) config("businessos.plans.{$this->value}.ai_chats");
     }
 
+    /**
+     * Whether the AI may write to buyers on this plan: answer chats on its own, or suggest replies to the team.
+     */
+    public function answersChats(): bool
+    {
+        return $this !== self::Lite;
+    }
+
     public function isPopular(): bool
     {
         return $this === self::Business;
@@ -63,6 +75,7 @@ enum Plan: string
     public function label(): string
     {
         return match ($this) {
+            self::Lite => 'Lite',
             self::Basic => 'Basic',
             self::Start => 'Start',
             self::Business => 'Business',
@@ -76,10 +89,11 @@ enum Plan: string
     public function pitch(): string
     {
         return match ($this) {
-            self::Basic => 'For a new shop: everything in one place, and AI for your first chats.',
-            self::Start => 'For a shop getting a few orders a day.',
-            self::Business => 'For a busy shop that sells every day.',
-            self::Pro => 'For big shops with many chats a day.',
+            self::Lite => 'AI sorts, you answer.',
+            self::Basic => 'For a new shop.',
+            self::Start => 'A few orders a day.',
+            self::Business => 'Sales every day.',
+            self::Pro => 'For busy, heavily loaded businesses.',
         };
     }
 }

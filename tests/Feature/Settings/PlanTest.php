@@ -19,13 +19,15 @@ it('shows the owner the plans with prices, AI chats and the current plan', funct
         ->component('Settings/Plan')
         ->where('current.plan', 'start')
         ->where('current.period', 'monthly')
-        ->has('plans', 4)
-        ->where('plans.0', ['id' => 'basic', 'name' => 'Basic', 'pitch' => 'For a new shop: everything in one place, and AI for your first chats.', 'monthly' => 3900, 'regular' => 4900, 'yearly' => 39000, 'aiChats' => 100, 'popular' => false])
-        ->where('plans.2.id', 'business')
-        ->where('plans.2.monthly', 15900)
-        ->where('plans.2.yearly', 159000)
-        ->where('plans.2.aiChats', 900)
-        ->where('plans.2.popular', true)
+        ->has('plans', 5)
+        ->where('plans.0', ['id' => 'lite', 'name' => 'Lite', 'pitch' => 'AI sorts, you answer.', 'monthly' => 2900, 'regular' => null, 'yearly' => 29000, 'aiChats' => 0, 'answersChats' => false, 'change' => ['mode' => 'now', 'opensOn' => null], 'popular' => false])
+        ->where('plans.1', ['id' => 'basic', 'name' => 'Basic', 'pitch' => 'For a new shop.', 'monthly' => 3900, 'regular' => 4900, 'yearly' => 39000, 'aiChats' => 100, 'answersChats' => true, 'change' => ['mode' => 'now', 'opensOn' => null], 'popular' => false])
+        ->where('plans.3.id', 'business')
+        ->where('plans.3.monthly', 15900)
+        ->where('plans.3.yearly', 159000)
+        ->where('plans.3.aiChats', 900)
+        ->where('plans.3.popular', true)
+        ->where('current.answersChats', true)
         ->where('usage.used', 0)
         ->where('usage.allowance', 300)
         ->where('topUp', ['aiChats' => 100, 'price' => 2500])
@@ -109,8 +111,8 @@ it('stops showing the crossed-out prices once the sale has ended', function () {
 
     $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page
         ->where('sale', null)
-        ->where('plans.2.regular', null)
-        ->where('plans.2.monthly', 15900));
+        ->where('plans.3.regular', null)
+        ->where('plans.3.monthly', 15900));
 });
 
 it('shows when the sale ends', function () {
@@ -119,5 +121,24 @@ it('shows when the sale ends', function () {
 
     $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page
         ->where('sale.endsOn', '31 December')
-        ->where('plans.2.regular', 19900));
+        ->where('plans.3.regular', 19900));
+});
+
+it('keeps AI replies off on Lite, even with the switch on and extra chats left, and sells no extra chats there', function () {
+    [$owner, $shop] = ownerWithShop();
+    $shop->update(['settings' => ['ai_replies' => true, 'ai_chat_credits' => 50]]);
+
+    $this->actingAs($owner)->put('/settings/plan', ['plan' => 'lite', 'period' => 'monthly'])->assertSessionHasNoErrors();
+
+    $shop->refresh();
+    expect($shop->plan())->toBe(Plan::Lite)
+        ->and($shop->aiAnswersInPlan())->toBeFalse()
+        ->and($shop->aiRepliesEnabled())->toBeFalse()
+        ->and($shop->aiChatsPerMonth())->toBe(0);
+
+    $this->actingAs($owner)->post('/settings/plan/top-up');
+    expect($shop->fresh()->aiChatCredits())->toBe(50);
+
+    $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page->where('current.answersChats', false));
+    $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn (Assert $page) => $page->where('aiInPlan', false)->where('aiReplies', false));
 });

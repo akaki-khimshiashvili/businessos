@@ -47,6 +47,8 @@ class ChannelConnectionController extends Controller
                 'chatsCount' => $connection->conversations()->count(),
             ])->all(),
             'aiReplies' => $this->currentShop->get()?->aiRepliesEnabled() ?? false,
+            // Lite has no AI replies: the switch is off and points to the plans.
+            'aiInPlan' => $shop?->aiAnswersInPlan() ?? false,
             // This month's AI chats: how many the assistant took on, out of the plan's allowance, and when it starts again.
             'aiUsage' => [
                 'used' => $allowance->used(),

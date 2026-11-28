@@ -1,11 +1,13 @@
 import { router } from "@inertiajs/react";
-import { Building2, Check, CircleAlert, CreditCard, Lock, MessagesSquare, Package, Plus, Receipt, Undo2, Users, Wallet } from "lucide-react";
+import { Briefcase, Building2, CalendarClock, Check, CircleAlert, CircleCheck, CircleMinus, CreditCard, Crown, Flame, ListChecks, Lock, Plus, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
 import { Button } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
+import { Sheet } from "@/Components/ui/Sheet";
+import { Spinner } from "@/Components/ui/Spinner";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
 import { formatGel } from "@/lib/money";
@@ -23,11 +25,18 @@ interface PlanOffer {
     /** Tetri for a year paid at once. */
     yearly: number;
     aiChats: number;
+    /** False on Lite: no AI replies to buyers (the AI sorts chats and drafts sales). */
+    answersChats: boolean;
     popular: boolean;
+    /**
+     * How it can be bought while a paid plan runs: "now" (starts today), "queue" (the last days of the current plan:
+     * starts when it ends), or "locked" (AI chats are left: it can be bought from opensOn, or once they run out).
+     */
+    change: { mode: "now" | "queue" | "locked"; opensOn: string | null };
 }
 
 interface Props {
-    current: { plan: string; period: Period; isCustom: boolean };
+    current: { plan: string; period: Period; isCustom: boolean; answersChats: boolean };
     plans: PlanOffer[];
     usage: AiUsage;
     topUp: { aiChats: number; price: number };
@@ -56,15 +65,13 @@ interface Subscription {
     aiActive: boolean;
     cancelAtPeriodEnd: boolean;
     pendingPlan: string | null;
+    pendingPlanId: string | null;
     pendingPeriod: Period | null;
+    /** The paid plan's name. */
+    planName: string;
     card: { mask: string; type: string | null } | null;
     /** Tetri the next renewal charges. */
     renewalAmount: number;
-}
-
-/** Price per month of a plan for a period, to tell an upgrade (pay now) from a cheaper plan (starts at renewal). */
-function perMonth(plan: PlanOffer, period: Period) {
-    return period === "yearly" ? plan.yearly / 12 : plan.monthly;
 }
 
 /** What one plan costs for the chosen period, and the price it replaces (null when there is none). */
@@ -84,172 +91,193 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
     const t = useT();
     const locale = useLocale();
     const [period, setPeriod] = useState<Period>(current.period);
-    const [selected, setSelected] = useState(current.isCustom ? (plans.find((plan) => plan.popular)?.id ?? plans[0].id) : current.plan);
-    const [processing, setProcessing] = useState(false);
+    const [processing, setProcessing] = useState<string | null>(null);
 
     const currentPlan = plans.find((plan) => plan.id === current.plan);
-    const chosen = plans.find((plan) => plan.id === selected) ?? plans[0];
-    const chosenPrice = priceOf(chosen, period);
     const viaFlitt = billing.mode === "flitt";
     const paidUp = subscription !== null && subscription.status === "active";
-    const isCurrentChoice = !current.isCustom && chosen.id === current.plan && period === current.period;
-    // Through Flitt the plan only counts as yours once it is paid; a planned change is undone by picking the plan again.
-    const isUnchanged = viaFlitt ? isCurrentChoice && paidUp && subscription.pendingPlan === null : isCurrentChoice;
-    const startsAtRenewal =
-        viaFlitt &&
-        paidUp &&
-        subscription.card !== null &&
-        !isCurrentChoice &&
-        currentPlan !== undefined &&
-        ((current.period === "yearly" && period === "monthly") || perMonth(chosen, period) < perMonth(currentPlan, current.period));
-    const keepsCurrent = viaFlitt && paidUp && isCurrentChoice && subscription.pendingPlan !== null;
 
-    const buttonLabel = isUnchanged
-        ? t("Your plan")
-        : !selfServe
-          ? t("Coming soon")
-          : !viaFlitt
-            ? t("Switch to :plan", { plan: chosen.name })
-            : keepsCurrent
-              ? t("Stay on :plan", { plan: chosen.name })
-              : startsAtRenewal
-                ? t("Switch to :plan on :date", { plan: chosen.name, date: subscription?.endsOn ?? "" })
-                : t("Pay :price", { price: formatGel(chosenPrice.now, locale) });
+    // A plan chosen while a paid one runs: the sheet says what happens before anything is paid.
+    const [confirming, setConfirming] = useState<PlanOffer | null>(null);
+    const hasPaidPlan = viaFlitt && paidUp;
 
-    const switchPlan = () =>
+    /** What a plan's button says, and whether it can be pressed. */
+    const actionFor = (plan: PlanOffer) => {
+        const isCurrentChoice = !current.isCustom && plan.id === current.plan && period === current.period;
+        // Through Flitt the plan only counts as yours once it is paid; a planned change is undone by picking the plan again.
+        const isUnchanged = viaFlitt ? isCurrentChoice && paidUp && subscription.pendingPlan === null : isCurrentChoice;
+        const keepsCurrent = hasPaidPlan && isCurrentChoice && subscription.pendingPlan !== null;
+        const isQueued = hasPaidPlan && subscription.pendingPlanId === plan.id && subscription.pendingPeriod === period;
+
+        const label = isUnchanged
+            ? t("Active")
+            : isQueued
+              ? t("Starts :date", { date: subscription?.endsOn ?? "" })
+              : !selfServe
+                ? t("Coming soon")
+                : keepsCurrent
+                  ? t("Stay on :plan", { plan: plan.name })
+                  : t("Purchase");
+
+        return { label, isUnchanged, isQueued, keepsCurrent, disabled: isUnchanged || isQueued || !selfServe };
+    };
+
+    const switchPlan = (plan: PlanOffer) =>
         router.put(
             route("settings.plan.update"),
-            { plan: chosen.id, period },
-            { preserveScroll: true, onStart: () => setProcessing(true), onFinish: () => setProcessing(false) },
+            { plan: plan.id, period },
+            {
+                preserveScroll: true,
+                onStart: () => setProcessing(plan.id),
+                onFinish: () => setProcessing(null),
+                onSuccess: () => setConfirming(null),
+            },
         );
 
+    /** "Purchase": straight to payment, unless a paid plan is running; then the sheet explains first. */
+    const choose = (plan: PlanOffer, keepsCurrent: boolean) => {
+        if (hasPaidPlan && !keepsCurrent) {
+            setConfirming(plan);
+
+            return;
+        }
+
+        switchPlan(plan);
+    };
+
     return (
-        <div className="mx-auto w-full max-w-5xl">
+        <div className="mx-auto w-full max-w-7xl">
             <PageHeader back={{ href: route("more"), label: t("More") }} title={t("Plan")} />
 
-            {/* Phones: your plan, then the plans, then the rest. Wide screens: the plans on the left, the rest beside them. */}
-            {returnedPayment && <ReturnedPayment payment={returnedPayment} />}
+            {returnedPayment && <ReturnedPayment key={returnedPayment.status} payment={returnedPayment} />}
 
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-x-10">
-                <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6 lg:col-start-2 lg:row-start-1">
-                        <div className="flex flex-col gap-0.5">
-                            <span className="text-footnote font-semibold text-fg-2">{t("Your plan")}</span>
-                            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                                <h2 className="text-title text-fg">{current.isCustom ? t("Custom") : currentPlan?.name}</h2>
-                                {currentPlan && !current.isCustom && (
-                                    <span className="text-callout text-fg-2 tabular-nums">
-                                        {current.period === "yearly"
-                                            ? t(":price a year", { price: formatGel(currentPlan.yearly, locale) })
-                                            : t(":price a month", { price: formatGel(currentPlan.monthly, locale) })}
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                        <UsageMeter usage={usage} />
-                        {subscription && <SubscriptionStatus subscription={subscription} />}
-                </section>
-
-
-                {/* The plans. */}
-                <section className="flex flex-col gap-4 lg:col-start-1 lg:row-span-2 lg:row-start-1" aria-labelledby="plans-heading">
-                    <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between">
-                        <h2 id="plans-heading" className="text-headline text-fg">
-                            {t("Choose a plan")}
-                        </h2>
-                        <SegmentedControl<Period>
-                            label={t("Billing period")}
-                            value={period}
-                            onChange={setPeriod}
-                            options={[
-                                { value: "monthly", label: t("Monthly") },
-                                { value: "yearly", label: t("Yearly") },
-                            ]}
-                            className="h-10 w-full sm:w-60 [&>button]:text-callout"
-                        />
+            {/* The plans first, as cards side by side: each says who it is for, its price, and everything it includes. */}
+            <section className="flex flex-col gap-5" aria-label={t("Choose a plan")}>
+                <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <p className="text-callout text-pretty text-fg-2">{t("Every plan has the whole app and AI that sorts your chats. They differ in how much the AI answers your buyers.")}</p>
                     </div>
+                    <SegmentedControl<Period>
+                        label={t("Billing period")}
+                        value={period}
+                        onChange={setPeriod}
+                        options={[
+                            { value: "monthly", label: t("Monthly") },
+                            { value: "yearly", label: t("Yearly") },
+                        ]}
+                        className="h-10 w-full shrink-0 sm:w-60 [&>button]:text-callout"
+                    />
+                </div>
 
-                    <div role="radiogroup" aria-labelledby="plans-heading" className="overflow-hidden rounded-3xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
-                        {plans.map((plan) => (
-                            <PlanRow
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] items-stretch gap-4 lg:gap-5">
+                    {plans.map((plan, index) => {
+                        const action = actionFor(plan);
+
+                        return (
+                            <PlanCard
                                 key={plan.id}
                                 plan={plan}
+                                previous={index > 0 ? plans[index - 1] : null}
                                 period={period}
-                                isSelected={plan.id === selected}
                                 isCurrent={!current.isCustom && plan.id === current.plan}
-                                onSelect={() => setSelected(plan.id)}
+                                startsOn={action.isQueued ? (subscription?.endsOn ?? null) : null}
+                                action={
+                                    <Button
+                                        variant={plan.popular && !action.isUnchanged ? "primary" : "secondary"}
+                                        size="lg"
+                                        fullWidth
+                                        disabled={action.disabled}
+                                        loading={processing === plan.id}
+                                        onClick={() => choose(plan, action.keepsCurrent)}
+                                        icon={action.isUnchanged ? <Check className="size-5" /> : action.isQueued ? <CalendarClock className="size-5" /> : undefined}
+                                        className="tabular-nums"
+                                    >
+                                        {action.label}
+                                    </Button>
+                                }
                             />
-                        ))}
-                    </div>
+                        );
+                    })}
+                </div>
 
-                    <p className="px-1 text-footnote text-fg-3">
+                {confirming && subscription && (
+                    <ChangePlanSheet
+                        plan={confirming}
+                        period={period}
+                        subscription={subscription}
+                        usage={usage}
+                        topUp={topUp}
+                        processing={processing === confirming.id}
+                        onConfirm={() => switchPlan(confirming)}
+                        onClose={() => setConfirming(null)}
+                    />
+                )}
+
+                <div className="flex flex-col gap-2 px-1">
+                    <p className="text-footnote text-pretty text-fg-3">
                         {[
+                            !selfServe ? t("Prices in lari. Online payment is coming soon: until then your plan stays as it is.") : t("Prices in lari. Change your plan any time."),
                             sale ? `${sale.label}: ${sale.endsOn ? t("Sale prices until :date.", { date: sale.endsOn }) : t("Sale prices for shops that join now.")}` : null,
                             t("Pay for a year: :count months free", { count: freeMonths }) + ".",
                         ]
                             .filter(Boolean)
                             .join(" ")}
                     </p>
-
-                    {/* One button that says exactly what happens. */}
-                    <div className="flex flex-col gap-2 pt-1">
-                        <Button
-                            variant={isUnchanged ? "secondary" : "primary"}
-                            size="lg"
-                            fullWidth
-                            disabled={isUnchanged || !selfServe}
-                            loading={processing}
-                            onClick={switchPlan}
-                            icon={isUnchanged ? <Check className="size-5" /> : undefined}
-                        >
-                            {buttonLabel}
-                        </Button>
-                        <p className="text-center text-footnote text-fg-3 tabular-nums">
-                            {!selfServe
-                                ? t("Prices in lari. Online payment is coming soon: until then your plan stays as it is.")
-                                : viaFlitt && !isUnchanged && (startsAtRenewal || keepsCurrent)
-                                  ? t("Nothing to pay now.")
-                                : isUnchanged
-                                  ? t("Prices in lari. Change your plan any time.")
-                                  : period === "yearly"
-                                    ? t(":price a year", { price: formatGel(chosenPrice.now, locale) }) + " · " + t("Works out at :price a month", { price: formatGel(chosenPrice.perMonth, locale, { whole: true }) })
-                                    : t(":price a month", { price: formatGel(chosenPrice.now, locale) }) + " · " + t("Change your plan any time.")}
+                    {viaFlitt && (
+                        <p className="flex items-start gap-1.5 text-footnote text-fg-3">
+                            <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                            {t("Secure card payment by Flitt. Your card is saved for renewals; cancel any time.")}
                         </p>
-                        {viaFlitt && (
-                            <p className="flex items-start justify-center gap-1.5 text-center text-footnote text-fg-3">
-                                <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                                {t("Secure card payment by Flitt. Your card is saved for renewals; cancel any time.")}
-                            </p>
-                        )}
-                        {selfServe && (
-                            <p className="flex items-start justify-center gap-1.5 text-center text-footnote text-fg-3">
-                                <Undo2 className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                                {t("Payments are not refunded, except in the first hour after paying: write to us within that hour and we return the full amount.")}
-                            </p>
-                        )}
-                        {billing.testMode && (
-                            <p className="rounded-2xl bg-warning-soft px-4 py-3 text-center text-footnote text-warning">
-                                {t("Test mode: no real money moves. Pay with card 4444 5555 1111 6666, any date and CVV.")}
-                            </p>
-                        )}
+                    )}
+                    {selfServe && (
+                        <p className="flex items-start gap-1.5 text-footnote text-fg-3">
+                            <Undo2 className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                            {t("Payments are not refunded, except in the first hour after paying: write to us within that hour and we return the full amount.")}
+                        </p>
+                    )}
+                    {billing.testMode && (
+                        <p className="rounded-2xl bg-warning-soft px-4 py-3 text-footnote text-warning">
+                            {t("Test mode: no real money moves. Pay with card 4444 5555 1111 6666, any date and CVV.")}
+                        </p>
+                    )}
+                </div>
+            </section>
+
+            {/* Below the plans: where the shop stands now, extra chats and payments. */}
+            <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-x-10">
+                <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+                    <div className="flex flex-col gap-0.5">
+                        <span className="text-footnote font-semibold text-fg-2">{t("Your plan")}</span>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                            <h2 className="text-title text-fg">{current.isCustom ? t("Custom") : currentPlan?.name}</h2>
+                            {currentPlan && !current.isCustom && (
+                                <span className="text-callout text-fg-2 tabular-nums">
+                                    {current.period === "yearly"
+                                        ? t(":price a year", { price: formatGel(currentPlan.yearly, locale) })
+                                        : t(":price a month", { price: formatGel(currentPlan.monthly, locale) })}
+                                </span>
+                            )}
+                        </div>
                     </div>
+                    {current.answersChats ? (
+                        <UsageMeter usage={usage} />
+                    ) : (
+                        <p className="text-callout text-pretty text-fg-2">{t("Your team answers the chats. The AI sorts every new message and helps you create sales.")}</p>
+                    )}
+                    {subscription && <SubscriptionStatus subscription={subscription} />}
                 </section>
 
-                <aside className="flex flex-col gap-8 lg:col-start-2 lg:row-start-2">
-                    <Group title={t("Every plan includes")}>
-                        <Row icon={<Package />} iconTint="bg-[#ff9f0a]" label={t("Orders, products and stock")} />
-                        <Row icon={<MessagesSquare />} iconTint="bg-[#7088b0]" label={t("Instagram and Facebook chats in one inbox")} />
-                        <Row icon={<Wallet />} iconTint="bg-[#34c759]" label={t("Finances and expenses")} />
-                        <Row icon={<Users />} iconTint="bg-[#30b0c7]" label={t("Your team with their own access")} />
-                    </Group>
-
+                <aside className="flex flex-col gap-8">
                     <Group title={t("More AI chats")}>
-                        <Row
-                            icon={<Plus />}
-                            iconTint="bg-accent"
-                            label={t("+:count AI chats", { count: topUp.aiChats })}
-                            detail={t("They do not expire: used only after your monthly chats run out.")}
-                            trailing={<TopUpButton price={topUp.price} selfServe={selfServe} viaFlitt={viaFlitt} />}
-                        />
+                        {current.answersChats && (
+                            <Row
+                                icon={<Plus />}
+                                iconTint="bg-accent"
+                                label={t("+:count AI chats", { count: topUp.aiChats })}
+                                detail={t("They do not expire: used only after your monthly chats run out.")}
+                                trailing={<TopUpButton price={topUp.price} selfServe={selfServe} viaFlitt={viaFlitt} />}
+                            />
+                        )}
                         <Row
                             icon={<Building2 />}
                             iconTint="bg-[#8e8e93]"
@@ -278,58 +306,257 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
     );
 }
 
+/** A plan's look: its icon. Bigger plans get bolder ones. */
+const PLAN_ICONS: Record<string, typeof Sprout> = {
+    lite: ListChecks,
+    basic: Sprout,
+    start: Rocket,
+    business: Briefcase,
+    pro: Crown,
+};
+
+/** One line of what a plan includes; "lead" lines are the ones that set it apart, "excluded" says what it lacks. */
+interface Feature {
+    text: string;
+    lead?: boolean;
+    excluded?: boolean;
+}
+
 /**
- * One plan in the list: a radio, its name and AI chats, and its price with the price it replaces.
- * Highlights on press and selects instantly; only the radio's dot animates.
+ * What a plan includes, built up plan by plan: the first lists the whole app, each next one says "Everything in X, plus"
+ * and what it adds, so the step between two plans reads at a glance.
  */
-function PlanRow({ plan, period, isSelected, isCurrent, onSelect }: { plan: PlanOffer; period: Period; isSelected: boolean; isCurrent: boolean; onSelect: () => void }) {
+function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: string | null; features: Feature[] } {
+    const t = useT();
+    const chats = (count: number) => count.toLocaleString("en").replace(/,/g, " ");
+
+    if (!plan.answersChats) {
+        return {
+            intro: null,
+            features: [
+                { text: t("AI sorts every chat into orders, questions and returns"), lead: true },
+                { text: t("Instagram and Facebook chats in one inbox") },
+                { text: t("Orders, products and stock") },
+                { text: t("Finances and expenses") },
+                { text: t("No AI replies: your team answers the buyers"), excluded: true },
+            ],
+        };
+    }
+
+    const features: Feature[] = [{ text: t(":count AI chats a month", { count: chats(plan.aiChats) }), lead: true }];
+
+    // The first plan with AI replies says what they are; bigger plans only add chats.
+    if (previous === null || !previous.answersChats) {
+        features.push({ text: t("AI answers buyers in seconds, day and night") }, { text: t("AI reply suggestions in every chat") });
+    }
+
+    return { intro: previous ? t("Everything in :plan, plus:", { plan: previous.name }) : null, features };
+}
+
+/**
+ * One plan as a card: icon, name, who it is for, the price, then everything it includes and one button that says
+ * exactly what happens. The most popular plan is outlined and lifted so it is the one the eye lands on.
+ */
+function PlanCard({ plan, previous, period, isCurrent, startsOn, action }: { plan: PlanOffer; previous: PlanOffer | null; period: Period; isCurrent: boolean; startsOn: string | null; action: ReactNode }) {
     const t = useT();
     const locale = useLocale();
     const price = priceOf(plan, period);
+    const { intro, features } = useFeatures(plan, previous);
+    const Icon = PLAN_ICONS[plan.id] ?? Sprout;
 
     return (
-        <button
-            type="button"
-            role="radio"
-            aria-checked={isSelected}
-            onClick={onSelect}
+        <article
+            aria-label={plan.name}
             className={cn(
-                "flex w-full items-center gap-4 px-5 py-4 text-left transition-colors duration-100 sm:px-6",
-                isSelected ? "bg-accent-soft" : "hover:bg-surface-2/60 active:bg-surface-2",
+                // Hover: the card rises 2px and its shadow deepens, easing in and out both ways (Tailwind moves it with the `translate` property, so that is what transitions).
+                "group relative flex flex-col gap-4 rounded-[28px] bg-surface p-5 shadow-card sm:p-6",
+                "transition-[translate,box-shadow] duration-500 ease-[cubic-bezier(0.37,0,0.63,1)] hover:-translate-y-0.5 hover:shadow-raised motion-reduce:hover:translate-y-0",
+                plan.popular && "shadow-raised ring-2 ring-accent",
+                isCurrent && !plan.popular && "ring-2 ring-success/60",
             )}
         >
-            <span
-                className={cn("flex size-5.5 shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-150", isSelected ? "border-accent" : "border-separator")}
-                aria-hidden="true"
-            >
+            {/* Icon, name and badges on one line, the pitch under them: compact, so the card stays short. */}
+            <div className="flex items-start gap-3.5">
                 <span
                     className={cn(
-                        "size-2.5 rounded-full bg-accent transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none",
-                        isSelected ? "scale-100 opacity-100" : "scale-60 opacity-0",
+                        "flex size-11 shrink-0 items-center justify-center rounded-2xl",
+                        "transition-[rotate,scale] duration-500 ease-[cubic-bezier(0.37,0,0.63,1)] group-hover:-rotate-2 group-hover:scale-[1.04] motion-reduce:group-hover:rotate-0 motion-reduce:group-hover:scale-100",
+                        plan.popular ? "sheen bg-accent text-accent-fg" : "bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]",
                     )}
-                />
-            </span>
-
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="text-headline text-fg">{plan.name}</span>
-                    {isCurrent ? (
-                        <span className="text-footnote font-semibold text-success">{t("Your plan")}</span>
-                    ) : (
-                        plan.popular && <span className="text-footnote font-semibold text-accent">{t("Most popular")}</span>
-                    )}
+                    aria-hidden="true"
+                >
+                    <Icon className="size-5" />
                 </span>
-                <span className="text-footnote text-fg-2 tabular-nums">{t(":count AI chats a month", { count: plan.aiChats.toLocaleString("en").replace(/,/g, " ") })}</span>
-            </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <h3 className="text-title text-fg">{plan.name}</h3>
+                        {plan.popular && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#ff9f0a]/15 px-2.5 py-0.5 text-footnote font-semibold text-[#c2620a] dark:text-[#ffb340]">
+                                <Flame className="size-3.5" aria-hidden="true" />
+                                {t("Most popular")}
+                            </span>
+                        )}
+                        {isCurrent && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2.5 py-0.5 text-footnote font-semibold text-success">
+                                <Check className="size-3.5" aria-hidden="true" />
+                                {t("Active")}
+                            </span>
+                        )}
+                        {startsOn && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-footnote font-semibold text-accent">
+                                <CalendarClock className="size-3.5" aria-hidden="true" />
+                                {t("Starts :date", { date: startsOn })}
+                            </span>
+                        )}
+                    </div>
+                    <p className="text-footnote leading-relaxed text-fg-3">{plan.pitch}</p>
+                </div>
+            </div>
 
-            <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                <span className="text-headline whitespace-nowrap text-fg tabular-nums">{formatGel(price.now, locale)}</span>
-                <span className="flex items-baseline gap-1.5 text-footnote whitespace-nowrap tabular-nums">
-                    {price.was !== null && price.was > price.now && <s className="text-fg-3">{formatGel(price.was, locale)}</s>}
-                    <span className="text-fg-3">{period === "yearly" ? t("a year") : t("a month")}</span>
-                </span>
-            </span>
-        </button>
+            {/* The amount actually paid is the big number: a year's price when paying yearly, with the monthly cost under it. */}
+            <div className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="text-[clamp(1.875rem,1.6rem+1vw,2.375rem)] leading-none font-semibold tracking-tight text-fg tabular-nums">
+                        {formatGel(price.now, locale)}
+                    </span>
+                    <span className="text-footnote text-fg-2">/ {period === "yearly" ? t("a year") : t("a month")}</span>
+                    {price.was !== null && price.was > price.now && <s className="text-footnote text-fg-3 tabular-nums">{formatGel(price.was, locale)}</s>}
+                </div>
+                <p className="text-footnote leading-relaxed text-fg-3 tabular-nums">
+                    {period === "yearly" ? t("That is :price a month", { price: formatGel(price.perMonth, locale, { whole: true }) }) : t("Billed monthly, change any time")}
+                </p>
+            </div>
+
+            <div className="flex flex-1 flex-col gap-3 border-t border-separator pt-4">
+                <p className="text-footnote leading-relaxed text-fg-2">{intro ?? t("What’s included:")}</p>
+                <ul className="flex flex-col gap-2.5">
+                    {features.map((feature) => (
+                        <li key={feature.text} className={cn("flex items-start gap-2.5 text-footnote leading-relaxed text-pretty", feature.excluded ? "text-fg-3" : "text-fg")}>
+                            {feature.excluded ? (
+                                <CircleMinus className="mt-px size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                            ) : (
+                                <CircleCheck className={cn("mt-px size-4 shrink-0", feature.lead ? "text-accent" : "text-success")} aria-hidden="true" />
+                            )}
+                            {feature.text}
+                        </li>
+                    ))}
+                </ul>
+            </div>
+
+            {action}
+        </article>
+    );
+}
+
+/**
+ * Buying a plan while a paid one runs: says plainly what happens before anything is paid.
+ * - now: the new plan starts today with all its AI chats; the old plan's unused days become extra time.
+ * - queue: the current plan keeps working with its chats; the new one starts when it ends and the card is charged then.
+ * - locked: AI chats are left, so the next plan can be bought from a date (or once they run out); extra chats meanwhile.
+ */
+function ChangePlanSheet({
+    plan,
+    period,
+    subscription,
+    usage,
+    topUp,
+    processing,
+    onConfirm,
+    onClose,
+}: {
+    plan: PlanOffer;
+    period: Period;
+    subscription: Subscription;
+    usage: AiUsage;
+    topUp: { aiChats: number; price: number };
+    processing: boolean;
+    onConfirm: () => void;
+    onClose: () => void;
+}) {
+    const t = useT();
+    const locale = useLocale();
+    const price = formatGel(period === "yearly" ? plan.yearly : plan.monthly, locale);
+    const chatsLeft = Math.max(0, usage.allowance - usage.used) + usage.credits;
+    const chats = (count: number) => count.toLocaleString("en").replace(/,/g, " ");
+    const { mode, opensOn } = plan.change;
+
+    const title =
+        mode === "locked"
+            ? t("You already have :plan", { plan: subscription.planName })
+            : mode === "queue"
+              ? t(":plan starts on :date", { plan: plan.name, date: subscription.endsOn })
+              : t(":plan starts today", { plan: plan.name });
+
+    return (
+        <Sheet open onOpenChange={(open) => !open && onClose()} title={title}>
+            <div className="flex flex-col gap-5">
+                {mode === "locked" && (
+                    <>
+                        <p className="text-callout leading-relaxed text-fg-2">
+                            {t("It is paid until :date, and :count AI chats are left this month. You can buy your next plan from :opens, or as soon as the AI chats run out.", {
+                                date: subscription.endsOn,
+                                count: chats(chatsLeft),
+                                opens: opensOn ?? "",
+                            })}
+                        </p>
+                        <div className="flex flex-col gap-2.5">
+                            <Button variant="secondary" size="lg" fullWidth onClick={onClose}>
+                                {t("OK")}
+                            </Button>
+                            {usage.allowance > 0 && (
+                                <p className="text-center text-footnote text-fg-3">
+                                    {t("Need more chats now? Add :count AI chats for :price below.", { count: topUp.aiChats, price: formatGel(topUp.price, locale) })}
+                                </p>
+                            )}
+                        </div>
+                    </>
+                )}
+
+                {mode === "queue" && (
+                    <>
+                        <ul className="flex flex-col gap-3 text-callout leading-relaxed text-fg-2">
+                            <li className="flex items-start gap-2.5">
+                                <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                                {t("Until then you keep :plan and its AI chats.", { plan: subscription.planName })}
+                            </li>
+                            <li className="flex items-start gap-2.5">
+                                <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                                {plan.answersChats
+                                    ? t("On :date :plan starts with :count new AI chats.", { date: subscription.endsOn, plan: plan.name, count: chats(plan.aiChats) })
+                                    : t("On :date :plan starts.", { date: subscription.endsOn, plan: plan.name })}
+                            </li>
+                            <li className="flex items-start gap-2.5">
+                                <CreditCard className="mt-1 size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                                {t("Nothing to pay now: your card :card is charged :price that day.", { card: subscription.card?.mask ?? "", price })}
+                            </li>
+                        </ul>
+                        <Button size="lg" fullWidth loading={processing} onClick={onConfirm}>
+                            {t("Confirm")}
+                        </Button>
+                    </>
+                )}
+
+                {mode === "now" && (
+                    <>
+                        <ul className="flex flex-col gap-3 text-callout leading-relaxed text-fg-2">
+                            {plan.answersChats && (
+                                <li className="flex items-start gap-2.5">
+                                    <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                                    {t(":plan starts today with :count new AI chats.", { plan: plan.name, count: chats(plan.aiChats) })}
+                                </li>
+                            )}
+                            <li className="flex items-start gap-2.5">
+                                <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                                {t("The days left on :plan are not lost: they are added to the new plan.", { plan: subscription.planName })}
+                            </li>
+                        </ul>
+                        <Button size="lg" fullWidth loading={processing} onClick={onConfirm} className="tabular-nums">
+                            {t("Pay :price", { price })}
+                        </Button>
+                    </>
+                )}
+            </div>
+        </Sheet>
     );
 }
 
@@ -391,13 +618,16 @@ function SubscriptionStatus({ subscription }: { subscription: Subscription }) {
 }
 
 /**
- * The answer to the payment the owner just came back from. A payment still in progress at the bank is checked again
- * for a short while, so the page updates by itself.
+ * The answer to the payment the owner just came back from, as a popup: it closes with the button, the X, a tap on the
+ * background or (on phones) a swipe down, and leaves the page as it was. A payment still in progress at the bank is
+ * checked again for a short while, so the popup updates by itself.
  */
 function ReturnedPayment({ payment }: { payment: NonNullable<Props["returnedPayment"]> }) {
     const t = useT();
     const checks = useRef(0);
+    const [open, setOpen] = useState(true);
     const waiting = payment.status === "pending" || payment.status === "processing";
+    const approved = payment.status === "approved";
 
     useEffect(() => {
         if (!waiting || checks.current >= 6) {
@@ -406,32 +636,49 @@ function ReturnedPayment({ payment }: { payment: NonNullable<Props["returnedPaym
 
         const timer = window.setTimeout(() => {
             checks.current += 1;
-            router.reload({ only: ["returnedPayment", "subscription", "current", "usage", "payments"] });
+            router.reload({ only: ["returnedPayment", "subscription", "current", "usage", "payments", "plans"] });
         }, 2500);
 
         return () => window.clearTimeout(timer);
     }, [waiting, payment.status]);
 
-    if (payment.status === "approved") {
-        return (
-            <Notice tone="success" icon={<Check />} className="mb-6">
-                {payment.kind === "top_up" ? t("Payment received. Your extra AI chats are added.") : t("Payment received. Your plan is active.")}
-            </Notice>
-        );
-    }
+    // Closed: drop ?payment= from the address too, so a refresh does not show it again.
+    const close = () => {
+        setOpen(false);
+        const url = new URL(window.location.href);
+        url.searchParams.delete("payment");
+        window.history.replaceState(window.history.state, "", url.toString());
+    };
 
-    if (waiting) {
-        return (
-            <Notice tone="neutral" icon={<CreditCard />} className="mb-6">
-                {t("Waiting for the bank to confirm your payment…")}
-            </Notice>
-        );
-    }
+    const title = approved ? t("Payment received") : waiting ? t("Checking your payment") : t("Payment did not go through");
+    const message = approved
+        ? payment.kind === "top_up"
+            ? t("Your extra AI chats are added.")
+            : t("Your plan is active.")
+        : waiting
+          ? t("Waiting for the bank to confirm your payment…")
+          : t("Nothing was charged. Try again or use another card.");
 
     return (
-        <Notice tone="danger" icon={<CircleAlert />} className="mb-6">
-            {t("The payment did not go through and nothing was charged. Try again or use another card.")}
-        </Notice>
+        <Sheet open={open} onOpenChange={(next) => !next && close()} title={title}>
+            <div className="flex flex-col items-center gap-5 pt-2 text-center">
+                <span
+                    className={cn(
+                        "flex size-16 items-center justify-center rounded-full",
+                        approved ? "bg-success-soft text-success" : waiting ? "bg-surface-2 text-fg-2" : "bg-danger-soft text-danger",
+                    )}
+                    aria-hidden="true"
+                >
+                    {approved ? <Check className="size-8" /> : waiting ? <Spinner className="size-7" /> : <CircleAlert className="size-8" />}
+                </span>
+                <p className="text-callout leading-relaxed text-pretty text-fg-2" role="status">
+                    {message}
+                </p>
+                <Button variant={approved ? "primary" : "secondary"} size="lg" fullWidth onClick={close}>
+                    {t("Close")}
+                </Button>
+            </div>
+        </Sheet>
     );
 }
 

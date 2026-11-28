@@ -13,6 +13,7 @@ use App\Jobs\AnswerChatAutomatically;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Customer;
+use App\Models\Shop;
 use App\Services\Assistant\AssistantAllowance;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
@@ -20,8 +21,10 @@ use App\Services\Chat\ChatIntake;
 use App\Services\Chat\ChatPresenter;
 use App\Services\Chat\LeadCapture;
 use App\Services\Chat\SampleChats;
+use App\Services\Chat\SuggestedReplyDrafter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -151,7 +154,7 @@ class ChatInboxController extends Controller
         return redirect()->route('inbox.show', $conversation);
     }
 
-    public function show(ChatConversation $conversation, ChatPresenter $presenter, Request $request): Response
+    public function show(ChatConversation $conversation, ChatPresenter $presenter, AssistantAllowance $allowance, CurrentShop $currentShop, Request $request): Response
     {
         Gate::authorize('view', $conversation);
 
@@ -167,6 +170,8 @@ class ChatInboxController extends Controller
                 throttle: 400,
             ),
             'canDelete' => $request->user()?->can('delete', $conversation) ?? false,
+            // "AI suggestion": available, or why not (the plan has no AI replies, or this month's AI chats are used up).
+            'aiDrafts' => $this->aiDrafts($currentShop->get(), $allowance),
         ]);
     }
 
@@ -359,6 +364,37 @@ class ChatInboxController extends Controller
         Inertia::flash('success', __('Sent.'));
 
         return back();
+    }
+
+    /**
+     * "AI suggestion": the assistant reads the chat and drafts what to write to the buyer now. Only on request,
+     * so no AI is spent on chats nobody asks about. Null when it has nothing sensible to suggest.
+     */
+    public function suggest(ChatConversation $conversation, SuggestedReplyDrafter $drafter, AssistantAllowance $allowance, CurrentShop $currentShop): JsonResponse
+    {
+        Gate::authorize('update', $conversation);
+        $availability = $this->aiDrafts($currentShop->get(), $allowance);
+
+        // Writing to buyers is what AI chats pay for: none on Lite, none once they are used up.
+        if (! $availability['allowed']) {
+            return response()->json(['reply' => null, 'blocked' => $availability['reason']], 403);
+        }
+
+        return response()->json(['reply' => $drafter->suggest($conversation)]);
+    }
+
+    /**
+     * Whether the team may ask the AI for replies, and why not when it may not.
+     *
+     * @return array{allowed: bool, reason: 'plan'|'used_up'|null}
+     */
+    private function aiDrafts(?Shop $shop, AssistantAllowance $allowance): array
+    {
+        if ($shop === null || ! $shop->aiAnswersInPlan()) {
+            return ['allowed' => false, 'reason' => 'plan'];
+        }
+
+        return $allowance->mayDraftReplies($shop) ? ['allowed' => true, 'reason' => null] : ['allowed' => false, 'reason' => 'used_up'];
     }
 
     /**

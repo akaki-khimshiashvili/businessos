@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Services\Catalog\ShopTypeDetector;
+use App\Services\Chat\ChatPresenter;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -62,7 +63,7 @@ it('offers every type with its own option names on the settings page', function 
 });
 
 it('answers option questions without clothes talk for shops that do not sell clothes', function () {
-    [$owner, $shop] = ownerWithShop();
+    [, $shop] = ownerWithShop();
     $fit = __('Tell us your usual size, height and weight and we will help you choose.', [], 'ka');
 
     $chat = inShop($shop, function () use ($shop): ChatConversation {
@@ -77,12 +78,12 @@ it('answers option questions without clothes talk for shops that do not sell clo
     });
 
     $shop->update(['settings' => ['type' => 'food']]);
-    $foodReply = $this->actingAs($owner)->get("/inbox/{$chat->id}")->viewData('page')['props']['conversation']['reply'];
+    $foodReply = inShop($shop->fresh(), fn () => app(ChatPresenter::class)->draft($chat->fresh())['reply']);
 
     expect($foodReply)->toContain('250 g')->toContain('1 kg')->not->toContain($fit);
 
     $shop->update(['settings' => ['type' => 'clothing']]);
-    $clothesReply = $this->actingAs($owner)->get("/inbox/{$chat->id}")->viewData('page')['props']['conversation']['reply'];
+    $clothesReply = inShop($shop->fresh(), fn () => app(ChatPresenter::class)->draft($chat->fresh())['reply']);
 
     expect($clothesReply)->toContain($fit);
 });

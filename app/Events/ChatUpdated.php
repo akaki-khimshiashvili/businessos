@@ -4,7 +4,8 @@ namespace App\Events;
 
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -13,9 +14,12 @@ use Illuminate\Queue\SerializesModels;
  * A chat got a new message (or was sent a reply). Open chat pages and the inbox list refresh themselves:
  * their props are live on this event (see ChatInboxController).
  *
+ * Sent straight to Reverb, not queued: a queued broadcast waits behind slow AI-reply jobs and chats lag by seconds.
+ * Rescued: if Reverb is unreachable, the message is still saved and sent; pages just miss one live refresh.
+ *
  * Carries ids only; every member of the shop may see its chats.
  */
-class ChatUpdated implements ShouldBroadcast, ShouldDispatchAfterCommit
+class ChatUpdated implements ShouldBroadcastNow, ShouldDispatchAfterCommit, ShouldRescue
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 

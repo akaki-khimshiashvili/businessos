@@ -880,3 +880,83 @@ it('lets only the team members who can edit customers change the blacklist', fun
 
     $this->actingAs($otherOwner)->post("/customers/{$customer->id}/blacklist")->assertNotFound();
 });
+
+it('suggests nothing on its own: the chat page carries no drafted reply', function () {
+    [$owner, $shop, $connection] = shopWithAssistant(enabled: false);
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    $this->actingAs($owner)->get("/inbox/{$chat->id}")->assertInertia(fn (Assert $page) => $page
+        ->missing('conversation.reply')
+        ->missing('suggestion'));
+});
+
+it('drafts a reply from the chat when someone presses “AI suggestion”', function () {
+    [$owner, $shop, $connection] = shopWithAssistant(enabled: false);
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")
+        ->assertOk()
+        ->assertJsonPath('reply', fn (?string $reply) => $reply !== null && str_contains($reply, '120'));
+
+    // Nothing is sent to the buyer; the person decides.
+    expect(sentToBuyer())->toBe([]);
+});
+
+it('offers “AI suggestion” in a chat the assistant is answering too, and in one blocked from AI', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    buyerWrites($connection, 'გამარჯობა');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")->assertOk();
+
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/block");
+    buyerWrites($connection, 'M ზომა გაქვთ?');
+
+    $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")
+        ->assertOk()
+        ->assertJsonPath('reply', fn (?string $reply) => $reply !== null && $reply !== '');
+});
+
+it('does not suggest replies in another shop’s chat', function () {
+    [, $shop, $connection] = shopWithAssistant(enabled: false);
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    [$stranger] = ownerWithShop();
+
+    $this->actingAs($stranger)->postJson("/inbox/{$chat->id}/suggest")->assertNotFound();
+});
+
+it('gives no AI reply suggestions on Lite, but still sorts its chats', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    $shop->update(['settings' => [...$shop->settings, 'plan' => 'lite']]);
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    // Nobody hears from the AI, and the chat is sorted all the same.
+    expect(sentToBuyer())->toBe([])
+        ->and($chat->intent->value)->toBe('price');
+
+    $this->actingAs($owner)->get("/inbox/{$chat->id}")->assertInertia(fn (Assert $page) => $page->where('aiDrafts', ['allowed' => false, 'reason' => 'plan']));
+    $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")->assertForbidden()->assertJsonPath('blocked', 'plan');
+});
+
+it('pauses AI reply suggestions once the month’s AI chats are used up', function () {
+    config(['businessos.plans.start.ai_chats' => 0]);
+    [$owner, $shop, $connection] = shopWithAssistant(enabled: false);
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    $this->actingAs($owner)->get("/inbox/{$chat->id}")->assertInertia(fn (Assert $page) => $page->where('aiDrafts', ['allowed' => false, 'reason' => 'used_up']));
+    $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")->assertForbidden()->assertJsonPath('blocked', 'used_up');
+
+    // Extra chats bring the suggestions back.
+    $shop->update(['settings' => [...$shop->fresh()->settings, 'ai_chat_credits' => 10]]);
+    $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")->assertOk();
+});

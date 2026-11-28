@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
 import { Badge } from "@/Components/ui/Badge";
-import { Button } from "@/Components/ui/Button";
+import { Button, LinkButton } from "@/Components/ui/Button";
 import { TextArea } from "@/Components/ui/TextArea";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
@@ -36,13 +36,15 @@ interface Props {
     aiIntroDefault: string;
     /** This month's AI chats: taken on so far, the plan's allowance, and the day it starts again. */
     aiUsage: AiUsage;
+    /** False on Lite: the plan has no AI replies (the AI still sorts chats and drafts sales). */
+    aiInPlan: boolean;
 }
 
 
 /**
  * Connected accounts: log in with Meta once, and new Messenger / Instagram messages arrive in Chats by themselves.
  */
-export default function ChannelSettings({ connections, configured, aiReplies, aiIntro, aiIntroDefault, aiUsage }: Props) {
+export default function ChannelSettings({ connections, configured, aiReplies, aiIntro, aiIntroDefault, aiUsage, aiInPlan }: Props) {
     const t = useT();
 
     return (
@@ -71,7 +73,11 @@ export default function ChannelSettings({ connections, configured, aiReplies, ai
                     />
                 </div>
 
-                <AssistantCard enabled={aiReplies} hasConnections={connections.length > 0} intro={aiIntro} introDefault={aiIntroDefault} usage={aiUsage} />
+                {aiInPlan ? (
+                    <AssistantCard enabled={aiReplies} hasConnections={connections.length > 0} intro={aiIntro} introDefault={aiIntroDefault} usage={aiUsage} />
+                ) : (
+                    <AssistantNotInPlan />
+                )}
 
                 <section className="grid grid-cols-1 gap-3 rounded-3xl bg-surface p-5 shadow-card sm:grid-cols-3 sm:gap-5 sm:p-6">
                     <Fact icon={<MessagesSquare />} title={t("One chat per person")}>
@@ -134,6 +140,26 @@ function AssistantCard({ enabled, hasConnections, intro, introDefault, usage }: 
             </div>
 
             <IntroForm intro={intro} introDefault={introDefault} />
+        </section>
+    );
+}
+
+/** Lite: no AI replies to buyers. Says what the AI still does, and where to get replies. */
+function AssistantNotInPlan() {
+    const t = useT();
+
+    return (
+        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-fg-3" aria-hidden="true">
+                <Bot className="size-5.5" />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <h2 className="text-headline text-fg">{t("AI replies are not in your plan")}</h2>
+                <p className="text-footnote text-fg-2">{t("Your team answers every chat. The AI still sorts new messages into orders, questions and returns, and helps you create sales.")}</p>
+            </div>
+            <LinkButton href={route("settings.plan")} variant="secondary" size="sm" className="shrink-0 self-start sm:self-center">
+                {t("See plans")}
+            </LinkButton>
         </section>
     );
 }

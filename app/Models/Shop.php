@@ -120,8 +120,22 @@ class Shop extends Model
             return false;
         }
 
+        // A plan without AI replies (Lite) has no assistant answering buyers, whatever the switch or extra chats say.
+        if (! $this->aiAnswersInPlan()) {
+            return false;
+        }
+
         // A shop without any AI chats (no plan chats and no extra ones) has no assistant, whatever the switch says.
         return ($this->settings['ai_replies'] ?? false) === true && ($this->aiChatsPerMonth() > 0 || $this->aiChatCredits() > 0);
+    }
+
+    /**
+     * Whether the shop's plan lets the AI write to buyers (answer chats, suggest replies). A custom plan always does.
+     * Sorting chats and drafting sales work on every plan.
+     */
+    public function aiAnswersInPlan(): bool
+    {
+        return isset($this->settings['ai_chats_per_month']) || $this->plan()->answersChats();
     }
 
     /**
