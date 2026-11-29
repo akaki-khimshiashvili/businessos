@@ -73,12 +73,9 @@ return [
      * show a regular price the shop will really pay once the sale ends.
      */
     'plans' => [
-        // No AI replies (Plan::answersChats): the AI sorts chats and drafts sales only.
-        'lite' => ['price' => 2900, 'regular' => null, 'ai_chats' => 0],
-        'basic' => ['price' => 3900, 'regular' => 4900, 'ai_chats' => 100],
-        'start' => ['price' => 7900, 'regular' => 9900, 'ai_chats' => 300],
-        'business' => ['price' => 15900, 'regular' => 19900, 'ai_chats' => 900],
-        'pro' => ['price' => 32900, 'regular' => 39900, 'ai_chats' => 2500],
+        'start' => ['price' => 9900, 'regular' => null, 'ai_chats' => 300],
+        'business' => ['price' => 19900, 'regular' => null, 'ai_chats' => 700],
+        'pro' => ['price' => 34900, 'regular' => null, 'ai_chats' => 1600],
     ],
 
     'billing' => [

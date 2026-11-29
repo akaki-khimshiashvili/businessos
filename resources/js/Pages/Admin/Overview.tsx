@@ -63,7 +63,7 @@ const HEALTH_HEADLINE: Record<HealthStatus, string> = {
  */
 export default function AdminOverview({ stats, planMix, daily, recentShops, recentPayments, health }: Props) {
     const conversion = stats.shops > 0 ? Math.round((stats.paying / stats.shops) * 100) : 0;
-    const planOrder = ["basic", "start", "business", "pro"];
+    const planOrder = ["start", "business", "pro"];
 
     return (
         <div className="flex flex-col gap-6">

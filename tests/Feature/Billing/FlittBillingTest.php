@@ -106,7 +106,7 @@ it('starts the plan when Flitt calls back with an approved payment', function ()
         ->and($subscription->card_token)->toBe('tok_123')
         ->and($subscription->current_period_ends_at->isSameDay(now()->addMonthNoOverflow()))->toBeTrue()
         ->and($shop->refresh()->plan())->toBe(Plan::Business)
-        ->and($shop->aiChatsPerMonth())->toBe(900);
+        ->and($shop->aiChatsPerMonth())->toBe(700);
 });
 
 it('rejects callbacks with a wrong signature or a different amount', function () {
@@ -135,15 +135,15 @@ it('applies the result when the owner comes back from checkout, then shows the p
 
 it('credits unused days of the old plan when upgrading', function () {
     [, $shop] = ownerWithShop();
-    Subscription::factory()->for($shop)->create(['plan' => Plan::Basic, 'current_period_ends_at' => now()->addDays(15)]);
+    Subscription::factory()->for($shop)->create(['plan' => Plan::Start, 'current_period_ends_at' => now()->addDays(15)]);
     $payment = Payment::factory()->for($shop)->create(['plan' => Plan::Pro, 'amount' => Plan::Pro->monthlyPrice()]);
 
     $this->postJson('/webhooks/flitt', approvedFields($payment))->assertOk();
 
-    // Half a month of Basic (3900) is worth ~1950 tetri, ~1.8 days of Pro (32900/month).
+    // Half a month of Starter (9900) is worth ~4950 tetri, ~4.3 days of Pro (34900/month).
     $endsAt = Subscription::query()->sole()->current_period_ends_at;
-    expect($endsAt->greaterThan(now()->addMonthNoOverflow()->addDay()))->toBeTrue()
-        ->and($endsAt->lessThan(now()->addMonthNoOverflow()->addDays(3)))->toBeTrue();
+    expect($endsAt->greaterThan(now()->addMonthNoOverflow()->addDays(3)))->toBeTrue()
+        ->and($endsAt->lessThan(now()->addMonthNoOverflow()->addDays(5)))->toBeTrue();
 });
 
 it('does not sell another plan while the paid one runs with AI chats left, and says when it can', function () {
@@ -157,8 +157,8 @@ it('does not sell another plan while the paid one runs with AI chats left, and s
     expect($subscription->refresh()->pending_plan)->toBeNull();
 
     $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page
-        ->where('plans.4.change.mode', 'locked')
-        ->where('plans.4.change.opensOn', now()->addDays(13)->translatedFormat('j F Y')));
+        ->where('plans.2.change.mode', 'locked')
+        ->where('plans.2.change.opensOn', now()->addDays(13)->translatedFormat('j F Y')));
 });
 
 it('queues the next plan in the last days of the paid one: it starts when that ends, with fresh AI chats', function () {
@@ -189,7 +189,7 @@ it('starts a new plan right away with fresh AI chats once the month’s chats ar
     $shop->update(['settings' => ['plan' => 'business']]);
     Subscription::factory()->for($shop)->create(['plan' => Plan::Business, 'current_period_ends_at' => now()->addDays(20)]);
 
-    $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page->where('plans.4.change.mode', 'now'));
+    $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page->where('plans.2.change.mode', 'now'));
     $this->actingAs($owner)->put('/settings/plan', ['plan' => 'pro', 'period' => 'monthly'], ['X-Inertia' => 'true'])
         ->assertHeader('X-Inertia-Location', 'https://pay.flitt.com/merchants/abc/checkout');
 
@@ -200,15 +200,6 @@ it('starts a new plan right away with fresh AI chats once the month’s chats ar
     $this->postJson('/webhooks/flitt', approvedFields($payment))->assertOk();
     expect($shop->fresh()->plan())->toBe(Plan::Pro)
         ->and($shop->fresh()->settings['ai_usage_from'] ?? null)->not->toBeNull();
-});
-
-it('lets a Lite shop move to a plan with AI replies right away', function () {
-    [$owner, $shop] = ownerWithShop();
-    Subscription::factory()->for($shop)->create(['plan' => Plan::Lite, 'current_period_ends_at' => now()->addDays(20)]);
-
-    $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page
-        ->where('plans.1.change.mode', 'now')
-        ->where('plans.0.change.mode', 'locked'));
 });
 
 /**
@@ -236,14 +227,14 @@ it('does not charge earlier than a day before the period ends', function () {
 it('renews from the saved card a day before the period ends, without losing that day', function () {
     fakeRenewals('approved');
     [, $shop] = ownerWithShop();
-    $subscription = Subscription::factory()->for($shop)->create(['current_period_ends_at' => now()->addHours(23), 'pending_plan' => Plan::Basic, 'pending_period' => 'monthly']);
+    $subscription = Subscription::factory()->for($shop)->create(['current_period_ends_at' => now()->addHours(23), 'pending_plan' => Plan::Business, 'pending_period' => 'monthly']);
     $endedAt = $subscription->current_period_ends_at;
 
     $this->artisan('billing:renew')->assertSuccessful();
 
-    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/recurring') && $request['request']['rectoken'] === $subscription->card_token && $request['request']['amount'] === Plan::Basic->monthlyPrice());
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/recurring') && $request['request']['rectoken'] === $subscription->card_token && $request['request']['amount'] === Plan::Business->monthlyPrice());
     $subscription->refresh();
-    expect($subscription->plan)->toBe(Plan::Basic)
+    expect($subscription->plan)->toBe(Plan::Business)
         ->and($subscription->pending_plan)->toBeNull()
         ->and($subscription->current_period_ends_at->isSameDay($endedAt->copy()->addMonthNoOverflow()))->toBeTrue()
         ->and(Payment::query()->sole()->kind)->toBe(ChargeKind::Renewal);

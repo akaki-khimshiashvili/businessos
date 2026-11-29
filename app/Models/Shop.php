@@ -120,7 +120,7 @@ class Shop extends Model
             return false;
         }
 
-        // A plan without AI replies (Lite) has no assistant answering buyers, whatever the switch or extra chats say.
+        // A plan without AI chats has no assistant answering buyers, whatever the switch or extra chats say.
         if (! $this->aiAnswersInPlan()) {
             return false;
         }

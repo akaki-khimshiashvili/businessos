@@ -4,17 +4,12 @@ namespace App\Enums;
 
 /**
  * The shop's subscription plan. Every plan has the whole app (orders, products, chats, finances, team) and the AI that
- * sorts chats and drafts sales; they differ in how many chats the AI assistant may answer each month (none on Lite).
+ * sorts chats and drafts sales; they differ in how many chats the AI assistant may answer each month.
  * Prices and chats live in config('businessos.plans').
  */
 enum Plan: string
 {
-    /** The whole app with AI sorting and AI sale drafts, but no AI replies to buyers: the team answers every chat. */
-    case Lite = 'lite';
-
-    /** The entry plan with AI replies: a small number of AI chats. */
-    case Basic = 'basic';
-
+    /** The entry plan, shown as "Starter". */
     case Start = 'start';
 
     /** Shown as the most popular. */
@@ -57,11 +52,12 @@ enum Plan: string
     }
 
     /**
-     * Whether the AI may write to buyers on this plan: answer chats on its own, or suggest replies to the team.
+     * Whether the AI may write to buyers on this plan: answer chats on its own, or suggest replies to the team. Every
+     * plan does today; a plan without AI replies would return false here.
      */
     public function answersChats(): bool
     {
-        return $this !== self::Lite;
+        return true;
     }
 
     public function isPopular(): bool
@@ -75,9 +71,7 @@ enum Plan: string
     public function label(): string
     {
         return match ($this) {
-            self::Lite => 'Lite',
-            self::Basic => 'Basic',
-            self::Start => 'Start',
+            self::Start => 'Starter',
             self::Business => 'Business',
             self::Pro => 'Pro',
         };
@@ -89,8 +83,6 @@ enum Plan: string
     public function pitch(): string
     {
         return match ($this) {
-            self::Lite => 'AI sorts, you answer.',
-            self::Basic => 'For a new shop.',
             self::Start => 'A few orders a day.',
             self::Business => 'Sales every day.',
             self::Pro => 'For busy, heavily loaded businesses.',

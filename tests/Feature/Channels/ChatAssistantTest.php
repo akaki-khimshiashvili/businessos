@@ -931,21 +931,6 @@ it('does not suggest replies in another shop’s chat', function () {
     $this->actingAs($stranger)->postJson("/inbox/{$chat->id}/suggest")->assertNotFound();
 });
 
-it('gives no AI reply suggestions on Lite, but still sorts its chats', function () {
-    [$owner, $shop, $connection] = shopWithAssistant();
-    $shop->update(['settings' => [...$shop->settings, 'plan' => 'lite']]);
-
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
-    $chat = inShop($shop, fn () => ChatConversation::sole());
-
-    // Nobody hears from the AI, and the chat is sorted all the same.
-    expect(sentToBuyer())->toBe([])
-        ->and($chat->intent->value)->toBe('price');
-
-    $this->actingAs($owner)->get("/inbox/{$chat->id}")->assertInertia(fn (Assert $page) => $page->where('aiDrafts', ['allowed' => false, 'reason' => 'plan']));
-    $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")->assertForbidden()->assertJsonPath('blocked', 'plan');
-});
-
 it('pauses AI reply suggestions once the month’s AI chats are used up', function () {
     config(['businessos.plans.start.ai_chats' => 0]);
     [$owner, $shop, $connection] = shopWithAssistant(enabled: false);
