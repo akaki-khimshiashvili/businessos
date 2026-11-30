@@ -3,12 +3,15 @@
 use App\Enums\ChannelProvider;
 use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
+use App\Enums\CustomerStage;
+use App\Enums\OrderChannel;
 use App\Events\ChatUpdated;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Customer;
 use App\Notifications\NewChatNotification;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -200,4 +203,53 @@ it('lists the most recently active chat first', function () {
     $this->actingAs($owner)->get('/inbox?section=questions')->assertInertia(fn (Assert $page) => $page
         ->where('conversations.data.0.isImported', true)
         ->where('conversations.data.1.id', $pasted->id));
+});
+
+it('adds every new Instagram and Facebook buyer to the customers with the platform they wrote from', function () {
+    [, $shop, $instagram] = connectedShop();
+    $facebook = ChannelConnection::factory()->facebook()->create(['shop_id' => $shop->id]);
+
+    deliver($instagram, 'igsid-1', 'გამარჯობა');
+    deliver($facebook, 'psid-1', 'გამარჯობა');
+
+    $customers = inShop($shop, fn () => Customer::query()->orderBy('id')->get());
+    expect($customers)->toHaveCount(2)
+        ->and($customers[0])->source_channel->toBe(OrderChannel::Instagram)->stage->toBe(CustomerStage::Lead)->instagram_handle->toBe('nino.b_92')
+        ->and($customers[1])->source_channel->toBe(OrderChannel::Facebook)->stage->toBe(CustomerStage::Lead)->name->toBe('მარიამ ლომიძე');
+});
+
+it('keeps a buyer Meta gives no name for, once, however many times they write', function () {
+    Http::swap(new HttpFactory);
+    Http::fake(['*' => Http::response([], 404)]);
+    [, $shop, $connection] = connectedShop();
+
+    deliver($connection, 'igsid-1', 'გამარჯობა');
+    deliver($connection, 'igsid-1', 'კაბა რა ღირს?');
+
+    $customer = inShop($shop, fn () => Customer::sole());
+    expect($customer)->name->toBe('Buyer from Instagram')->source_channel->toBe(OrderChannel::Instagram)
+        ->and(inShop($shop, fn () => ChatConversation::sole())->customer_id)->toBe($customer->id);
+});
+
+it('does not add the same buyer again with each message when their name is shared by other customers', function () {
+    [, $shop, $connection] = connectedShop(ChannelProvider::Facebook);
+    inShop($shop, fn () => Customer::factory()->count(2)->create(['shop_id' => $shop->id, 'name' => 'მარიამ ლომიძე', 'phone' => null]));
+
+    deliver($connection, 'psid-1', 'გამარჯობა');
+    deliver($connection, 'psid-1', 'კაბა რა ღირს?');
+    deliver($connection, 'psid-1', 'ჩემი ნომერია 592159966');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect(inShop($shop, fn () => Customer::query()->count()))->toBe(3)
+        ->and(inShop($shop, fn () => Customer::query()->find($chat->customer_id)))->source_channel->toBe(OrderChannel::Facebook)->phone->toBe('+995592159966');
+});
+
+it('notes the platform of someone added by hand when they write in', function () {
+    [, $shop, $connection] = connectedShop();
+    $customer = inShop($shop, fn () => Customer::factory()->create(['shop_id' => $shop->id, 'name' => 'Nino', 'instagram_handle' => 'nino.b_92', 'source_channel' => null]));
+
+    deliver($connection, 'igsid-1', 'გამარჯობა');
+
+    expect($customer->fresh())->source_channel->toBe(OrderChannel::Instagram)
+        ->and(inShop($shop, fn () => Customer::query()->count()))->toBe(1);
 });

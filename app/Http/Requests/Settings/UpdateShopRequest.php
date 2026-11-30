@@ -60,6 +60,9 @@ class UpdateShopRequest extends FormRequest
             'type' => ['nullable', Rule::in([self::AUTOMATIC_TYPE, ...ShopType::values()])],
             'option_first' => ['nullable', 'string', 'max:30'],
             'option_second' => ['nullable', 'string', 'max:30'],
+            /* Whether buyers can return or exchange items, and the shop's conditions: the AI assistant answers with these. Left out by older forms (then unchanged). */
+            'accepts_returns' => ['sometimes', 'boolean'],
+            'return_policy' => ['nullable', 'string', 'max:600'],
         ];
     }
 
@@ -87,7 +90,7 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{payment_details: string|null, delivery_fee: int|null, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}}
+     * @return array{payment_details: string|null, delivery_fee: int|null, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null}
      */
     public function settings(): array
     {
@@ -114,6 +117,11 @@ class UpdateShopRequest extends FormRequest
                 default => ['type' => (string) $this->validated('type'), 'type_manual' => true],
             },
             'option_labels' => [$blankToNull($this->validated('option_first')), $blankToNull($this->validated('option_second'))],
+            // Left out when not sent, so saving older forms never changes the return policy.
+            ...($this->has('accepts_returns') ? [
+                'accepts_returns' => $this->boolean('accepts_returns'),
+                'return_policy' => $blankToNull($this->validated('return_policy')),
+            ] : []),
         ];
     }
 }

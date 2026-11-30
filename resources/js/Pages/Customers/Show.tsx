@@ -201,12 +201,16 @@ export default function CustomerShow({
                                         {customer.phone}
                                     </p>
                                 )}
-                                <p className="text-footnote text-fg-3">
-                                    {customer.isLead
-                                        ? t("First wrote :date", { date: customer.since })
-                                        : t("Customer since :date", {
-                                              date: customer.since,
-                                          })}
+                                <p className="flex flex-wrap items-center gap-x-2 text-footnote text-fg-3">
+                                    <span>
+                                        {customer.isLead
+                                            ? t("First wrote :date", { date: customer.since })
+                                            : t("Customer since :date", {
+                                                  date: customer.since,
+                                              })}
+                                    </span>
+                                    {/* Leads show where they wrote from in the box above. */}
+                                    {!customer.isLead && customer.sourceChannel && <ChannelLabel channel={customer.sourceChannel} />}
                                 </p>
                             </div>
                         </div>

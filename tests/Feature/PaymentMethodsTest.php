@@ -86,3 +86,23 @@ it('starts a pickup order from a chat without a courier, delivery fee or address
         ->where('draft.address', '')
         ->where('draft.note', 'The buyer collects it in person.'));
 });
+
+it('saves whether the shop takes returns, with its conditions, and keeps them when a form leaves them out', function () {
+    [$owner, $shop] = ownerWithShop();
+    expect($shop->acceptsReturns())->toBeTrue()->and($shop->returnPolicy())->toBeNull();
+
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'accepts_returns' => false, 'return_policy' => '  ნივთი კურიერთანვე შეამოწმეთ. '])
+        ->assertSessionHasNoErrors();
+
+    expect($shop->fresh())->acceptsReturns()->toBeFalse()->returnPolicy()->toBe('ნივთი კურიერთანვე შეამოწმეთ.');
+    $this->get('/settings/shop')->assertInertia(fn (Assert $page) => $page
+        ->where('details.acceptsReturns', false)
+        ->where('details.returnPolicy', 'ნივთი კურიერთანვე შეამოწმეთ.'));
+
+    $this->put('/settings/shop', ['name' => $shop->name])->assertSessionHasNoErrors();
+    expect($shop->fresh()->acceptsReturns())->toBeFalse();
+
+    $this->put('/settings/shop', ['name' => $shop->name, 'accepts_returns' => true, 'return_policy' => ''])->assertSessionHasNoErrors();
+    expect($shop->fresh())->acceptsReturns()->toBeTrue()->returnPolicy()->toBeNull();
+    $this->put('/settings/shop', ['name' => $shop->name, 'accepts_returns' => true, 'return_policy' => str_repeat('a', 601)])->assertSessionHasErrors('return_policy');
+});

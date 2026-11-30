@@ -44,6 +44,8 @@ class ShopSettingsController extends Controller
                 'detectedType' => $this->shopType->detect($shop)?->value,
                 'optionFirst' => $shop->settings['option_labels'][0] ?? null,
                 'optionSecond' => $shop->settings['option_labels'][1] ?? null,
+                'acceptsReturns' => $shop->acceptsReturns(),
+                'returnPolicy' => $shop->returnPolicy(),
             ],
             // Each type's own names for the two options, shown as placeholders when the owner leaves them blank.
             'presets' => collect(ShopType::cases())->mapWithKeys(fn (ShopType $type): array => [

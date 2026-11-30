@@ -219,6 +219,24 @@ class Shop extends Model
     }
 
     /**
+     * Whether buyers can return or exchange what they bought (the owner's choice on Shop details; yes until they say no).
+     */
+    public function acceptsReturns(): bool
+    {
+        return ($this->settings['accepts_returns'] ?? true) !== false;
+    }
+
+    /**
+     * The owner's own words on returns and exchanges (time limit, condition of the item, who pays the delivery), if written.
+     */
+    public function returnPolicy(): ?string
+    {
+        $policy = trim((string) ($this->settings['return_policy'] ?? ''));
+
+        return $policy !== '' ? $policy : null;
+    }
+
+    /**
      * The assistant's first message to a buyer, as the owner wrote it; null uses the built-in introduction.
      */
     public function assistantIntro(): ?string

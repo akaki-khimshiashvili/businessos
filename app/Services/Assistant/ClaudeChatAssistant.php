@@ -658,7 +658,7 @@ class ClaudeChatAssistant implements ChatAssistant
 
             Hand the chat to a person (the "handoff" field) when:
             - "order_ready": the item, its options, the phone number, how they get it (with the address for courier delivery) and the way to pay are all known. A person confirms every order, so never confirm it yourself or write that it is confirmed or accepted (in Georgian: never "ვადასტურებთ" or "მიღებულია"); in "reply", sum up the order and its total in one or two lines, then the payment details for the way they chose, and stop there (the app adds the line about the team confirming).
-            - "return": returns, exchanges, complaints, or a wrong or damaged item.
+            {$this->returnHandoffRule($shop)}
             - "requested": the buyer wants to talk to a person.
             - "unsure": the answer is not in the facts below, or you cannot tell what the buyer wants even after asking. Never guess prices, stock, discounts, delivery times, sizes that fit, or shop policies. When a question to the buyer can clear it up (which item? which size?), ask it and use "none": the chat stays with you so you see their answer.
             Otherwise use "none". When you hand off, the app adds a line telling the buyer that someone from the team will follow up, so never say that yourself: for "return", "requested" and "unsure" leave "reply" empty unless you are also answering something you do know.
@@ -678,6 +678,7 @@ class ClaudeChatAssistant implements ChatAssistant
             Shop facts:
             - Prices are in Georgian lari (₾).
             {$this->deliveryLines($shop, $deliveryFee)}
+            {$this->returnLine($shop)}
 
             Payment (the only ways this shop accepts; "payment" value in brackets):
             {$this->paymentLines($shop)}
@@ -747,6 +748,30 @@ class ClaudeChatAssistant implements ChatAssistant
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * When a return goes to a person. A shop that takes no returns still hears about wrong or damaged items and complaints;
+     * a buyer who simply wants to give an item back or swap it is told kindly that the shop does not do that.
+     */
+    private function returnHandoffRule(Shop $shop): string
+    {
+        return $shop->acceptsReturns()
+            ? '- "return": the buyer wants to return or exchange an item, a complaint, or a wrong or damaged item. Questions about the return rules before buying are answered from the shop facts, with "none".'
+            : '- "return": a complaint, or a wrong or damaged item. This shop does not accept returns or exchanges: when a buyer wants to give back or swap an item for any other reason (changed their mind, the size or color they chose does not suit them), tell them kindly that the shop does not take returns or exchanges, and use "none".';
+    }
+
+    /**
+     * The shop's return policy, in the owner's words when they wrote them.
+     */
+    private function returnLine(Shop $shop): string
+    {
+        $policy = $shop->returnPolicy();
+        $conditions = $policy !== null ? ' The shop\'s own words on this: "'.preg_replace('/\s+/u', ' ', $policy).'"' : '';
+
+        return $shop->acceptsReturns()
+            ? '- Returns and exchanges: accepted.'.($policy !== null ? $conditions : ' The team explains the conditions, so do not promise a time limit or who pays the delivery.')
+            : '- Returns and exchanges: not accepted (in Georgian: ნივთის დაბრუნება და გადაცვლა არ ხდება).'.$conditions;
     }
 
     /**

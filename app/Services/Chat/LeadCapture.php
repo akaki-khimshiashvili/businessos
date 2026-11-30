@@ -4,6 +4,7 @@ namespace App\Services\Chat;
 
 use App\Enums\CustomerStage;
 use App\Enums\OrderChannel;
+use App\Models\ChatConversation;
 use App\Models\Customer;
 
 /**
@@ -30,7 +31,7 @@ class LeadCapture
         $customer = $this->find($phone, $handle, $buyerName);
 
         if ($customer !== null) {
-            $this->fillBlanks($customer, $phone, $handle, $city, $address);
+            $this->fillBlanks($customer, $phone, $handle, $city, $address, $channel);
 
             return $customer;
         }
@@ -49,6 +50,23 @@ class LeadCapture
             'address' => $address,
             'last_contacted_at' => now(),
         ]);
+    }
+
+    /**
+     * Everyone who writes to a connected Instagram or Facebook account becomes a customer at their first message, even
+     * when Meta gives no name, and stays the same customer for the rest of the chat (later messages only fill blanks).
+     */
+    public function captureFromChat(ChatConversation $conversation, ?string $phone, ?string $city, ?string $address): ?Customer
+    {
+        $linked = $conversation->customer_id !== null ? Customer::query()->find($conversation->customer_id) : null;
+
+        if ($linked !== null) {
+            $this->fillBlanks($linked, $phone, self::instagramHandle($conversation->channel, $conversation->buyer_name), $city, $address, $conversation->channel);
+
+            return $linked;
+        }
+
+        return $this->capture($conversation->channel, $conversation->buyer_name, $phone, $city, $address, force: true);
     }
 
     /**
@@ -86,11 +104,13 @@ class LeadCapture
         return null;
     }
 
-    private function fillBlanks(Customer $customer, ?string $phone, ?string $handle, ?string $city, ?string $address): void
+    private function fillBlanks(Customer $customer, ?string $phone, ?string $handle, ?string $city, ?string $address, OrderChannel $channel): void
     {
         $phoneIsFree = $phone !== null && ! Customer::query()->where('phone', $phone)->whereKeyNot($customer->getKey())->exists();
 
         $customer->fill(array_filter([
+            // Someone added by hand who then writes in: the platform they wrote from is noted too.
+            'source_channel' => $customer->source_channel === null ? $channel : null,
             'phone' => $customer->phone === null && $phoneIsFree ? $phone : null,
             'instagram_handle' => $customer->instagram_handle === null ? $handle : null,
             'city' => $customer->city === null ? $city : null,

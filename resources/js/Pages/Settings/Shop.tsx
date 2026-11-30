@@ -8,6 +8,7 @@ import { Group, Row } from "@/Components/ui/Group";
 import { Button } from "@/Components/ui/Button";
 import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
+import { Toggle } from "@/Components/ui/Toggle";
 import { SHOP_TYPES } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
@@ -35,6 +36,10 @@ interface Props {
         /** The owner's own names for a product's two options; null uses the type's names. */
         optionFirst: string | null;
         optionSecond: string | null;
+        /** Whether buyers can return or exchange items; the AI assistant tells buyers so. */
+        acceptsReturns: boolean;
+        /** The owner's own words on returns (time limit, condition, who pays the delivery). */
+        returnPolicy: string | null;
     };
     /** Each type's names for the two options, in the reader's language. */
     presets: Record<ShopType, [string, string]>;
@@ -74,6 +79,8 @@ export default function ShopSettings({ details, presets }: Props) {
         type: (details.type ?? "auto") as ShopType | "auto",
         option_first: details.optionFirst ?? "",
         option_second: details.optionSecond ?? "",
+        accepts_returns: details.acceptsReturns,
+        return_policy: details.returnPolicy ?? "",
     });
 
     const automatic = form.data.type === "auto";
@@ -267,6 +274,32 @@ export default function ShopSettings({ details, presets }: Props) {
                             hint={t("Filled in on new orders. You can change it per order.")}
                         />
                     </div>
+                </Card>
+
+                <Card title={t("Returns and exchanges")} description={t("The AI assistant tells buyers exactly this when they ask.")}>
+                    <Toggle
+                        checked={form.data.accepts_returns}
+                        onChange={(checked) => form.setData("accepts_returns", checked)}
+                        label={t("Buyers can return or exchange items")}
+                        description={
+                            form.data.accepts_returns
+                                ? t("Return and exchange requests go to “Needs a person” for your team.")
+                                : t("The assistant tells buyers the shop does not take returns. Wrong or damaged items still go to your team.")
+                        }
+                    />
+                    <TextArea
+                        label={form.data.accepts_returns ? t("Return conditions") : t("Note for buyers")}
+                        rows={3}
+                        value={form.data.return_policy}
+                        onChange={(e) => form.setData("return_policy", e.target.value)}
+                        error={form.errors.return_policy}
+                        placeholder={
+                            form.data.accepts_returns
+                                ? t("Within 14 days, unworn and with the tag. The buyer pays the delivery back.")
+                                : t("Please check the item when the courier brings it.")
+                        }
+                    />
+                    <p className="-mt-2 px-1 text-footnote text-fg-3">{t("Optional. The assistant uses only what you write here and never promises more.")}</p>
                 </Card>
 
                 <div className="flex justify-end">

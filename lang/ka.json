@@ -1528,5 +1528,15 @@
     "In the Instagram app": "Instagram-ის აპლიკაციაში",
     "A shop connects one Instagram account. To use another, disconnect this one first.": "მაღაზიას ერთი Instagram ანგარიში უკავშირდება. სხვის გამოსაყენებლად ჯერ ეს გათიშეთ.",
     "Choose only one Instagram account: a shop connects one. Connect again and pick just the shop’s account.": "აირჩიეთ მხოლოდ ერთი Instagram ანგარიში: მაღაზიას ერთი უკავშირდება. თავიდან დააკავშირეთ და აირჩიეთ მხოლოდ მაღაზიის ანგარიში.",
-    ":name is already connected. Disconnect it first to connect another Instagram account.": ":name უკვე დაკავშირებულია. სხვა Instagram ანგარიშის დასაკავშირებლად ჯერ ის გათიშეთ."
+    ":name is already connected. Disconnect it first to connect another Instagram account.": ":name უკვე დაკავშირებულია. სხვა Instagram ანგარიშის დასაკავშირებლად ჯერ ის გათიშეთ.",
+    "Returns and exchanges": "დაბრუნება და გადაცვლა",
+    "The AI assistant tells buyers exactly this when they ask.": "AI ასისტენტი მყიდველებს ზუსტად ამას ეტყვის, როცა იკითხავენ.",
+    "Buyers can return or exchange items": "მყიდველებს შეუძლიათ ნივთის დაბრუნება ან გადაცვლა",
+    "Return and exchange requests go to “Needs a person” for your team.": "დაბრუნებისა და გადაცვლის მოთხოვნები გადადის „ოპერატორის საჭიროება“-ში თქვენი გუნდისთვის.",
+    "The assistant tells buyers the shop does not take returns. Wrong or damaged items still go to your team.": "ასისტენტი მყიდველებს ეტყვის, რომ მაღაზია ნივთს უკან არ იღებს. არასწორი ან დაზიანებული ნივთი მაინც თქვენს გუნდთან გადადის.",
+    "Return conditions": "დაბრუნების პირობები",
+    "Note for buyers": "შენიშვნა მყიდველებისთვის",
+    "Within 14 days, unworn and with the tag. The buyer pays the delivery back.": "14 დღის განმავლობაში, უხმარი და ეტიკეტით. უკან გამოგზავნის საფასურს მყიდველი იხდის.",
+    "Please check the item when the courier brings it.": "გთხოვთ, ნივთი კურიერთანვე შეამოწმოთ.",
+    "Optional. The assistant uses only what you write here and never promises more.": "არასავალდებულო. ასისტენტი მხოლოდ აქ დაწერილს იყენებს და მეტს არ დაჰპირდება."
 }

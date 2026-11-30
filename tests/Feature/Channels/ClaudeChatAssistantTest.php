@@ -652,3 +652,39 @@ it('has Claude fill in a sale described in Latin-letter Georgian, within the str
         ->where('promotion.all_products', true)
         ->where('promotion.ends_on', now()->endOfWeek()->toDateString()));
 });
+
+it('tells Claude the shop accepts returns and hands return requests to a person', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => '', 'handoff' => 'return']]);
+
+    buyerSends($connection, 'კაბა არ მომერგო, დაბრუნება შეიძლება?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('- Returns and exchanges: accepted. The team explains the conditions')
+        ->toContain('- "return": the buyer wants to return or exchange an item')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Return);
+});
+
+it('gives Claude the owner’s own return conditions', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'return_policy' => "14 დღეში,\nეტიკეტით"]]);
+    $requests = claudeAnswers([['reply' => '14 დღეში შეგიძლიათ.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'დაბრუნება რამდენ დღეში შეიძლება?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])->toContain('- Returns and exchanges: accepted. The shop\'s own words on this: "14 დღეში, ეტიკეტით"');
+});
+
+it('tells Claude the shop takes no returns, so it answers that itself and passes on only damaged items and complaints', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'accepts_returns' => false, 'return_policy' => 'ნივთი კურიერთანვე შეამოწმეთ.']]);
+    $requests = claudeAnswers([['reply' => 'სამწუხაროდ, ნივთის დაბრუნება და გადაცვლა არ ხდება.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'კაბა არ მომერგო, დაბრუნება შეიძლება?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('- Returns and exchanges: not accepted (in Georgian: ნივთის დაბრუნება და გადაცვლა არ ხდება). The shop\'s own words on this: "ნივთი კურიერთანვე შეამოწმეთ."')
+        ->toContain('- "return": a complaint, or a wrong or damaged item. This shop does not accept returns or exchanges')
+        ->and(repliesSent()[0])->toContain('დაბრუნება და გადაცვლა არ ხდება')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
+});

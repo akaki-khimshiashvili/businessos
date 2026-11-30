@@ -8,6 +8,7 @@ import {
     TriangleAlert,
     Users,
 } from "lucide-react";
+import { ChannelLabel, type ChatChannel } from "@/Components/inbox/shared";
 import { PageHeader } from "@/Components/PageHeader";
 import { SearchField } from "@/Components/SearchField";
 import { Button, LinkButton } from "@/Components/ui/Button";
@@ -20,6 +21,8 @@ interface CustomerListItem {
     name: string;
     phone: string | null;
     instagram: string | null;
+    /** Where they first wrote from (Instagram, Facebook…); null for people added by hand. */
+    sourceChannel: ChatChannel | null;
     city: string | null;
     refusedCount: number;
     isRisky: boolean;
@@ -224,6 +227,7 @@ export default function CustomersIndex({
                                                 {/* The badge drops under the name when both do not fit, so the name is never squeezed. */}
                                                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                                                     <span className="max-w-full truncate text-callout font-semibold text-fg">{customer.name}</span>
+                                                    {customer.sourceChannel && <ChannelLabel channel={customer.sourceChannel} compact />}
                                                     {customer.isLead && <LeadBadge />}
                                                     {customer.isRisky && <RiskBadge count={customer.refusedCount} />}
                                                     {customer.isBlacklisted && <BlacklistBadge />}

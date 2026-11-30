@@ -50,6 +50,7 @@ class CustomerController extends Controller
                 'name' => $customer->name,
                 'phone' => PhoneNormalizer::format($customer->phone),
                 'instagram' => $customer->instagram_handle,
+                'sourceChannel' => $customer->source_channel?->value,
                 'city' => $customer->city,
                 'refusedCount' => $customer->refused_count,
                 'isRisky' => $customer->isRisky(),
