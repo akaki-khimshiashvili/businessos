@@ -7,6 +7,7 @@ import { readFilters, writeFilters, type Filters } from './filters';
 import { Home } from './Home';
 import { LangContext, money, translate, usePaymentName, useT, type Lang } from './i18n';
 import { Listing } from './Listing';
+import { holdScroll, startSmoothScroll } from './motion';
 import { ProductPage } from './ProductPage';
 import { Link, useRouter, type Router } from './router';
 import { Saved } from './Saved';
@@ -99,9 +100,13 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
         localStorage.setItem('store-lang', lang);
     }, [lang]);
 
+    // Smooth wheel scrolling (not on touch screens, not when the buyer wants less motion).
+    useEffect(() => startSmoothScroll(), []);
+
     // A panel is open: the page under it stays still (the reserved scrollbar space keeps the layout from shifting).
     useEffect(() => {
         document.documentElement.toggleAttribute('data-locked', router.overlay !== null);
+        holdScroll(router.overlay !== null);
 
         // A message about the page under it would only cover the panel's buttons.
         if (router.overlay !== null) {

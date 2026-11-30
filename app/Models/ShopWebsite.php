@@ -66,7 +66,7 @@ class ShopWebsite extends Model
         'corners' => ['sharp', 'soft', 'round'],
         'photo' => ['3 / 4', '4 / 5', '1 / 1'],
         'cards' => ['bare', 'raised'],
-        'hero' => ['statement', 'banner', 'centered'],
+        'hero' => ['editorial', 'kinetic', 'spotlight', 'mosaic', 'showcase', 'statement', 'banner', 'centered'],
         'columns' => [3, 4],
         'theme' => ['auto', 'light', 'dark'],
     ];

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import { jumpTo } from './motion';
 
 /**
  * The website's own navigation: real addresses (shareable, open in a new tab), pages switched without reloading.
@@ -136,7 +137,7 @@ export function useRouter(base: string): Router {
     // After the page is drawn (and before it is painted), so it never shows at the wrong spot first.
     useLayoutEffect(() => {
         if (pending.current !== null) {
-            window.scrollTo(0, pending.current);
+            jumpTo(pending.current);
             pending.current = null;
         }
     }, [location]);
@@ -220,6 +221,9 @@ export function Link({
     children,
     label,
     onIntent,
+    onPointerEnter,
+    onFocus,
+    ...attributes
 }: {
     nav: Nav;
     to: string;
@@ -228,7 +232,7 @@ export function Link({
     label?: string;
     /** The pointer is on its way to it: a moment to start fetching what the next page shows. */
     onIntent?: () => void;
-}) {
+} & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick' | 'className' | 'children'>) {
     const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
             return;
@@ -239,7 +243,21 @@ export function Link({
     };
 
     return (
-        <a href={nav.href(to)} onClick={onClick} onPointerEnter={onIntent} onFocus={onIntent} className={className} aria-label={label}>
+        <a
+            {...attributes}
+            href={nav.href(to)}
+            onClick={onClick}
+            onPointerEnter={(event) => {
+                onIntent?.();
+                onPointerEnter?.(event);
+            }}
+            onFocus={(event) => {
+                onIntent?.();
+                onFocus?.(event);
+            }}
+            className={className}
+            aria-label={label}
+        >
             {children}
         </a>
     );

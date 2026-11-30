@@ -155,7 +155,7 @@ export const ProductCard = memo(function ProductCard({ product, nav, eager = fal
                 </span>
             </div>
             <div className={`flex min-w-0 flex-1 flex-col gap-1 ${raised ? 'px-1.5 pb-2' : ''}`}>
-                <h3 className="wrap-any line-clamp-2 text-[0.95rem] leading-snug text-pretty">
+                <h3 className="line-clamp-2 text-[0.875rem] leading-snug text-pretty [overflow-wrap:break-word] min-[380px]:text-[0.95rem]">
                     {/* The whole card is the link (the heart sits above it). */}
                     <Link nav={nav} to={`p/${product.slug}`} onIntent={() => preloadPhoto(product)} className="focus-ring after:absolute after:inset-0 after:content-['']">
                         {product.name}

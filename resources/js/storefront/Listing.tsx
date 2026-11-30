@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sortSizes } from './colors';
 import { activeFilterCount, applyFilters, EMPTY_FILTERS, facets, isFiltered, type Filters, type SortKey } from './filters';
 import { useT } from './i18n';
+import { jumpTo } from './motion';
 import type { Router } from './router';
 import type { Catalog } from './types';
 import { Breadcrumbs, ColorDot, Dropdown, EmptyState, ProductGrid, Sheet } from './ui';
@@ -32,7 +33,7 @@ export function Listing({ catalog, filters, onFilters: change, router }: Props) 
             const top = (results.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 140;
 
             if (results.current && window.scrollY > top) {
-                window.scrollTo({ top: Math.max(0, top) });
+                jumpTo(top);
             }
         });
     };

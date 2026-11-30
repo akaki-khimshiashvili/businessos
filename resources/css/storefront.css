@@ -80,6 +80,11 @@ html {
     @media (max-width: 400px) {
         font-size: calc(93.75% * var(--text-scale, 1));
     }
+
+    /* The smallest phones (320px): a step smaller again, so long Georgian words still fit two cards to a row. */
+    @media (max-width: 350px) {
+        font-size: calc(87.5% * var(--text-scale, 1));
+    }
 }
 
 /* A panel is open: the page under it holds still. */
@@ -471,6 +476,159 @@ svg {
 
 input[type='search']::-webkit-search-cancel-button {
     display: none;
+}
+
+/* Home page motion (resources/js/storefront/motion.ts) ------------------------------------------------------------ */
+
+/* A title's words rise from behind their own line. The padding keeps Georgian descenders and accents unclipped. */
+.split-word {
+    display: inline-block;
+    overflow: clip;
+    padding-block: 0.12em;
+    margin-block: -0.12em;
+    vertical-align: top;
+}
+
+.split-word > span {
+    display: inline-block;
+    will-change: transform;
+}
+
+/* Arrows step forward under a mouse. */
+.arrow-nudge {
+    transition: transform 220ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .group:hover .arrow-nudge {
+        transform: translate(2px, -2px);
+    }
+
+    .group:hover .arrow-nudge.lucide-arrow-right {
+        transform: translateX(3px);
+    }
+}
+
+/* A link's underline draws from left to right. */
+.link-line {
+    background: linear-gradient(currentColor, currentColor) no-repeat 0 100% / 0 1px;
+    transition: background-size 260ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .group:hover .link-line {
+        background-size: 100% 1px;
+    }
+}
+
+/* Photos that take turns in one frame (the showcase, the index preview): a soft crossfade. */
+.stage-photo {
+    opacity: 0;
+    transition: opacity 420ms ease;
+}
+
+.stage-photo[data-on] {
+    opacity: 1;
+}
+
+/* The running ribbon of categories; held while off screen or under the mouse. */
+.ribbon-track {
+    animation: ribbon 38s linear infinite;
+    animation-play-state: paused;
+}
+
+.ribbon[data-running] .ribbon-track {
+    animation-play-state: running;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .ribbon:hover .ribbon-track {
+        animation-play-state: paused;
+    }
+}
+
+@keyframes ribbon {
+    to {
+        transform: translateX(-50%);
+    }
+}
+
+/* Category tiles: the arrow turns to the accent under a mouse. */
+.tile-arrow {
+    transition:
+        transform 260ms var(--ease-out),
+        background-color 200ms ease,
+        color 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .card:hover .tile-arrow {
+        transform: rotate(45deg);
+        background: var(--accent);
+        color: var(--accent-ink);
+    }
+}
+
+/* The typeset category index: the row under the mouse steps forward, the others quiet down. */
+.index-row {
+    transition: opacity 240ms ease;
+}
+
+.index-row[data-dim] {
+    opacity: 0.35;
+}
+
+.index-name {
+    transition:
+        transform 360ms var(--ease-out),
+        color 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .index-row:hover .index-name {
+        transform: translateX(0.75rem);
+        color: var(--accent);
+    }
+}
+
+.index-preview {
+    opacity: 0;
+    scale: 0.92;
+    transition:
+        opacity 200ms ease,
+        scale 300ms var(--ease-out);
+}
+
+.index-preview[data-open] {
+    opacity: 1;
+    scale: 1;
+}
+
+/* Phones held sideways (and other very short screens): the hero's name must leave room for its photos and buttons. */
+@media (orientation: landscape) and (max-height: 520px) {
+    [data-hero] h1 {
+        font-size: clamp(2rem, 13svh, 3.75rem) !important;
+    }
+
+    [data-hero] {
+        padding-top: 1.25rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ribbon-track {
+        animation: none;
+    }
+
+    .ribbon {
+        /* Still: the first names stay readable instead of sliding away. */
+        mask-image: linear-gradient(90deg, #000 80%, transparent);
+    }
+
+    .arrow-nudge,
+    .index-name {
+        transform: none !important;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -44,13 +44,25 @@ export interface Template {
     ratio: '3 / 4' | '4 / 5' | '1 / 1';
     radius: string;
     buttonRadius: string;
-    /** Hero: a big statement title, a solid accent banner, or a quiet centred title. */
-    hero: 'statement' | 'banner' | 'centered';
+    /**
+     * The top of the home page. Typographic: a big statement title, a solid accent banner, a quiet centred title.
+     * Staged with the shop's own photos (each falls back to a typographic one while the shop has too few photos):
+     * editorial (title beside tall overlapping photos), kinetic (huge title over a strip of photos), spotlight (one
+     * framed photo between two smaller ones), mosaic (a title card among photo tiles), showcase (a featured item the
+     * buyer can switch, with the shop's facts beside it).
+     */
+    hero: HeroStyle;
+    /** Shop by category: photo tiles, or a large typeset index (a photo follows the mouse over it). */
+    categories: 'tiles' | 'index';
+    /** A slowly running ribbon of the shop's categories under the hero. */
+    ribbon: boolean;
     /** Product cards: text under the photo, or on a raised card. */
     card: 'bare' | 'raised';
     /** Desktop columns of the product grid. */
     columns: 3 | 4;
 }
+
+export type HeroStyle = 'statement' | 'banner' | 'centered' | 'editorial' | 'kinetic' | 'spotlight' | 'mosaic' | 'showcase';
 
 /** A font of fonts.json, by id. */
 export type TitleFont = string;

@@ -596,12 +596,17 @@ function StyleCard({ template, look, fonts, disabled, onChange }: { template: Te
                 />
             </StyleRow>
 
-            <StyleRow label={t("Top of the home page")}>
+            <StyleRow label={t("Top of the home page")} hint={t("Photo layouts use your product photos; with too few photos they show a big title instead.")}>
                 <Choices
                     value={current.hero}
                     disabled={disabled}
                     onChange={(value) => set("hero", value)}
                     options={[
+                        { value: "editorial", label: t("Magazine") },
+                        { value: "kinetic", label: t("Bold strip") },
+                        { value: "spotlight", label: t("Spotlight") },
+                        { value: "mosaic", label: t("Photo mosaic") },
+                        { value: "showcase", label: t("Showcase") },
                         { value: "statement", label: t("Big title") },
                         { value: "banner", label: t("Color banner") },
                         { value: "centered", label: t("Centered") },
