@@ -1,0 +1,190 @@
+<?php
+
+namespace App\Services\Website;
+
+use App\Enums\ChannelProvider;
+use App\Enums\OrderStatus;
+use App\Enums\PaymentType;
+use App\Models\ChannelConnection;
+use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Shop;
+use App\Models\ShopWebsite;
+use App\Services\Catalog\ProductCategories;
+use App\Services\Catalog\ProductService;
+use App\Services\Catalog\PromotionPricer;
+use App\Support\Tenancy\CurrentShop;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+
+/**
+ * What a shop's website shows, as one JSON document: the shop, how buyers reach it, and its active products with
+ * today's prices (sales included), categories and which sizes and colors are available.
+ *
+ * Public on purpose, so it holds only what a buyer may see: no cost prices, no exact stock counts, no hidden products.
+ */
+class StorefrontCatalog
+{
+    public function __construct(private CurrentShop $currentShop, private PromotionPricer $pricer, private ProductCategories $categories) {}
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function build(ShopWebsite $website, ?Shop $shop = null, bool $preview = false): array
+    {
+        $shop ??= Shop::query()->findOrFail($website->shop_id);
+
+        return $this->currentShop->runAs($shop, fn (): array => $this->document($website, $shop, $preview));
+    }
+
+    /**
+     * The address of a product's page on the website: the link buyers copy into a chat.
+     */
+    public static function productUrl(ShopWebsite $website, Product $product): ?string
+    {
+        return $website->url === null ? null : rtrim($website->url, '/').'/p/'.$product->id.'-'.self::slug($product->name);
+    }
+
+    /**
+     * @param  bool  $preview  For the owner's preview: photos through the signed-in links (the public ones only work once published)
+     * @return array<string, mixed>
+     */
+    private function document(ShopWebsite $website, Shop $shop, bool $preview): array
+    {
+        $lowThreshold = (int) config('businessos.stock.low_threshold');
+        [$firstOption, $secondOption] = $shop->optionLabels(config('app.locale'));
+        $ranks = $this->bestsellerRanks();
+
+        $products = Product::query()
+            ->where('is_active', true)
+            ->with('variants')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (Product $product): array => [...$this->product($website, $product, $lowThreshold, $preview), 'rank' => $ranks[$product->id] ?? null])
+            // The preview keeps sold-out items, so switching "Show sold-out items" shows the difference at once.
+            ->filter(fn (array $product): bool => $preview || $website->showsSoldOut() || $product['available'])
+            ->values();
+
+        // Shelves in the order a buyer of this kind of shop expects (Dresses before Accessories); the owner's own after, biggest first.
+        $order = array_flip(array_map(fn (string $key): string => mb_strtolower(__($key, [], config('app.locale'))), $this->categories->suggestions($shop->type())));
+        $categories = $products->pluck('category')->filter()->countBy()
+            ->map(fn (int $count, string $name): array => ['name' => $name, 'count' => $count])
+            ->sortBy([
+                fn (array $a, array $b): int => ($order[mb_strtolower($a['name'])] ?? PHP_INT_MAX) <=> ($order[mb_strtolower($b['name'])] ?? PHP_INT_MAX),
+                fn (array $a, array $b): int => $b['count'] <=> $a['count'],
+            ])->values()->all();
+
+        $deliveryFee = isset($shop->settings['delivery_fee']) ? (int) $shop->settings['delivery_fee'] : null;
+
+        return [
+            'shop' => [
+                'name' => $shop->name,
+                'tagline' => $website->tagline(),
+                'about' => $website->about(),
+                'city' => $shop->city,
+                'type' => $shop->type()->value,
+                'deliveryFee' => $deliveryFee,
+                'paymentMethods' => array_map(fn (PaymentType $type): string => $type->value, $shop->paymentMethods()),
+                'acceptsReturns' => $shop->acceptsReturns(),
+                'returnPolicy' => $shop->returnPolicy(),
+                'options' => [$firstOption, $secondOption],
+                'showSoldOut' => $website->showsSoldOut(),
+            ],
+            'template' => $website->template->value,
+            'contacts' => $this->contacts($website, $shop),
+            'categories' => $categories,
+            'products' => $products->all(),
+            'updatedAt' => now()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function product(ShopWebsite $website, Product $product, int $lowThreshold, bool $preview): array
+    {
+        $sale = $this->pricer->itemPromotion($product);
+        $stock = $product->variants->sum('stock_qty');
+
+        return [
+            'id' => $product->id,
+            'slug' => $product->id.'-'.self::slug($product->name),
+            'name' => $product->name,
+            'category' => $product->category,
+            'price' => $sale['price'] ?? $product->sell_price,
+            'regularPrice' => $sale !== null ? $product->sell_price : null,
+            'sale' => $sale['promotion']->name ?? null,
+            'image' => $product->image_path === null ? null : ($preview ? ProductService::imageUrl($product) : URL::route('storefront.image', [
+                'subdomain' => $website->subdomain,
+                'product' => $product->id,
+                'v' => substr(md5($product->image_path), 0, 8),
+            ])),
+            'sizes' => $product->variants->pluck('size')->filter()->unique()->values()->all(),
+            'colors' => $product->variants->pluck('color')->filter()->unique()->values()->all(),
+            'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
+                'size' => $variant->size,
+                'color' => $variant->color,
+                'available' => $variant->stock_qty > 0,
+            ])->all(),
+            'available' => $stock > 0,
+            'fewLeft' => $stock > 0 && $stock <= $lowThreshold,
+            'addedAt' => $product->created_at->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Bestsellers of the last four months as places (1 = sold the most), for the "Popular" order. Places only, never
+     * how many were sold: the page is public.
+     *
+     * @return array<int, int> product id => place
+     */
+    private function bestsellerRanks(): array
+    {
+        $sold = OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->join('product_variants', 'product_variants.id', '=', 'order_items.variant_id')
+            ->whereNotIn('orders.status', [OrderStatus::Cancelled->value, OrderStatus::Returned->value])
+            ->where('orders.created_at', '>=', now()->subMonths(4))
+            ->groupBy('product_variants.product_id')
+            ->orderByRaw('sum(order_items.qty) desc')
+            ->limit(200)
+            ->pluck('product_variants.product_id');
+
+        return $sold->values()->mapWithKeys(fn (mixed $productId, int $index): array => [(int) $productId => $index + 1])->all();
+    }
+
+    /**
+     * Where the "Order on …" buttons lead: the shop's Instagram and Facebook Page (connected accounts) and WhatsApp
+     * (the shop's phone), minus the ones the owner switched off.
+     *
+     * @return array{instagram: array{name: string, url: string}|null, messenger: array{name: string, url: string}|null, whatsapp: array{name: string, url: string, phone: string}|null}
+     */
+    private function contacts(ShopWebsite $website, Shop $shop): array
+    {
+        $connections = ChannelConnection::query()->where('is_demo', false)->get();
+        $instagram = $connections->first(fn (ChannelConnection $connection): bool => $connection->provider === ChannelProvider::Instagram && filled($connection->username));
+        $facebook = $connections->first(fn (ChannelConnection $connection): bool => $connection->provider === ChannelProvider::Facebook);
+        $phone = preg_replace('/\D+/', '', (string) $shop->phone) ?: null;
+
+        return [
+            'instagram' => $instagram !== null && $website->offersContact('instagram')
+                ? ['name' => '@'.$instagram->username, 'url' => 'https://ig.me/m/'.$instagram->username]
+                : null,
+            'messenger' => $facebook !== null && $website->offersContact('messenger')
+                ? ['name' => $facebook->name, 'url' => 'https://m.me/'.$facebook->external_id]
+                : null,
+            'whatsapp' => $phone !== null && $website->offersContact('whatsapp')
+                ? ['name' => '+'.$phone, 'url' => 'https://wa.me/'.$phone, 'phone' => '+'.$phone]
+                : null,
+        ];
+    }
+
+    /**
+     * A Latin slug for the address (Georgian names are spelled out in Latin letters, so links stay readable).
+     */
+    public static function slug(string $text): string
+    {
+        return Str::slug(Transliterator::latin($text)) ?: 'item';
+    }
+}

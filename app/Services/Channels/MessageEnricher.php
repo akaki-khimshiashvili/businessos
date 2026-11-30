@@ -6,6 +6,7 @@ use App\Models\ChannelConnection;
 use App\Services\Catalog\ProductPhotoMatcher;
 use App\Services\Catalog\VideoFrames;
 use App\Services\Chat\ChatAnalyzer;
+use App\Services\Website\StorefrontLinks;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -15,7 +16,7 @@ use Illuminate\Support\Str;
  * - photos, videos, voice notes and files are downloaded into the shop's private storage (Meta's links expire);
  * - photos, screenshots and the first seconds of videos and shared reels are compared with the product photos;
  * - a story, shared post, reel, ad or the post a comment is under gets its caption, link and picture;
- * - the product it is about is worked out: from the photo (fingerprint match) or from the post's caption.
+ * - the product it is about is worked out: from a link to the shop's website, the photo (fingerprint match) or the post's caption.
  *
  * Runs in the message's shop. Demo connections (the simulator) pass files already stored, as "local:" links.
  */
@@ -27,7 +28,7 @@ class MessageEnricher
         'audio/ogg' => 'ogg', 'application/pdf' => 'pdf',
     ];
 
-    public function __construct(private MetaClient $meta, private ProductPhotoMatcher $photos, private ChatAnalyzer $analyzer, private VideoFrames $videos) {}
+    public function __construct(private MetaClient $meta, private ProductPhotoMatcher $photos, private ChatAnalyzer $analyzer, private VideoFrames $videos, private StorefrontLinks $links) {}
 
     /**
      * @return array{media: list<array{id: string, type: string, path: string|null, mime: string|null}>, context: array<string, mixed>|null, productIds: list<int>, matchedBy: string|null}
@@ -50,7 +51,11 @@ class MessageEnricher
         }
 
         $context = $incoming->context === null ? null : $this->context($connection, $incoming->context, $pictures);
-        [$productIds, $matchedBy] = $this->products($pictures, $context['caption'] ?? null, $context['title'] ?? null);
+        // A link copied from the shop's website names the product exactly; otherwise photos and the post it answers.
+        $linked = $this->links->productIds($incoming->text);
+        [$productIds, $matchedBy] = $linked !== []
+            ? [$linked, 'website']
+            : $this->products($pictures, $context['caption'] ?? null, $context['title'] ?? null);
 
         return ['media' => $media, 'context' => $context, 'productIds' => $productIds, 'matchedBy' => $matchedBy];
     }

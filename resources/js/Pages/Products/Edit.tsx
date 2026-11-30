@@ -22,6 +22,7 @@ import { useCatalog } from "@/lib/catalog";
 interface EditableProduct {
     id: number;
     name: string;
+    category: string | null;
     sku: string | null;
     sellPrice: string;
     costPrice: string | null;
@@ -35,6 +36,8 @@ interface EditableProduct {
 interface Props {
     product: EditableProduct | null;
     showCost: boolean;
+    /** One-tap categories: the shop's own first, then suggestions for its kind of shop. */
+    categories?: string[];
     canDelete?: boolean;
     /** Buyers who asked for a sold-out size of it (existing products only). */
     waiting?: WaitingBuyer[];
@@ -50,6 +53,7 @@ interface VariantRow {
 
 type FormData = {
     name: string;
+    category: string;
     sku: string;
     sell_price: string;
     cost_price: string;
@@ -67,6 +71,7 @@ const newKey = () => `new-${++keySeed}`;
 export default function ProductEdit({
     product,
     showCost,
+    categories = [],
     canDelete = false,
     waiting = [],
 }: Props) {
@@ -78,6 +83,7 @@ export default function ProductEdit({
 
     const form = useForm<FormData>({
         name: product?.name ?? "",
+        category: product?.category ?? "",
         sku: product?.sku ?? "",
         sell_price: product?.sellPrice ?? "",
         cost_price: product?.costPrice ?? "",
@@ -338,6 +344,12 @@ export default function ProductEdit({
                                 />
                             </div>
                         </div>
+                        <CategoryField
+                            value={form.data.category}
+                            onChange={(value) => form.setData("category", value)}
+                            suggestions={categories}
+                            error={errors.category}
+                        />
                         <TextField
                             label={t("SKU (optional)")}
                             value={form.data.sku}
@@ -493,6 +505,51 @@ function Card({
             )}
             {children}
         </section>
+    );
+}
+
+/**
+ * The shelf the product sits on in the shop's website ("Dresses", "Bags"). Typed freely or picked in one tap;
+ * left empty on a new product, it is guessed from the name.
+ */
+function CategoryField({ value, onChange, suggestions, error }: { value: string; onChange: (value: string) => void; suggestions: string[]; error?: string }) {
+    const t = useT();
+    const current = value.trim().toLocaleLowerCase();
+
+    return (
+        <div className="flex flex-col gap-3">
+            <TextField
+                label={t("Category")}
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                error={error}
+                placeholder={t("e.g. Dresses")}
+                hint={t("Groups the product on your website. Left empty, it is guessed from the name.")}
+                maxLength={60}
+            />
+            {suggestions.length > 0 && (
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t("Categories")}>
+                    {suggestions.slice(0, 14).map((name) => {
+                        const selected = name.toLocaleLowerCase() === current;
+
+                        return (
+                            <button
+                                key={name}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => onChange(selected ? "" : name)}
+                                className={cn(
+                                    "pressable h-9 rounded-full px-3.5 text-footnote font-semibold",
+                                    selected ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2 hover:text-fg",
+                                )}
+                            >
+                                {name}
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
     );
 }
 

@@ -7,7 +7,8 @@ import { defineConfig } from 'vite';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.tsx'],
+            // The shop websites are their own small app (resources/js/storefront), uploaded to Netlify on their own.
+            input: ['resources/css/app.css', 'resources/js/app.tsx', 'resources/js/storefront/main.tsx'],
             refresh: true,
         }),
         inertia({ ssr: false }),

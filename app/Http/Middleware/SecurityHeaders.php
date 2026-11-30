@@ -19,7 +19,9 @@ class SecurityHeaders
         $response = $next($request);
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('X-Frame-Options', 'DENY');
+        // The website preview is shown inside the Website page (same site); nothing else may be framed.
+        $framable = $request->routeIs('website.preview');
+        $response->headers->set('X-Frame-Options', $framable ? 'SAMEORIGIN' : 'DENY');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
 
@@ -32,7 +34,7 @@ class SecurityHeaders
                 "img-src 'self' data: blob:",
                 "font-src 'self'",
                 "connect-src 'self'",
-                "frame-ancestors 'none'",
+                $framable ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
                 "base-uri 'self'",
                 "form-action 'self'",
                 "object-src 'none'",

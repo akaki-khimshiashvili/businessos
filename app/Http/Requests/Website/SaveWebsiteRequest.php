@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Http\Requests\Website;
+
+use App\Enums\WebsiteTemplate;
+use App\Models\ShopWebsite;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * How the website looks and what it says: the template, a short line under the shop's name, a few words about the
+ * shop, whether sold-out items stay visible, and which "Order on …" buttons it shows.
+ */
+class SaveWebsiteRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('manage', ShopWebsite::class) ?? false;
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return [
+            'template' => ['required', Rule::enum(WebsiteTemplate::class)],
+            'tagline' => ['nullable', 'string', 'max:120'],
+            'about' => ['nullable', 'string', 'max:600'],
+            'show_sold_out' => ['boolean'],
+            'contacts' => ['array'],
+            'contacts.instagram' => ['boolean'],
+            'contacts.messenger' => ['boolean'],
+            'contacts.whatsapp' => ['boolean'],
+        ];
+    }
+
+    /**
+     * @return array{tagline: string|null, about: string|null, show_sold_out: bool, contacts: array{instagram: bool, messenger: bool, whatsapp: bool}}
+     */
+    public function websiteSettings(): array
+    {
+        return [
+            'tagline' => trim((string) $this->input('tagline')) ?: null,
+            'about' => trim((string) $this->input('about')) ?: null,
+            'show_sold_out' => $this->boolean('show_sold_out', true),
+            'contacts' => [
+                'instagram' => $this->boolean('contacts.instagram', true),
+                'messenger' => $this->boolean('contacts.messenger', true),
+                'whatsapp' => $this->boolean('contacts.whatsapp', true),
+            ],
+        ];
+    }
+}

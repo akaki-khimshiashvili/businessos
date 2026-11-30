@@ -1,5 +1,5 @@
 import { usePage } from "@inertiajs/react";
-import { BadgePercent, BookOpen, FileText, Gauge, LifeBuoy, LogOut, Megaphone, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
+import { BadgePercent, BookOpen, FileText, Gauge, Globe, LifeBuoy, LogOut, Megaphone, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
 import { PageHeader } from "@/Components/PageHeader";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { Group, Row } from "@/Components/ui/Group";
@@ -38,6 +38,13 @@ export default function MoreIndex() {
 
 
                 <Group>
+                    <Row
+                        icon={<Globe />}
+                        iconTint="bg-[#5e5ce6]"
+                        label={t("Website")}
+                        detail={t("Your own shop website, with your products sorted and ready to order")}
+                        href={route("website.index")}
+                    />
                     <Row
                         icon={<BadgePercent />}
                         iconTint="bg-[#e0457b]"

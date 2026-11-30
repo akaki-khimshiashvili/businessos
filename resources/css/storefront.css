@@ -1,0 +1,200 @@
+/* Shop websites (resources/js/storefront). Only the storefront's files are scanned, so the bundle stays small. */
+@import 'tailwindcss' source(none);
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/noto-sans-georgian';
+@import '@fontsource-variable/noto-serif-georgian';
+
+@source '../js/storefront';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* The template sets these (themes.ts → applyTemplate); the values here only cover the first paint. */
+:root {
+    --bg: #f6f2ec;
+    --surface: #fffdf9;
+    --ink: #1d1b19;
+    --muted: #6f6860;
+    --line: rgb(29 27 25 / 0.12);
+    --accent: #1d1b19;
+    --accent-ink: #f6f2ec;
+    --tint: #ebe4da;
+    --sale: #a8322b;
+    --radius: 2px;
+    --button-radius: 999px;
+    --ratio: 3 / 4;
+    --display-weight: 500;
+    --font-sans: 'Inter Variable', 'Noto Sans Georgian Variable', system-ui, sans-serif;
+    --font-serif: 'Noto Serif Georgian Variable', Georgia, serif;
+    --display-font: var(--font-serif);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:root[data-theme='dark'] {
+    --bg: #141210;
+    --surface: #1d1a17;
+    --ink: #f1ece4;
+    --muted: #a9a59e;
+    --line: rgb(255 255 255 / 0.1);
+    --accent: #efe6d8;
+    --accent-ink: #1a1815;
+    --tint: #24211d;
+}
+
+@theme inline {
+    --color-bg: var(--bg);
+    --color-surface: var(--surface);
+    --color-ink: var(--ink);
+    --color-muted: var(--muted);
+    --color-line: var(--line);
+    --color-accent: var(--accent);
+    --color-accent-ink: var(--accent-ink);
+    --color-tint: var(--tint);
+    --color-sale: var(--sale);
+    --font-sans: var(--font-sans);
+    --font-display: var(--display-font);
+}
+
+html {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+    /* Small phones: everything is rem, so the whole page scales down a little. */
+    @media (max-width: 400px) {
+        font-size: 93.75%;
+    }
+}
+
+body {
+    margin: 0;
+    min-height: 100dvh;
+    overflow-x: hidden;
+}
+
+::selection {
+    background: var(--accent);
+    color: var(--accent-ink);
+}
+
+/* Titles in the template's display face: tight leading and tracking as they grow. */
+.display {
+    font-family: var(--display-font);
+    font-weight: var(--display-weight);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+.photo {
+    aspect-ratio: var(--ratio);
+    border-radius: var(--radius);
+}
+
+.rounded-theme {
+    border-radius: var(--radius);
+}
+
+.rounded-button {
+    border-radius: var(--button-radius);
+}
+
+/* Instant press feedback on anything tappable. */
+.press {
+    transition: transform 140ms var(--ease-out), background-color 160ms ease, color 160ms ease, border-color 160ms ease, opacity 160ms ease;
+}
+
+.press:active {
+    transform: scale(0.97);
+}
+
+.press:focus-visible,
+.focus-ring:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* Product photos lift a little under a mouse; never on touch (a tap would leave it stuck). */
+@media (hover: hover) and (pointer: fine) {
+    .card:hover .card-photo {
+        transform: scale(1.025);
+    }
+}
+
+.card-photo {
+    transition: transform 500ms var(--ease-out);
+}
+
+/* Items arrive with a short stagger the first time the list is drawn. */
+.rise {
+    animation: rise 420ms var(--ease-out) both;
+    animation-delay: calc(min(var(--i, 0), 12) * 35ms);
+}
+
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+}
+
+.no-scrollbar {
+    scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+/* The filter sheet: slides up on phones, in from the right on wider screens, and back the same way. */
+.sheet {
+    transition: transform 320ms var(--ease-drawer), opacity 200ms ease;
+}
+
+.sheet[data-open='false'] {
+    transform: translateY(100%);
+}
+
+@media (min-width: 768px) {
+    .sheet[data-open='false'] {
+        transform: translateX(100%);
+    }
+}
+
+.scrim {
+    transition: opacity 240ms ease;
+}
+
+.toast {
+    transition: transform 260ms var(--ease-out), opacity 200ms ease;
+}
+
+.toast[data-show='false'] {
+    transform: translate(-50%, 16px);
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rise {
+        animation: fade 200ms ease both;
+    }
+
+    .sheet[data-open='false'] {
+        transform: none;
+        opacity: 0;
+    }
+
+    .card-photo,
+    .press:active {
+        transform: none !important;
+    }
+
+    @keyframes fade {
+        from {
+            opacity: 0;
+        }
+    }
+}

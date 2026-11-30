@@ -8,6 +8,7 @@ use App\Models\ProductImport;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Support\Money;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -32,7 +33,7 @@ class ProductImporter
     /** @var array<int, true> */
     private array $updatedIds = [];
 
-    public function __construct(private SpreadsheetReader $reader, private ShopTypeDetector $shopType) {}
+    public function __construct(private SpreadsheetReader $reader, private ShopTypeDetector $shopType, private ProductCategories $categories) {}
 
     public function run(ProductImport $import): void
     {
@@ -159,8 +160,10 @@ class ProductImporter
                 : $query->whereRaw('lower(name) = ?', [mb_strtolower($name)])->orderBy('id')->first();
 
             if ($existing === null) {
+                $type = app(CurrentShop::class)->get()?->type();
                 $existing = Product::create([
                     'name' => $name,
+                    'category' => $type !== null ? $this->categories->guess($name, $type) : null,
                     'sku' => $sku,
                     'sell_price' => $sellPrice ?? 0,
                     'cost_price' => $costPrice ?? 0,

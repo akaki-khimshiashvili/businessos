@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $shop_id
  * @property string $name
+ * @property string|null $category The shelf it sits on, e.g. "Dresses" (see ProductCategories)
  * @property string|null $sku
  * @property int $cost_price Tetri
  * @property int $sell_price Tetri
@@ -25,7 +26,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  * @property-read int|null $variants_sum_stock_qty
  */
-#[Fillable(['shop_id', 'name', 'sku', 'cost_price', 'sell_price', 'image_path', 'is_active'])]
+#[Fillable(['shop_id', 'name', 'category', 'sku', 'cost_price', 'sell_price', 'image_path', 'is_active'])]
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */

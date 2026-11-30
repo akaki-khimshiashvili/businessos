@@ -26,6 +26,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Webhooks from Meta and other services: outside the web group (no session/CSRF), verified by signature.
         then: function (): void {
             Route::group([], __DIR__.'/../routes/webhooks.php');
+            // Shop websites: public catalog, photos and the /s/{name} pages.
+            Route::group([], __DIR__.'/../routes/storefront.php');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
  */
 class ProductService
 {
-    public function __construct(private ShopTypeDetector $shopType, private ProductPhotoMatcher $photos) {}
+    public function __construct(private ShopTypeDetector $shopType, private ProductPhotoMatcher $photos, private ProductCategories $categories) {}
 
     /**
      * @param  array<string, mixed>  $attributes
@@ -29,6 +29,12 @@ class ProductService
 
         DB::transaction(function () use ($product, $attributes, $variants, $image, $removeImage): void {
             $product->fill($attributes);
+
+            // A new product without a category gets one from its name, so the website can shelve it right away.
+            if (! $product->exists && blank($product->category)) {
+                $type = app(CurrentShop::class)->get()?->type();
+                $product->category = $type !== null ? $this->categories->guess($product->name, $type) : null;
+            }
 
             if ($image !== null) {
                 $product->image_path = $image->storeAs(

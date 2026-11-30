@@ -63,6 +63,7 @@ class SaveProductRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:160'],
+            'category' => ['nullable', 'string', 'max:60'],
             'sku' => [
                 'nullable', 'string', 'max:64',
                 Rule::unique('products', 'sku')
@@ -118,12 +119,13 @@ class SaveProductRequest extends FormRequest
     }
 
     /**
-     * @return array{name: string, sku: string|null, sell_price: int, is_active: bool, cost_price?: int}
+     * @return array{name: string, category: string|null, sku: string|null, sell_price: int, is_active: bool, cost_price?: int}
      */
     public function productAttributes(bool $canSetCost): array
     {
         $attributes = [
             'name' => trim($this->string('name')->toString()),
+            'category' => self::blankToNull($this->input('category')),
             'sku' => $this->input('sku'),
             'sell_price' => (int) $this->input('sell_price'),
             'is_active' => $this->boolean('is_active', true),

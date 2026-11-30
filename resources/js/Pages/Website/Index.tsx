@@ -1,0 +1,476 @@
+import { Link, router, useForm, usePoll } from "@inertiajs/react";
+import { Check, CircleAlert, Copy, ExternalLink, Globe, Laptop, Pencil, PowerOff, Rocket, Smartphone, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { PageHeader } from "@/Components/PageHeader";
+import { Button, LinkButton } from "@/Components/ui/Button";
+import { EmptyState } from "@/Components/ui/EmptyState";
+import { SegmentedControl } from "@/Components/ui/SegmentedControl";
+import { TextArea } from "@/Components/ui/TextArea";
+import { TextField } from "@/Components/ui/TextField";
+import { Toggle } from "@/Components/ui/Toggle";
+import { cn } from "@/lib/cn";
+import { useT } from "@/lib/i18n";
+import { TEMPLATES } from "@/storefront/themes";
+import type { Channel, PreviewPatch, TemplateId } from "@/storefront/types";
+
+type Status = "draft" | "publishing" | "live" | "failed" | "offline";
+
+interface WebsiteData {
+    subdomain: string;
+    url: string | null;
+    status: Status;
+    isPublic: boolean;
+    error: string | null;
+    publishedAt: string | null;
+    template: TemplateId;
+    tagline: string;
+    about: string;
+    showSoldOut: boolean;
+    contacts: Record<Channel, boolean>;
+}
+
+interface Props {
+    website: WebsiteData | null;
+    host?: { key: "netlify" | "local"; address: string };
+    templates?: TemplateId[];
+    recommendedTemplate?: TemplateId;
+    channels?: Record<Channel, string | null>;
+    shelves?: { categories: { name: string; count: number }[]; uncategorized: number; products: number };
+    canManage: boolean;
+}
+
+type FormData = {
+    template: TemplateId;
+    tagline: string;
+    about: string;
+    show_sold_out: boolean;
+    contacts: Record<Channel, boolean>;
+};
+
+export default function WebsiteIndex(props: Props) {
+    const t = useT();
+
+    if (props.website === null) {
+        return (
+            <div className="mx-auto w-full max-w-4xl">
+                <PageHeader title={t("Website")} />
+                <EmptyState icon={<Globe />} title={t("Website")} description={t("The shop's website is not set up yet. The owner can create it here.")} />
+            </div>
+        );
+    }
+
+    return <Manage {...(props as Required<Props> & { website: WebsiteData })} />;
+}
+
+function Manage({ website, host, templates, recommendedTemplate, channels, shelves, canManage }: Required<Props> & { website: WebsiteData }) {
+    const t = useT();
+    const form = useForm<FormData>({
+        template: website.template,
+        tagline: website.tagline,
+        about: website.about,
+        show_sold_out: website.showSoldOut,
+        contacts: website.contacts,
+    });
+
+    // While it is going online, the page checks every few seconds how it went, then stops.
+    const { start, stop } = usePoll(2500, { only: ["website"] }, { autoStart: false });
+
+    useEffect(() => {
+        if (website.status === "publishing") {
+            start();
+        } else {
+            stop();
+        }
+    }, [website.status, start, stop]);
+
+    const save = () => form.put(route("website.update"), { preserveScroll: true, onSuccess: () => form.setDefaults() });
+
+    const patch: PreviewPatch = {
+        template: form.data.template,
+        tagline: form.data.tagline,
+        about: form.data.about,
+        showSoldOut: form.data.show_sold_out,
+        contacts: form.data.contacts,
+    };
+
+    return (
+        <div className="mx-auto w-full max-w-6xl pb-28">
+            <PageHeader title={t("Website")} subtitle={t("Your own shop website, with your products sorted and ready to order")} back={{ href: route("more"), label: t("More") }} />
+
+            <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start lg:gap-8">
+                <div className="flex flex-col gap-6">
+                    <StatusCard website={website} host={host} canManage={canManage} />
+
+                    <div className="lg:hidden">
+                        <Preview patch={patch} />
+                    </div>
+
+                    <Card title={t("Look")}>
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+                            {templates.map((id) => (
+                                <TemplateOption
+                                    key={id}
+                                    id={id}
+                                    selected={form.data.template === id}
+                                    recommended={id === recommendedTemplate}
+                                    disabled={!canManage}
+                                    onSelect={() => form.setData("template", id)}
+                                />
+                            ))}
+                        </div>
+                        <p className="text-footnote text-pretty text-fg-3">
+                            <span className="font-semibold text-fg-2">{t(TEMPLATES[form.data.template].name)}</span>
+                            {form.data.template === recommendedTemplate && (
+                                <span className="text-accent">
+                                    {" "}
+                                    <Sparkles className="inline size-3.5 align-[-0.15em]" /> {t("Made for your shop")}
+                                </span>
+                            )}
+                            {" · "}
+                            {t(TEMPLATES[form.data.template].blurb)}
+                        </p>
+                    </Card>
+
+                    <Card title={t("Words on the website")}>
+                        <TextField
+                            label={t("Short line under the name")}
+                            value={form.data.tagline}
+                            onChange={(event) => form.setData("tagline", event.target.value)}
+                            placeholder={t("e.g. Dresses and more, delivered across Georgia")}
+                            maxLength={120}
+                            error={form.errors.tagline}
+                            disabled={!canManage}
+                        />
+                        <TextArea
+                            label={t("About the shop")}
+                            value={form.data.about}
+                            onChange={(event) => form.setData("about", event.target.value)}
+                            rows={4}
+                            maxLength={600}
+                            error={form.errors.about}
+                            disabled={!canManage}
+                        />
+                        <p className="-mt-2 px-1 text-footnote text-fg-3">{t("A few words buyers read at the bottom of the page.")}</p>
+                        <Toggle
+                            checked={form.data.show_sold_out}
+                            onChange={(checked) => canManage && form.setData("show_sold_out", checked)}
+                            label={t("Show sold-out items")}
+                            description={t('Shown greyed out with "Sold out", so buyers can still ask about them.')}
+                        />
+                    </Card>
+
+                    <Card title={t("Order buttons")}>
+                        <p className="-mt-1 text-footnote text-pretty text-fg-2">
+                            {t("Buyers press one, the item's link is copied, and the chat with you opens. They paste it, and you know which item they want.")}
+                        </p>
+                        <div className="flex flex-col gap-4">
+                            {(["instagram", "messenger", "whatsapp"] as Channel[]).map((channel) => (
+                                <ChannelToggle
+                                    key={channel}
+                                    channel={channel}
+                                    account={channels[channel]}
+                                    checked={form.data.contacts[channel]}
+                                    disabled={!canManage}
+                                    onChange={(checked) => form.setData("contacts", { ...form.data.contacts, [channel]: checked })}
+                                />
+                            ))}
+                        </div>
+                    </Card>
+
+                    <Card title={t("Shelves")} aside={<span className="text-footnote text-fg-3 tabular-nums">{t(":count products", { count: shelves.products })}</span>}>
+                        <div className="flex flex-wrap gap-2">
+                            {shelves.categories.map((category) => (
+                                <span key={category.name} className="flex h-9 items-center gap-1.5 rounded-full bg-surface-2 px-3.5 text-footnote font-semibold text-fg-2">
+                                    {category.name}
+                                    <span className="font-normal text-fg-3 tabular-nums">{category.count}</span>
+                                </span>
+                            ))}
+                        </div>
+                        {shelves.uncategorized > 0 && (
+                            <p className="flex gap-2 rounded-2xl bg-warning-soft px-4 py-3 text-footnote text-pretty text-warning">
+                                <CircleAlert className="mt-0.5 size-4 shrink-0" />
+                                <span>
+                                    {t(":count without a category", { count: shelves.uncategorized })}.{" "}
+                                    {t('Products without a category show under "All" only. Give them one on the product page.')}
+                                </span>
+                            </p>
+                        )}
+                    </Card>
+                </div>
+
+                <div className="hidden lg:sticky lg:top-6 lg:block">
+                    <Preview patch={patch} />
+                </div>
+            </div>
+
+            {/* Unsaved changes: one bar to save them, above the tab bar on phones. */}
+            {canManage && (
+                <div
+                    className={cn(
+                        "fixed inset-x-0 bottom-[calc(var(--tabbar-height)+var(--safe-bottom)+0.75rem)] z-40 flex justify-center px-4 transition-[transform,opacity] duration-200 ease-out lg:bottom-6",
+                        form.isDirty ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0",
+                    )}
+                    inert={!form.isDirty}
+                >
+                    <div className="flex w-full max-w-md items-center justify-between gap-3 rounded-2xl bg-surface p-2.5 pl-5 shadow-raised">
+                        <span className="text-footnote text-fg-2">{t("Unsaved changes are shown in the preview.")}</span>
+                        <Button onClick={save} loading={form.processing}>
+                            {t("Save changes")}
+                        </Button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+const STATUS: Record<Status, { label: string; className: string }> = {
+    draft: { label: "Not published yet", className: "bg-surface-2 text-fg-2" },
+    publishing: { label: "Publishing…", className: "bg-accent-soft text-accent" },
+    live: { label: "Live", className: "bg-success-soft text-success" },
+    failed: { label: "Last publish failed", className: "bg-danger-soft text-danger" },
+    offline: { label: "Offline", className: "bg-warning-soft text-warning" },
+};
+
+function StatusCard({ website, host, canManage }: { website: WebsiteData; host: { key: string; address: string }; canManage: boolean }) {
+    const t = useT();
+    const [copied, setCopied] = useState(false);
+    const address = website.url ?? host.address;
+    const status = STATUS[website.status];
+    const live = website.isPublic && website.status !== "publishing";
+
+    const copy = async () => {
+        await navigator.clipboard.writeText(address);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1800);
+    };
+
+    const takeOffline = () => {
+        if (window.confirm(t("Take the website offline? Buyers will see that it is closed for now."))) {
+            router.post(route("website.offline"), {}, { preserveScroll: true });
+        }
+    };
+
+    return (
+        <section className="flex flex-col gap-5 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+                <span className={cn("flex h-7 items-center gap-1.5 rounded-full px-3 text-footnote font-semibold", status.className)}>
+                    {website.status === "live" && <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />}
+                    {t(status.label)}
+                </span>
+                {canManage && (
+                    <Link href={route("website.address")} className="pressable flex h-9 items-center gap-1.5 rounded-full px-3 text-footnote font-semibold text-fg-2 hover:bg-surface-2 hover:text-fg" prefetch>
+                        <Pencil className="size-3.5" />
+                        {t("Change")}
+                    </Link>
+                )}
+            </div>
+
+            <div className="min-w-0">
+                <p className="text-footnote font-medium text-fg-3">{t("Website address")}</p>
+                <p className="mt-1 text-headline break-all text-fg">{address.replace(/^https?:\/\//, "")}</p>
+                {website.publishedAt && live && <p className="mt-1 text-footnote text-fg-3">{t("Published :time", { time: website.publishedAt })}</p>}
+            </div>
+
+            {website.status === "failed" && website.error && (
+                <p className="flex gap-2 rounded-2xl bg-danger-soft px-4 py-3 text-footnote text-pretty text-danger">
+                    <CircleAlert className="mt-0.5 size-4 shrink-0" />
+                    {website.error}
+                </p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+                {live && (
+                    <>
+                        <Button variant="secondary" size="sm" onClick={copy} icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}>
+                            {copied ? t("Link copied") : t("Copy link")}
+                        </Button>
+                        <a href={address} target="_blank" rel="noopener" className="pressable inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-surface-2 px-3.5 text-footnote font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3">
+                            <ExternalLink className="size-4" />
+                            {t("Open")}
+                        </a>
+                    </>
+                )}
+                {canManage && (
+                    <Button
+                        size="sm"
+                        onClick={() => router.post(route("website.publish"), {}, { preserveScroll: true })}
+                        loading={website.status === "publishing"}
+                        icon={<Rocket className="size-4" />}
+                        className="ml-auto"
+                    >
+                        {website.isPublic && website.status !== "offline" ? t("Publish again") : t("Publish website")}
+                    </Button>
+                )}
+            </div>
+
+            {canManage && website.isPublic && website.status !== "offline" && (
+                <div className="flex items-center justify-between gap-3 border-t border-separator pt-4">
+                    <p className="text-footnote text-pretty text-fg-3">{t("Products, prices and stock update on the website by themselves.")}</p>
+                    <Button variant="ghost" size="sm" onClick={takeOffline} icon={<PowerOff className="size-4" />} className="text-fg-2">
+                        {t("Take offline")}
+                    </Button>
+                </div>
+            )}
+            {!canManage && <p className="text-footnote text-fg-3">{t("Only the owner can change the website.")}</p>}
+        </section>
+    );
+}
+
+/**
+ * The website as buyers see it, with the unsaved changes sent in as they are made. "Computer" draws it at desktop
+ * width and scales it down to fit.
+ */
+function Preview({ patch }: { patch: PreviewPatch }) {
+    const t = useT();
+    const [device, setDevice] = useState<"phone" | "computer">("phone");
+    const frame = useRef<HTMLIFrameElement>(null);
+    const box = useRef<HTMLDivElement>(null);
+    const [scale, setScale] = useState(0.5);
+    const latest = useRef(patch);
+    latest.current = patch;
+
+    const send = () => frame.current?.contentWindow?.postMessage({ type: "businessos:preview", patch: latest.current }, window.location.origin);
+
+    useEffect(send, [patch]);
+
+    useEffect(() => {
+        const onMessage = (event: MessageEvent) => event.origin === window.location.origin && event.data?.type === "businessos:ready" && send();
+        window.addEventListener("message", onMessage);
+
+        return () => window.removeEventListener("message", onMessage);
+    }, []);
+
+    useEffect(() => {
+        if (!box.current) {
+            return;
+        }
+
+        const observer = new ResizeObserver(([entry]) => setScale(Math.min(1, entry.contentRect.width / 1280)));
+        observer.observe(box.current);
+
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+                <h2 className="px-1 text-headline text-fg">{t("Preview")}</h2>
+                <SegmentedControl
+                    label={t("Preview")}
+                    value={device}
+                    onChange={setDevice}
+                    options={[
+                        { value: "phone", label: <Smartphone className="size-4" />, ariaLabel: t("Phone") },
+                        { value: "computer", label: <Laptop className="size-4" />, ariaLabel: t("Computer") },
+                    ]}
+                />
+            </div>
+            <div ref={box} className="overflow-hidden rounded-3xl bg-surface-2 shadow-card">
+                {device === "phone" ? (
+                    <div className="flex justify-center p-4 sm:p-6">
+                        <iframe
+                            ref={frame}
+                            src={route("website.preview", undefined, false)}
+                            title={t("Preview")}
+                            className="h-168 max-h-[75dvh] w-97.5 max-w-full rounded-4xl border-[6px] border-fg/90 bg-white shadow-raised"
+                        />
+                    </div>
+                ) : (
+                    <div style={{ height: 820 * scale }}>
+                        <iframe
+                            ref={frame}
+                            src={route("website.preview", undefined, false)}
+                            title={t("Preview")}
+                            style={{ width: 1280, height: 820, transform: `scale(${scale})`, transformOrigin: "top left" }}
+                            className="bg-white"
+                        />
+                    </div>
+                )}
+            </div>
+        </section>
+    );
+}
+
+/** A small drawing of each template: its background, title face, accent and photo shape. */
+function TemplateOption({ id, selected, recommended, disabled, onSelect }: { id: TemplateId; selected: boolean; recommended: boolean; disabled: boolean; onSelect: () => void }) {
+    const t = useT();
+    const template = TEMPLATES[id];
+    const palette = template.light;
+
+    return (
+        <button
+            type="button"
+            onClick={onSelect}
+            disabled={disabled}
+            aria-pressed={selected}
+            className={cn(
+                "pressable flex flex-col gap-2 rounded-2xl p-1.5 text-left transition-shadow duration-150",
+                selected ? "shadow-[0_0_0_2px_var(--accent)]" : "shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_1px_var(--separator)]",
+            )}
+        >
+            <span className="relative flex aspect-4/3 w-full flex-col gap-1.5 overflow-hidden rounded-xl p-2.5" style={{ background: palette.bg, color: palette.ink }} aria-hidden="true">
+                <span
+                    className="shrink-0 truncate text-[0.95rem] leading-tight"
+                    style={{ fontFamily: template.display === "serif" ? '"Noto Serif Georgian Variable", Georgia, serif' : "inherit", fontWeight: template.displayWeight }}
+                >
+                    Aa ბუ
+                </span>
+                <span className="h-1 w-6 shrink-0 rounded-full" style={{ background: palette.accent }} />
+                {/* The photo tiles fill what is left; corners show the template's shape. */}
+                <span className="grid min-h-0 flex-1 grid-cols-3 gap-1">
+                    {[0, 1, 2].map((index) => (
+                        <span key={index} style={{ background: palette.tint, borderRadius: template.radius === "0px" ? 0 : Math.min(6, Number.parseInt(template.radius, 10) / 3) }} />
+                    ))}
+                </span>
+                {recommended && (
+                    <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-accent text-accent-fg">
+                        <Sparkles className="size-3" />
+                    </span>
+                )}
+            </span>
+            <span className="px-1 pb-1 text-footnote font-semibold text-fg">{t(template.name)}</span>
+        </button>
+    );
+}
+
+const CHANNEL_INFO: Record<Channel, { label: string; missing: string; href: string }> = {
+    instagram: { label: "Instagram", missing: "Connect Instagram first", href: "settings.channels" },
+    messenger: { label: "Messenger", missing: "Connect Facebook first", href: "settings.channels" },
+    whatsapp: { label: "WhatsApp", missing: "Add the shop's phone first", href: "settings.shop" },
+};
+
+function ChannelToggle({ channel, account, checked, disabled, onChange }: { channel: Channel; account: string | null; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+    const t = useT();
+    const info = CHANNEL_INFO[channel];
+
+    if (account === null) {
+        return (
+            <div className="flex items-center justify-between gap-3">
+                <span className="flex flex-col">
+                    <span className="text-callout text-fg-2">{t(info.label)}</span>
+                    <span className="text-footnote text-fg-3">{t(info.missing)}</span>
+                </span>
+                {!disabled && (
+                    <LinkButton href={route(info.href)} variant="secondary" size="sm">
+                        {t("Open")}
+                    </LinkButton>
+                )}
+            </div>
+        );
+    }
+
+    return <Toggle checked={checked} onChange={(value) => !disabled && onChange(value)} label={t(info.label)} description={account} />;
+}
+
+function Card({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+    return (
+        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+            <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-headline text-fg">{title}</h2>
+                {aside}
+            </div>
+            {children}
+        </section>
+    );
+}

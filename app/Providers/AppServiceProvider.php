@@ -12,6 +12,9 @@ use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\SimulatedChatAnalyzer;
 use App\Services\Health\Alerter;
 use App\Services\Health\ErrorRecorder;
+use App\Services\Website\Hosts\LocalSiteHost;
+use App\Services\Website\Hosts\NetlifySiteHost;
+use App\Services\Website\Hosts\SiteHost;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -48,6 +51,11 @@ class AppServiceProvider extends ServiceProvider
 
         // Stored notifications remember which shop they belong to.
         $this->app->bind(DatabaseChannel::class, ShopDatabaseChannel::class);
+
+        // Shop websites go to Netlify when a token is set, else they are pages of this app.
+        $this->app->bind(SiteHost::class, fn (Application $app): SiteHost => filled(config('services.netlify.token'))
+            ? new NetlifySiteHost((string) config('services.netlify.token'))
+            : new LocalSiteHost);
     }
 
     /**

@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ShopType;
 use App\Http\Requests\Products\SaveProductRequest;
 use App\Models\Product;
 use App\Models\ProductImport;
 use App\Models\ProductVariant;
 use App\Models\StockRequest;
+use App\Services\Catalog\ProductCategories;
 use App\Services\Catalog\ProductService;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
@@ -87,6 +89,7 @@ class ProductController extends Controller
         return Inertia::render('Products/Edit', [
             'product' => null,
             'showCost' => $this->canSeeCost($request),
+            'categories' => $this->categorySuggestions(),
         ]);
     }
 
@@ -115,6 +118,7 @@ class ProductController extends Controller
             'product' => [
                 'id' => $product->id,
                 'name' => $product->name,
+                'category' => $product->category,
                 'sku' => $product->sku,
                 'sellPrice' => Money::toInput($product->sell_price),
                 'costPrice' => $showCost ? Money::toInput($product->cost_price) : null,
@@ -129,6 +133,7 @@ class ProductController extends Controller
                 ])->all(),
             ],
             'showCost' => $showCost,
+            'categories' => $this->categorySuggestions(),
             'canDelete' => $request->user()?->can('delete', $product) ?? false,
             // Buyers who asked for a sold-out size of it: still waiting, or told it is back (the team writes to them).
             'waiting' => StockRequest::query()
@@ -191,6 +196,21 @@ class ProductController extends Controller
         return Storage::disk(config('filesystems.default'))->response($product->image_path, $name, [
             'Cache-Control' => 'private, max-age=1800',
         ], $download ? 'attachment' : 'inline');
+    }
+
+    /**
+     * Categories to pick from in one tap: the ones the shop already uses (most used first), then suggestions for its kind of shop.
+     *
+     * @return list<string>
+     */
+    private function categorySuggestions(): array
+    {
+        $used = Product::query()->whereNotNull('category')->selectRaw('category, count(*) as uses')->groupBy('category')
+            ->orderByDesc('uses')->limit(30)->pluck('category')->map(fn (mixed $name): string => (string) $name);
+        $type = $this->currentShop->get()?->type() ?? ShopType::Other;
+        $suggested = collect(app(ProductCategories::class)->suggestions($type))->map(fn (string $key): string => __($key));
+
+        return $used->merge($suggested)->unique(fn (string $name): string => mb_strtolower($name))->values()->all();
     }
 
     private function canSeeCost(Request $request): bool

@@ -62,6 +62,14 @@ return [
         'callback_ips' => array_filter(explode(',', (string) env('FLITT_CALLBACK_IPS', ''))),
     ],
 
+    /*
+     * Netlify hosts the shops' own websites ({name}.netlify.app) when a personal access token is set
+     * (User settings → Applications → Personal access tokens). Without it the websites are pages of this app (/s/{name}).
+     */
+    'netlify' => [
+        'token' => env('NETLIFY_AUTH_TOKEN'),
+    ],
+
     /* Optional: operator alerts to Telegram (a bot from @BotFather, and the chat it should write to). */
     'telegram' => [
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),

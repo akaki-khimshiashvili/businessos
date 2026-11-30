@@ -43,6 +43,8 @@
         <env name="TELEGRAM_BOT_TOKEN" value="" force="true"/>
         <env name="TELEGRAM_ALERT_CHAT_ID" value="" force="true"/>
         <env name="ALERT_EMAILS" value="" force="true"/>
+        <!-- Shop websites are drawn by the app in tests; tests that need Netlify fake it with a test token. -->
+        <env name="NETLIFY_AUTH_TOKEN" value="" force="true"/>
         <!-- Pages render without server-side rendering in tests (it would call the Vite dev server). -->
         <env name="INERTIA_SSR_ENABLED" value="false" force="true"/>
     </php>

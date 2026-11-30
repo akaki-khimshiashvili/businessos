@@ -1,0 +1,16 @@
+<?php
+
+use App\Http\Controllers\StorefrontController;
+use Illuminate\Support\Facades\Route;
+
+/*
+| Shop websites, public: loaded without the "web" group (no session, cookies or CSRF). The sites themselves live on
+| other domains (Netlify) and read the catalog from here; /s/{name} is the site when this app hosts it.
+*/
+
+Route::middleware('throttle:240,1')->group(function (): void {
+    Route::get('/storefront/{subdomain}/catalog.json', [StorefrontController::class, 'catalog'])->name('storefront.catalog');
+    Route::options('/storefront/{subdomain}/catalog.json', [StorefrontController::class, 'preflight']);
+    Route::get('/storefront/{subdomain}/images/{product}', [StorefrontController::class, 'image'])->whereNumber('product')->name('storefront.image');
+    Route::get('/s/{subdomain}/{path?}', [StorefrontController::class, 'local'])->where('path', '.*')->name('storefront.local');
+});

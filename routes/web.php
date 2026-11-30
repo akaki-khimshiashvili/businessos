@@ -39,6 +39,7 @@ use App\Http\Controllers\ShopSettingsController;
 use App\Http\Controllers\StockRequestController;
 use App\Http\Controllers\SupportRequestController;
 use App\Http\Controllers\TeamController;
+use App\Http\Controllers\WebsiteController;
 use App\Http\Middleware\UseConsoleLocale;
 use Illuminate\Support\Facades\Route;
 
@@ -181,6 +182,15 @@ Route::middleware('auth')->group(function (): void {
             Route::delete('/posts/{post}', [PostController::class, 'destroy'])->name('posts.destroy');
             Route::delete('/stock-requests/{stockRequest}', [StockRequestController::class, 'destroy'])->name('stock-requests.destroy');
             Route::resource('products', ProductController::class)->except('show');
+
+            Route::get('/website', [WebsiteController::class, 'index'])->name('website.index');
+            Route::put('/website', [WebsiteController::class, 'update'])->name('website.update');
+            Route::post('/website/publish', [WebsiteController::class, 'publish'])->middleware('throttle:10,1')->name('website.publish');
+            Route::post('/website/offline', [WebsiteController::class, 'takeOffline'])->name('website.offline');
+            Route::get('/website/address', [WebsiteController::class, 'address'])->name('website.address');
+            Route::put('/website/address', [WebsiteController::class, 'saveAddress'])->middleware('throttle:20,1')->name('website.address.update');
+            Route::get('/website/address/check', [WebsiteController::class, 'checkAddress'])->middleware('throttle:120,1')->name('website.address.check');
+            Route::get('/website/preview/{path?}', [WebsiteController::class, 'preview'])->where('path', '.*')->name('website.preview');
 
             Route::get('/sales', [PromotionController::class, 'index'])->name('sales.index');
             Route::get('/sales/new', [PromotionController::class, 'create'])->name('sales.create');
