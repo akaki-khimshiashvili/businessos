@@ -30,3 +30,6 @@ Thumbs.db
 /test-results/
 /playwright-report/
 /storage/framework/cache/phpstan/
+
+# graphify knowledge graph (local)
+/graphify-out/

@@ -142,3 +142,11 @@ Before relying on a package's API, confirm its installed version:
 - Run `vendor/bin/pest` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
 
 </laravel-boost-guidelines>
+
+## graphify
+
+A local knowledge graph of this repo lives in graphify-out/ (git-ignored; a post-commit hook refreshes its code part).
+
+- For cross-file questions (how a flow works, what depends on X, impact of a change), run `graphify query "<question>"`, `graphify path "<A>" "<B>"` or `graphify explain "<X>"` before grepping or opening files, then read only the files it points to.
+- When the file or class is already known (a bug in a named file, a small edit), skip the graph and open it directly.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review.
