@@ -6,9 +6,15 @@ use App\Enums\PaymentType;
 use App\Enums\ShopType;
 use App\Http\Requests\Settings\ConfirmPasswordRequest;
 use App\Http\Requests\Settings\UpdateShopRequest;
+use App\Jobs\PublishWebsite;
+use App\Models\Shop;
+use App\Models\ShopWebsite;
 use App\Services\Account\ShopData;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\ShopTypeDetector;
+use App\Services\Website\Hosts\SiteHostException;
+use App\Services\Website\WebsiteAddresses;
+use App\Services\Website\WebsitePublisher;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +26,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ShopSettingsController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop, private ShopTypeDetector $shopType) {}
+    public function __construct(private CurrentShop $currentShop, private ShopTypeDetector $shopType, private WebsitePublisher $publisher) {}
 
     public function edit(): Response
     {
@@ -55,9 +61,10 @@ class ShopSettingsController extends Controller
         ]);
     }
 
-    public function update(UpdateShopRequest $request): RedirectResponse
+    public function update(UpdateShopRequest $request, WebsiteAddresses $addresses): RedirectResponse
     {
         $shop = $this->currentShop->get();
+        $oldName = $shop->name;
 
         $shop->update([
             ...$request->shopAttributes(),
@@ -68,9 +75,48 @@ class ShopSettingsController extends Controller
             $this->shopType->refresh($shop);
         }
 
+        $website = ShopWebsite::query()->first();
+
+        if ($website !== null && $shop->name !== $oldName) {
+            $this->renameWebsite($shop, $website, $addresses);
+
+            return back();
+        }
+
         Inertia::flash('success', __('Saved.'));
 
         return back();
+    }
+
+    /**
+     * The shop has a new name: its website's address follows (when the owner keeps them in step), and a site on an
+     * outside host is published again, so link previews show the new name.
+     */
+    private function renameWebsite(Shop $shop, ShopWebsite $website, WebsiteAddresses $addresses): void
+    {
+        try {
+            $address = $addresses->followShopName($shop, $website);
+        } catch (SiteHostException $exception) {
+            Inertia::flash('error', $exception->isNameTaken()
+                ? __('Saved. The website address for the new name is taken, so it kept the old one. Choose another on the Website page.')
+                : __('Saved. The website address could not be changed right now: :reason', ['reason' => $exception->getMessage()]));
+
+            return;
+        }
+
+        $website->refresh();
+
+        if ($website->isPublic() && $website->status !== ShopWebsite::PUBLISHING && $this->publisher->host()->needsFiles()) {
+            $website->update(['status' => ShopWebsite::PUBLISHING, 'error' => null]);
+        }
+
+        if ($website->status === ShopWebsite::PUBLISHING) {
+            PublishWebsite::dispatch($website->id, auth()->id());
+        }
+
+        Inertia::flash('success', $address !== null
+            ? __('Saved. The website moved to :address', ['address' => preg_replace('#^https?://#', '', $website->url ?? $this->publisher->host()->addressFor($address))])
+            : __('Saved.'));
     }
 
     /**

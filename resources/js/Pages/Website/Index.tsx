@@ -1,7 +1,8 @@
 import { Link, router, useForm, usePoll } from "@inertiajs/react";
-import { Check, CircleAlert, Copy, ExternalLink, Globe, Laptop, Pencil, PowerOff, Rocket, Smartphone, Sparkles } from "lucide-react";
+import { Check, CircleAlert, Copy, ExternalLink, Globe, Laptop, Pencil, Pipette, PowerOff, Rocket, RotateCcw, Smartphone, Sparkles, Tags } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
+import { FontPicker, type FontChoice } from "@/Components/website/FontPicker";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
@@ -10,7 +11,7 @@ import { TextField } from "@/Components/ui/TextField";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
-import { TEMPLATES } from "@/storefront/themes";
+import { resolveTemplate, TEMPLATES, type Look } from "@/storefront/themes";
 import type { Channel, PreviewPatch, TemplateId } from "@/storefront/types";
 
 type Status = "draft" | "publishing" | "live" | "failed" | "offline";
@@ -23,6 +24,8 @@ interface WebsiteData {
     error: string | null;
     publishedAt: string | null;
     template: TemplateId;
+    /** The owner's touches on top of the template (Style); empty: the template as it is. */
+    look: Look;
     tagline: string;
     about: string;
     showSoldOut: boolean;
@@ -34,6 +37,8 @@ interface Props {
     host?: { key: "netlify" | "local"; address: string };
     templates?: TemplateId[];
     recommendedTemplate?: TemplateId;
+    /** Every website font, for the Style card's font picker. */
+    fonts?: FontChoice[];
     channels?: Record<Channel, string | null>;
     shelves?: { categories: { name: string; count: number }[]; uncategorized: number; products: number };
     canManage: boolean;
@@ -41,6 +46,7 @@ interface Props {
 
 type FormData = {
     template: TemplateId;
+    look: Look;
     tagline: string;
     about: string;
     show_sold_out: boolean;
@@ -62,10 +68,11 @@ export default function WebsiteIndex(props: Props) {
     return <Manage {...(props as Required<Props> & { website: WebsiteData })} />;
 }
 
-function Manage({ website, host, templates, recommendedTemplate, channels, shelves, canManage }: Required<Props> & { website: WebsiteData }) {
+function Manage({ website, host, templates, recommendedTemplate, fonts, channels, shelves, canManage }: Required<Props> & { website: WebsiteData }) {
     const t = useT();
     const form = useForm<FormData>({
         template: website.template,
+        look: website.look ?? {},
         tagline: website.tagline,
         about: website.about,
         show_sold_out: website.showSoldOut,
@@ -87,6 +94,7 @@ function Manage({ website, host, templates, recommendedTemplate, channels, shelv
 
     const patch: PreviewPatch = {
         template: form.data.template,
+        look: form.data.look,
         tagline: form.data.tagline,
         about: form.data.about,
         showSoldOut: form.data.show_sold_out,
@@ -130,6 +138,8 @@ function Manage({ website, host, templates, recommendedTemplate, channels, shelv
                             {t(TEMPLATES[form.data.template].blurb)}
                         </p>
                     </Card>
+
+                    <StyleCard template={form.data.template} look={form.data.look} fonts={fonts} disabled={!canManage} onChange={(look) => form.setData("look", look)} />
 
                     <Card title={t("Words on the website")}>
                         <TextField
@@ -178,22 +188,30 @@ function Manage({ website, host, templates, recommendedTemplate, channels, shelv
                     </Card>
 
                     <Card title={t("Shelves")} aside={<span className="text-footnote text-fg-3 tabular-nums">{t(":count products", { count: shelves.products })}</span>}>
-                        <div className="flex flex-wrap gap-2">
-                            {shelves.categories.map((category) => (
-                                <span key={category.name} className="flex h-9 items-center gap-1.5 rounded-full bg-surface-2 px-3.5 text-footnote font-semibold text-fg-2">
-                                    {category.name}
-                                    <span className="font-normal text-fg-3 tabular-nums">{category.count}</span>
-                                </span>
-                            ))}
-                        </div>
-                        {shelves.uncategorized > 0 && (
+                        {shelves.categories.length > 0 ? (
+                            <div className="flex flex-wrap gap-2">
+                                {shelves.categories.map((category) => (
+                                    <span key={category.name} className="flex min-h-9 max-w-full items-center gap-1.5 rounded-full bg-surface-2 px-3.5 py-1 text-footnote font-semibold text-fg-2">
+                                        <span className="break-words">{category.name}</span>
+                                        <span className="font-normal text-fg-3 tabular-nums">{category.count}</span>
+                                    </span>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="text-footnote text-pretty text-fg-2">{t("No categories yet: the website shows all products together.")}</p>
+                        )}
+                        {shelves.uncategorized > 0 && shelves.categories.length > 0 && (
                             <p className="flex gap-2 rounded-2xl bg-warning-soft px-4 py-3 text-footnote text-pretty text-warning">
                                 <CircleAlert className="mt-0.5 size-4 shrink-0" />
                                 <span>
-                                    {t(":count without a category", { count: shelves.uncategorized })}.{" "}
-                                    {t('Products without a category show under "All" only. Give them one on the product page.')}
+                                    {t(":count without a category", { count: shelves.uncategorized })}. {t('On the website they show under "All" only.')}
                                 </span>
                             </p>
+                        )}
+                        {canManage && (
+                            <LinkButton href={route("products.categories.index")} variant="secondary" size="sm" icon={<Tags className="size-4" />} className="self-start">
+                                {shelves.categories.length > 0 ? t("Edit categories") : t("Make categories")}
+                            </LinkButton>
                         )}
                     </Card>
                 </div>
@@ -430,6 +448,264 @@ function TemplateOption({ id, selected, recommended, disabled, onSelect }: { id:
                 )}
             </span>
             <span className="px-1 pb-1 text-footnote font-semibold text-fg">{t(template.name)}</span>
+        </button>
+    );
+}
+
+/** Accents to pick in one tap (any other color works too). */
+const ACCENTS = ["#1d1b19", "#c2577a", "#b4235a", "#dc2626", "#c0582b", "#9b7431", "#1f6f5c", "#5d7356", "#0f766e", "#2463eb", "#4f46e5", "#7c3aed"];
+
+/**
+ * The owner's own touches on top of the template: accent color, title face and weight, corners, photo shape, cards, the
+ * top of the home page, products per row and light / dark. Each starts at the template's choice (shown selected); a
+ * change shows in the preview at once and is kept with "Save changes".
+ */
+function StyleCard({ template, look, fonts, disabled, onChange }: { template: TemplateId; look: Look; fonts: FontChoice[]; disabled: boolean; onChange: (look: Look) => void }) {
+    const t = useT();
+    const base = TEMPLATES[template];
+    const current = resolveTemplate(template, look);
+    const set = <K extends keyof Look>(key: K, value: Look[K]) => onChange({ ...look, [key]: value });
+    const changed = Object.values(look).some((value) => value !== null && value !== undefined);
+    const corners: NonNullable<Look["corners"]> = look.corners ?? (base.buttonRadius === "999px" ? "round" : Number.parseInt(base.radius, 10) === 0 ? "sharp" : "soft");
+
+    return (
+        <Card
+            title={t("Style")}
+            aside={
+                changed && !disabled ? (
+                    <button type="button" onClick={() => onChange({})} className="pressable flex h-8 items-center gap-1.5 rounded-full px-3 text-footnote font-semibold text-fg-2 hover:bg-surface-2 hover:text-fg">
+                        <RotateCcw className="size-3.5" />
+                        {t("Back to the template")}
+                    </button>
+                ) : undefined
+            }
+        >
+            <p className="-mt-1 text-footnote text-pretty text-fg-2">{t("Make the template your own. Anything you leave follows the template.")}</p>
+
+            <StyleRow label={t("Accent color")} hint={t("Buttons, prices on sale and highlights. Text on it stays readable by itself.")}>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Swatch color={base.light.accent} selected={!look.accent} disabled={disabled} label={t("The template's color")} onClick={() => set("accent", null)}>
+                        <Sparkles className="size-3.5" />
+                    </Swatch>
+                    {ACCENTS.filter((color) => color !== base.light.accent).map((color) => (
+                        <Swatch key={color} color={color} selected={look.accent === color} disabled={disabled} label={color} onClick={() => set("accent", color)} />
+                    ))}
+                    <label
+                        className={cn(
+                            "pressable relative flex size-9 cursor-pointer items-center justify-center rounded-full text-fg-2 shadow-[inset_0_0_0_1px_var(--line)] hover:text-fg",
+                            look.accent && !ACCENTS.includes(look.accent) && "shadow-[0_0_0_2px_var(--surface),0_0_0_4px_var(--accent)]",
+                            disabled && "pointer-events-none opacity-50",
+                        )}
+                        style={look.accent && !ACCENTS.includes(look.accent) ? { background: look.accent } : { background: "conic-gradient(#f43f5e, #f59e0b, #84cc16, #06b6d4, #6366f1, #d946ef, #f43f5e)" }}
+                        title={t("Any color")}
+                    >
+                        <Pipette className="size-4 text-white drop-shadow" />
+                        <span className="sr-only">{t("Any color")}</span>
+                        <input type="color" value={look.accent ?? base.light.accent} onChange={(event) => set("accent", event.target.value)} disabled={disabled} className="absolute inset-0 cursor-pointer opacity-0" />
+                    </label>
+                </div>
+            </StyleRow>
+
+            <StyleRow label={t("Title font")} hint={t("Every one has Georgian letters.")}>
+                <FontPicker fonts={fonts} value={current.display} onChange={(value) => set("titleFont", value)} label={t("Title font")} sample={FONT_SAMPLE} disabled={disabled} />
+                <Choices
+                    value={String(current.displayWeight)}
+                    disabled={disabled}
+                    onChange={(value) => set("titleWeight", Number(value) as Look["titleWeight"])}
+                    options={[
+                        { value: "400", label: <span style={{ fontWeight: 400 }}>{t("Light")}</span> },
+                        { value: "500", label: <span style={{ fontWeight: 500 }}>{t("Regular")}</span> },
+                        { value: "600", label: <span style={{ fontWeight: 600 }}>{t("Medium")}</span> },
+                        { value: "700", label: <span style={{ fontWeight: 700 }}>{t("Bold")}</span> },
+                        { value: "800", label: <span style={{ fontWeight: 800 }}>{t("Heavy")}</span> },
+                    ]}
+                />
+            </StyleRow>
+
+            <StyleRow label={t("Title style")}>
+                <Choices
+                    value={current.displayCase ?? "normal"}
+                    disabled={disabled}
+                    onChange={(value) => set("titleCase", value)}
+                    options={[
+                        { value: "normal", label: t("As written") },
+                        { value: "upper", label: <span className="uppercase">{t("Capitals")} · ბუ</span> },
+                    ]}
+                />
+                <Choices
+                    value={current.displayTracking ?? "normal"}
+                    disabled={disabled}
+                    onChange={(value) => set("titleSpacing", value)}
+                    options={[
+                        { value: "tight", label: <span style={{ letterSpacing: "-0.04em" }}>{t("Tight")}</span> },
+                        { value: "normal", label: t("Normal") },
+                        { value: "wide", label: <span style={{ letterSpacing: "0.08em" }}>{t("Wide")}</span> },
+                    ]}
+                />
+            </StyleRow>
+
+            <StyleRow label={t("Body text")}>
+                <FontPicker fonts={fonts.filter((choice) => choice.group !== "display")} value={current.bodyFont ?? "sans"} onChange={(value) => set("bodyFont", value)} label={t("Body text")} sample={BODY_SAMPLE} disabled={disabled} />
+                <Choices
+                    value={current.textSize ?? "normal"}
+                    disabled={disabled}
+                    onChange={(value) => set("textSize", value)}
+                    options={[
+                        { value: "small", label: <span className="text-caption">{t("Smaller")}</span> },
+                        { value: "normal", label: t("Normal") },
+                        { value: "large", label: <span className="text-callout">{t("Larger")}</span> },
+                    ]}
+                />
+            </StyleRow>
+
+            <StyleRow label={t("Corners")}>
+                <Choices
+                    value={corners}
+                    disabled={disabled}
+                    onChange={(value) => set("corners", value)}
+                    options={[
+                        { value: "sharp", label: <Shape radius="0px">{t("Sharp")}</Shape> },
+                        { value: "soft", label: <Shape radius="5px">{t("Soft")}</Shape> },
+                        { value: "round", label: <Shape radius="999px">{t("Round")}</Shape> },
+                    ]}
+                />
+            </StyleRow>
+
+            <StyleRow label={t("Photo shape")}>
+                <Choices
+                    value={current.ratio}
+                    disabled={disabled}
+                    onChange={(value) => set("photo", value)}
+                    options={[
+                        { value: "3 / 4", label: <Shape ratio="3 / 4">{t("Tall")}</Shape> },
+                        { value: "4 / 5", label: <Shape ratio="4 / 5">{t("Portrait")}</Shape> },
+                        { value: "1 / 1", label: <Shape ratio="1 / 1">{t("Square")}</Shape> },
+                    ]}
+                />
+            </StyleRow>
+
+            <StyleRow label={t("Product cards")}>
+                <Choices
+                    value={current.card}
+                    disabled={disabled}
+                    onChange={(value) => set("cards", value)}
+                    options={[
+                        { value: "bare", label: t("Plain") },
+                        { value: "raised", label: t("On a card") },
+                    ]}
+                />
+            </StyleRow>
+
+            <StyleRow label={t("Top of the home page")}>
+                <Choices
+                    value={current.hero}
+                    disabled={disabled}
+                    onChange={(value) => set("hero", value)}
+                    options={[
+                        { value: "statement", label: t("Big title") },
+                        { value: "banner", label: t("Color banner") },
+                        { value: "centered", label: t("Centered") },
+                    ]}
+                />
+            </StyleRow>
+
+            <StyleRow label={t("Products per row on a computer")}>
+                <Choices
+                    value={String(current.columns)}
+                    disabled={disabled}
+                    onChange={(value) => set("columns", Number(value) as 3 | 4)}
+                    options={[
+                        { value: "3", label: "3" },
+                        { value: "4", label: "4" },
+                    ]}
+                />
+            </StyleRow>
+
+            <StyleRow label={t("Light or dark")}>
+                <Choices
+                    value={look.theme ?? "auto"}
+                    disabled={disabled}
+                    onChange={(value) => set("theme", value === "auto" ? null : value)}
+                    options={[
+                        { value: "auto", label: t("Like the buyer's phone") },
+                        { value: "light", label: t("Always light") },
+                        { value: "dark", label: t("Always dark") },
+                    ]}
+                />
+            </StyleRow>
+        </Card>
+    );
+}
+
+function StyleRow({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+    return (
+        <div className="flex flex-col gap-2.5 border-t border-separator pt-4 first-of-type:border-t-0 first-of-type:pt-0">
+            <div className="flex flex-col gap-0.5">
+                <span className="text-callout font-semibold text-fg">{label}</span>
+                {hint && <span className="text-footnote text-pretty text-fg-3">{hint}</span>}
+            </div>
+            {children}
+        </div>
+    );
+}
+
+/** Options as pills that wrap onto more lines (long Georgian labels never get squeezed). */
+function Choices<T extends string>({ value, options, onChange, disabled }: { value: string; options: { value: T; label: ReactNode }[]; onChange: (value: T) => void; disabled: boolean }) {
+    return (
+        <div className="flex flex-wrap gap-2" role="group">
+            {options.map((option) => {
+                const selected = option.value === value;
+
+                return (
+                    <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={disabled}
+                        onClick={() => onChange(option.value)}
+                        className={cn(
+                            "pressable flex min-h-10 max-w-full items-center justify-center rounded-xl px-3.5 py-1.5 text-footnote font-semibold transition-colors duration-150 disabled:opacity-50",
+                            selected ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2 hover:text-fg",
+                        )}
+                    >
+                        {option.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/** What each font shows in the picker: Georgian and Latin together, as a title and as running text. */
+const FONT_SAMPLE = "ახალი კოლექცია · New Collection";
+const BODY_SAMPLE = "მიწოდება მთელ საქართველოში. Free delivery.";
+
+/** A small drawing of a corner or photo shape next to its name. */
+function Shape({ radius = "3px", ratio = "1 / 1", children }: { radius?: string; ratio?: string; children: ReactNode }) {
+    return (
+        <span className="flex items-center gap-2">
+            <span className="block h-4 border-[1.5px] border-current opacity-80" style={{ borderRadius: radius, aspectRatio: ratio }} aria-hidden="true" />
+            {children}
+        </span>
+    );
+}
+
+function Swatch({ color, selected, disabled, label, onClick, children }: { color: string; selected: boolean; disabled: boolean; label: string; onClick: () => void; children?: ReactNode }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            aria-pressed={selected}
+            aria-label={label}
+            title={label}
+            className={cn(
+                "pressable flex size-9 items-center justify-center rounded-full text-white shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)] disabled:opacity-50",
+                selected && "shadow-[0_0_0_2px_var(--surface),0_0_0_4px_var(--accent)]",
+            )}
+            style={{ background: color }}
+        >
+            {selected ? <Check className="size-4 drop-shadow" strokeWidth={3} /> : children}
         </button>
     );
 }

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Website;
 
 use App\Enums\WebsiteTemplate;
 use App\Models\ShopWebsite;
+use App\Services\Website\StorefrontBundle;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -33,15 +34,23 @@ class SaveWebsiteRequest extends FormRequest
             'contacts.instagram' => ['boolean'],
             'contacts.messenger' => ['boolean'],
             'contacts.whatsapp' => ['boolean'],
+            'look' => ['sometimes', 'array'],
+            'look.accent' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'look.titleFont' => ['nullable', Rule::in(StorefrontBundle::fontIds())],
+            'look.bodyFont' => ['nullable', Rule::in(StorefrontBundle::fontIds())],
+            ...collect(ShopWebsite::LOOK)->except(['accent', 'titleFont', 'bodyFont'])->mapWithKeys(fn (array $options, string $key): array => [
+                "look.{$key}" => ['nullable', Rule::in($options)],
+            ])->all(),
         ];
     }
 
     /**
-     * @return array{tagline: string|null, about: string|null, show_sold_out: bool, contacts: array{instagram: bool, messenger: bool, whatsapp: bool}}
+     * @return array{tagline: string|null, about: string|null, show_sold_out: bool, contacts: array{instagram: bool, messenger: bool, whatsapp: bool}, look?: array<string, string|int>}
      */
     public function websiteSettings(): array
     {
         return [
+            ...($this->has('look') ? ['look' => ShopWebsite::cleanLook($this->input('look'))] : []),
             'tagline' => trim((string) $this->input('tagline')) ?: null,
             'about' => trim((string) $this->input('about')) ?: null,
             'show_sold_out' => $this->boolean('show_sold_out', true),

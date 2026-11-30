@@ -1,3 +1,5 @@
+import type { Look } from './themes';
+
 /** The catalog document the website reads (App\Services\Website\StorefrontCatalog). Prices are in tetri. */
 export interface Catalog {
     shop: {
@@ -7,7 +9,10 @@ export interface Catalog {
         city: string | null;
         type: string;
         deliveryFee: number | null;
+        /** How buyers may pay, as the owner set it in Settings: cod | bank_transfer | prepaid_link | cash. */
         paymentMethods: string[];
+        /** The platform's name for each of them, per language (missing on sites published before it existed). */
+        paymentLabels?: Record<string, { ka: string; en: string }>;
         acceptsReturns: boolean;
         returnPolicy: string | null;
         /** What the two options are called: ["ზომა", "ფერი"]. */
@@ -15,6 +20,8 @@ export interface Catalog {
         showSoldOut: boolean;
     };
     template: TemplateId;
+    /** The owner's touches on top of the template (null: the template as it is). */
+    look?: Look | null;
     contacts: {
         instagram: Contact | null;
         messenger: Contact | null;
@@ -40,7 +47,9 @@ export interface Product {
     price: number;
     regularPrice: number | null;
     sale: string | null;
+    /** The large photo (product page, link previews), and the sizes cards pick from ("…&w=400 400w, …"). */
     image: string | null;
+    srcset: string | null;
     sizes: string[];
     colors: string[];
     variants: { size: string | null; color: string | null; available: boolean }[];
@@ -61,6 +70,8 @@ export interface StoreConfig {
     /** Inside the owner's Website page: no live loading, changes arrive as messages. */
     preview: boolean;
     closed: boolean;
+    /** Each website font's stylesheet (font id => address), for switching fonts on the page. */
+    fonts?: Record<string, string>;
 }
 
 /** Unsaved changes the Website page sends into the preview. */
@@ -70,4 +81,5 @@ export interface PreviewPatch {
     about?: string;
     showSoldOut?: boolean;
     contacts?: Partial<Record<Channel, boolean>>;
+    look?: Look;
 }

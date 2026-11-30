@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\Website;
 
-use App\Models\Scopes\ShopScope;
 use App\Models\ShopWebsite;
-use App\Support\Tenancy\CurrentShop;
+use App\Services\Website\WebsiteAddresses;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -30,7 +29,7 @@ class ChooseWebsiteAddressRequest extends FormRequest
      */
     public static function normalize(string $name): string
     {
-        return trim((string) preg_replace('/[\s_]+/', '-', mb_strtolower(trim($name))), '-');
+        return WebsiteAddresses::normalize($name);
     }
 
     /**
@@ -48,6 +47,7 @@ class ChooseWebsiteAddressRequest extends FormRequest
                 Rule::notIn(ShopWebsite::RESERVED),
                 Rule::unique('shop_websites', 'subdomain')->ignore($current),
             ],
+            'follow_name' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -71,9 +71,6 @@ class ChooseWebsiteAddressRequest extends FormRequest
      */
     public static function isTaken(string $name): bool
     {
-        $shopId = app(CurrentShop::class)->id();
-
-        return in_array($name, ShopWebsite::RESERVED, true)
-            || ShopWebsite::withoutGlobalScope(ShopScope::class)->where('subdomain', $name)->where('shop_id', '!=', $shopId)->exists();
+        return app(WebsiteAddresses::class)->isTaken($name);
     }
 }

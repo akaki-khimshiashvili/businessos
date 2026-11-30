@@ -32,7 +32,8 @@ Schedule::command('queue:prune-failed', ['--hours' => (int) config('businessos.l
  * Instagram / Messenger messages whose webhook Meta did not deliver (or delivered late): every connected account is
  * checked every few seconds, so a buyer's message reaches the inbox either way.
  */
-Schedule::command('channels:poll')->everyFiveSeconds()->withoutOverlapping();
+// The lock lasts a minute, not the default day: a check stopped half-way (the app shut down) must not block the rest.
+Schedule::command('channels:poll')->everyFiveSeconds()->withoutOverlapping(1);
 
 /* Buyers who started an order with the AI assistant and went quiet get one friendly reminder. */
 Schedule::command('chats:nudge')->everyFifteenMinutes()->withoutOverlapping();

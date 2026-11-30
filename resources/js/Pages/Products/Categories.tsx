@@ -1,0 +1,285 @@
+import { router, useForm } from "@inertiajs/react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, Plus, Search, Sparkles, Tags, Trash2 } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { PageHeader } from "@/Components/PageHeader";
+import { Button } from "@/Components/ui/Button";
+import { Sheet } from "@/Components/ui/Sheet";
+import { TextField } from "@/Components/ui/TextField";
+import { cn } from "@/lib/cn";
+import { useT } from "@/lib/i18n";
+import { ProductThumb } from "./Index";
+
+interface Category {
+    name: string;
+    count: number;
+}
+
+interface ProductOption {
+    id: number;
+    name: string;
+    category: string | null;
+    imageUrl: string | null;
+    isActive: boolean;
+}
+
+interface Props {
+    /** In the order the website shows them. */
+    categories: Category[];
+    products: ProductOption[];
+    /** Whether automatic sorting has words to go by (not for a shop of "other" things). */
+    canAutoSort: boolean;
+    /** Usual categories for this kind of shop, offered as names in one tap. */
+    suggestions: string[];
+}
+
+/** Which category the sheet edits: a new one, or an existing one by name. */
+type Editing = { mode: "new" } | { mode: "edit"; name: string } | null;
+
+/**
+ * The shelves the shop's website groups products on. Nothing is sorted until the owner asks: "Sort automatically"
+ * guesses categories from product names; the owner can also make, rename, reorder and remove categories by hand.
+ */
+export default function ProductCategories({ categories, products, canAutoSort, suggestions }: Props) {
+    const t = useT();
+    const [editing, setEditing] = useState<Editing>(null);
+    const [sorting, setSorting] = useState(false);
+    const uncategorized = products.filter((product) => product.category === null).length;
+
+    const autoSort = () => router.post(route("products.categories.sort"), {}, { preserveScroll: true, onStart: () => setSorting(true), onFinish: () => setSorting(false) });
+
+    const move = (index: number, by: -1 | 1) => {
+        const names = categories.map((category) => category.name);
+        const [moved] = names.splice(index, 1);
+        names.splice(index + by, 0, moved);
+        router.put(route("products.categories.order"), { names }, { preserveScroll: true, preserveState: true });
+    };
+
+    return (
+        <div className="mx-auto w-full max-w-3xl">
+            <PageHeader
+                title={t("Categories")}
+                subtitle={t("The shelves your website groups products on")}
+                back={{ href: route("products.index"), label: t("Products") }}
+                actions={
+                    categories.length > 0 && (
+                        <Button size="sm" onClick={() => setEditing({ mode: "new" })} icon={<Plus className="size-4" strokeWidth={2.5} />}>
+                            {t("New category")}
+                        </Button>
+                    )
+                }
+            />
+
+            {categories.length === 0 ? (
+                <section className="flex flex-col items-center gap-4 rounded-3xl bg-surface px-6 py-12 text-center shadow-card sm:px-10">
+                    <span className="flex size-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                        <Tags className="size-7" />
+                    </span>
+                    <h2 className="text-title text-fg">{t("No categories yet")}</h2>
+                    <p className="max-w-md text-callout text-pretty text-fg-2">
+                        {t("Categories put your products on shelves on your website (Dresses, Bags…), so buyers find things faster.")}
+                    </p>
+                    <div className="mt-2 flex flex-col gap-3 sm:flex-row">
+                        {canAutoSort && products.length > 0 && (
+                            <Button onClick={autoSort} loading={sorting} icon={<Sparkles className="size-4.5" />}>
+                                {t("Sort automatically")}
+                            </Button>
+                        )}
+                        <Button variant="secondary" onClick={() => setEditing({ mode: "new" })} icon={<Plus className="size-4.5" />}>
+                            {t("Make a category")}
+                        </Button>
+                    </div>
+                    {canAutoSort && products.length > 0 && <p className="max-w-sm text-footnote text-pretty text-fg-3">{t("Sorting reads product names. You can change everything afterwards.")}</p>}
+                </section>
+            ) : (
+                <div className="flex flex-col gap-6">
+                    {uncategorized > 0 && (
+                        <section className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                                <p className="text-callout font-semibold text-fg">{t(":count without a category", { count: uncategorized })}</p>
+                                <p className="text-footnote text-pretty text-fg-3">{t('On the website they show under "All" only.')}</p>
+                            </div>
+                            {canAutoSort && (
+                                <Button variant="secondary" size="sm" onClick={autoSort} loading={sorting} icon={<Sparkles className="size-4" />}>
+                                    {t("Sort automatically")}
+                                </Button>
+                            )}
+                        </section>
+                    )}
+
+                    <section className="overflow-hidden rounded-3xl bg-surface shadow-card">
+                        <ul className="[&>*+*]:border-t [&>*+*]:border-separator">
+                            {categories.map((category, index) => (
+                                <li key={category.name} className="flex items-center gap-1 py-1.5 pr-2 pl-2 sm:pl-3">
+                                    <div className="flex shrink-0 flex-col">
+                                        <button
+                                            type="button"
+                                            onClick={() => move(index, -1)}
+                                            disabled={index === 0}
+                                            className="pressable flex size-8 items-center justify-center rounded-lg text-fg-3 hover:bg-surface-2 hover:text-fg disabled:opacity-30"
+                                            aria-label={t("Move :name up", { name: category.name })}
+                                        >
+                                            <ArrowUp className="size-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => move(index, 1)}
+                                            disabled={index === categories.length - 1}
+                                            className="pressable flex size-8 items-center justify-center rounded-lg text-fg-3 hover:bg-surface-2 hover:text-fg disabled:opacity-30"
+                                            aria-label={t("Move :name down", { name: category.name })}
+                                        >
+                                            <ArrowDown className="size-4" />
+                                        </button>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditing({ mode: "edit", name: category.name })}
+                                        className="pressable flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 text-left hover:bg-surface-2/60"
+                                    >
+                                        <span className="w-6 shrink-0 text-footnote text-fg-3 tabular-nums">{index + 1}</span>
+                                        <span className="min-w-0 flex-1 text-callout font-semibold text-pretty break-words text-fg">{category.name}</span>
+                                        <span className="shrink-0 text-footnote text-fg-3 tabular-nums">{t(":count products", { count: category.count })}</span>
+                                        <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden="true" />
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                    <p className="px-1 text-footnote text-pretty text-fg-3">{t("The website shows categories in this order. Tap one to rename it or choose its products.")}</p>
+                </div>
+            )}
+
+            <CategorySheet editing={editing} onClose={() => setEditing(null)} categories={categories} products={products} suggestions={suggestions} />
+        </div>
+    );
+}
+
+function CategorySheet({ editing, onClose, categories, products, suggestions }: { editing: Editing; onClose: () => void; categories: Category[]; products: ProductOption[]; suggestions: string[] }) {
+    const t = useT();
+    const original = editing?.mode === "edit" ? editing.name : null;
+
+    return (
+        <Sheet open={editing !== null} onOpenChange={(open) => !open && onClose()} title={original ? t("Edit category") : t("New category")}>
+            {editing !== null && (
+                <CategoryForm key={original ?? "new"} original={original} onDone={onClose} categories={categories} products={products} suggestions={suggestions} />
+            )}
+        </Sheet>
+    );
+}
+
+function CategoryForm({ original, onDone, categories, products, suggestions }: { original: string | null; onDone: () => void; categories: Category[]; products: ProductOption[]; suggestions: string[] }) {
+    const t = useT();
+    const [query, setQuery] = useState("");
+    const form = useForm({
+        original: original ?? "",
+        name: original ?? "",
+        product_ids: products.filter((product) => original !== null && product.category === original).map((product) => product.id),
+    });
+
+    // Products without a category first (the ones most likely to be picked), then the rest.
+    const listed = useMemo(() => {
+        const words = query.trim().toLocaleLowerCase();
+        const matching = words ? products.filter((product) => product.name.toLocaleLowerCase().includes(words)) : products;
+
+        return [...matching].sort((a, b) => Number(b.category === original) - Number(a.category === original) || Number(a.category !== null) - Number(b.category !== null));
+    }, [products, query, original]);
+
+    const unused = suggestions.filter((name) => !categories.some((category) => category.name.toLocaleLowerCase() === name.toLocaleLowerCase())).slice(0, 10);
+    const picked = new Set(form.data.product_ids);
+
+    const toggle = (id: number) => form.setData("product_ids", picked.has(id) ? form.data.product_ids.filter((item) => item !== id) : [...form.data.product_ids, id]);
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        const options = { preserveScroll: true, onSuccess: onDone };
+
+        if (original === null) {
+            form.post(route("products.categories.store"), options);
+        } else {
+            form.put(route("products.categories.update"), options);
+        }
+    };
+
+    const remove = () => {
+        if (original && window.confirm(t("Remove “:name”? Its products stay, without a category.", { name: original }))) {
+            router.delete(route("products.categories.destroy"), { data: { name: original }, preserveScroll: true, onSuccess: onDone });
+        }
+    };
+
+    return (
+        <form onSubmit={submit} className="flex flex-col gap-5 pb-2">
+            <TextField label={t("Name")} value={form.data.name} onChange={(event) => form.setData("name", event.target.value)} error={form.errors.name} maxLength={60} autoFocus={original === null} placeholder={t("e.g. Dresses")} />
+
+            {original === null && unused.length > 0 && (
+                <div className="-mt-2 flex flex-wrap gap-2" role="group" aria-label={t("Suggestions")}>
+                    {unused.map((name) => (
+                        <button
+                            key={name}
+                            type="button"
+                            onClick={() => form.setData("name", name)}
+                            aria-pressed={form.data.name === name}
+                            className={cn("pressable h-8 rounded-full px-3 text-footnote font-semibold", form.data.name === name ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2 hover:text-fg")}
+                        >
+                            {name}
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            <div className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between gap-3 px-1">
+                    <span className="text-footnote font-semibold text-fg-2">{t("Products in it")}</span>
+                    <span className="text-footnote text-fg-3 tabular-nums">{t(":count picked", { count: picked.size })}</span>
+                </div>
+                <label className="flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3.5 focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
+                    <Search className="size-4 shrink-0 text-fg-3" />
+                    <span className="sr-only">{t("Search products")}</span>
+                    <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Search products")} className="h-full min-w-0 flex-1 bg-transparent text-callout text-fg outline-none placeholder:text-fg-3" />
+                </label>
+                <ul className="flex max-h-[42dvh] flex-col overflow-y-auto rounded-2xl bg-surface-2/50 p-1">
+                    {listed.map((product) => {
+                        const isPicked = picked.has(product.id);
+                        const elsewhere = product.category !== null && product.category !== original;
+
+                        return (
+                            <li key={product.id}>
+                                <button
+                                    type="button"
+                                    onClick={() => toggle(product.id)}
+                                    aria-pressed={isPicked}
+                                    className="pressable flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-surface-2"
+                                >
+                                    <ProductThumb url={product.imageUrl} name={product.name} className="size-10 rounded-lg" />
+                                    <span className="flex min-w-0 flex-1 flex-col">
+                                        <span className={cn("truncate text-callout text-fg", !product.isActive && "opacity-60")}>{product.name}</span>
+                                        {elsewhere && <span className="truncate text-caption text-fg-3">{isPicked ? t("Moves here from “:name”", { name: product.category ?? "" }) : product.category}</span>}
+                                    </span>
+                                    <span
+                                        className={cn(
+                                            "flex size-6 shrink-0 items-center justify-center rounded-full transition-colors duration-150",
+                                            isPicked ? "bg-accent text-accent-fg" : "shadow-[inset_0_0_0_1.5px_var(--separator)]",
+                                        )}
+                                        aria-hidden="true"
+                                    >
+                                        {isPicked && <Check className="size-3.5" strokeWidth={3} />}
+                                    </span>
+                                </button>
+                            </li>
+                        );
+                    })}
+                    {listed.length === 0 && <li className="px-3 py-6 text-center text-footnote text-fg-3">{t("Nothing found")}</li>}
+                </ul>
+            </div>
+
+            <div className="sticky bottom-0 -mx-5 flex gap-3 bg-surface px-5 pt-2">
+                {original !== null && (
+                    <Button type="button" variant="danger-soft" onClick={remove} icon={<Trash2 className="size-4.5" />} aria-label={t("Remove category")}>
+                        <span className="max-sm:sr-only">{t("Remove")}</span>
+                    </Button>
+                )}
+                <Button type="submit" fullWidth loading={form.processing} disabled={form.data.name.trim() === ""}>
+                    {original === null ? t("Make category") : t("Save")}
+                </Button>
+            </div>
+        </form>
+    );
+}

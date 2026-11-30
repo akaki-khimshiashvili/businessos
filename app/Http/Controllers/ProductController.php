@@ -59,6 +59,9 @@ class ProductController extends Controller
             'lowThreshold' => (int) config('businessos.stock.low_threshold'),
             'canImport' => $request->user()?->can('create', ProductImport::class) ?? false,
             'hasAnyProducts' => $search === '' && $stockFilter === null ? $products->total() > 0 : Product::query()->exists(),
+            // No categories yet: the page offers to make them (the owner decides when).
+            'hasCategories' => Product::query()->whereNotNull('category')->where('category', '!=', '')->exists(),
+            'canManageCategories' => $request->user()?->can('create', Product::class) ?? false,
         ]);
     }
 
@@ -233,6 +236,7 @@ class ProductController extends Controller
             'id' => $product->id,
             'name' => $product->name,
             'sku' => $product->sku,
+            'category' => filled($product->category) ? $product->category : null,
             'sellPrice' => $product->sell_price,
             'costPrice' => $showCost ? $product->cost_price : null,
             'stock' => $stock,

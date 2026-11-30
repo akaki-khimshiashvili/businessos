@@ -2,6 +2,7 @@
 
 namespace App\Services\Website;
 
+use App\Models\Product;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
 use App\Services\Website\Hosts\SiteHost;
@@ -15,7 +16,7 @@ use Throwable;
  */
 class WebsitePublisher
 {
-    public function __construct(private SiteHost $host, private StorefrontBundle $bundle, private CurrentShop $currentShop) {}
+    public function __construct(private SiteHost $host, private StorefrontBundle $bundle, private CurrentShop $currentShop, private ProductPhotos $photos) {}
 
     public function host(): SiteHost
     {
@@ -63,6 +64,10 @@ class WebsitePublisher
                     $website->host_site_id = $this->host->reserve($website, $website->subdomain);
                     $website->host = $this->host->key();
                 }
+
+                // Every photo in the sizes pages ask for, ready before buyers arrive.
+                Product::query()->where('is_active', true)->whereNotNull('image_path')->pluck('image_path')
+                    ->each(fn (string $path) => $this->photos->prepare($path));
 
                 $website->url = $this->host->addressFor($website->subdomain);
                 $files = $this->host->needsFiles() ? $this->bundle->files($website) : [];

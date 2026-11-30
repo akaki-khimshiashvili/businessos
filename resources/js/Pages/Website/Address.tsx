@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, Globe, Loader } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
+import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 
@@ -10,8 +11,11 @@ interface Props {
     /** The address name today; null before the website exists. */
     current: string | null;
     isPublic: boolean;
-    /** Made from the shop's name (Georgian spelled in Latin), when free. */
+    /** Made from the shop's name (Georgian spelled in Latin), or the closest free name when that one is taken. */
     suggestion: string | null;
+    shopName: string | null;
+    /** Whether the address changes by itself when the shop is renamed. */
+    followName: boolean;
     host: { key: "netlify" | "local"; pattern: string };
 }
 
@@ -26,11 +30,12 @@ const tidy = (value: string) =>
         .replace(/-{2,}/g, "-")
         .slice(0, 40);
 
-export default function WebsiteAddress({ current, isPublic, suggestion, host }: Props) {
+export default function WebsiteAddress({ current, isPublic, suggestion, shopName, followName, host }: Props) {
     const t = useT();
     const isNew = current === null;
-    const form = useForm({ subdomain: current ?? suggestion ?? "" });
+    const form = useForm({ subdomain: current ?? suggestion ?? "", follow_name: followName });
     const [availability, setAvailability] = useState<Availability>("idle");
+    const [alternatives, setAlternatives] = useState<string[]>([]);
     const [prefix, suffix] = host.pattern.split("{name}");
     const name = form.data.subdomain.replace(/^-+|-+$/g, "");
     const unchanged = name === current;
@@ -39,6 +44,7 @@ export default function WebsiteAddress({ current, isPublic, suggestion, host }: 
     useEffect(() => {
         if (name.length < 3 || unchanged) {
             setAvailability("idle");
+            setAlternatives([]);
 
             return;
         }
@@ -48,8 +54,9 @@ export default function WebsiteAddress({ current, isPublic, suggestion, host }: 
         const timer = window.setTimeout(async () => {
             try {
                 const response = await fetch(route("website.address.check", { name }, false), { headers: { Accept: "application/json" }, signal: controller.signal });
-                const result = (await response.json()) as { available: boolean };
+                const result = (await response.json()) as { available: boolean; alternatives: string[] };
                 setAvailability(result.available ? "free" : "taken");
+                setAlternatives(result.alternatives ?? []);
             } catch {
                 // Aborted by the next key press, or offline: saving checks again anyway.
             }
@@ -63,7 +70,7 @@ export default function WebsiteAddress({ current, isPublic, suggestion, host }: 
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.transform(() => ({ subdomain: name }));
+        form.transform((data) => ({ subdomain: name, follow_name: data.follow_name }));
         form.put(route("website.address.update"), { preserveScroll: true });
     };
 
@@ -110,7 +117,7 @@ export default function WebsiteAddress({ current, isPublic, suggestion, host }: 
                         />
                         {host.key === "netlify" && <span className="shrink-0 pr-4 text-callout text-fg-3 select-none">{suffix}</span>}
                     </div>
-                    <p id="subdomain-status" className="flex min-h-6 items-center gap-1.5 px-1 text-footnote" aria-live="polite">
+                    <p id="subdomain-status" className="flex min-h-6 flex-wrap items-center gap-1.5 px-1 text-footnote" aria-live="polite">
                         {form.errors.subdomain ? (
                             <span className="flex items-center gap-1.5 text-danger">
                                 <CircleAlert className="size-4 shrink-0" />
@@ -135,6 +142,21 @@ export default function WebsiteAddress({ current, isPublic, suggestion, host }: 
                             <span className="text-fg-3">{t("Suggested from your shop's name")}</span>
                         ) : null}
                     </p>
+                    {availability === "taken" && alternatives.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 px-1">
+                            <span className="text-footnote text-fg-3">{t("Free:")}</span>
+                            {alternatives.map((alternative) => (
+                                <button
+                                    key={alternative}
+                                    type="button"
+                                    onClick={() => form.setData("subdomain", alternative)}
+                                    className="pressable h-8 max-w-full truncate rounded-full bg-success-soft px-3 text-footnote font-semibold text-success"
+                                >
+                                    {alternative}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
 
                 {/* The whole link, as buyers will see it. */}
@@ -149,6 +171,17 @@ export default function WebsiteAddress({ current, isPublic, suggestion, host }: 
                     </p>
                 </div>
 
+                <Toggle
+                    checked={form.data.follow_name}
+                    onChange={(checked) => form.setData("follow_name", checked)}
+                    label={t("Follow the shop's name")}
+                    description={
+                        shopName
+                            ? t("When you rename the shop in Settings, the address changes with it (or to the closest free one). Now: :name", { name: shopName })
+                            : t("When you rename the shop in Settings, the address changes with it (or to the closest free one).")
+                    }
+                />
+
                 {!isNew && isPublic && !unchanged && (
                     <p className="flex gap-2 rounded-2xl bg-warning-soft px-4 py-3 text-footnote text-pretty text-warning">
                         <CircleAlert className="mt-0.5 size-4 shrink-0" />
@@ -156,7 +189,7 @@ export default function WebsiteAddress({ current, isPublic, suggestion, host }: 
                     </p>
                 )}
 
-                <Button type="submit" size="lg" fullWidth loading={form.processing} disabled={name.length < 3 || availability === "taken" || (!isNew && unchanged)}>
+                <Button type="submit" size="lg" fullWidth loading={form.processing} disabled={name.length < 3 || availability === "taken" || (!isNew && unchanged && form.data.follow_name === followName)}>
                     {isNew ? t("Continue") : t("Save address")}
                 </Button>
             </form>

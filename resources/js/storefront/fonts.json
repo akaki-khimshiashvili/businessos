@@ -1,0 +1,392 @@
+{
+    "noto-sans": {
+        "name": "Noto Sans Georgian",
+        "group": "georgian",
+        "georgian": true,
+        "stack": "'Noto Sans Georgian Variable', system-ui, sans-serif",
+        "sample": "'Noto Sans Georgian Variable', system-ui, sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/noto-sans.css",
+        "builtin": true
+    },
+    "serif": {
+        "name": "Noto Serif Georgian",
+        "group": "georgian",
+        "georgian": true,
+        "stack": "var(--font-serif)",
+        "sample": "'Noto Serif Georgian Variable', Georgia, serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/serif.css",
+        "builtin": true
+    },
+    "condensed": {
+        "name": "Noto Sans Condensed",
+        "group": "georgian",
+        "georgian": true,
+        "stack": "var(--font-condensed)",
+        "sample": "'Noto Sans Georgian Variable', 'Arial Narrow', sans-serif",
+        "stretch": "72%",
+        "css": "resources/css/fonts/condensed.css",
+        "builtin": true
+    },
+    "google-sans": {
+        "name": "Google Sans",
+        "group": "georgian",
+        "georgian": true,
+        "stack": "'Google Sans Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Google Sans Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/google-sans.css",
+        "builtin": false
+    },
+    "sans": {
+        "name": "Inter",
+        "group": "sans",
+        "georgian": false,
+        "stack": "var(--font-sans)",
+        "sample": "'Inter Variable', 'Noto Sans Georgian Variable', system-ui, sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/sans.css",
+        "builtin": true
+    },
+    "geometric": {
+        "name": "Sora",
+        "group": "sans",
+        "georgian": false,
+        "stack": "var(--font-geometric)",
+        "sample": "'Sora Variable', 'Noto Sans Georgian Variable', system-ui, sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/geometric.css",
+        "builtin": true
+    },
+    "manrope": {
+        "name": "Manrope",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Manrope Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Manrope Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/manrope.css",
+        "builtin": false
+    },
+    "montserrat": {
+        "name": "Montserrat",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Montserrat Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Montserrat Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/montserrat.css",
+        "builtin": false
+    },
+    "poppins": {
+        "name": "Poppins",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Poppins', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Poppins', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/poppins.css",
+        "builtin": false
+    },
+    "dm-sans": {
+        "name": "DM Sans",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'DM Sans Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'DM Sans Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/dm-sans.css",
+        "builtin": false
+    },
+    "outfit": {
+        "name": "Outfit",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Outfit Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Outfit Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/outfit.css",
+        "builtin": false
+    },
+    "plus-jakarta-sans": {
+        "name": "Plus Jakarta Sans",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Plus Jakarta Sans Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Plus Jakarta Sans Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/plus-jakarta-sans.css",
+        "builtin": false
+    },
+    "space-grotesk": {
+        "name": "Space Grotesk",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Space Grotesk Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Space Grotesk Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/space-grotesk.css",
+        "builtin": false
+    },
+    "raleway": {
+        "name": "Raleway",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Raleway Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Raleway Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/raleway.css",
+        "builtin": false
+    },
+    "work-sans": {
+        "name": "Work Sans",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Work Sans Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Work Sans Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/work-sans.css",
+        "builtin": false
+    },
+    "figtree": {
+        "name": "Figtree",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Figtree Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Figtree Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/figtree.css",
+        "builtin": false
+    },
+    "nunito": {
+        "name": "Nunito",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Nunito Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Nunito Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/nunito.css",
+        "builtin": false
+    },
+    "josefin-sans": {
+        "name": "Josefin Sans",
+        "group": "sans",
+        "georgian": false,
+        "stack": "'Josefin Sans Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Josefin Sans Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/josefin-sans.css",
+        "builtin": false
+    },
+    "oswald": {
+        "name": "Oswald",
+        "group": "display",
+        "georgian": false,
+        "stack": "'Oswald Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Oswald Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/oswald.css",
+        "builtin": false
+    },
+    "bebas-neue": {
+        "name": "Bebas Neue",
+        "group": "display",
+        "georgian": false,
+        "stack": "'Bebas Neue', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Bebas Neue', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/bebas-neue.css",
+        "builtin": false
+    },
+    "anton": {
+        "name": "Anton",
+        "group": "display",
+        "georgian": false,
+        "stack": "'Anton', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Anton', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/anton.css",
+        "builtin": false
+    },
+    "barlow-condensed": {
+        "name": "Barlow Condensed",
+        "group": "display",
+        "georgian": false,
+        "stack": "'Barlow Condensed', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Barlow Condensed', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/barlow-condensed.css",
+        "builtin": false
+    },
+    "archivo": {
+        "name": "Archivo",
+        "group": "display",
+        "georgian": false,
+        "stack": "'Archivo Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Archivo Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/archivo.css",
+        "builtin": false
+    },
+    "syne": {
+        "name": "Syne",
+        "group": "display",
+        "georgian": false,
+        "stack": "'Syne Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Syne Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/syne.css",
+        "builtin": false
+    },
+    "unbounded": {
+        "name": "Unbounded",
+        "group": "display",
+        "georgian": false,
+        "stack": "'Unbounded Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Unbounded Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/unbounded.css",
+        "builtin": false
+    },
+    "playfair-display": {
+        "name": "Playfair Display",
+        "group": "serif",
+        "georgian": false,
+        "stack": "'Playfair Display Variable', 'Noto Serif Georgian Variable', serif",
+        "sample": "'Playfair Display Variable', 'Noto Serif Georgian Variable', serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/playfair-display.css",
+        "builtin": false
+    },
+    "dm-serif-display": {
+        "name": "DM Serif Display",
+        "group": "serif",
+        "georgian": false,
+        "stack": "'DM Serif Display', 'Noto Serif Georgian Variable', serif",
+        "sample": "'DM Serif Display', 'Noto Serif Georgian Variable', serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/dm-serif-display.css",
+        "builtin": false
+    },
+    "cormorant-garamond": {
+        "name": "Cormorant Garamond",
+        "group": "serif",
+        "georgian": false,
+        "stack": "'Cormorant Garamond Variable', 'Noto Serif Georgian Variable', serif",
+        "sample": "'Cormorant Garamond Variable', 'Noto Serif Georgian Variable', serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/cormorant-garamond.css",
+        "builtin": false
+    },
+    "eb-garamond": {
+        "name": "EB Garamond",
+        "group": "serif",
+        "georgian": false,
+        "stack": "'EB Garamond Variable', 'Noto Serif Georgian Variable', serif",
+        "sample": "'EB Garamond Variable', 'Noto Serif Georgian Variable', serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/eb-garamond.css",
+        "builtin": false
+    },
+    "lora": {
+        "name": "Lora",
+        "group": "serif",
+        "georgian": false,
+        "stack": "'Lora Variable', 'Noto Serif Georgian Variable', serif",
+        "sample": "'Lora Variable', 'Noto Serif Georgian Variable', serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/lora.css",
+        "builtin": false
+    },
+    "fraunces": {
+        "name": "Fraunces",
+        "group": "serif",
+        "georgian": false,
+        "stack": "'Fraunces Variable', 'Noto Serif Georgian Variable', serif",
+        "sample": "'Fraunces Variable', 'Noto Serif Georgian Variable', serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/fraunces.css",
+        "builtin": false
+    },
+    "bodoni-moda": {
+        "name": "Bodoni Moda",
+        "group": "serif",
+        "georgian": false,
+        "stack": "'Bodoni Moda Variable', 'Noto Serif Georgian Variable', serif",
+        "sample": "'Bodoni Moda Variable', 'Noto Serif Georgian Variable', serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/bodoni-moda.css",
+        "builtin": false
+    },
+    "libre-baskerville": {
+        "name": "Libre Baskerville",
+        "group": "serif",
+        "georgian": false,
+        "stack": "'Libre Baskerville', 'Noto Serif Georgian Variable', serif",
+        "sample": "'Libre Baskerville', 'Noto Serif Georgian Variable', serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/libre-baskerville.css",
+        "builtin": false
+    },
+    "roboto-slab": {
+        "name": "Roboto Slab",
+        "group": "serif",
+        "georgian": false,
+        "stack": "'Roboto Slab Variable', 'Noto Serif Georgian Variable', serif",
+        "sample": "'Roboto Slab Variable', 'Noto Serif Georgian Variable', serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/roboto-slab.css",
+        "builtin": false
+    },
+    "abril-fatface": {
+        "name": "Abril Fatface",
+        "group": "serif",
+        "georgian": false,
+        "stack": "'Abril Fatface', 'Noto Serif Georgian Variable', serif",
+        "sample": "'Abril Fatface', 'Noto Serif Georgian Variable', serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/abril-fatface.css",
+        "builtin": false
+    },
+    "dancing-script": {
+        "name": "Dancing Script",
+        "group": "script",
+        "georgian": false,
+        "stack": "'Dancing Script Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Dancing Script Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/dancing-script.css",
+        "builtin": false
+    },
+    "caveat": {
+        "name": "Caveat",
+        "group": "script",
+        "georgian": false,
+        "stack": "'Caveat Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "sample": "'Caveat Variable', 'Noto Sans Georgian Variable', sans-serif",
+        "stretch": "100%",
+        "css": "resources/css/fonts/caveat.css",
+        "builtin": false
+    },
+    "jetbrains-mono": {
+        "name": "JetBrains Mono",
+        "group": "mono",
+        "georgian": false,
+        "stack": "'JetBrains Mono Variable', 'Noto Sans Georgian Variable', monospace",
+        "sample": "'JetBrains Mono Variable', 'Noto Sans Georgian Variable', monospace",
+        "stretch": "100%",
+        "css": "resources/css/fonts/jetbrains-mono.css",
+        "builtin": false
+    },
+    "space-mono": {
+        "name": "Space Mono",
+        "group": "mono",
+        "georgian": false,
+        "stack": "'Space Mono', 'Noto Sans Georgian Variable', monospace",
+        "sample": "'Space Mono', 'Noto Sans Georgian Variable', monospace",
+        "stretch": "100%",
+        "css": "resources/css/fonts/space-mono.css",
+        "builtin": false
+    }
+}

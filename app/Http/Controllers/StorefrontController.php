@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\Scopes\ShopScope;
 use App\Models\ShopWebsite;
+use App\Services\Website\ProductPhotos;
 use App\Services\Website\StorefrontBundle;
 use App\Services\Website\StorefrontCatalog;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -49,7 +51,10 @@ class StorefrontController extends Controller
         return response()->noContent(204, self::CORS);
     }
 
-    public function image(string $subdomain, int $product): StreamedResponse
+    /**
+     * A product photo, at one of the widths pages ask for (?w=400|800|1200, as WebP) or as uploaded.
+     */
+    public function image(Request $request, string $subdomain, int $product, ProductPhotos $photos): StreamedResponse
     {
         $website = ShopWebsite::findPublic($subdomain);
         abort_if($website === null || ! $website->isPublic(), 404);
@@ -58,8 +63,12 @@ class StorefrontController extends Controller
             ->where('shop_id', $website->shop_id)->where('is_active', true)->whereNotNull('image_path')->find($product);
         abort_if($item === null, 404);
 
+        $width = $request->integer('w');
+        // A photo GD cannot read (an unusual format) is sent as it was uploaded.
+        $path = in_array($width, ProductPhotos::WIDTHS, true) ? ($photos->resized((string) $item->image_path, $width) ?? $item->image_path) : $item->image_path;
+
         // The link carries a version of the photo, so it can be cached for long; a new photo gets a new link.
-        return Storage::disk(config('filesystems.default'))->response((string) $item->image_path, null, [
+        return Storage::disk(config('filesystems.default'))->response((string) $path, null, [
             'Cache-Control' => 'public, max-age=604800, immutable',
             'Access-Control-Allow-Origin' => '*',
         ]);

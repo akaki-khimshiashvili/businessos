@@ -3,6 +3,10 @@
 namespace App\Services\Catalog;
 
 use App\Enums\ShopType;
+use App\Models\Product;
+use App\Models\Shop;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Product categories: the shelves a shop's website groups its products on ("Dresses", "Bags", "Skincare"…).
@@ -98,6 +102,90 @@ class ProductCategories
         $last = array_values(array_intersect(['Sleepwear', 'Kids'], $shelves));
 
         return [...array_values(array_diff($shelves, $last)), ...$last];
+    }
+
+    /**
+     * Category names with their product counts, in the order the website shows them: the owner's own order first (the
+     * Categories page), then the order buyers of this kind of shop expect (Dresses before Accessories), biggest first after.
+     *
+     * @param  array<string, int>  $counts  name => products
+     * @return list<array{name: string, count: int}>
+     */
+    public function arrange(Shop $shop, array $counts): array
+    {
+        $own = array_flip(array_map(mb_strtolower(...), $this->ownOrder($shop)));
+        $suggested = array_flip(array_map(fn (string $key): string => mb_strtolower(__($key, [], config('app.locale'))), $this->suggestions($shop->type())));
+        $place = fn (string $name): array => [$own[mb_strtolower($name)] ?? PHP_INT_MAX, $suggested[mb_strtolower($name)] ?? PHP_INT_MAX];
+
+        return collect($counts)
+            ->map(fn (int $count, string $name): array => ['name' => (string) $name, 'count' => $count])
+            ->sort(fn (array $a, array $b): int => $place($a['name']) <=> $place($b['name']) ?: $b['count'] <=> $a['count'] ?: strcmp($a['name'], $b['name']))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The order the owner put the categories in (names; may hold ones no product uses any more).
+     *
+     * @return list<string>
+     */
+    public function ownOrder(Shop $shop): array
+    {
+        $order = $shop->settings['category_order'] ?? [];
+
+        return is_array($order) ? array_values(array_filter($order, is_string(...))) : [];
+    }
+
+    /**
+     * @param  list<string>  $names
+     */
+    public function saveOrder(Shop $shop, array $names): void
+    {
+        $shop->update(['settings' => [...($shop->settings ?? []), 'category_order' => array_values(array_unique($names))]]);
+    }
+
+    /**
+     * Gives every product without a category one guessed from its name (the owner asks for it on the Categories page).
+     * Returns how many found a category; products nothing fits stay as they are.
+     */
+    public function sortUncategorized(Shop $shop): int
+    {
+        $sorted = 0;
+
+        Product::query()->where(fn (Builder $query) => $query->whereNull('category')->orWhere('category', ''))
+            ->select(['id', 'name', 'category'])
+            ->chunkById(200, function (Collection $products) use ($shop, &$sorted): void {
+                foreach ($products as $product) {
+                    $category = $this->guess($product->name, $shop->type());
+
+                    if ($category !== null) {
+                        $product->forceFill(['category' => $category])->saveQuietly();
+                        $sorted++;
+                    }
+                }
+            });
+
+        return $sorted;
+    }
+
+    /**
+     * Renames a category on all its products (into an existing one, it merges them), keeping its place in the order.
+     */
+    public function rename(Shop $shop, string $from, string $to): void
+    {
+        Product::query()->where('category', $from)->update(['category' => $to]);
+
+        $order = array_map(fn (string $name): string => $name === $from ? $to : $name, $this->ownOrder($shop));
+        $this->saveOrder($shop, $order);
+    }
+
+    /**
+     * Removes a category: its products stay, without a category.
+     */
+    public function remove(Shop $shop, string $name): void
+    {
+        Product::query()->where('category', $name)->update(['category' => null]);
+        $this->saveOrder($shop, array_values(array_diff($this->ownOrder($shop), [$name])));
     }
 
     /**

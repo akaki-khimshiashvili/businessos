@@ -1,54 +1,109 @@
-import { ArrowLeft, Link2, Share2 } from 'lucide-react';
-import { useContext, useMemo, useState } from 'react';
-import { Link, type Router } from './App';
+import { Check, Expand, Link2, Share2, ShoppingBag } from 'lucide-react';
+import { useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { sortSizes } from './colors';
-import { LangContext, money, useT } from './i18n';
-import { ProductCard } from './Listing';
-import { copy, openChat, orderMessage } from './order';
-import { TEMPLATES } from './themes';
+import { LangContext, money, usePaymentName, useT } from './i18n';
+import { copy, openChat, orderMessage, productLink } from './order';
+import { Link, type Router } from './router';
+import { addToBag, notify, recent, rememberViewed, useStore } from './store';
 import type { Catalog, Channel, Product } from './types';
-import { Badges, ChannelIcon, Chip, ColorDot, Price, ProductPhoto, useToast } from './ui';
+import { Lightbox } from './Lightbox';
+import { Badges, Breadcrumbs, ChannelIcon, Chip, ColorDot, EmptyState, Price, ProductGrid, ProductPhoto, QuantityStepper, SaveButton, SectionHeader } from './ui';
 
-const ORDER_LABELS: Record<Channel, string> = {
-    instagram: 'Order on Instagram',
-    messenger: 'Order on Messenger',
-    whatsapp: 'Order on WhatsApp',
-};
+const CHANNELS: Channel[] = ['instagram', 'messenger', 'whatsapp'];
+
+/** The line above says what they do ("Or order this item right away in a chat:"), so the buttons only name the app. */
+const CHANNEL_NAMES: Record<Channel, string> = { instagram: 'Instagram', messenger: 'Messenger', whatsapp: 'WhatsApp' };
 
 export function ProductPage({ catalog, product, router }: { catalog: Catalog; product: Product | undefined; router: Router }) {
     const t = useT();
-    const lang = useContext(LangContext);
-    const [toast, notify] = useToast();
-    const sizes = useMemo(() => sortSizes(product?.sizes ?? []), [product]);
-    // One size or one color: chosen already, nothing to pick.
-    const [size, setSize] = useState<string | null>(sizes.length === 1 ? sizes[0] : null);
-    const [color, setColor] = useState<string | null>(product?.colors.length === 1 ? product.colors[0] : null);
+
+    useEffect(() => {
+        if (product) {
+            rememberViewed(product.id);
+        }
+    }, [product]);
 
     if (!product) {
         return (
-            <section className="mx-auto flex max-w-xl flex-col items-center gap-4 px-6 py-28 text-center">
-                <h1 className="display text-3xl">{t('Item not found')}</h1>
-                <p className="text-muted">{t('It may have sold out or been removed.')}</p>
-                <Link router={router} to="" className="press focus-ring rounded-button mt-2 flex h-12 items-center bg-accent px-6 font-semibold text-accent-ink">
-                    {t('All products')}
-                </Link>
-            </section>
+            <EmptyState
+                title={t('Item not found')}
+                text={t('It may have sold out or been removed.')}
+                action={
+                    <Link nav={router.nav} to="shop" className="press focus-ring rounded-button flex h-12 items-center bg-accent px-6 font-semibold text-accent-ink">
+                        {t('All products')}
+                    </Link>
+                }
+            />
         );
     }
+
+    return <Details key={product.id} catalog={catalog} product={product} router={router} />;
+}
+
+function Details({ catalog, product, router }: { catalog: Catalog; product: Product; router: Router }) {
+    const t = useT();
+    const lang = useContext(LangContext);
+    const payment = usePaymentName(catalog.shop.paymentLabels);
+    const { nav } = router;
+    const sizes = useMemo(() => sortSizes(product.sizes), [product.sizes]);
+    // One size or one color: chosen already, nothing to pick.
+    const [size, setSize] = useState<string | null>(sizes.length === 1 ? sizes[0] : null);
+    const [color, setColor] = useState<string | null>(product.colors.length === 1 ? product.colors[0] : null);
+    const [qty, setQty] = useState(1);
+    const [missing, setMissing] = useState<'size' | 'color' | null>(null);
+    const [added, setAdded] = useState(false);
+    const addButton = useRef<HTMLDivElement>(null);
+    const photo = useRef<HTMLButtonElement>(null);
+    const sizePicker = useRef<HTMLFieldSetElement>(null);
+    const colorPicker = useRef<HTMLFieldSetElement>(null);
+    const showBar = useStickyBar(addButton);
 
     const [firstLabel, secondLabel] = catalog.shop.options;
     const available = (candidateSize: string | null, candidateColor: string | null) =>
         product.variants.some((variant) => variant.available && (candidateSize === null || variant.size === candidateSize) && (candidateColor === null || variant.color === candidateColor));
-    const channels = (['instagram', 'messenger', 'whatsapp'] as Channel[]).filter((channel) => catalog.contacts[channel]);
-    const link = `${window.location.origin}${router.href(`p/${product.slug}`)}`;
-    const message = orderMessage(catalog, product, { size, color }, link, lang);
-    const related = catalog.products.filter((item) => item.id !== product.id && item.category === product.category && item.available).slice(0, 4);
-    const template = TEMPLATES[catalog.template];
-    const backTo = product.category ? `?c=${encodeURIComponent(product.category)}` : '';
+    const channels = CHANNELS.filter((channel) => catalog.contacts[channel]);
+    const link = productLink(nav.href, product);
+    const choiceAvailable = available(size, color);
+    const viewedIds = useStore(recent);
+    const related = useMemo(
+        () => catalog.products.filter((item) => item.id !== product.id && item.category !== null && item.category === product.category && item.available),
+        [catalog.products, product],
+    );
+    const viewed = useMemo(
+        () => viewedIds.filter((id) => id !== product.id).map((id) => catalog.products.find((item) => item.id === id)).filter((item): item is Product => item !== undefined),
+        [viewedIds, catalog.products, product.id],
+    );
+
+    /** Both options picked (when the product has them): otherwise point at the one still missing. */
+    const ready = () => {
+        const need = sizes.length > 0 && size === null ? 'size' : product.colors.length > 0 && color === null ? 'color' : null;
+        setMissing(need);
+
+        if (need) {
+            (need === 'size' ? sizePicker : colorPicker).current?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        }
+
+        return need === null;
+    };
+
+    const add = () => {
+        if (!ready()) {
+            return;
+        }
+
+        addToBag({ id: product.id, size, color, qty });
+        setAdded(true);
+        window.setTimeout(() => setAdded(false), 1600);
+        notify(t('Added to bag'), { label: t('View bag'), run: () => nav.open('bag') });
+    };
 
     const order = (channel: Channel) => {
-        openChat(catalog, channel, message, product.id);
-        notify(t('Link copied. Paste it in the chat, so we know which item you want.'));
+        if (product.available && !ready()) {
+            return;
+        }
+
+        openChat(catalog, channel, orderMessage(catalog, product, { size, color }, link, lang), `product-${product.id}`);
+        notify(t('Message copied. Paste it in the chat, so we know which item you want.'));
     };
 
     const share = async () => {
@@ -59,83 +114,164 @@ export function ProductPage({ catalog, product, router }: { catalog: Catalog; pr
         }
     };
 
-    return (
-        <article className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
-            <Link router={router} to={backTo} className="press focus-ring -ml-2 inline-flex h-10 items-center gap-1.5 rounded-full px-2 text-sm text-muted hover:text-ink">
-                <ArrowLeft className="size-4" />
-                {product.category ?? t('All products')}
-            </Link>
+    const pick = (kind: 'size' | 'color', value: string | null) => {
+        if (kind === 'size') {
+            setSize(value);
+        } else {
+            setColor(value);
+        }
 
-            <div className="mt-4 grid gap-8 md:grid-cols-2 md:gap-12 lg:gap-16">
-                <div className="md:sticky md:top-24 md:self-start">
-                    <div className={`photo relative overflow-hidden ${product.available ? '' : 'opacity-70 grayscale-[0.5]'}`}>
-                        <ProductPhoto product={product} eager />
-                        <span className="absolute top-3 left-3">
+        if (missing === kind) {
+            setMissing(null);
+        }
+    };
+
+    return (
+        <article className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-6 md:pb-0 lg:px-8">
+            <Breadcrumbs
+                nav={nav}
+                items={[
+                    { label: t('Home'), to: '' },
+                    ...(product.category ? [{ label: product.category, to: `shop?c=${encodeURIComponent(product.category)}` }] : [{ label: t('Shop'), to: 'shop' }]),
+                    { label: product.name },
+                ]}
+            />
+
+            <div className="mt-5 grid gap-8 md:grid-cols-2 md:gap-12 lg:gap-16">
+                <div className="min-w-0 md:sticky md:top-24 md:self-start">
+                    <button
+                        ref={photo}
+                        type="button"
+                        onClick={() => product.image && nav.open('photo')}
+                        disabled={!product.image}
+                        className={`photo group relative block w-full overflow-hidden bg-tint ${product.image ? 'cursor-zoom-in' : 'cursor-default'} ${product.available ? '' : 'sold-out'}`}
+                        aria-label={product.image ? t('Open photo') : undefined}
+                    >
+                        <ProductPhoto product={product} eager sizes="(min-width: 1280px) 600px, (min-width: 768px) 48vw, 100vw" />
+                        <span className="pointer-events-none absolute top-3 left-3 right-3">
                             <Badges product={product} />
                         </span>
-                    </div>
+                        {product.image && (
+                            <span className="pointer-events-none absolute right-3 bottom-3 flex size-10 items-center justify-center rounded-full bg-surface/85 text-ink opacity-0 shadow-sm backdrop-blur transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 max-md:opacity-100">
+                                <Expand className="size-4" />
+                            </span>
+                        )}
+                    </button>
                 </div>
 
-                <div className="flex flex-col gap-7">
+                <div className="flex min-w-0 flex-col gap-7">
                     <header className="flex flex-col gap-3">
                         {product.category && <p className="text-sm text-muted">{product.category}</p>}
-                        <h1 className="display text-[clamp(2rem,5vw,3.25rem)]">{product.name}</h1>
+                        <h1 className="display wrap-any text-[clamp(1.9rem,5vw,3.25rem)]">{product.name}</h1>
                         <Price product={product} large />
+                        {product.sale && product.regularPrice !== null && <p className="text-sm font-medium text-sale">{product.sale}</p>}
+                        <Availability product={product} />
                     </header>
 
                     {sizes.length > 0 && (
-                        <fieldset>
+                        <fieldset ref={sizePicker} aria-describedby={missing === 'size' ? 'pick-size' : undefined}>
                             <legend className="mb-3 text-sm font-semibold">
                                 {firstLabel}
                                 {size && <span className="font-normal text-muted"> · {size}</span>}
                             </legend>
                             <div className="flex flex-wrap gap-2">
                                 {sizes.map((item) => (
-                                    <Chip key={item} selected={size === item} disabled={!available(item, color)} onClick={() => setSize(size === item ? null : item)} label={!available(item, color) ? `${item}: ${t('Sold out')}` : undefined}>
+                                    <Chip
+                                        key={item}
+                                        selected={size === item}
+                                        disabled={!available(item, color)}
+                                        onClick={() => pick('size', size === item ? null : item)}
+                                        label={!available(item, color) ? `${item}: ${t('Sold out')}` : undefined}
+                                    >
                                         {item}
                                     </Chip>
                                 ))}
                             </div>
+                            {missing === 'size' && (
+                                <p id="pick-size" className="mt-2.5 text-sm font-medium text-sale" role="alert">
+                                    {t('Pick :option', { option: firstLabel.toLocaleLowerCase() })}
+                                </p>
+                            )}
                         </fieldset>
                     )}
 
                     {product.colors.length > 0 && (
-                        <fieldset>
+                        <fieldset ref={colorPicker} aria-describedby={missing === 'color' ? 'pick-color' : undefined}>
                             <legend className="mb-3 text-sm font-semibold">
                                 {secondLabel}
                                 {color && <span className="font-normal text-muted"> · {color}</span>}
                             </legend>
                             <div className="flex flex-wrap gap-2">
                                 {product.colors.map((item) => (
-                                    <Chip key={item} selected={color === item} disabled={!available(size, item)} onClick={() => setColor(color === item ? null : item)}>
+                                    <Chip key={item} selected={color === item} disabled={!available(size, item)} onClick={() => pick('color', color === item ? null : item)}>
                                         <ColorDot name={item} />
                                         {item}
                                     </Chip>
                                 ))}
                             </div>
+                            {missing === 'color' && (
+                                <p id="pick-color" className="mt-2.5 text-sm font-medium text-sale" role="alert">
+                                    {t('Pick :option', { option: secondLabel.toLocaleLowerCase() })}
+                                </p>
+                            )}
                         </fieldset>
                     )}
 
                     <div className="flex flex-col gap-3">
-                        {channels.map((channel, index) => (
-                            <button
-                                key={channel}
-                                type="button"
-                                onClick={() => order(channel)}
-                                className={`press focus-ring rounded-button flex h-14 items-center justify-center gap-2.5 px-5 text-[0.95rem] font-semibold ${
-                                    index === 0 ? 'bg-accent text-accent-ink' : 'border border-line bg-surface text-ink hover:border-ink/40'
-                                }`}
-                            >
-                                <ChannelIcon channel={channel} />
-                                {t(ORDER_LABELS[channel])}
-                            </button>
-                        ))}
-                        {channels.length > 0 && <p className="text-sm text-pretty text-muted">{t("Pressing a button copies this item's link and opens a chat with us. Paste it there.")}</p>}
-                        <div className="flex gap-2">
+                        {product.available ? (
+                            <div ref={addButton} className="flex gap-2">
+                                <QuantityStepper value={qty} onChange={setQty} label={t('Quantity')} />
+                                <button
+                                    type="button"
+                                    onClick={add}
+                                    disabled={!choiceAvailable}
+                                    className="press focus-ring rounded-button flex h-14 min-w-0 flex-1 items-center justify-center gap-2.5 bg-accent px-5 text-[0.95rem] font-semibold text-accent-ink disabled:opacity-50"
+                                >
+                                    <span className="swap relative flex items-center justify-center" data-on={added || undefined}>
+                                        <span className="swap-a flex items-center gap-2.5">
+                                            <ShoppingBag className="size-5 shrink-0" />
+                                            <span className="truncate">{choiceAvailable ? t('Add to bag') : t('Not available in this combination')}</span>
+                                        </span>
+                                        <span className="swap-b absolute flex items-center gap-2" aria-hidden={!added}>
+                                            <Check className="size-5" />
+                                            {t('Added')}
+                                        </span>
+                                    </span>
+                                </button>
+                                <SaveButton productId={product.id} />
+                            </div>
+                        ) : (
+                            <div ref={addButton} className="flex gap-2">
+                                <p className="rounded-button flex h-14 flex-1 items-center justify-center border border-line px-5 text-[0.95rem] font-semibold text-muted">{t('Sold out')}</p>
+                                <SaveButton productId={product.id} />
+                            </div>
+                        )}
+
+                        {channels.length > 0 && (
+                            <div className="mt-2 flex flex-col gap-2.5">
+                                <p className="text-sm text-muted">{product.available ? t('Or order this item right away in a chat:') : t('Ask us when it is back:')}</p>
+                                <div className="flex flex-wrap gap-2">
+                                    {channels.map((channel) => (
+                                        <button
+                                            key={channel}
+                                            type="button"
+                                            onClick={() => order(channel)}
+                                            aria-label={t(product.available ? 'Order on :app' : 'Ask on :app', { app: CHANNEL_NAMES[channel] })}
+                                            className="press focus-ring rounded-button flex h-11 min-w-0 flex-1 basis-32 items-center justify-center gap-2 border border-line bg-surface px-4 text-sm font-semibold hover:border-ink/40"
+                                        >
+                                            <ChannelIcon channel={channel} className="size-4.5" />
+                                            <span className="truncate">{CHANNEL_NAMES[channel]}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="flex flex-wrap gap-1">
                             <button
                                 type="button"
                                 onClick={async () => (await copy(link)) && notify(t('Link copied'))}
-                                className="press focus-ring rounded-button flex h-11 items-center gap-2 px-3 text-sm font-medium text-muted hover:bg-tint hover:text-ink"
+                                className="press focus-ring rounded-button -ml-3 flex h-11 items-center gap-2 px-3 text-sm font-medium text-muted hover:bg-tint hover:text-ink"
                             >
                                 <Link2 className="size-4" />
                                 {t('Copy link')}
@@ -148,38 +284,95 @@ export function ProductPage({ catalog, product, router }: { catalog: Catalog; pr
                     </div>
 
                     <dl className="flex flex-col divide-y divide-line border-y border-line text-[0.95rem]">
-                        <div className="flex justify-between gap-6 py-4">
-                            <dt className="font-medium">{t('Delivery')}</dt>
-                            <dd className="text-right text-muted">{catalog.shop.deliveryFee !== null ? money(catalog.shop.deliveryFee) : t('Delivery across Georgia')}</dd>
-                        </div>
-                        {catalog.shop.paymentMethods.length > 0 && (
-                            <div className="flex justify-between gap-6 py-4">
-                                <dt className="font-medium">{t('Payment')}</dt>
-                                <dd className="text-right text-pretty text-muted">{catalog.shop.paymentMethods.map((method) => t(method)).join(' · ')}</dd>
-                            </div>
-                        )}
-                        <div className="flex justify-between gap-6 py-4">
-                            <dt className="font-medium">{t('Returns')}</dt>
-                            <dd className="text-right text-pretty text-muted">{catalog.shop.acceptsReturns ? t('Returns accepted') : t('No returns')}</dd>
-                        </div>
+                        <Fact label={t('Delivery')}>{catalog.shop.deliveryFee !== null ? t('Delivery :amount', { amount: money(catalog.shop.deliveryFee) }) : t('Delivery across Georgia')}</Fact>
+                        {catalog.shop.paymentMethods.length > 0 && <Fact label={t('Payment')}>{catalog.shop.paymentMethods.map(payment).join(' · ')}</Fact>}
+                        <Fact label={t('Returns')}>{catalog.shop.acceptsReturns ? (catalog.shop.returnPolicy ?? t('Returns accepted')) : t('No returns')}</Fact>
                     </dl>
                 </div>
             </div>
 
             {related.length > 0 && (
                 <section className="mt-20">
-                    <h2 className="display text-2xl sm:text-3xl">{product.category ? t('More in :category', { category: product.category }) : t('You may also like')}</h2>
-                    <ul className={`mt-6 grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 md:grid-cols-4`}>
-                        {related.map((item) => (
-                            <li key={item.id}>
-                                <ProductCard product={item} router={router} raised={template.card === 'raised'} />
-                            </li>
-                        ))}
-                    </ul>
+                    <SectionHeader title={t('More in :category', { category: product.category ?? '' })} nav={nav} to={`shop?c=${encodeURIComponent(product.category ?? '')}`} linkLabel={t('See all')} />
+                    <ProductGrid products={related} nav={nav} historyKey={router.key} list="related" limit={4} />
                 </section>
             )}
 
-            {toast}
+            {viewed.length > 0 && (
+                <section className="mt-20">
+                    <SectionHeader title={t('Recently viewed')} nav={nav} />
+                    <ProductGrid products={viewed} nav={nav} historyKey={router.key} list="viewed" limit={4} />
+                </section>
+            )}
+
+            {/* Phones: once the button scrolls away, it waits at the bottom of the screen. */}
+            {product.available && (
+                <div className="buy-bar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/90 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:hidden" data-show={showBar} inert={!showBar}>
+                    <div className="flex items-center gap-3">
+                        <div className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate text-sm">{product.name}</span>
+                            <span className="text-sm font-semibold tabular-nums">{money(product.price * qty)}</span>
+                        </div>
+                        <button type="button" onClick={add} disabled={!choiceAvailable} className="press focus-ring rounded-button flex h-12 shrink-0 items-center gap-2 bg-accent px-5 text-sm font-semibold text-accent-ink disabled:opacity-50">
+                            <ShoppingBag className="size-4.5" />
+                            {t('Add to bag')}
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {product.image && <Lightbox product={product} open={router.overlay === 'photo'} onClose={nav.close} origin={photo} />}
         </article>
     );
+}
+
+function Availability({ product }: { product: Product }) {
+    const t = useT();
+
+    if (!product.available) {
+        return <p className="text-sm font-medium text-muted">{t('Sold out')}</p>;
+    }
+
+    return (
+        <p className="flex items-center gap-2 text-sm font-medium">
+            <span className={`size-2 rounded-full ${product.fewLeft ? 'bg-sale' : 'bg-[#2f9e5b]'}`} aria-hidden="true" />
+            {product.fewLeft ? t('Few left') : t('In stock')}
+        </p>
+    );
+}
+
+function Fact({ label, children }: { label: string; children: string }) {
+    return (
+        <div className="flex flex-col gap-1 py-4 sm:flex-row sm:justify-between sm:gap-6">
+            <dt className="shrink-0 font-medium">{label}</dt>
+            <dd className="min-w-0 text-pretty whitespace-pre-line text-muted wrap-any sm:text-right">{children}</dd>
+        </div>
+    );
+}
+
+/** Whether the main "Add to bag" button is out of sight above (then the bottom bar shows on phones). */
+function useStickyBar(target: RefObject<HTMLElement | null>): boolean {
+    const [show, setShow] = useState(false);
+
+    useEffect(() => {
+        if (!target.current) {
+            return;
+        }
+
+        const observer = new IntersectionObserver(([entry]) => setShow(!entry.isIntersecting && entry.boundingClientRect.top < 0));
+        observer.observe(target.current);
+
+        return () => observer.disconnect();
+    }, [target]);
+
+    // The message at the bottom moves up above the bar while it shows.
+    useEffect(() => {
+        document.documentElement.style.setProperty('--toast-offset', show ? '5.5rem' : '1.25rem');
+
+        return () => {
+            document.documentElement.style.removeProperty('--toast-offset');
+        };
+    }, [show]);
+
+    return show;
 }

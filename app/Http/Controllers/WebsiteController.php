@@ -13,7 +13,7 @@ use App\Models\ShopWebsite;
 use App\Services\Website\Hosts\SiteHostException;
 use App\Services\Website\StorefrontBundle;
 use App\Services\Website\StorefrontCatalog;
-use App\Services\Website\Transliterator;
+use App\Services\Website\WebsiteAddresses;
 use App\Services\Website\WebsitePublisher;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\JsonResponse;
@@ -21,7 +21,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,7 +30,7 @@ use Inertia\Response;
  */
 class WebsiteController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop, private WebsitePublisher $publisher) {}
+    public function __construct(private CurrentShop $currentShop, private WebsitePublisher $publisher, private WebsiteAddresses $addresses) {}
 
     public function index(Request $request): Response|RedirectResponse
     {
@@ -58,6 +57,7 @@ class WebsiteController extends Controller
                 'error' => $website->error,
                 'publishedAt' => $website->published_at?->locale(app()->getLocale())->translatedFormat('j F, H:i'),
                 'template' => $website->template->value,
+                'look' => (object) $website->look(),
                 'tagline' => $website->tagline() ?? '',
                 'about' => $website->about() ?? '',
                 'showSoldOut' => $website->showsSoldOut(),
@@ -69,6 +69,8 @@ class WebsiteController extends Controller
             ],
             'host' => ['key' => $website->host, 'address' => $this->publisher->host()->addressFor($website->subdomain)],
             'templates' => WebsiteTemplate::values(),
+            // Every website font, with its stylesheet, for the Style card's font picker (its samples).
+            'fonts' => StorefrontBundle::fontChoices(),
             'recommendedTemplate' => WebsiteTemplate::forShopType($shop->type())->value,
             // Where the "Order on …" buttons can lead (null: nothing to link to yet).
             'channels' => [
@@ -92,7 +94,7 @@ class WebsiteController extends Controller
         $website = ShopWebsite::query()->firstOrFail();
         $website->update([
             'template' => $request->validated('template'),
-            'settings' => $request->websiteSettings(),
+            'settings' => [...($website->settings ?? []), ...$request->websiteSettings()],
         ]);
 
         // The site reads its look with the products, so a live site changes within a minute; nothing to upload.
@@ -136,12 +138,17 @@ class WebsiteController extends Controller
         Gate::authorize('manage', ShopWebsite::class);
 
         $website = ShopWebsite::query()->first();
-        $suggestion = ChooseWebsiteAddressRequest::normalize(Str::slug(Transliterator::latin((string) $this->currentShop->get()?->name)));
+        $shop = $this->currentShop->get();
+        $fromName = WebsiteAddresses::fromName((string) $shop?->name);
+        $nameIsFree = WebsiteAddresses::isValid($fromName) && ! $this->addresses->isTaken($fromName);
 
         return Inertia::render('Website/Address', [
             'current' => $website?->subdomain,
             'isPublic' => $website?->isPublic() ?? false,
-            'suggestion' => $suggestion !== '' && ! ChooseWebsiteAddressRequest::isTaken($suggestion) ? $suggestion : null,
+            // The shop's name as an address, or (taken) the closest free one.
+            'suggestion' => $nameIsFree ? $fromName : ($this->addresses->alternatives($fromName, $shop?->city, 1)[0] ?? null),
+            'shopName' => $shop?->name,
+            'followName' => $website?->followsShopName() ?? true,
             'host' => [
                 'key' => $this->publisher->host()->key(),
                 // The address with a placeholder for the name, e.g. "https://{name}.netlify.app".
@@ -155,6 +162,7 @@ class WebsiteController extends Controller
         $shop = $this->currentShop->get();
         $existing = ShopWebsite::query()->first();
         $isNew = $existing === null;
+        $previous = $existing?->subdomain;
 
         try {
             $website = $this->publisher->chooseAddress($shop, $request->validated('subdomain'), $existing, fn (): array => [
@@ -162,6 +170,10 @@ class WebsiteController extends Controller
                 'settings' => ['tagline' => null, 'about' => null, 'show_sold_out' => true],
                 'status' => ShopWebsite::DRAFT,
             ]);
+
+            if ($request->has('follow_name')) {
+                $website->update(['settings' => [...($website->settings ?? []), 'follow_name' => $request->boolean('follow_name')]]);
+            }
         } catch (SiteHostException $exception) {
             return back()->withErrors(['subdomain' => $exception->getMessage()]);
         }
@@ -170,7 +182,11 @@ class WebsiteController extends Controller
             PublishWebsite::dispatch($website->id, $request->user()?->id);
         }
 
-        Inertia::flash('success', $isNew ? __('Address saved. Now check how it looks and publish it.') : __('Address changed.'));
+        Inertia::flash('success', match (true) {
+            $isNew => __('Address saved. Now check how it looks and publish it.'),
+            $previous === $website->subdomain => __('Saved.'),
+            default => __('Address changed.'),
+        });
 
         return redirect()->route('website.index');
     }
@@ -182,9 +198,15 @@ class WebsiteController extends Controller
     {
         Gate::authorize('manage', ShopWebsite::class);
 
-        $name = ChooseWebsiteAddressRequest::normalize((string) $request->query('name'));
+        $name = WebsiteAddresses::normalize((string) $request->query('name'));
+        $available = $name !== '' && ! $this->addresses->isTaken($name);
 
-        return response()->json(['name' => $name, 'available' => $name !== '' && ! ChooseWebsiteAddressRequest::isTaken($name)]);
+        return response()->json([
+            'name' => $name,
+            'available' => $available,
+            // Taken: free names close to it, to take in one tap.
+            'alternatives' => ! $available && WebsiteAddresses::isValid($name) ? $this->addresses->alternatives($name, $this->currentShop->get()?->city) : [],
+        ]);
     }
 
     /**

@@ -1,9 +1,15 @@
+import { createContext, useContext } from 'react';
+import { font } from './fonts';
+import templates from './templates.json';
 import type { TemplateId } from './types';
 
 /**
  * The website templates: one made for each kind of shop (App\Enums\WebsiteTemplate::forShopType), any of them can be
  * picked. A template is a palette for light and dark, a type pairing and a few layout choices; the page structure is
  * shared, so every template sorts, filters and orders the same way.
+ *
+ * The values live in templates.json, which the server reads too: it writes the chosen template's colors into the
+ * page's <head>, so the first paint already has them (no flash of another template's colors while scripts load).
  */
 export interface Palette {
     /** Page background, raised surfaces, text, quieter text, hairlines, the accent and text on it, photo placeholders. */
@@ -25,9 +31,15 @@ export interface Template {
     blurb: string;
     light: Palette;
     dark: Palette;
-    /** Titles in the serif (Noto Serif Georgian) or the sans (Inter + Noto Sans Georgian). */
-    display: 'serif' | 'sans';
+    /** The face of titles: a font of fonts.json (the templates use serif = Noto Serif Georgian, sans = Inter). */
+    display: TitleFont;
     displayWeight: number;
+    /** Titles as written, or in capitals (Georgian in Mtavruli). */
+    displayCase?: 'normal' | 'upper';
+    displayTracking?: 'tight' | 'normal' | 'wide';
+    /** The face of all other text (a font of fonts.json). */
+    bodyFont?: TitleFont;
+    textSize?: 'small' | 'normal' | 'large';
     /** Photo shape and corner radius of product cards and buttons. */
     ratio: '3 / 4' | '4 / 5' | '1 / 1';
     radius: string;
@@ -40,151 +52,137 @@ export interface Template {
     columns: 3 | 4;
 }
 
-const neutralDark = (accent: string, accentInk = '#111111', tint = '#24221f'): Palette => ({
-    bg: '#121212',
-    surface: '#1c1c1c',
-    ink: '#f2f0ec',
-    muted: '#a9a59e',
-    line: 'rgb(255 255 255 / 0.1)',
-    accent,
-    accentInk,
-    tint,
-    sale: '#ff7a6b',
-});
+/** A font of fonts.json, by id. */
+export type TitleFont = string;
 
-export const TEMPLATES: Record<TemplateId, Template> = {
-    atelier: {
-        id: 'atelier',
-        name: 'Atelier',
-        blurb: 'Editorial fashion: tall photos, serif titles, calm ivory',
-        light: { bg: '#f6f2ec', surface: '#fffdf9', ink: '#1d1b19', muted: '#6f6860', line: 'rgb(29 27 25 / 0.12)', accent: '#1d1b19', accentInk: '#f6f2ec', tint: '#ebe4da', sale: '#a8322b' },
-        dark: { ...neutralDark('#efe6d8', '#1a1815', '#24211d'), bg: '#141210', surface: '#1d1a17', ink: '#f1ece4' },
-        display: 'serif',
-        displayWeight: 500,
-        ratio: '3 / 4',
-        radius: '2px',
-        buttonRadius: '999px',
-        hero: 'statement',
-        card: 'bare',
-        columns: 4,
-    },
-    stride: {
-        id: 'stride',
-        name: 'Stride',
-        blurb: 'Bold and sporty: big type, square tiles, a bright accent',
-        light: { bg: '#f2f2ef', surface: '#ffffff', ink: '#111111', muted: '#5f5f5a', line: 'rgb(17 17 17 / 0.1)', accent: '#ff4f1f', accentInk: '#ffffff', tint: '#e4e4df', sale: '#ff4f1f' },
-        dark: neutralDark('#ff6a3d', '#111111', '#222220'),
-        display: 'sans',
-        displayWeight: 800,
-        ratio: '1 / 1',
-        radius: '18px',
-        buttonRadius: '14px',
-        hero: 'banner',
-        card: 'raised',
-        columns: 4,
-    },
-    glow: {
-        id: 'glow',
-        name: 'Glow',
-        blurb: 'Soft and glowing: blush tones, rounded cards',
-        light: { bg: '#fbf3f1', surface: '#ffffff', ink: '#3a2a2e', muted: '#8a7378', line: 'rgb(58 42 46 / 0.1)', accent: '#c2577a', accentInk: '#ffffff', tint: '#f4e1df', sale: '#c2577a' },
-        dark: { ...neutralDark('#f0a3bb', '#2a1a1f', '#2b2124'), bg: '#171214', surface: '#21191c', ink: '#f6e9ec' },
-        display: 'serif',
-        displayWeight: 400,
-        ratio: '4 / 5',
-        radius: '24px',
-        buttonRadius: '999px',
-        hero: 'centered',
-        card: 'raised',
-        columns: 3,
-    },
-    lustre: {
-        id: 'lustre',
-        name: 'Lustre',
-        blurb: 'Quiet luxury: gold details, lots of air',
-        light: { bg: '#f7f5f0', surface: '#fffefb', ink: '#1b1a17', muted: '#76705f', line: 'rgb(160 122 53 / 0.25)', accent: '#9b7431', accentInk: '#ffffff', tint: '#ece6da', sale: '#9b3a2b' },
-        dark: { ...neutralDark('#d4b06a', '#16130d', '#211e18'), bg: '#0f0e0c', surface: '#18160f', line: 'rgb(212 176 106 / 0.22)' },
-        display: 'serif',
-        displayWeight: 400,
-        ratio: '1 / 1',
-        radius: '0px',
-        buttonRadius: '0px',
-        hero: 'centered',
-        card: 'bare',
-        columns: 3,
-    },
-    circuit: {
-        id: 'circuit',
-        name: 'Circuit',
-        blurb: 'Crisp and technical: clean grid, blue accent',
-        light: { bg: '#f2f4f7', surface: '#ffffff', ink: '#0f172a', muted: '#556074', line: 'rgb(15 23 42 / 0.1)', accent: '#2463eb', accentInk: '#ffffff', tint: '#e3e8ef', sale: '#dc2626' },
-        dark: { ...neutralDark('#6b9bff', '#0b1220', '#1c2230'), bg: '#0b0f17', surface: '#141a24', ink: '#e8edf5', muted: '#98a3b6' },
-        display: 'sans',
-        displayWeight: 700,
-        ratio: '1 / 1',
-        radius: '14px',
-        buttonRadius: '10px',
-        hero: 'banner',
-        card: 'raised',
-        columns: 4,
-    },
-    pantry: {
-        id: 'pantry',
-        name: 'Pantry',
-        blurb: 'Warm and homemade: cream and terracotta',
-        light: { bg: '#fbf6ee', surface: '#fffcf6', ink: '#2f2219', muted: '#7c6a5a', line: 'rgb(47 34 25 / 0.12)', accent: '#c0582b', accentInk: '#ffffff', tint: '#f1e5d3', sale: '#c0582b' },
-        dark: { ...neutralDark('#f08a5d', '#1d130d', '#2a221b'), bg: '#16110d', surface: '#211a14', ink: '#f6ecdf' },
-        display: 'serif',
-        displayWeight: 600,
-        ratio: '4 / 5',
-        radius: '20px',
-        buttonRadius: '999px',
-        hero: 'statement',
-        card: 'raised',
-        columns: 3,
-    },
-    nest: {
-        id: 'nest',
-        name: 'Nest',
-        blurb: 'Calm and natural: sage green, soft corners',
-        light: { bg: '#f3f3ee', surface: '#fbfbf7', ink: '#22261f', muted: '#676d60', line: 'rgb(34 38 31 / 0.12)', accent: '#5d7356', accentInk: '#ffffff', tint: '#e4e6dc', sale: '#a24a35' },
-        dark: { ...neutralDark('#a8c29e', '#152012', '#20241d'), bg: '#111310', surface: '#1a1d18', ink: '#eef0e8' },
-        display: 'serif',
-        displayWeight: 500,
-        ratio: '4 / 5',
-        radius: '12px',
-        buttonRadius: '12px',
-        hero: 'statement',
-        card: 'bare',
-        columns: 3,
-    },
-    market: {
-        id: 'market',
-        name: 'Market',
-        blurb: 'Clean and simple: works for anything',
-        light: { bg: '#f5f5f4', surface: '#ffffff', ink: '#1c1917', muted: '#625d58', line: 'rgb(28 25 23 / 0.1)', accent: '#1f6f5c', accentInk: '#ffffff', tint: '#e7e5e4', sale: '#c2410c' },
-        dark: neutralDark('#5cc6a8', '#0c1a16', '#232120'),
-        display: 'sans',
-        displayWeight: 700,
-        ratio: '1 / 1',
-        radius: '16px',
-        buttonRadius: '12px',
-        hero: 'centered',
-        card: 'raised',
-        columns: 4,
-    },
-};
+export const TEMPLATES = templates as Record<TemplateId, Template>;
 
 export const TEMPLATE_IDS = Object.keys(TEMPLATES) as TemplateId[];
 
 /**
- * Puts a template's look on the page as CSS variables (the stylesheet reads only these).
+ * The owner's own touches on top of the template (Website page → Style). Every field left out (or null) keeps the
+ * template's choice, so switching templates still changes everything the owner did not set. Mirrors ShopWebsite::look.
  */
-export function applyTemplate(id: TemplateId, dark: boolean): void {
-    const template = TEMPLATES[id] ?? TEMPLATES.market;
+export interface Look {
+    /** "#rrggbb": buttons, links and highlights. */
+    accent?: string | null;
+    titleFont?: TitleFont | null;
+    titleWeight?: 400 | 500 | 600 | 700 | 800 | null;
+    titleCase?: 'normal' | 'upper' | null;
+    titleSpacing?: 'tight' | 'normal' | 'wide' | null;
+    bodyFont?: TitleFont | null;
+    textSize?: 'small' | 'normal' | 'large' | null;
+    corners?: 'sharp' | 'soft' | 'round' | null;
+    photo?: Template['ratio'] | null;
+    cards?: Template['card'] | null;
+    hero?: Template['hero'] | null;
+    columns?: 3 | 4 | null;
+    /** Follow the buyer's system, or always light / dark. */
+    theme?: 'auto' | 'light' | 'dark' | null;
+}
+
+export const CORNERS: Record<NonNullable<Look['corners']>, { radius: string; buttonRadius: string }> = {
+    sharp: { radius: '0px', buttonRadius: '0px' },
+    soft: { radius: '12px', buttonRadius: '12px' },
+    round: { radius: '22px', buttonRadius: '999px' },
+};
+
+/** The template with the owner's touches applied: what the page is actually drawn with. Mirrors StorefrontBundle::resolve. */
+export function resolveTemplate(id: TemplateId, look: Look | null | undefined): Template {
+    const base = TEMPLATES[id] ?? TEMPLATES.market;
+
+    if (!look) {
+        return base;
+    }
+
+    const corners = look.corners ? CORNERS[look.corners] : null;
+
+    return {
+        ...base,
+        display: look.titleFont ?? base.display,
+        displayWeight: look.titleWeight ?? base.displayWeight,
+        displayCase: look.titleCase ?? base.displayCase,
+        displayTracking: look.titleSpacing ?? base.displayTracking,
+        bodyFont: look.bodyFont ?? base.bodyFont,
+        textSize: look.textSize ?? base.textSize,
+        ratio: look.photo ?? base.ratio,
+        radius: corners?.radius ?? base.radius,
+        buttonRadius: corners?.buttonRadius ?? base.buttonRadius,
+        card: look.cards ?? base.card,
+        hero: look.hero ?? base.hero,
+        columns: look.columns ?? base.columns,
+        light: look.accent ? { ...base.light, ...accentColors(look.accent, false) } : base.light,
+        dark: look.accent ? { ...base.dark, ...accentColors(look.accent, true) } : base.dark,
+    };
+}
+
+/**
+ * An accent the owner picked, made to work on both backgrounds: on dark pages a deep color is lifted toward white so
+ * it still stands out, and the text on it is dark or light, whichever reads better. Mirrors StorefrontBundle::accentColors.
+ */
+export function accentColors(hex: string, dark: boolean): { accent: string; accentInk: string } {
+    const rgb = parseHex(hex);
+
+    if (!rgb) {
+        return { accent: hex, accentInk: '#ffffff' };
+    }
+
+    const shown = dark && luminance(rgb) < 0.3 ? mix(rgb, [255, 255, 255], 0.38) : rgb;
+
+    return { accent: toHex(shown), accentInk: luminance(shown) > 0.45 ? '#141414' : '#ffffff' };
+}
+
+function parseHex(hex: string): [number, number, number] | null {
+    const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+
+    if (!match) {
+        return null;
+    }
+
+    const value = Number.parseInt(match[1], 16);
+
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+function toHex(rgb: [number, number, number]): string {
+    return `#${rgb.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function mix(a: [number, number, number], b: [number, number, number], amount: number): [number, number, number] {
+    return [a[0] + (b[0] - a[0]) * amount, a[1] + (b[1] - a[1]) * amount, a[2] + (b[2] - a[2]) * amount];
+}
+
+/** Relative luminance (WCAG), 0 black … 1 white. */
+function luminance(rgb: [number, number, number]): number {
+    const [r, g, b] = rgb.map((channel) => {
+        const value = channel / 255;
+
+        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Whether the page is dark: the owner's choice, or else the buyer's system. */
+export function isDark(look: Look | null | undefined, systemDark: boolean): boolean {
+    return look?.theme === 'dark' ? true : look?.theme === 'light' ? false : systemDark;
+}
+
+/** The template the page is drawn with (resolved, with the owner's touches), for any component that needs its shapes. */
+export const TemplateContext = createContext<Template>(TEMPLATES.market);
+
+export function useTemplate(): Template {
+    return useContext(TemplateContext);
+}
+
+const TRACKING = { tight: '-0.035em', normal: '-0.02em', wide: '0.04em' };
+const TEXT_SCALE = { small: '0.9375', normal: '1', large: '1.0625' };
+
+/** The CSS variables of a template (the stylesheet reads only these). Mirrors StorefrontBundle::templateStyle. */
+export function templateVariables(template: Template, dark: boolean): Record<string, string> {
     const palette = dark ? template.dark : template.light;
-    const root = document.documentElement;
-    const vars: Record<string, string> = {
+
+    return {
         '--bg': palette.bg,
         '--surface': palette.surface,
         '--ink': palette.ink,
@@ -198,15 +196,29 @@ export function applyTemplate(id: TemplateId, dark: boolean): void {
         '--button-radius': template.buttonRadius,
         '--ratio': template.ratio,
         '--display-weight': String(template.displayWeight),
-        '--display-font': template.display === 'serif' ? 'var(--font-serif)' : 'var(--font-sans)',
+        '--display-font': font(template.display).stack,
+        // The condensed face is Noto Sans Georgian, narrowed (its width axis goes down to 62.5%).
+        '--display-stretch': font(template.display).stretch,
+        '--display-transform': template.displayCase === 'upper' ? 'uppercase' : 'none',
+        '--display-tracking': TRACKING[template.displayTracking ?? 'normal'],
+        '--body-font': font(template.bodyFont).stack,
+        '--text-scale': TEXT_SCALE[template.textSize ?? 'normal'],
     };
+}
 
-    for (const [name, value] of Object.entries(vars)) {
+/**
+ * Puts a template's look on the page. On a published site the server already wrote the same values into <head>; this
+ * matters when the owner's preview changes the look, or the buyer's system switches between light and dark.
+ */
+export function applyTemplate(template: Template, dark: boolean): void {
+    const root = document.documentElement;
+
+    for (const [name, value] of Object.entries(templateVariables(template, dark))) {
         root.style.setProperty(name, value);
     }
 
     root.dataset.template = template.id;
     root.dataset.theme = dark ? 'dark' : 'light';
     root.style.colorScheme = dark ? 'dark' : 'light';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', palette.bg);
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute('content', (dark ? template.dark : template.light).bg));
 }

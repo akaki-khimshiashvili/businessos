@@ -1,5 +1,5 @@
 import { InfiniteScroll, Link, router } from "@inertiajs/react";
-import { Boxes, ChevronRight, FileSpreadsheet, Package, PackageMinus, PackageX, Plus, SearchX, type LucideIcon } from "lucide-react";
+import { Boxes, ChevronRight, FileSpreadsheet, Package, PackageMinus, PackageX, Plus, SearchX, Tags, type LucideIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { SearchField } from "@/Components/SearchField";
@@ -17,6 +17,7 @@ export interface ProductListItem {
     id: number;
     name: string;
     sku: string | null;
+    category: string | null;
     sellPrice: number;
     costPrice: number | null;
     stock: number;
@@ -40,6 +41,9 @@ interface Props {
     lowThreshold: number;
     canImport: boolean;
     hasAnyProducts: boolean;
+    /** Whether any product has a category (none yet: the page offers to make them). */
+    hasCategories: boolean;
+    canManageCategories: boolean;
 }
 
 
@@ -48,7 +52,7 @@ interface Props {
 /** Columns of the wide-screen rows: product · sizes · price · stock · arrow. */
 const COLUMNS = "md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_7.5rem_6.5rem_1.25rem] md:gap-4";
 
-export default function ProductsIndex({ products, filters, counts, total, lowThreshold, canImport, hasAnyProducts }: Props) {
+export default function ProductsIndex({ products, filters, counts, total, lowThreshold, canImport, hasAnyProducts, hasCategories, canManageCategories }: Props) {
     const t = useT();
     const catalog = useCatalog();
 
@@ -71,6 +75,11 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
 
     const actions = (
         <>
+            {canManageCategories && hasAnyProducts && (
+                <LinkButton href={route("products.categories.index")} variant="secondary" size="sm" icon={<Tags className="size-4" />}>
+                    <span className="max-sm:sr-only">{t("Categories")}</span>
+                </LinkButton>
+            )}
             {canImport && (
                 <LinkButton href={route("products.import.create")} variant="secondary" size="sm" icon={<FileSpreadsheet className="size-4" />}>
                     <span className="max-sm:sr-only">{t("Import")}</span>
@@ -136,6 +145,23 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
                 />
             </div>
 
+
+            {canManageCategories && !hasCategories && (
+                <div className="mb-6 flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                    <span className="flex min-w-0 items-start gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                            <Tags className="size-5" />
+                        </span>
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                            <span className="text-callout font-semibold text-fg">{t("Sort products into categories")}</span>
+                            <span className="text-footnote text-pretty text-fg-3">{t("Your website groups products by category, so buyers find things faster.")}</span>
+                        </span>
+                    </span>
+                    <LinkButton href={route("products.categories.index")} size="sm" icon={<Plus className="size-4" strokeWidth={2.5} />}>
+                        {t("Make categories")}
+                    </LinkButton>
+                </div>
+            )}
 
             <SearchField value={filters.q} onSearch={(q) => visit({ q })} placeholder={t("Search by name or SKU")} className="mb-4 lg:max-w-md" />
 
@@ -244,7 +270,7 @@ function ProductRow({ product, showsCost, lowThreshold }: { product: ProductList
                             <span className="text-callout font-semibold text-pretty text-fg">{product.name}</span>
                             {!product.isActive && <Badge>{t("Hidden")}</Badge>}
                         </span>
-                        <span className="text-footnote text-fg-3">{product.sku ?? t("No SKU")}</span>
+                        <span className="truncate text-footnote text-fg-3">{[product.category, product.sku ?? t("No SKU")].filter(Boolean).join(" · ")}</span>
                     </span>
                     {/* Phones: price and total on the right of the name. */}
                     <span className="flex shrink-0 flex-col items-end gap-1 md:hidden">

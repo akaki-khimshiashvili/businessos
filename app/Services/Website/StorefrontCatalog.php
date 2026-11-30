@@ -66,14 +66,8 @@ class StorefrontCatalog
             ->filter(fn (array $product): bool => $preview || $website->showsSoldOut() || $product['available'])
             ->values();
 
-        // Shelves in the order a buyer of this kind of shop expects (Dresses before Accessories); the owner's own after, biggest first.
-        $order = array_flip(array_map(fn (string $key): string => mb_strtolower(__($key, [], config('app.locale'))), $this->categories->suggestions($shop->type())));
-        $categories = $products->pluck('category')->filter()->countBy()
-            ->map(fn (int $count, string $name): array => ['name' => $name, 'count' => $count])
-            ->sortBy([
-                fn (array $a, array $b): int => ($order[mb_strtolower($a['name'])] ?? PHP_INT_MAX) <=> ($order[mb_strtolower($b['name'])] ?? PHP_INT_MAX),
-                fn (array $a, array $b): int => $b['count'] <=> $a['count'],
-            ])->values()->all();
+        // Shelves in the owner's order, then the order a buyer of this kind of shop expects; the rest biggest first.
+        $categories = $this->categories->arrange($shop, $products->pluck('category')->filter()->countBy()->all());
 
         $deliveryFee = isset($shop->settings['delivery_fee']) ? (int) $shop->settings['delivery_fee'] : null;
 
@@ -85,13 +79,18 @@ class StorefrontCatalog
                 'city' => $shop->city,
                 'type' => $shop->type()->value,
                 'deliveryFee' => $deliveryFee,
+                // How buyers may pay, as the owner set it in Settings, with the platform's own names for each in both languages.
                 'paymentMethods' => array_map(fn (PaymentType $type): string => $type->value, $shop->paymentMethods()),
+                'paymentLabels' => collect($shop->paymentMethods())->mapWithKeys(fn (PaymentType $type): array => [
+                    $type->value => ['ka' => __($type->label(), [], 'ka'), 'en' => __($type->label(), [], 'en')],
+                ])->all(),
                 'acceptsReturns' => $shop->acceptsReturns(),
                 'returnPolicy' => $shop->returnPolicy(),
                 'options' => [$firstOption, $secondOption],
                 'showSoldOut' => $website->showsSoldOut(),
             ],
             'template' => $website->template->value,
+            'look' => $website->look() ?: null,
             'contacts' => $this->contacts($website, $shop),
             'categories' => $categories,
             'products' => $products->all(),
@@ -115,11 +114,7 @@ class StorefrontCatalog
             'price' => $sale['price'] ?? $product->sell_price,
             'regularPrice' => $sale !== null ? $product->sell_price : null,
             'sale' => $sale['promotion']->name ?? null,
-            'image' => $product->image_path === null ? null : ($preview ? ProductService::imageUrl($product) : URL::route('storefront.image', [
-                'subdomain' => $website->subdomain,
-                'product' => $product->id,
-                'v' => substr(md5($product->image_path), 0, 8),
-            ])),
+            ...$this->photo($website, $product, $preview),
             'sizes' => $product->variants->pluck('size')->filter()->unique()->values()->all(),
             'colors' => $product->variants->pluck('color')->filter()->unique()->values()->all(),
             'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
@@ -130,6 +125,35 @@ class StorefrontCatalog
             'available' => $stock > 0,
             'fewLeft' => $stock > 0 && $stock <= $lowThreshold,
             'addedAt' => $product->created_at->toIso8601String(),
+        ];
+    }
+
+    /**
+     * The product's photo: a large one (product page, link previews) and the sizes cards pick from by screen width.
+     * The owner's preview shows the uploaded photo through its signed link (the public ones work once published).
+     *
+     * @return array{image: string|null, srcset: string|null}
+     */
+    private function photo(ShopWebsite $website, Product $product, bool $preview): array
+    {
+        if ($product->image_path === null) {
+            return ['image' => null, 'srcset' => null];
+        }
+
+        if ($preview) {
+            return ['image' => ProductService::imageUrl($product), 'srcset' => null];
+        }
+
+        $url = fn (int $width): string => URL::route('storefront.image', [
+            'subdomain' => $website->subdomain,
+            'product' => $product->id,
+            'v' => substr(md5($product->image_path), 0, 8),
+            'w' => $width,
+        ]);
+
+        return [
+            'image' => $url(1200),
+            'srcset' => implode(', ', array_map(fn (int $width): string => $url($width).' '.$width.'w', ProductPhotos::WIDTHS)),
         ];
     }
 

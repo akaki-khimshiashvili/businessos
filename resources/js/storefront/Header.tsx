@@ -1,0 +1,312 @@
+import { ChevronDown, ChevronRight, Heart, Menu, Search as SearchIcon, ShoppingBag } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { type Lang, useT } from './i18n';
+import { Link, type Router } from './router';
+import { bag, saved, useStore } from './store';
+import type { Catalog, Channel, Product } from './types';
+import { ChannelIcon, ProductPhoto, Sheet } from './ui';
+
+const CHANNELS: Channel[] = ['instagram', 'messenger', 'whatsapp'];
+
+/** The links every shop has (and the ones it has something for): all, new, bestsellers, sale. */
+function shopLinks(catalog: Catalog, t: (key: string) => string): { label: string; to: string; count?: number; sale?: boolean }[] {
+    const onSale = catalog.products.filter((product) => product.regularPrice !== null).length;
+    const hasBestsellers = catalog.products.some((product) => product.rank !== null);
+
+    return [
+        { label: t('All products'), to: 'shop', count: catalog.products.length },
+        { label: t('New in'), to: 'shop?sort=new' },
+        ...(hasBestsellers ? [{ label: t('Bestsellers'), to: 'shop' }] : []),
+        ...(onSale > 0 ? [{ label: t('On sale'), to: 'shop?sale=1', count: onSale, sale: true }] : []),
+    ];
+}
+
+/**
+ * The top bar. On a computer: Products (a panel with every category opens on hover, like big fashion stores), New in
+ * and Sale, then search, saved, bag and language. On phones: a menu button opens the same in a drawer from the left.
+ */
+export function Header({ catalog, router, lang, onLang }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void }) {
+    const t = useT();
+    const lines = useStore(bag);
+    const savedIds = useStore(saved);
+    const count = lines.reduce((sum, line) => sum + line.qty, 0);
+    const scrolled = useScrolled();
+    const [panel, setPanel] = useState(false);
+    const openTimer = useRef<number | undefined>(undefined);
+    const closeTimer = useRef<number | undefined>(undefined);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const hasSale = catalog.products.some((product) => product.regularPrice !== null);
+
+    // Hover intent: a pointer crossing the bar on its way somewhere else does not flash the panel open.
+    const openSoon = () => {
+        window.clearTimeout(closeTimer.current);
+        openTimer.current = window.setTimeout(() => setPanel(true), 110);
+    };
+    const closeSoon = () => {
+        window.clearTimeout(openTimer.current);
+        closeTimer.current = window.setTimeout(() => setPanel(false), 160);
+    };
+
+    // Any navigation (a link in it was followed, Back) closes it.
+    useEffect(() => setPanel(false), [router.path, router.search]);
+
+    useEffect(() => {
+        if (!panel) {
+            return;
+        }
+
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setPanel(false);
+                trigger.current?.focus();
+            }
+        };
+        document.addEventListener('keydown', onKey);
+
+        return () => document.removeEventListener('keydown', onKey);
+    }, [panel]);
+
+    useEffect(
+        () => () => {
+            window.clearTimeout(openTimer.current);
+            window.clearTimeout(closeTimer.current);
+        },
+        [],
+    );
+
+    return (
+        <>
+            <header
+                className="header sticky top-0 z-40 bg-bg/85 backdrop-blur-xl backdrop-saturate-150"
+                data-scrolled={scrolled || panel || undefined}
+                onMouseLeave={closeSoon}
+                onBlur={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setPanel(false)}
+            >
+                <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-4 sm:px-6 lg:gap-2 lg:px-8">
+                    <IconButton label={t('Menu')} onClick={() => router.nav.open('menu')} className="-ml-2 lg:hidden">
+                        <Menu className="size-5" />
+                    </IconButton>
+                    <Link nav={router.nav} to="" className="press focus-ring display min-w-0 truncate rounded text-xl sm:text-2xl">
+                        {catalog.shop.name}
+                    </Link>
+
+                    <nav className="ml-8 hidden h-16 items-stretch lg:flex" aria-label={t('Shop')}>
+                        <button
+                            ref={trigger}
+                            type="button"
+                            onMouseEnter={openSoon}
+                            onClick={() => setPanel((open) => !open)}
+                            aria-expanded={panel}
+                            aria-controls="shop-panel"
+                            className="nav-item focus-ring flex items-center gap-1 px-3.5 text-[0.95rem] font-semibold"
+                            data-active={panel || router.path === 'shop' || undefined}
+                        >
+                            {t('Products')}
+                            <ChevronDown className={`size-4 transition-transform duration-200 ${panel ? 'rotate-180' : ''}`} aria-hidden="true" />
+                        </button>
+                        {/* New in, bestsellers and the categories are all in the Products panel; only Sale stands out on its own. */}
+                        {hasSale && (
+                            <Link nav={router.nav} to="shop?sale=1" className="nav-item focus-ring flex items-center px-3.5 text-[0.95rem] font-semibold text-sale">
+                                <span onMouseEnter={closeSoon}>{t('On sale')}</span>
+                            </Link>
+                        )}
+                    </nav>
+
+                    <div className="ml-auto flex shrink-0 items-center">
+                        <IconButton label={t('Search')} onClick={() => router.nav.open('search')}>
+                            <SearchIcon className="size-5" />
+                        </IconButton>
+                        <Link nav={router.nav} to="saved" label={savedIds.length > 0 ? `${t('Saved')} (${savedIds.length})` : t('Saved')} className="press focus-ring relative flex size-10 items-center justify-center rounded-full text-ink hover:bg-tint">
+                            <Heart className="size-5" />
+                            {savedIds.length > 0 && <span className="absolute top-2 right-2 size-2 rounded-full bg-sale ring-2 ring-bg" aria-hidden="true" />}
+                        </Link>
+                        <IconButton label={count > 0 ? t('Bag (:count)', { count }) : t('Bag')} onClick={() => router.nav.open('bag')}>
+                            <ShoppingBag className="size-5" />
+                            {count > 0 && (
+                                <span key={count} className="bump absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[0.7rem] font-semibold text-accent-ink tabular-nums" aria-hidden="true">
+                                    {count > 99 ? '99+' : count}
+                                </span>
+                            )}
+                        </IconButton>
+                        <button
+                            type="button"
+                            onClick={() => onLang(lang === 'ka' ? 'en' : 'ka')}
+                            className="press focus-ring ml-0.5 hidden h-10 w-12 rounded-full text-sm font-semibold text-muted hover:bg-tint hover:text-ink sm:block"
+                            aria-label={t('Language')}
+                        >
+                            {lang === 'ka' ? 'EN' : 'ქარ'}
+                        </button>
+                    </div>
+                </div>
+
+                <ShopPanel catalog={catalog} router={router} open={panel} onEnter={() => window.clearTimeout(closeTimer.current)} />
+            </header>
+
+            {/* The page dims under the open panel; moving onto it closes the panel. */}
+            <div className="mega-scrim fixed inset-0 top-16 z-30 hidden bg-black/25 lg:block" data-open={panel} onMouseEnter={closeSoon} onClick={() => setPanel(false)} aria-hidden="true" />
+
+            <MobileMenu catalog={catalog} router={router} lang={lang} onLang={onLang} />
+        </>
+    );
+}
+
+/** The panel under Products: the shop's own links, every category in columns, and something new with its photo. */
+function ShopPanel({ catalog, router, open, onEnter }: { catalog: Catalog; router: Router; open: boolean; onEnter: () => void }) {
+    const t = useT();
+    const featured = useMemo(() => newestWithPhoto(catalog.products), [catalog.products]);
+
+    return (
+        <div id="shop-panel" className="mega-panel absolute inset-x-0 top-full hidden border-b border-line bg-surface shadow-[0_24px_48px_-24px_rgb(0_0_0/0.25)] lg:block" data-open={open} inert={!open} onMouseEnter={onEnter}>
+            <div className="mx-auto grid max-w-7xl grid-cols-[12rem_minmax(0,1fr)_16rem] gap-10 px-8 pt-8 pb-10">
+                <div>
+                    <PanelHeading>{t('Shop')}</PanelHeading>
+                    <ul className="flex flex-col gap-1">
+                        {shopLinks(catalog, t).map((link) => (
+                            <li key={link.to + link.label}>
+                                <Link nav={router.nav} to={link.to} className={`focus-ring flex items-baseline gap-2 rounded py-1 text-[1.05rem] font-semibold hover:underline ${link.sale ? 'text-sale' : ''}`}>
+                                    {link.label}
+                                    {link.count !== undefined && <span className="text-xs font-normal text-muted tabular-nums">{link.count}</span>}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+
+                <div className="min-w-0">
+                    <PanelHeading>{t('Categories')}</PanelHeading>
+                    {catalog.categories.length > 0 ? (
+                        <ul className={`gap-x-8 ${catalog.categories.length > 12 ? 'columns-3' : catalog.categories.length > 5 ? 'columns-2' : ''}`}>
+                            {catalog.categories.map((category) => (
+                                <li key={category.name} className="break-inside-avoid">
+                                    <Link nav={router.nav} to={`shop?c=${encodeURIComponent(category.name)}`} className="focus-ring group flex items-baseline gap-2 rounded py-1.5 text-[0.95rem] text-muted hover:text-ink">
+                                        <span className="wrap-any group-hover:underline">{category.name}</span>
+                                        <span className="shrink-0 text-xs tabular-nums opacity-70">{category.count}</span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-sm text-muted">{t('All products')}</p>
+                    )}
+                </div>
+
+                {featured && (
+                    <Link nav={router.nav} to={`p/${featured.slug}`} className="focus-ring group block rounded-theme">
+                        <span className="rounded-theme block aspect-[4/3] overflow-hidden bg-tint">
+                            <ProductPhoto product={featured} sizes="256px" />
+                        </span>
+                        <span className="mt-3 block text-xs font-semibold tracking-wide text-muted uppercase">{t('New in')}</span>
+                        <span className="mt-0.5 block truncate text-[0.95rem] font-semibold group-hover:underline">{featured.name}</span>
+                    </Link>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/** Phones and tablets: everything the top bar holds, in a drawer from the left. */
+function MobileMenu({ catalog, router, lang, onLang }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void }) {
+    const t = useT();
+    const savedIds = useStore(saved);
+    const channels = CHANNELS.filter((channel) => catalog.contacts[channel]);
+
+    return (
+        <Sheet open={router.overlay === 'menu'} onClose={() => router.nav.close()} title={catalog.shop.name} placement="left">
+            <div className="flex flex-col gap-8 px-5 py-5">
+                <ul className="flex flex-col">
+                    {shopLinks(catalog, t).map((link) => (
+                        <li key={link.to + link.label}>
+                            <Link nav={router.nav} to={link.to} className={`press focus-ring flex min-h-12 items-center justify-between gap-3 rounded-lg text-xl font-semibold ${link.sale ? 'text-sale' : ''}`}>
+                                <span>{link.label}</span>
+                                {link.count !== undefined && <span className="text-sm font-normal text-muted tabular-nums">{link.count}</span>}
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+
+                {catalog.categories.length > 0 && (
+                    <div>
+                        <PanelHeading>{t('Categories')}</PanelHeading>
+                        <ul className="-mx-2 flex flex-col">
+                            {catalog.categories.map((category) => (
+                                <li key={category.name}>
+                                    <Link nav={router.nav} to={`shop?c=${encodeURIComponent(category.name)}`} className="press focus-ring flex min-h-12 items-center gap-3 rounded-lg px-2 text-[1.02rem] hover:bg-tint">
+                                        <span className="wrap-any min-w-0 flex-1">{category.name}</span>
+                                        <span className="shrink-0 text-sm text-muted tabular-nums">{category.count}</span>
+                                        <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+
+                <div className="flex flex-col gap-4 border-t border-line pt-6">
+                    <Link nav={router.nav} to="saved" className="press focus-ring flex min-h-11 items-center gap-3 rounded-lg font-medium">
+                        <Heart className="size-5" />
+                        {t('Saved')}
+                        {savedIds.length > 0 && <span className="text-sm text-muted tabular-nums">{savedIds.length}</span>}
+                    </Link>
+                    {channels.map((channel) => (
+                        <a key={channel} href={catalog.contacts[channel]!.url} target="_blank" rel="noopener" className="press focus-ring flex min-h-11 items-center gap-3 rounded-lg text-muted hover:text-ink">
+                            <ChannelIcon channel={channel} />
+                            <span className="truncate">{catalog.contacts[channel]!.name}</span>
+                        </a>
+                    ))}
+                    <div className="flex gap-1" role="group" aria-label={t('Language')}>
+                        {(['ka', 'en'] as Lang[]).map((option) => (
+                            <button
+                                key={option}
+                                type="button"
+                                onClick={() => onLang(option)}
+                                aria-pressed={lang === option}
+                                className={`press focus-ring rounded-button h-10 px-4 text-sm font-medium ${lang === option ? 'bg-ink text-bg' : 'text-muted hover:bg-tint hover:text-ink'}`}
+                            >
+                                {option === 'ka' ? 'ქართული' : 'English'}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        </Sheet>
+    );
+}
+
+function PanelHeading({ children }: { children: ReactNode }) {
+    return <p className="mb-3 text-xs font-semibold tracking-wide text-muted uppercase">{children}</p>;
+}
+
+function IconButton({ label, onClick, children, className = '' }: { label: string; onClick: () => void; children: ReactNode; className?: string }) {
+    return (
+        <button type="button" onClick={onClick} aria-label={label} className={`press focus-ring relative flex size-10 shrink-0 items-center justify-center rounded-full text-ink hover:bg-tint ${className}`}>
+            {children}
+        </button>
+    );
+}
+
+function newestWithPhoto(products: Product[]): Product | undefined {
+    return [...products].filter((product) => product.image && product.available).sort((a, b) => b.addedAt.localeCompare(a.addedAt))[0];
+}
+
+/** Whether the page is scrolled at all (the header then shows its edge over the content under it). */
+function useScrolled(): boolean {
+    const [scrolled, setScrolled] = useState(false);
+
+    useEffect(() => {
+        let frame = 0;
+        const onScroll = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => setScrolled(window.scrollY > 4));
+        };
+
+        onScroll();
+        window.addEventListener('scroll', onScroll, { passive: true });
+
+        return () => {
+            cancelAnimationFrame(frame);
+            window.removeEventListener('scroll', onScroll);
+        };
+    }, []);
+
+    return scrolled;
+}

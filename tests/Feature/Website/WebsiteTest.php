@@ -192,3 +192,20 @@ it('shows the preview to the team, framed only by the app itself', function () {
 
     $this->actingAs($owner)->get('/website/preview')->assertOk()->assertHeader('X-Frame-Options', 'SAMEORIGIN')->assertSee('store-data', false);
 });
+
+it('keeps the owner’s style on top of the template, and only values the website knows', function () {
+    [$owner, $shop] = ownerWithShop();
+    $website = ShopWebsite::factory()->live()->create(['shop_id' => $shop->id, 'settings' => ['tagline' => 'Hi', 'follow_name' => false]]);
+
+    $this->actingAs($owner)->put('/website', [
+        'template' => 'atelier',
+        'look' => ['accent' => '#2463EB', 'titleFont' => 'sans', 'titleWeight' => 700, 'corners' => 'round', 'photo' => '1 / 1', 'columns' => 3, 'theme' => 'dark', 'hero' => null],
+    ])->assertSessionHasNoErrors();
+
+    expect($website->refresh()->look())->toBe(['accent' => '#2463eb', 'titleFont' => 'sans', 'titleWeight' => 700, 'corners' => 'round', 'photo' => '1 / 1', 'columns' => 3, 'theme' => 'dark'])
+        ->and($website->followsShopName())->toBeFalse();
+    $this->getJson("/storefront/{$website->subdomain}/catalog.json")->assertJsonPath('look.accent', '#2463eb');
+
+    $this->actingAs($owner)->put('/website', ['template' => 'atelier', 'look' => ['accent' => 'red', 'corners' => 'wavy']])
+        ->assertSessionHasErrors(['look.accent', 'look.corners']);
+});

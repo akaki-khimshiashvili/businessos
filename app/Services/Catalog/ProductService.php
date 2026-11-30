@@ -4,6 +4,7 @@ namespace App\Services\Catalog;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Website\ProductPhotos;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -52,11 +53,18 @@ class ProductService
 
         if ($oldImage !== null && $oldImage !== $product->image_path) {
             Storage::disk(config('filesystems.default'))->delete($oldImage);
+            app(ProductPhotos::class)->forget($oldImage);
         }
 
         // A new or removed photo: refresh its fingerprint, so buyers' photos of it can be recognised.
         if ($oldImage !== $product->image_path) {
             $this->photos->remember($product);
+
+            // The website's sizes of the new photo, made after the answer is sent: the first buyer gets them at once.
+            if ($product->image_path !== null) {
+                $path = $product->image_path;
+                defer(fn () => app(ProductPhotos::class)->prepare($path));
+            }
         }
 
         $this->shopType->refresh($product->shop);
@@ -73,6 +81,7 @@ class ProductService
 
         if ($image !== null) {
             Storage::disk(config('filesystems.default'))->delete($image);
+            app(ProductPhotos::class)->forget($image);
         }
     }
 

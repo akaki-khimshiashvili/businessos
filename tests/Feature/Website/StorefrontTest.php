@@ -138,3 +138,16 @@ it('gives a new product a category from its name when none is picked, and keeps 
     expect($categories['ლინის კაბა'])->toBe(__('Dresses'))
         ->and($categories['ლინის მაისური'])->toBe('ზაფხული');
 });
+
+it('offers buyers exactly the payment methods the owner chose, named as the platform names them', function () {
+    [$shop] = boutiqueWithWebsite();
+    $shop->update(['settings' => [...$shop->settings, 'payment_methods' => ['bank_transfer', 'cod'], 'payment_details' => 'GE00TB0000000000000000']]);
+
+    $response = $this->getJson('/storefront/ninos-butiki/catalog.json');
+
+    expect($response->json('shop.paymentMethods'))->toBe(['bank_transfer', 'cod'])
+        ->and($response->json('shop.paymentLabels.cod'))->toBe(['ka' => __('Cash on delivery', [], 'ka'), 'en' => 'Cash on delivery'])
+        ->and($response->json('shop.paymentLabels.bank_transfer.en'))->toBe('Bank transfer')
+        // Bank details go to buyers in the chat, never onto the public website.
+        ->and($response->getContent())->not->toContain('GE00TB0000000000000000');
+});

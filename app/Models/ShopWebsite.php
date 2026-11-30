@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\WebsiteTemplate;
 use App\Models\Concerns\BelongsToShop;
 use App\Models\Scopes\ShopScope;
+use App\Services\Website\StorefrontBundle;
 use Database\Factories\ShopWebsiteFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int $shop_id
  * @property string $subdomain
  * @property WebsiteTemplate $template
- * @property array{tagline?: string|null, about?: string|null, show_sold_out?: bool, contacts?: array{instagram?: bool, messenger?: bool, whatsapp?: bool}}|null $settings
+ * @property array{tagline?: string|null, about?: string|null, show_sold_out?: bool, contacts?: array{instagram?: bool, messenger?: bool, whatsapp?: bool}, follow_name?: bool, look?: array<string, mixed>}|null $settings
  * @property string $status
  * @property string $host
  * @property string|null $host_site_id
@@ -47,6 +48,28 @@ class ShopWebsite extends Model
 
     /** Taken offline by the owner. */
     public const OFFLINE = 'offline';
+
+    /**
+     * What the owner may change on top of the template (Website page → Style), with the values each may take.
+     * Mirrors the Look type in resources/js/storefront/themes.ts.
+     *
+     * @var array<string, list<string|int>|null> null: checked on its own (a color, a font of fonts.json)
+     */
+    public const LOOK = [
+        'accent' => null, // any "#rrggbb"
+        'titleFont' => null, // a font of fonts.json (StorefrontBundle::fontIds)
+        'titleWeight' => [400, 500, 600, 700, 800],
+        'titleCase' => ['normal', 'upper'],
+        'titleSpacing' => ['tight', 'normal', 'wide'],
+        'bodyFont' => null, // a font of fonts.json
+        'textSize' => ['small', 'normal', 'large'],
+        'corners' => ['sharp', 'soft', 'round'],
+        'photo' => ['3 / 4', '4 / 5', '1 / 1'],
+        'cards' => ['bare', 'raised'],
+        'hero' => ['statement', 'banner', 'centered'],
+        'columns' => [3, 4],
+        'theme' => ['auto', 'light', 'dark'],
+    ];
 
     /** Names that would look official or collide with our own pages. */
     public const RESERVED = ['www', 'app', 'api', 'admin', 'mail', 'shop', 'store', 'businessos', 'netlify', 'support', 'help', 'login', 'test'];
@@ -92,6 +115,63 @@ class ShopWebsite extends Model
     public function showsSoldOut(): bool
     {
         return (bool) ($this->settings['show_sold_out'] ?? true);
+    }
+
+    /**
+     * The owner's touches on top of the template: only the ones set, and only valid values (anything else follows the
+     * template).
+     *
+     * @return array{accent?: string, titleFont?: string, titleWeight?: int, titleCase?: string, titleSpacing?: string, bodyFont?: string, textSize?: string, corners?: string, photo?: string, cards?: string, hero?: string, columns?: int, theme?: string}
+     */
+    public function look(): array
+    {
+        return self::cleanLook($this->settings['look'] ?? []);
+    }
+
+    /**
+     * @return array<string, string|int>
+     */
+    public static function cleanLook(mixed $look): array
+    {
+        $clean = [];
+
+        foreach (is_array($look) ? $look : [] as $key => $value) {
+            if (! array_key_exists($key, self::LOOK) || $value === null || $value === '') {
+                continue;
+            }
+
+            if ($key === 'accent') {
+                if (is_string($value) && preg_match('/^#[0-9a-f]{6}$/i', $value) === 1) {
+                    $clean[$key] = mb_strtolower($value);
+                }
+
+                continue;
+            }
+
+            if ($key === 'titleFont' || $key === 'bodyFont') {
+                if (is_string($value) && in_array($value, StorefrontBundle::fontIds(), true)) {
+                    $clean[$key] = $value;
+                }
+
+                continue;
+            }
+
+            $match = array_values(array_filter(self::LOOK[$key], fn (string|int $option): bool => (string) $option === (string) $value));
+
+            if ($match !== []) {
+                $clean[$key] = $match[0];
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Whether the address changes with the shop's name (on until the owner turns it off on the address page).
+     */
+    public function followsShopName(): bool
+    {
+        return (bool) ($this->settings['follow_name'] ?? true);
     }
 
     /**

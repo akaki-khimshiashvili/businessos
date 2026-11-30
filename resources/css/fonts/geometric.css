@@ -1,0 +1,3 @@
+/* Sora: already in the website stylesheet; this copy is for the owner font picker. */
+@import '@fontsource-variable/noto-sans-georgian/wdth.css';
+@font-face { font-family: 'Sora Variable'; font-style: normal; font-display: swap; font-weight: 100 800; src: url('../../fonts/sora-latin-wght.woff2') format('woff2-variations'); }
