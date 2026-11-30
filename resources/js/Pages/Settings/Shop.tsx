@@ -40,6 +40,8 @@ interface Props {
         acceptsReturns: boolean;
         /** The owner's own words on returns (time limit, condition, who pays the delivery). */
         returnPolicy: string | null;
+        /** The owner's morning summary (bell and email). */
+        morningSummary: boolean;
     };
     /** Each type's names for the two options, in the reader's language. */
     presets: Record<ShopType, [string, string]>;
@@ -81,6 +83,7 @@ export default function ShopSettings({ details, presets }: Props) {
         option_second: details.optionSecond ?? "",
         accepts_returns: details.acceptsReturns,
         return_policy: details.returnPolicy ?? "",
+        morning_summary: details.morningSummary,
     });
 
     const automatic = form.data.type === "auto";
@@ -300,6 +303,15 @@ export default function ShopSettings({ details, presets }: Props) {
                         }
                     />
                     <p className="-mt-2 px-1 text-footnote text-fg-3">{t("Optional. The assistant uses only what you write here and never promises more.")}</p>
+                </Card>
+
+                <Card title={t("Morning summary")}>
+                    <Toggle
+                        checked={form.data.morning_summary}
+                        onChange={(checked) => form.setData("morning_summary", checked)}
+                        label={t("Send me the day at a glance at 9:00")}
+                        description={t("Orders to confirm and send, chats waiting, sizes running out and payments due. In the bell and by email, to the owner.")}
+                    />
                 </Card>
 
                 <div className="flex justify-end">

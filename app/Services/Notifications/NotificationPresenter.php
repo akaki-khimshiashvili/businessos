@@ -6,6 +6,7 @@ use App\Enums\ChatIntent;
 use App\Enums\HandoffReason;
 use App\Models\Shop;
 use App\Models\User;
+use App\Notifications\MorningSummaryNotification;
 use Carbon\CarbonInterface;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
@@ -57,6 +58,12 @@ class NotificationPresenter
             'chat' => $this->chat($data),
             'handoff' => $this->handoff($data),
             'stock' => $this->stock($data),
+            'restock' => $this->restock($data),
+            'summary' => [
+                __('Your day at :shop', ['shop' => (string) ($data['shopName'] ?? '')]),
+                implode(' · ', array_slice(MorningSummaryNotification::lines($data), 0, 3)),
+                route('orders.index'),
+            ],
             'expense' => $this->expense($data),
             'assistant' => $this->assistant($data),
             'billing' => $this->billing($data),
@@ -181,6 +188,24 @@ class NotificationPresenter
             $out ? __(':product is sold out', ['product' => $product]) : __(':product is running low', ['product' => $product]),
             $details === '' ? $amount : $details.' — '.$amount,
             route('products.edit', $data['productId']),
+        ];
+    }
+
+    /**
+     * A sold-out size is back, and buyers asked for it meanwhile.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{string, string, string}
+     */
+    private function restock(array $data): array
+    {
+        $details = implode(' · ', array_filter([$data['size'] ?? null, $data['color'] ?? null]));
+        $product = (string) $data['productName'];
+
+        return [
+            __(':product is back in stock', ['product' => $details === '' ? $product : $product.' ('.$details.')']),
+            trans_choice('{1} 1 buyer asked for it. Write to them now.|[2,*] :count buyers asked for it. Write to them now.', (int) $data['waiting'], ['count' => (int) $data['waiting']]),
+            route('products.edit', $data['productId']).'#waiting',
         ];
     }
 

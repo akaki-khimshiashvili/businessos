@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\SavedReply;
+use App\Models\User;
+use App\Support\Tenancy\CurrentShop;
+
+/**
+ * Everyone who answers chats uses and writes the shop's saved replies; only the owner deletes them.
+ */
+class SavedReplyPolicy
+{
+    public function __construct(private CurrentShop $currentShop) {}
+
+    public function viewAny(User $user): bool
+    {
+        return $this->currentShop->membership() !== null;
+    }
+
+    public function create(User $user): bool
+    {
+        return $this->currentShop->membership() !== null;
+    }
+
+    public function update(User $user, SavedReply $savedReply): bool
+    {
+        return $this->currentShop->membership() !== null && $savedReply->shop_id === $this->currentShop->id();
+    }
+
+    public function delete(User $user, SavedReply $savedReply): bool
+    {
+        return $this->currentShop->isOwner() && $savedReply->shop_id === $this->currentShop->id();
+    }
+}

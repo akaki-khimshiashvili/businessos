@@ -13,6 +13,7 @@ use App\Jobs\AnswerChatAutomatically;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Customer;
+use App\Models\SavedReply;
 use App\Models\Shop;
 use App\Services\Assistant\AssistantAllowance;
 use App\Services\Channels\ChannelReplySender;
@@ -216,6 +217,11 @@ class ChatInboxController extends Controller
             'canDelete' => $request->user()?->can('delete', $conversation) ?? false,
             // "AI suggestion": available, or why not (the plan has no AI replies, or this month's AI chats are used up).
             'aiDrafts' => $this->aiDrafts($currentShop->get(), $allowance),
+            // The team's ready answers, put into the reply box with a tap.
+            'savedReplies' => [
+                'items' => SavedReply::query()->orderBy('title')->get(['id', 'title', 'body'])->toArray(),
+                'canDelete' => $currentShop->isOwner(),
+            ],
         ]);
     }
 

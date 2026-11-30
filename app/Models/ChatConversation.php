@@ -8,8 +8,10 @@ use App\Enums\HandoffReason;
 use App\Enums\OrderChannel;
 use App\Models\Concerns\BelongsToShop;
 use App\Models\Scopes\ShopScope;
+use App\Observers\ChatConversationObserver;
 use Database\Factories\ChatConversationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -63,6 +65,7 @@ use Illuminate\Support\Facades\Storage;
  * @property-read Order|null $order
  * @property-read ChannelConnection|null $channelConnection
  */
+#[ObservedBy(ChatConversationObserver::class)]
 #[Fillable([
     'shop_id', 'customer_id', 'created_by', 'channel_connection_id', 'external_thread_id', 'channel', 'status', 'handler', 'handoff_reason', 'handoff_at', 'ai_replies', 'review_cleared', 'ai_blocked_at', 'ai_blocked_by', 'ai_resumed_at', 'intent', 'tags', 'confidence',
     'analyzer', 'buyer_name', 'language', 'transcript', 'messages', 'request_from', 'request_started_at', 'last_message_at', 'last_buyer_message_at', 'pending_comment', 'extracted',

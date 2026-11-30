@@ -8,8 +8,10 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 
 /**
  * The few Graph API calls the app needs, for both providers:
@@ -24,8 +26,19 @@ use Illuminate\Support\Facades\Log;
  */
 class MetaClient
 {
-    /* Messages, plus comments under the Page's posts (read them, answer privately and publicly). */
-    private const FACEBOOK_SCOPES = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content', 'pages_manage_engagement'];
+    /* Messages, comments under the Page's posts (read them, answer privately and publicly), and publishing posts. */
+    private const FACEBOOK_SCOPES = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content', 'pages_manage_engagement', 'pages_manage_posts'];
+
+    /** The permission each account needs to publish posts from here. */
+    public const PUBLISH_PERMISSIONS = [
+        'instagram' => 'instagram_content_publish',
+        'facebook' => 'pages_manage_posts',
+    ];
+
+    /** How often, and how many times, Instagram is asked whether an uploaded photo is ready to publish. */
+    private const READY_CHECKS = 15;
+
+    private const READY_CHECK_SECONDS = 2;
 
     /** Largest photo, video, voice note or file kept from a chat. */
     public const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
@@ -453,6 +466,177 @@ class MetaClient
         $me = Http::get("{$base}/me", ['fields' => 'id', 'access_token' => $token]);
 
         return $me->successful() && $me->json('id') !== null ? (string) $me->json('id') : null;
+    }
+
+    /**
+     * The permissions the account's login granted, asked once every few minutes. Null when Meta could not say.
+     *
+     * @return list<string>|null
+     */
+    public function grantedPermissions(ChannelConnection $connection): ?array
+    {
+        $key = 'meta.permissions.'.$connection->id.'.'.substr(hash('sha256', (string) $connection->access_token), 0, 12);
+
+        /** @var list<string>|null */
+        return Cache::remember($key, now()->addMinutes(10), function () use ($connection): ?array {
+            try {
+                $debug = Http::timeout(10)->get('https://graph.facebook.com/'.$this->version().'/debug_token', [
+                    'input_token' => $connection->access_token,
+                    'access_token' => config('services.meta.app_id').'|'.config('services.meta.app_secret'),
+                ]);
+            } catch (ConnectionException) {
+                return null;
+            }
+
+            $scopes = $debug->json('data.scopes');
+
+            return $debug->successful() && is_array($scopes) ? array_values(array_map('strval', $scopes)) : null;
+        });
+    }
+
+    /**
+     * Whether posts can be published on this account: its login granted the publishing permission. Null when unknown.
+     */
+    public function canPublish(ChannelConnection $connection): ?bool
+    {
+        if ($connection->is_demo) {
+            return true;
+        }
+
+        $granted = $this->grantedPermissions($connection);
+
+        return $granted === null ? null : in_array(self::PUBLISH_PERMISSIONS[$connection->provider->value], $granted, true);
+    }
+
+    /**
+     * Publishes photos with a caption: one photo as a single post, several as a carousel (Instagram) or a multi-photo
+     * post (Facebook). Meta downloads the photos from the given public links.
+     *
+     * @param  list<string>  $imageUrls  Public JPEG links, in order
+     * @return array{id: string, permalink: string|null}
+     *
+     * @throws MetaApiException
+     */
+    public function publishPhotos(ChannelConnection $connection, array $imageUrls, string $caption): array
+    {
+        return $connection->provider === ChannelProvider::Instagram
+            ? $this->publishOnInstagram($connection, $imageUrls, $caption)
+            : $this->publishOnFacebook($connection, $imageUrls, $caption);
+    }
+
+    /**
+     * Instagram's two steps: upload the photos as a container (with one child per photo for a carousel), wait until
+     * Instagram has processed it, then publish it.
+     *
+     * @param  list<string>  $imageUrls
+     * @return array{id: string, permalink: string|null}
+     *
+     * @throws MetaApiException
+     */
+    private function publishOnInstagram(ChannelConnection $connection, array $imageUrls, string $caption): array
+    {
+        $account = $connection->external_id;
+
+        if (count($imageUrls) === 1) {
+            $container = $this->created($this->publisher($connection)->post("{$account}/media", ['image_url' => $imageUrls[0], 'caption' => $caption]), 'upload the photo');
+        } else {
+            $children = array_map(
+                fn (string $url): string => $this->created($this->publisher($connection)->post("{$account}/media", ['image_url' => $url, 'is_carousel_item' => true]), 'upload a photo of the carousel'),
+                $imageUrls,
+            );
+            array_map(fn (string $child) => $this->waitUntilReady($connection, $child), $children);
+            $container = $this->created($this->publisher($connection)->post("{$account}/media", ['media_type' => 'CAROUSEL', 'children' => implode(',', $children), 'caption' => $caption]), 'make the carousel');
+        }
+
+        $this->waitUntilReady($connection, $container);
+        $mediaId = $this->created($this->publisher($connection)->post("{$account}/media_publish", ['creation_id' => $container]), 'publish the post');
+        $permalink = $this->graph($connection)->get($mediaId, ['fields' => 'permalink'])->json('permalink');
+
+        return ['id' => $mediaId, 'permalink' => is_string($permalink) ? $permalink : null];
+    }
+
+    /**
+     * Instagram processes an uploaded photo before it can be published: asks until it is ready (or failed).
+     *
+     * @throws MetaApiException
+     */
+    private function waitUntilReady(ChannelConnection $connection, string $containerId): void
+    {
+        for ($check = 0; $check < self::READY_CHECKS; $check++) {
+            $response = $this->graph($connection)->get($containerId, ['fields' => 'status_code,status']);
+            $status = $response->json('status_code');
+
+            if ($status === 'FINISHED' || $status === 'PUBLISHED') {
+                return;
+            }
+
+            if ($status === 'ERROR' || $status === 'EXPIRED' || $response->failed()) {
+                throw $response->failed()
+                    ? MetaApiException::fromResponse($response, 'process the photo')
+                    : new MetaApiException('Instagram could not process the photo: '.($response->json('status') ?? $status));
+            }
+
+            Sleep::for(self::READY_CHECK_SECONDS)->seconds();
+        }
+
+        throw new MetaApiException('Instagram is still processing the photo. Try again in a few minutes.');
+    }
+
+    /**
+     * A Page post: one photo straight away, or several photos uploaded unpublished and attached to one post.
+     *
+     * @param  list<string>  $imageUrls
+     * @return array{id: string, permalink: string|null}
+     *
+     * @throws MetaApiException
+     */
+    private function publishOnFacebook(ChannelConnection $connection, array $imageUrls, string $caption): array
+    {
+        $page = $connection->external_id;
+
+        if (count($imageUrls) === 1) {
+            $response = $this->publisher($connection)->post("{$page}/photos", ['url' => $imageUrls[0], 'message' => $caption, 'published' => true]);
+
+            if ($response->failed() || ! is_string($response->json('post_id') ?? $response->json('id'))) {
+                throw MetaApiException::fromResponse($response, 'publish the post');
+            }
+
+            $postId = (string) ($response->json('post_id') ?? $response->json('id'));
+        } else {
+            $photos = array_map(
+                fn (string $url): array => ['media_fbid' => $this->created($this->publisher($connection)->post("{$page}/photos", ['url' => $url, 'published' => false]), 'upload a photo')],
+                $imageUrls,
+            );
+            $postId = $this->created($this->publisher($connection)->post("{$page}/feed", ['message' => $caption, 'attached_media' => $photos]), 'publish the post');
+        }
+
+        $permalink = $this->graph($connection)->get($postId, ['fields' => 'permalink_url'])->json('permalink_url');
+
+        return ['id' => $postId, 'permalink' => is_string($permalink) ? $permalink : null];
+    }
+
+    /**
+     * The id Meta answered with, or why it refused.
+     *
+     * @throws MetaApiException
+     */
+    private function created(Response $response, string $action): string
+    {
+        $id = $response->json('id');
+
+        if ($response->failed() || ! is_string($id) || $id === '') {
+            throw MetaApiException::fromResponse($response, $action);
+        }
+
+        return $id;
+    }
+
+    /**
+     * Publishing waits for Meta to download the photos, so it gets more time than other calls.
+     */
+    private function publisher(ChannelConnection $connection): PendingRequest
+    {
+        return $this->graph($connection)->timeout(90);
     }
 
     private function graph(ChannelConnection $connection): PendingRequest

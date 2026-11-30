@@ -63,6 +63,8 @@ class UpdateShopRequest extends FormRequest
             /* Whether buyers can return or exchange items, and the shop's conditions: the AI assistant answers with these. Left out by older forms (then unchanged). */
             'accepts_returns' => ['sometimes', 'boolean'],
             'return_policy' => ['nullable', 'string', 'max:600'],
+            /* The owner's morning summary (bell and email). Left out by older forms (then unchanged). */
+            'morning_summary' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -90,7 +92,7 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{payment_details: string|null, delivery_fee: int|null, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null}
+     * @return array{payment_details: string|null, delivery_fee: int|null, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool}
      */
     public function settings(): array
     {
@@ -122,6 +124,7 @@ class UpdateShopRequest extends FormRequest
                 'accepts_returns' => $this->boolean('accepts_returns'),
                 'return_policy' => $blankToNull($this->validated('return_policy')),
             ] : []),
+            ...($this->has('morning_summary') ? ['morning_summary' => $this->boolean('morning_summary')] : []),
         ];
     }
 }

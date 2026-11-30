@@ -28,11 +28,15 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderStatusController;
 use App\Http\Controllers\PlanController;
+use App\Http\Controllers\PostController;
+use App\Http\Controllers\PostMediaController;
 use App\Http\Controllers\PreferencesController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImportController;
 use App\Http\Controllers\PromotionController;
+use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\ShopSettingsController;
+use App\Http\Controllers\StockRequestController;
 use App\Http\Controllers\SupportRequestController;
 use App\Http\Controllers\TeamController;
 use App\Http\Middleware\UseConsoleLocale;
@@ -109,6 +113,12 @@ Route::prefix('admin')->name('admin.')->middleware(UseConsoleLocale::class)->gro
 });
 
 /*
+ * A post's photo for Instagram and Facebook to download when publishing (and for thumbnails): signed, short-lived,
+ * no sign-in (Meta's servers fetch it).
+ */
+Route::get('/post-media/{post}/{index}', [PostMediaController::class, 'show'])->whereNumber(['post', 'index'])->middleware('signed:relative')->name('posts.media');
+
+/*
 |--------------------------------------------------------------------------
 | Signed in
 |--------------------------------------------------------------------------
@@ -153,6 +163,9 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/inbox/{conversation}/block', [ChatInboxController::class, 'block'])->name('inbox.block');
             Route::delete('/inbox/{conversation}/block', [ChatInboxController::class, 'unblock'])->name('inbox.unblock');
             Route::delete('/inbox/{conversation}', [ChatInboxController::class, 'destroy'])->name('inbox.destroy');
+            Route::post('/saved-replies', [SavedReplyController::class, 'store'])->name('saved-replies.store');
+            Route::put('/saved-replies/{savedReply}', [SavedReplyController::class, 'update'])->name('saved-replies.update');
+            Route::delete('/saved-replies/{savedReply}', [SavedReplyController::class, 'destroy'])->name('saved-replies.destroy');
 
             Route::get('/products/import', [ProductImportController::class, 'create'])->name('products.import.create');
             Route::post('/products/import', [ProductImportController::class, 'store'])->middleware('throttle:10,1')->name('products.import.store');
@@ -160,6 +173,13 @@ Route::middleware('auth')->group(function (): void {
             Route::put('/products/import/{import}', [ProductImportController::class, 'update'])->middleware('throttle:10,1')->name('products.import.update');
             Route::delete('/products/import/{import}', [ProductImportController::class, 'destroy'])->name('products.import.destroy');
             Route::get('/products/{product}/image', [ProductController::class, 'image'])->middleware('signed')->name('products.image');
+            Route::get('/posts', [PostController::class, 'index'])->name('posts.index');
+            Route::get('/posts/new', [PostController::class, 'create'])->name('posts.create');
+            Route::post('/posts', [PostController::class, 'store'])->middleware('throttle:20,1')->name('posts.store');
+            Route::post('/posts/caption', [PostController::class, 'caption'])->middleware('throttle:20,1')->name('posts.caption');
+            Route::post('/posts/{post}/retry', [PostController::class, 'retry'])->middleware('throttle:20,1')->name('posts.retry');
+            Route::delete('/posts/{post}', [PostController::class, 'destroy'])->name('posts.destroy');
+            Route::delete('/stock-requests/{stockRequest}', [StockRequestController::class, 'destroy'])->name('stock-requests.destroy');
             Route::resource('products', ProductController::class)->except('show');
 
             Route::get('/sales', [PromotionController::class, 'index'])->name('sales.index');

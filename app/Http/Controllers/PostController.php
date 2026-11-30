@@ -1,0 +1,211 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\Posts\StorePostRequest;
+use App\Jobs\PublishPost;
+use App\Models\ChannelConnection;
+use App\Models\Post;
+use App\Models\PostTarget;
+use App\Models\Product;
+use App\Services\Catalog\PostCaptionWriter;
+use App\Services\Catalog\ProductService;
+use App\Services\Channels\MetaClient;
+use App\Services\Posts\PostPhotos;
+use App\Support\Tenancy\CurrentShop;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
+
+/**
+ * Posts for the shop's Instagram account and Facebook Page: written here (with an AI caption from a product), published
+ * now or at a set time, with each account's result.
+ */
+class PostController extends Controller
+{
+    public function __construct(private CurrentShop $currentShop) {}
+
+    public function index(Request $request): Response
+    {
+        Gate::authorize('viewAny', Post::class);
+
+        $posts = Post::query()->with(['targets', 'product:id,name'])->latest()->limit(60)->get();
+
+        return Inertia::render('Posts/Index', [
+            'posts' => $posts->map(fn (Post $post): array => $this->listItem($post))->all(),
+            'canDelete' => $request->user()?->can('deleteAny', Post::class) ?? false,
+            // Nothing to post to yet: the page points to Connected accounts.
+            'hasAccounts' => ChannelConnection::query()->exists(),
+        ]);
+    }
+
+    public function create(Request $request, MetaClient $meta): Response
+    {
+        Gate::authorize('create', Post::class);
+
+        $product = $request->integer('product') > 0 ? Product::query()->find($request->integer('product')) : null;
+
+        return Inertia::render('Posts/Create', [
+            'accounts' => ChannelConnection::query()->orderBy('provider')->get()->map(fn (ChannelConnection $connection): array => [
+                'id' => $connection->id,
+                'provider' => $connection->provider->value,
+                'name' => $connection->provider->value === 'instagram' && $connection->username ? '@'.$connection->username : $connection->name,
+                'isDemo' => $connection->is_demo,
+                'active' => $connection->isActive(),
+                // true / false from the login's permissions; null when Meta could not say (publishing will tell).
+                'canPublish' => $connection->isActive() ? $meta->canPublish($connection) : false,
+            ])->all(),
+            'products' => Product::query()->where('is_active', true)->orderBy('name')->limit(500)->get(['id', 'name', 'image_path'])->map(fn (Product $item): array => [
+                'id' => $item->id,
+                'name' => $item->name,
+                'imageUrl' => ProductService::imageUrl($item),
+            ])->all(),
+            'product' => $product !== null ? ['id' => $product->id, 'name' => $product->name, 'imageUrl' => ProductService::imageUrl($product)] : null,
+            'limits' => ['photos' => Post::MAX_PHOTOS, 'caption' => Post::MAX_CAPTION],
+        ]);
+    }
+
+    public function store(StorePostRequest $request, PostPhotos $photos): RedirectResponse
+    {
+        $product = $request->product();
+        $accounts = $request->accounts();
+
+        try {
+            $media = $request->boolean('use_product_photo') && $product !== null ? array_filter([$photos->fromProduct($product)]) : [];
+
+            foreach ($request->file('photos', []) as $file) {
+                $media[] = $photos->fromUpload($file, $this->currentShop->id());
+            }
+        } catch (RuntimeException $exception) {
+            return back()->withErrors(['photos' => __('One of the files is not a photo that can be posted.')]);
+        }
+
+        $media = array_slice($media, 0, Post::MAX_PHOTOS);
+
+        if ($media === []) {
+            return back()->withErrors(['photos' => __('Add at least one photo: Instagram does not take posts without one.')]);
+        }
+
+        $scheduledAt = $request->scheduledAt();
+
+        $post = DB::transaction(function () use ($request, $product, $accounts, $media, $scheduledAt): Post {
+            $post = Post::create([
+                'product_id' => $product?->id,
+                'created_by' => $request->user()?->id,
+                'caption' => trim((string) $request->validated('caption')),
+                'media' => $media,
+                'status' => $scheduledAt !== null ? Post::SCHEDULED : Post::PUBLISHING,
+                'scheduled_at' => $scheduledAt,
+            ]);
+
+            foreach ($accounts as $connection) {
+                $post->targets()->create([
+                    'channel_connection_id' => $connection->id,
+                    'provider' => $connection->provider,
+                    'account_name' => $connection->provider->value === 'instagram' && $connection->username ? '@'.$connection->username : $connection->name,
+                    'status' => PostTarget::PENDING,
+                ]);
+            }
+
+            return $post;
+        });
+
+        if ($scheduledAt === null) {
+            PublishPost::dispatch($post->id);
+            Inertia::flash('success', __('Publishing… It takes a few seconds.'));
+        } else {
+            Inertia::flash('success', __('Scheduled for :time.', ['time' => $scheduledAt->locale(app()->getLocale())->translatedFormat('j F, H:i')]));
+        }
+
+        return redirect()->route('posts.index');
+    }
+
+    /**
+     * Tries the accounts that failed once more (after reconnecting, or when Meta was busy).
+     */
+    public function retry(Post $post): RedirectResponse
+    {
+        Gate::authorize('create', Post::class);
+
+        $failed = $post->targets()->where('status', PostTarget::FAILED);
+
+        if (! (clone $failed)->exists()) {
+            return back();
+        }
+
+        $failed->update(['status' => PostTarget::PENDING, 'error' => null]);
+        $post->update(['status' => Post::PUBLISHING]);
+        PublishPost::dispatch($post->id);
+        Inertia::flash('success', __('Trying again…'));
+
+        return back();
+    }
+
+    /**
+     * Takes it off the list (and cancels it when it was scheduled). What is already on Instagram or Facebook stays there.
+     */
+    public function destroy(Post $post): RedirectResponse
+    {
+        Gate::authorize('delete', $post);
+
+        if ($post->status === Post::PUBLISHING) {
+            return back()->withErrors(['post' => __('It is being published right now. Try again in a minute.')]);
+        }
+
+        $wasScheduled = $post->status === Post::SCHEDULED;
+        $post->delete();
+        Inertia::flash('success', $wasScheduled ? __('The scheduled post was cancelled.') : __('Removed from the list. It stays on Instagram and Facebook.'));
+
+        return back();
+    }
+
+    /**
+     * An AI caption for a product: price, sizes in stock, delivery and how to order.
+     */
+    public function caption(Request $request, PostCaptionWriter $writer): JsonResponse
+    {
+        Gate::authorize('create', Post::class);
+
+        $data = $request->validate([
+            'product' => ['required', 'integer'],
+            'language' => ['nullable', Rule::in(['ka', 'en', 'ru'])],
+        ]);
+        $product = Product::query()->findOrFail($data['product']);
+
+        return response()->json($writer->write($product, $this->currentShop->get(), $data['language'] ?? 'ka'));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function listItem(Post $post): array
+    {
+        $when = fn (?Carbon $time): ?string => $time?->locale(app()->getLocale())->translatedFormat('j F, H:i');
+
+        return [
+            'id' => $post->id,
+            'caption' => $post->caption,
+            'status' => $post->status,
+            'photos' => array_map(fn (int $index): string => PostPhotos::signedPath($post, $index, now()->addMinutes(30)), array_keys($post->media)),
+            'product' => $post->product?->name,
+            'scheduledAt' => $when($post->scheduled_at),
+            'publishedAt' => $when($post->published_at),
+            'createdAt' => $when($post->created_at),
+            'targets' => $post->targets->map(fn (PostTarget $target): array => [
+                'id' => $target->id,
+                'provider' => $target->provider->value,
+                'account' => $target->account_name,
+                'status' => $target->status,
+                'permalink' => $target->permalink,
+                'error' => $target->error,
+            ])->all(),
+        ];
+    }
+}

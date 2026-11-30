@@ -219,6 +219,14 @@ class Shop extends Model
     }
 
     /**
+     * Whether the owner gets the morning summary (bell and email); on until they turn it off on Shop details.
+     */
+    public function wantsMorningSummary(): bool
+    {
+        return ($this->settings['morning_summary'] ?? true) !== false;
+    }
+
+    /**
      * Whether buyers can return or exchange what they bought (the owner's choice on Shop details; yes until they say no).
      */
     public function acceptsReturns(): bool

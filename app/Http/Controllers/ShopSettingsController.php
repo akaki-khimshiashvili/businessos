@@ -46,6 +46,7 @@ class ShopSettingsController extends Controller
                 'optionSecond' => $shop->settings['option_labels'][1] ?? null,
                 'acceptsReturns' => $shop->acceptsReturns(),
                 'returnPolicy' => $shop->returnPolicy(),
+                'morningSummary' => $shop->wantsMorningSummary(),
             ],
             // Each type's own names for the two options, shown as placeholders when the owner leaves them blank.
             'presets' => collect(ShopType::cases())->mapWithKeys(fn (ShopType $type): array => [

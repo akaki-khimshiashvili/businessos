@@ -34,6 +34,15 @@ Schedule::command('queue:prune-failed', ['--hours' => (int) config('businessos.l
  */
 Schedule::command('channels:poll')->everyFiveSeconds()->withoutOverlapping();
 
+/* Buyers who started an order with the AI assistant and went quiet get one friendly reminder. */
+Schedule::command('chats:nudge')->everyFifteenMinutes()->withoutOverlapping();
+
+/* Each owner's day at a glance, before the shop gets busy (app timezone: Tbilisi). */
+Schedule::command('shops:morning-summary')->dailyAt('09:00')->withoutOverlapping();
+
+/* Scheduled Instagram / Facebook posts go out on time. */
+Schedule::command('posts:publish-due')->everyMinute()->withoutOverlapping();
+
 /* Plans whose paid period ended: charge the saved card (failed ones are retried daily). */
 Schedule::command('billing:renew')->hourly()->withoutOverlapping();
 

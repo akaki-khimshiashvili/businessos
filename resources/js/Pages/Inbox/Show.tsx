@@ -1,7 +1,8 @@
 import { Link, router, useHttp, usePage } from '@inertiajs/react';
-import { Ban, Bot, Check, ChevronRight, CircleCheck, ClipboardPaste, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
+import { Ban, Bot, Check, ChevronRight, CircleCheck, ClipboardPaste, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, MessageSquareQuote, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
+import { SavedRepliesSheet, type SavedReplies } from '@/Components/inbox/SavedRepliesSheet';
 import { StatusBadge, type OrderStatus } from '@/Components/orders/shared';
 import { PageHeader } from '@/Components/PageHeader';
 import { Badge } from '@/Components/ui/Badge';
@@ -125,7 +126,7 @@ interface AiDrafts {
     reason: 'plan' | 'used_up' | null;
 }
 
-export default function InboxShow({ conversation, canDelete, aiDrafts }: { conversation: ChatDetail; canDelete: boolean; aiDrafts: AiDrafts }) {
+export default function InboxShow({ conversation, canDelete, aiDrafts, savedReplies }: { conversation: ChatDetail; canDelete: boolean; aiDrafts: AiDrafts; savedReplies: SavedReplies }) {
     const t = useT();
     const done = conversation.status === 'done';
 
@@ -167,7 +168,7 @@ export default function InboxShow({ conversation, canDelete, aiDrafts }: { conve
                 room for all three, the sale and the buyer sit side by side.
                 The side columns are display:contents below 1280px so order-* interleaves their cards around the chat. */}
             <div className="flex w-full max-w-2xl flex-col gap-4 sm:gap-5 xl:grid xl:max-w-none xl:grid-cols-[minmax(22rem,42rem)_26rem] xl:items-start xl:gap-6 min-[112.5rem]:grid-cols-[minmax(24rem,42rem)_24rem_22rem]">
-                <Thread conversation={conversation} aiDrafts={aiDrafts} done={done} onStatus={(status) => update({ status })} />
+                <Thread conversation={conversation} aiDrafts={aiDrafts} savedReplies={savedReplies} done={done} onStatus={(status) => update({ status })} />
 
                 <div className="contents xl:flex xl:flex-col xl:gap-4">
                     <AnalysisCard conversation={conversation} onMove={(intent) => update({ intent })} />
@@ -218,7 +219,7 @@ function initials(name: string | null): string {
  * happen in one straight line. On desktop it is sticky and fits on screen under the page title, reply box included;
  * long chats scroll inside it, starting at the latest message.
  */
-function Thread({ conversation, aiDrafts, done, onStatus }: { conversation: ChatDetail; aiDrafts: AiDrafts; done: boolean; onStatus: (status: 'open' | 'done') => void }) {
+function Thread({ conversation, aiDrafts, savedReplies, done, onStatus }: { conversation: ChatDetail; aiDrafts: AiDrafts; savedReplies: SavedReplies; done: boolean; onStatus: (status: 'open' | 'done') => void }) {
     const t = useT();
     const scroller = useRef<HTMLDivElement>(null);
 
@@ -275,7 +276,7 @@ function Thread({ conversation, aiDrafts, done, onStatus }: { conversation: Chat
                 ))}
             </div>
 
-            <Composer conversation={conversation} aiDrafts={aiDrafts} done={done} onStatus={onStatus} />
+            <Composer conversation={conversation} aiDrafts={aiDrafts} savedReplies={savedReplies} done={done} onStatus={onStatus} />
         </section>
     );
 }
@@ -649,7 +650,7 @@ function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMo
 }
 
 /** The reply box docked under the messages: what is still missing, the editable draft, and the actions. */
-function Composer({ conversation, aiDrafts, done, onStatus }: { conversation: ChatDetail; aiDrafts: AiDrafts; done: boolean; onStatus: (status: 'open' | 'done') => void }) {
+function Composer({ conversation, aiDrafts, savedReplies, done, onStatus }: { conversation: ChatDetail; aiDrafts: AiDrafts; savedReplies: SavedReplies; done: boolean; onStatus: (status: 'open' | 'done') => void }) {
     const t = useT();
     const catalog = useCatalog();
     const missingLabel = (field: MissingField) => (field === "size" ? catalog.first : field === "color" ? catalog.second : t(MISSING_LABELS[field]));
@@ -657,6 +658,7 @@ function Composer({ conversation, aiDrafts, done, onStatus }: { conversation: Ch
     const [copied, setCopied] = useState(false);
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
+    const [savedOpen, setSavedOpen] = useState(false);
     const reach = conversation.reach;
     const aiAnswering = conversation.handler === 'ai' && conversation.isImported && !conversation.blocked && !done;
     // Only the owner manages the plan.
@@ -756,6 +758,18 @@ function Composer({ conversation, aiDrafts, done, onStatus }: { conversation: Ch
                     </label>
                     {aiAnswering && <span className="text-footnote text-fg-3">{t('The assistant is answering this chat. Writing here takes it over.')}</span>}
                 </div>
+                <SavedRepliesSheet
+                    open={savedOpen}
+                    onOpenChange={setSavedOpen}
+                    replies={savedReplies}
+                    draft={reply}
+                    // Into an empty box as it is; after something already typed, on a new line.
+                    onPick={(text) => setReply((current) => (current.trim() === '' ? text : `${current.trimEnd()}
+${text}`))}
+                />
+                <Button size="sm" variant="secondary" onClick={() => setSavedOpen(true)} icon={<MessageSquareQuote className="size-4 text-fg-2" />} className="shrink-0">
+                    {t('Saved')}
+                </Button>
                 <Button
                     size="sm"
                     variant="secondary"

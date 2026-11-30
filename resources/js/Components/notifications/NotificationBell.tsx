@@ -7,9 +7,11 @@ import {
     CreditCard,
     LifeBuoy,
     Hand,
+    PackageCheck,
     PackageMinus,
     PackageX,
     Sparkles,
+    Sun,
     type LucideIcon,
 } from "lucide-react";
 import {
@@ -57,6 +59,16 @@ function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossTone } {
         return { icon: CreditCard, tone: "rose" };
     }
 
+    // A sold-out size is back and buyers asked for it.
+    if (item.kind === "restock") {
+        return { icon: PackageCheck, tone: "green" };
+    }
+
+    // The owner's morning summary.
+    if (item.kind === "summary") {
+        return { icon: Sun, tone: "amber" };
+    }
+
     if (item.kind === "stock") {
         return item.level === "out"
             ? { icon: PackageX, tone: "rose" }
@@ -66,9 +78,9 @@ function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossTone } {
     return { icon: CalendarClock, tone: "green" };
 }
 
-/** Handoffs from the AI assistant are chats too. */
+/** Handoffs from the AI assistant are chats too; "back in stock" is stock news. */
 function inFilter(item: NotificationItem, filter: Filter): boolean {
-    return item.kind === filter || (filter === "chat" && item.kind === "handoff");
+    return item.kind === filter || (filter === "chat" && item.kind === "handoff") || (filter === "stock" && item.kind === "restock");
 }
 
 /** "now", "5 min ago", "yesterday", in the reader's language. Re-rendered every minute while the panel is open. */

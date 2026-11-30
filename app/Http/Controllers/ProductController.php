@@ -6,6 +6,7 @@ use App\Http\Requests\Products\SaveProductRequest;
 use App\Models\Product;
 use App\Models\ProductImport;
 use App\Models\ProductVariant;
+use App\Models\StockRequest;
 use App\Services\Catalog\ProductService;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
@@ -14,6 +15,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -118,6 +120,7 @@ class ProductController extends Controller
                 'costPrice' => $showCost ? Money::toInput($product->cost_price) : null,
                 'isActive' => $product->is_active,
                 'imageUrl' => ProductService::imageUrl($product),
+                'imageDownloadUrl' => ProductService::imageUrl($product, download: true),
                 'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
                     'id' => $variant->id,
                     'size' => $variant->size ?? '',
@@ -127,6 +130,22 @@ class ProductController extends Controller
             ],
             'showCost' => $showCost,
             'canDelete' => $request->user()?->can('delete', $product) ?? false,
+            // Buyers who asked for a sold-out size of it: still waiting, or told it is back (the team writes to them).
+            'waiting' => StockRequest::query()
+                ->where('product_id', $product->id)
+                ->with(['variant', 'conversation:id,buyer_name,channel', 'customer:id,name'])
+                ->latest()
+                ->get()
+                ->map(fn (StockRequest $waiting): array => [
+                    'id' => $waiting->id,
+                    'buyer' => $waiting->customer->name ?? $waiting->conversation->buyer_name ?? __('Buyer'),
+                    'channel' => $waiting->conversation?->channel->value,
+                    'variant' => implode(' · ', array_filter([$waiting->variant?->size, $waiting->variant?->color])),
+                    'askedAt' => $waiting->created_at->locale(app()->getLocale())->diffForHumans(),
+                    'back' => $waiting->restocked_at !== null,
+                    'chatUrl' => route('inbox.show', $waiting->chat_conversation_id),
+                ])
+                ->all(),
         ]);
     }
 
@@ -159,15 +178,19 @@ class ProductController extends Controller
     /**
      * Streams the private product image. Reached only through a short-lived signed link.
      */
-    public function image(Product $product): StreamedResponse
+    public function image(Request $request, Product $product): StreamedResponse
     {
         Gate::authorize('view', $product);
 
         abort_if($product->image_path === null, 404);
 
-        return Storage::disk(config('filesystems.default'))->response($product->image_path, null, [
+        // "Download photo" (post kit) saves it as a file named after the product, to post it on Instagram or Facebook.
+        $download = $request->boolean('download');
+        $name = $download ? (Str::slug($product->name) ?: 'product').'.'.pathinfo($product->image_path, PATHINFO_EXTENSION) : null;
+
+        return Storage::disk(config('filesystems.default'))->response($product->image_path, $name, [
             'Cache-Control' => 'private, max-age=1800',
-        ]);
+        ], $download ? 'attachment' : 'inline');
     }
 
     private function canSeeCost(Request $request): bool

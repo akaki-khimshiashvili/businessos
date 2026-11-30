@@ -351,7 +351,7 @@ class ChannelMessageIngestor
         $conversation->extracted = $extracted;
 
         // Everyone who writes is kept as a customer or potential customer, with the platform; new details fill blanks only.
-        $conversation->customer_id = $this->leads->captureFromChat($conversation, $analysis->phone, $analysis->city, $analysis->address)?->id ?? $conversation->customer_id;
+        $conversation->customer_id = $this->leads->captureFromChat($conversation, $analysis->phone, $analysis->city, $analysis->address)->id ?? $conversation->customer_id;
     }
 
     /**

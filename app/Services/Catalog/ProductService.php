@@ -73,16 +73,18 @@ class ProductService
     /**
      * Short-lived signed link to the private image.
      */
-    public static function imageUrl(Product $product): ?string
+    public static function imageUrl(Product $product, bool $download = false): ?string
     {
         if ($product->image_path === null) {
             return null;
         }
 
-        return URL::temporarySignedRoute('products.image', now()->addMinutes(30), [
+        return URL::temporarySignedRoute('products.image', now()->addMinutes(30), array_filter([
             'product' => $product->id,
             'v' => substr(md5($product->image_path), 0, 8),
-        ]);
+            // Saved as a file (post kit) instead of shown.
+            'download' => $download ? 1 : null,
+        ]));
     }
 
     /**

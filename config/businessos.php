@@ -62,6 +62,10 @@ return [
            makes the team get a "keeps writing" alert. */
         'busy_buyer_every' => (int) env('ASSISTANT_BUSY_BUYER_EVERY', 10),
 
+        /* A buyer who started an order with the assistant (picked an item) and then went quiet gets one friendly reminder
+           this many hours after their last message: once per request, and only while Meta's 24-hour window is open. */
+        'nudge_after_hours' => (int) env('ASSISTANT_NUDGE_AFTER_HOURS', 3),
+
         /* ffmpeg, to look at a few frames of videos buyers send (screen recordings, shared reels). Without it videos are only kept. */
         'ffmpeg' => env('FFMPEG_BINARY', 'ffmpeg'),
     ],

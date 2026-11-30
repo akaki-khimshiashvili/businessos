@@ -9,6 +9,7 @@ import {
     type ReactNode,
 } from "react";
 import { PageHeader } from "@/Components/PageHeader";
+import { PostThisProduct, WaitingBuyers, type WaitingBuyer } from "@/Components/products/ProductExtras";
 import { Button } from "@/Components/ui/Button";
 import { Stepper } from "@/Components/ui/Stepper";
 import { TextField } from "@/Components/ui/TextField";
@@ -26,6 +27,8 @@ interface EditableProduct {
     costPrice: string | null;
     isActive: boolean;
     imageUrl: string | null;
+    /** The same photo, saved as a file (post kit). */
+    imageDownloadUrl: string | null;
     variants: { id: number; size: string; color: string; stockQty: number }[];
 }
 
@@ -33,6 +36,8 @@ interface Props {
     product: EditableProduct | null;
     showCost: boolean;
     canDelete?: boolean;
+    /** Buyers who asked for a sold-out size of it (existing products only). */
+    waiting?: WaitingBuyer[];
 }
 
 interface VariantRow {
@@ -63,6 +68,7 @@ export default function ProductEdit({
     product,
     showCost,
     canDelete = false,
+    waiting = [],
 }: Props) {
     const t = useT();
     const locale = useLocale();
@@ -449,6 +455,14 @@ export default function ProductEdit({
                     </div>
                 </div>
             </form>
+
+            {/* Existing products: who is waiting for a sold-out size, and a ready post for Instagram or Facebook. */}
+            {product && (
+                <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start lg:gap-8">
+                    <WaitingBuyers waiting={waiting} />
+                    <PostThisProduct productId={product.id} imageDownloadUrl={product.imageDownloadUrl} />
+                </div>
+            )}
         </>
     );
 }

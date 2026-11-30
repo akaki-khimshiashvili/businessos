@@ -6,10 +6,12 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Notifications\StockAlertNotification;
+use App\Services\Catalog\StockRequests;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * Tells the shop when a size/color crosses into "running low" or sells out. Only the crossing counts,
+ * Tells the shop when a size/color crosses into "running low", sells out, or comes back for buyers who asked for it
+ * while it was sold out. Only the crossing counts,
  * so editing an item that is already low does not repeat the alert.
  */
 class ProductVariantObserver
@@ -22,6 +24,12 @@ class ProductVariantObserver
 
         $before = (int) $variant->getOriginal('stock_qty');
         $now = $variant->stock_qty;
+
+        // Sold out, now back: buyers who asked for it meanwhile are waiting to hear.
+        if ($before <= 0 && $now > 0) {
+            app(StockRequests::class)->restocked($variant);
+        }
+
         $threshold = (int) config('businessos.stock.low_threshold');
 
         $level = match (true) {

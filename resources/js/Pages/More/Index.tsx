@@ -1,5 +1,5 @@
 import { usePage } from "@inertiajs/react";
-import { BadgePercent, BookOpen, FileText, Gauge, LifeBuoy, LogOut, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
+import { BadgePercent, BookOpen, FileText, Gauge, LifeBuoy, LogOut, Megaphone, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
 import { PageHeader } from "@/Components/PageHeader";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { Group, Row } from "@/Components/ui/Group";
@@ -44,6 +44,13 @@ export default function MoreIndex() {
                         label={t("Promotions")}
                         detail={t("Discounts, 1+1 and other deals the AI assistant tells buyers about")}
                         href={route("sales.index")}
+                    />
+                    <Row
+                        icon={<Megaphone />}
+                        iconTint="bg-[#30a46c]"
+                        label={t("Posts")}
+                        detail={t("Publish on Instagram and Facebook, now or later")}
+                        href={route("posts.index")}
                     />
                 </Group>
 
