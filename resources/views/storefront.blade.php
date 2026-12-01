@@ -62,6 +62,10 @@
             @endforeach
         @else
             @viteReactRefresh
+            {{-- While Vite runs, the script would add the stylesheet only after it loads: link it, so the page never draws unstyled. --}}
+            @if (Vite::isRunningHot())
+                <link rel="stylesheet" href="{{ Vite::asset('resources/css/storefront.css') }}">
+            @endif
             @vite(['resources/js/storefront/main.tsx'])
         @endisset
     </head>

@@ -97,7 +97,16 @@ class WebsiteController extends Controller
             'settings' => [...($website->settings ?? []), ...$request->websiteSettings()],
         ]);
 
-        // The site reads its look with the products, so a live site changes within a minute; nothing to upload.
+        // A site on an outside host carries its look in its own pages (so the first paint is already right); without a
+        // fresh upload it would draw the old look, then switch to the new one once the live catalog arrives.
+        if ($website->wasChanged() && $website->isPublic() && $website->host !== 'local' && $website->status !== ShopWebsite::PUBLISHING) {
+            $website->update(['status' => ShopWebsite::PUBLISHING, 'error' => null]);
+            PublishWebsite::dispatch($website->id, $request->user()?->id);
+            Inertia::flash('success', __('Saved. Publishing… It takes a few seconds.'));
+
+            return back();
+        }
+
         Inertia::flash('success', $website->isPublic() ? __('Saved. The website shows it within a minute.') : __('Saved.'));
 
         return back();

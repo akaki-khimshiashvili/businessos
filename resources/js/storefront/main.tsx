@@ -1,4 +1,5 @@
 import '../../css/storefront.css';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { setFontUrls } from './fonts';
@@ -19,5 +20,11 @@ if (container && data.catalog) {
     setStoreScope(data.config.api);
     setFontUrls(data.config.fonts);
 
-    createRoot(container).render(<App snapshot={data.catalog} config={data.config} />);
+    // Shown once the fonts it is drawn in have arrived (a second at most), so the text never redraws in another face.
+    container.style.visibility = 'hidden';
+    flushSync(() => createRoot(container).render(<App snapshot={data.catalog} config={data.config} />));
+    void container.offsetHeight;
+    Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 1000))]).then(() => {
+        container.style.visibility = '';
+    });
 }

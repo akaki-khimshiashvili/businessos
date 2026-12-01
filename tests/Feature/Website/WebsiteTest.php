@@ -139,6 +139,17 @@ it('saves the look without publishing again: the site reads it with the products
     Queue::assertNothingPushed();
 });
 
+it('republishes a live site on Netlify after a new look, so its pages never draw the old one first', function () {
+    [$owner, $shop] = ownerWithShop();
+    $website = ShopWebsite::factory()->live()->create(['shop_id' => $shop->id, 'host' => 'netlify', 'host_site_id' => 'site-123']);
+    Queue::fake();
+
+    $this->actingAs($owner)->put('/website', ['template' => 'lustre', 'look' => ['accent' => '#2463EB']])->assertRedirect();
+
+    expect($website->refresh()->status)->toBe(ShopWebsite::PUBLISHING);
+    Queue::assertPushed(PublishWebsite::class, fn (PublishWebsite $job) => $job->websiteId === $website->id);
+});
+
 it('republishes after renaming a live site on Netlify, so its pages carry the new address', function () {
     [$owner, $shop] = ownerWithShop();
     useNetlify();
