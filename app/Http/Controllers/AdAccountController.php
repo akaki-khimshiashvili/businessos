@@ -79,7 +79,9 @@ class AdAccountController extends Controller
             $login = $this->meta->connect($request->query('code'), $this->redirectUri());
         } catch (MetaApiException $exception) {
             Log::warning('Meta ads connect failed', ['shop' => $this->currentShop->id(), 'error' => $exception->getMessage()]);
-            Inertia::flash('error', __('Meta did not allow the connection: :reason', ['reason' => $exception->getMessage()]));
+            Inertia::flash('error', $exception->getCode() === MetaAdsClient::DECLINED
+                ? __('Reading ads was switched off in the Facebook login. Connect again and leave every permission on.')
+                : __('Meta did not allow the connection: :reason', ['reason' => $exception->getMessage()]));
 
             return redirect()->route('marketing.ads');
         }
@@ -91,7 +93,7 @@ class AdAccountController extends Controller
         }
 
         if (count($login['accounts']) === 1) {
-            $this->keep($request, $login['accounts'][0], $login['access_token'], $login['token_expires_at']);
+            $this->keep($request, $login['accounts'][0], $login['access_token'], $login['token_expires_at'], $login['permissions']);
 
             return redirect()->route('marketing.ads');
         }
@@ -100,6 +102,7 @@ class AdAccountController extends Controller
             'shop' => $this->currentShop->id(),
             'token' => encrypt($login['access_token']),
             'expires' => $login['token_expires_at']?->getTimestamp(),
+            'permissions' => $login['permissions'],
             'accounts' => $login['accounts'],
         ]);
 
@@ -129,7 +132,7 @@ class AdAccountController extends Controller
             return redirect()->route('marketing.ads');
         }
 
-        $this->keep($request, $chosen, decrypt($pending['token']), $pending['expires'] !== null ? CarbonImmutable::createFromTimestamp($pending['expires']) : null);
+        $this->keep($request, $chosen, decrypt($pending['token']), $pending['expires'] !== null ? CarbonImmutable::createFromTimestamp($pending['expires']) : null, $pending['permissions'] ?? null);
 
         return redirect()->route('marketing.ads');
     }
@@ -215,8 +218,9 @@ class AdAccountController extends Controller
      * Keeps the chosen account (replacing demo ads or another account) and fetches its ads in the background.
      *
      * @param  array{external_id: string, name: string, currency: string}  $chosen
+     * @param  list<string>|null  $permissions  What the login granted
      */
-    private function keep(Request $request, array $chosen, string $token, ?\DateTimeInterface $expiresAt): void
+    private function keep(Request $request, array $chosen, string $token, ?\DateTimeInterface $expiresAt, ?array $permissions): void
     {
         $current = AdAccount::query()->first();
 
@@ -237,6 +241,7 @@ class AdAccountController extends Controller
                 'currency' => $chosen['currency'],
                 'access_token' => $token,
                 'token_expires_at' => $expiresAt,
+                'permissions' => $permissions,
                 'status' => AdAccount::STATUS_ACTIVE,
                 'last_error' => null,
                 'is_demo' => false,

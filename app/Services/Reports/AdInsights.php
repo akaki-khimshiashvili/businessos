@@ -79,6 +79,7 @@ class AdInsights
                 'isDemo' => $account->is_demo,
                 'status' => $account->status,
                 'lastError' => $account->last_error,
+                'missingPermissions' => $account->missingPermissions(),
                 'syncedAt' => $account->synced_at?->toIso8601String(),
             ],
             'summary' => $this->summary($rows, $sameMoney),

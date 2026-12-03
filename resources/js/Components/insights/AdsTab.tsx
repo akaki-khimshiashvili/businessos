@@ -62,6 +62,7 @@ interface AdReport {
         isDemo: boolean;
         status: string;
         lastError: string | null;
+        missingPermissions: string[];
         syncedAt: string | null;
     };
     summary: Omit<
@@ -279,6 +280,59 @@ function useMoney(currency: string) {
             : `${(whole ? Math.round(minor / 100) : minor / 100).toLocaleString(locale === "ka" ? "ka-GE" : "en-US", { maximumFractionDigits: whole ? 0 : 2 })} ${currency}`;
 }
 
+/** What each Facebook permission the Ads page asks for is needed for, said plainly. */
+const PERMISSION_NEEDS: Record<string, string> = {
+    ads_read: "Your ads and their results",
+    business_management: "Ad accounts that belong to a Business portfolio",
+    pages_show_list: "The Pages your ads run from",
+    pages_read_engagement: "Pictures and text of ads that promote a Page post",
+};
+
+/** A warning about the connection, with the way to fix it: logging in with Facebook again. */
+function Notice({ message, detail }: { message: string; detail?: ReactNode }) {
+    const t = useT();
+    const [busy, setBusy] = useState(false);
+
+    return (
+        <div
+            role="status"
+            className="flex flex-col gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-callout text-pretty text-fg sm:flex-row sm:items-center"
+        >
+            <span className="flex flex-1 gap-3">
+                <CircleAlert
+                    className="mt-0.5 size-5 shrink-0 text-warning"
+                    aria-hidden="true"
+                />
+                <span>
+                    {message}
+                    {detail && (
+                        <span className="block text-footnote text-fg-3">
+                            {detail}
+                        </span>
+                    )}
+                </span>
+            </span>
+            <Button
+                size="sm"
+                variant="secondary"
+                icon={<Megaphone />}
+                loading={busy}
+                className="shrink-0 self-start sm:self-center"
+                onClick={() => {
+                    setBusy(true);
+                    router.post(
+                        route("marketing.ads.connect"),
+                        {},
+                        { onFinish: () => setBusy(false) },
+                    );
+                }}
+            >
+                {t("Connect again")}
+            </Button>
+        </div>
+    );
+}
+
 function AdReportView({ report }: { report: AdReport }) {
     const t = useT();
     const locale = useLocale();
@@ -369,23 +423,30 @@ function AdReportView({ report }: { report: AdReport }) {
                 </div>
             </div>
 
-            {account.status === "error" && (
-                <div className="flex gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-callout text-pretty text-fg">
-                    <CircleAlert
-                        className="mt-0.5 size-5 shrink-0 text-warning"
-                        aria-hidden="true"
+            {account.status === "error" ? (
+                <Notice
+                    message={t(
+                        "Meta stopped sharing the numbers. Connect again to continue.",
+                    )}
+                    detail={account.lastError}
+                />
+            ) : (
+                account.missingPermissions.length > 0 && (
+                    <Notice
+                        message={t(
+                            "Some permissions were switched off in the Facebook login, so part of your ads cannot be read.",
+                        )}
+                        detail={
+                            <ul className="mt-1 flex flex-col gap-0.5">
+                                {account.missingPermissions.map((permission) => (
+                                    <li key={permission}>
+                                        {t(PERMISSION_NEEDS[permission] ?? permission)}
+                                    </li>
+                                ))}
+                            </ul>
+                        }
                     />
-                    <span>
-                        {t(
-                            "Meta stopped sharing the numbers. Connect again to continue.",
-                        )}
-                        {account.lastError && (
-                            <span className="block text-footnote text-fg-3">
-                                {account.lastError}
-                            </span>
-                        )}
-                    </span>
-                </div>
+                )
             )}
 
             <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">

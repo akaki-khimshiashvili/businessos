@@ -19,6 +19,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\ChannelConnectionController;
+use App\Http\Controllers\ChatImportController;
 use App\Http\Controllers\ChatInboxController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
@@ -157,6 +158,9 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/inbox', [ChatInboxController::class, 'index'])->name('inbox.index');
             Route::post('/inbox', [ChatInboxController::class, 'store'])->middleware('throttle:30,1')->name('inbox.store');
+            // Import a chat from a connected Instagram / Facebook account (listed live from Meta, then read like any chat).
+            Route::get('/inbox/import', [ChatImportController::class, 'index'])->middleware('throttle:20,1')->name('inbox.import.index');
+            Route::post('/inbox/import', [ChatImportController::class, 'store'])->middleware('throttle:20,1')->name('inbox.import.store');
             Route::get('/inbox/{conversation}', [ChatInboxController::class, 'show'])->name('inbox.show');
             Route::patch('/inbox/{conversation}', [ChatInboxController::class, 'update'])->name('inbox.update');
             Route::post('/inbox/{conversation}/customer', [ChatInboxController::class, 'saveCustomer'])->name('inbox.customer');

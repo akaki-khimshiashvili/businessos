@@ -19,6 +19,7 @@ use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\LeadCapture;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -156,6 +157,85 @@ class ChannelMessageIngestor
         }
 
         return $conversation;
+    }
+
+    /**
+     * A whole thread brought in on purpose ("Import a chat"): the messages missing from the buyer's chat are added in
+     * order, then the thread is read once (topic, items, phone, address, customer). Nothing goes out: the AI assistant
+     * never answers old messages and nobody is alerted, since the person importing it is looking at it. A chat that was
+     * not open yet opens with the team (in the pile for its topic); one already open keeps whoever is answering it.
+     *
+     * @param  list<IncomingMessage>  $messages  All from one thread with one buyer
+     */
+    public function importThread(ChannelConnection $connection, array $messages): ?ChatConversation
+    {
+        $messages = collect($messages)->sortBy(fn (IncomingMessage $message): int => $message->sentAt->getTimestampMs())->values();
+        $buyerMessage = $messages->first(fn (IncomingMessage $message): bool => ! $message->fromShop);
+
+        // Only the shop wrote: there is nothing to read or answer.
+        if ($buyerMessage === null) {
+            return null;
+        }
+
+        $shop = Shop::query()->findOrFail($connection->shop_id);
+
+        return $this->currentShop->runAs($shop, function () use ($shop, $connection, $messages, $buyerMessage): ChatConversation {
+            $profile = $buyerMessage->profile ?? ($connection->is_demo ? null : $this->meta->profile($connection, $buyerMessage->buyerId));
+
+            // Photos and shared posts point at products (network calls, so outside the transaction).
+            $extras = $messages->map(fn (IncomingMessage $message): ?array => ! $message->fromShop && ($message->media !== [] || $message->context !== null)
+                ? $this->enricher->enrich($connection, $message)
+                : null);
+
+            $conversation = DB::transaction(function () use ($connection, $messages, $buyerMessage, $profile, $extras): ChatConversation {
+                $conversation = ChatConversation::query()
+                    ->where('channel_connection_id', $connection->id)
+                    ->where('external_thread_id', $buyerMessage->buyerId)
+                    ->lockForUpdate()
+                    ->first()
+                    ?? $this->newConversation($connection, $buyerMessage, $profile);
+
+                $wasOpen = $conversation->exists && $conversation->status === ChatStatus::Open;
+                $known = collect($conversation->messages)->pluck('mid')->filter(fn (mixed $mid): bool => is_string($mid))->map(fn (string $mid): string => MetaMessageId::key($mid))->all();
+
+                foreach ($messages as $index => $message) {
+                    if (! in_array(MetaMessageId::key($message->mid), $known, true)) {
+                        $this->append($conversation, $connection, $message, false, $extras[$index]);
+                    }
+                }
+
+                // Keep the thread in time order (an import can bring messages older than the ones already here).
+                $ordered = collect($conversation->messages)->sortBy(fn (array $message): string => (string) ($message['at'] ?? ''))->values()->all();
+                $conversation->messages = $ordered;
+                $conversation->transcript = collect($ordered)
+                    ->map(fn (array $message): string => ($message['author'] ?? '').': '.($message['text'] !== '' ? $message['text'] : '['.($message['attachment'] ?? '…').']'))
+                    ->implode("\n");
+                $lastAt = collect($ordered)->pluck('at')->filter()->last();
+                $lastBuyerAt = collect($ordered)->where('fromShop', false)->pluck('at')->filter()->last();
+                $conversation->last_message_at = $lastAt !== null ? Carbon::parse($lastAt) : $conversation->last_message_at;
+                $conversation->last_buyer_message_at = $lastBuyerAt !== null ? Carbon::parse($lastBuyerAt) : $conversation->last_buyer_message_at;
+
+                if (! $wasOpen) {
+                    // The whole imported thread is the request to look at, and it is the team's.
+                    $conversation->status = ChatStatus::Open;
+                    $conversation->request_from = 0;
+                    $conversation->request_started_at = $messages->first()->sentAt;
+                    $conversation->handler = ChatConversation::HANDLER_PERSON;
+                    $conversation->handoff_reason = null;
+                    $conversation->handoff_at = null;
+                }
+
+                $this->analyse($conversation, ! $wasOpen);
+                $conversation->followCustomerBlacklist();
+                $conversation->save();
+
+                return $conversation;
+            });
+
+            ChatUpdated::dispatch($shop->id, $conversation->id);
+
+            return $conversation;
+        });
     }
 
     /**

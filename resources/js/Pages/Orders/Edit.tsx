@@ -1,7 +1,7 @@
 import { Link, useForm } from '@inertiajs/react';
 import { Ban, Check, MessageSquareText, PackagePlus, PenLine, Plus, Search, Sparkles, TriangleAlert, UserRound, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { PasteChatSheet, type SampleChat } from '@/Components/inbox/shared';
+import { ImportChatSheet } from '@/Components/inbox/ImportChatSheet';
 import { CHANNELS, COURIERS, PAYMENT_TYPES, type Courier, type OrderChannel, type OrderStatus, type PaymentType } from '@/Components/orders/shared';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/Button';
@@ -65,7 +65,6 @@ interface Props {
     /** The shop's products on sale, searched right on the phone. */
     products: CatalogProduct[];
     defaultDeliveryFee: string;
-    samples: SampleChat[];
 }
 
 interface ItemRow extends DraftItem {
@@ -109,12 +108,12 @@ const newKey = () => `item-${++keySeed}`;
 
 const variantLabel = (variant: CatalogProduct['variants'][number]) => [variant.size, variant.color].filter(Boolean).join(' · ');
 
-export default function OrderEdit({ order, draft, fromChat, products: productList, samples }: Props) {
+export default function OrderEdit({ order, draft, fromChat, products: productList }: Props) {
     const t = useT();
     const locale = useLocale();
     const isNew = order === null;
     const options = useCatalog();
-    const [pasteOpen, setPasteOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [selectedCustomer, setSelectedCustomer] = useState<DraftCustomer | null>(draft.customer?.id ? draft.customer : null);
     const products = useMemo(() => new Map(productList.map((product) => [product.id, product])), [productList]);
@@ -138,10 +137,10 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
 
     const errors = form.errors as Record<string, string | undefined>;
 
-    // "Paste the chat" on the empty orders screen links here with ?paste=1.
+    // "From a chat" on the empty orders screen links here with ?import=1.
     useEffect(() => {
-        if (isNew && !fromChat && new URLSearchParams(window.location.search).get('paste') === '1') {
-            setPasteOpen(true);
+        if (isNew && !fromChat && new URLSearchParams(window.location.search).get('import') === '1') {
+            setImportOpen(true);
             window.history.replaceState(window.history.state, '', route('orders.create'));
         }
     }, [isNew, fromChat]);
@@ -219,7 +218,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
             <PageHeader
                 back={isNew ? { href: route('orders.index'), label: t('Orders') } : { href: route('orders.show', order.id), label: t('Order #:number', { number: order.number }) }}
                 title={isNew ? t('New order') : t('Edit order #:number', { number: order.number })}
-                subtitle={isNew && !fromChat ? t('Paste the chat or fill it in yourself.') : undefined}
+                subtitle={isNew && !fromChat ? t('Pick a chat from Instagram or Facebook, or fill it in yourself.') : undefined}
             />
 
             <form onSubmit={submit} noValidate className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -227,15 +226,15 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                     {isNew && !fromChat && (
                         <button
                             type="button"
-                            onClick={() => setPasteOpen(true)}
+                            onClick={() => setImportOpen(true)}
                             className="glass pressable group flex items-center gap-4 rounded-[28px] p-5 text-left"
                         >
                             <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-fg">
                                 <MessageSquareText className="size-6" aria-hidden="true" />
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col">
-                                <span className="text-headline text-fg">{t('Paste the chat')}</span>
-                                <span className="text-footnote text-fg-2">{t('Copy the conversation from Instagram, Facebook or WhatsApp. We fill in the buyer, items and address.')}</span>
+                                <span className="text-headline text-fg">{t('From an Instagram or Facebook chat')}</span>
+                                <span className="text-footnote text-fg-2">{t('Pick the conversation. We bring in its messages and fill in the buyer, items and address.')}</span>
                             </span>
                             <Sparkles className="size-5 shrink-0 text-fg-3 transition-colors group-hover:text-accent" aria-hidden="true" />
                         </button>
@@ -448,7 +447,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
             </form>
 
             <ProductPicker open={pickerOpen} onOpenChange={setPickerOpen} catalog={productList} onPick={addProduct} onCustom={addCustom} />
-            {isNew && <PasteChatSheet open={pasteOpen} onOpenChange={setPasteOpen} samples={samples} forOrder />}
+            {isNew && <ImportChatSheet open={importOpen} onOpenChange={setImportOpen} forOrder />}
         </>
     );
 }

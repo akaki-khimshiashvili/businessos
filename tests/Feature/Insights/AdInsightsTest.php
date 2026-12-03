@@ -13,6 +13,7 @@ use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\ShopAdvice;
 use App\Services\Ads\AdSync;
+use App\Services\Ads\MetaAdsClient;
 use App\Services\Ads\ShopAdvisor;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
@@ -45,6 +46,23 @@ function adWithResults(Shop $shop, AdAccount $account, string $name, array $days
 
         return $ad;
     });
+}
+
+/**
+ * Meta's answer to "which permissions did this login grant": all the app asks for unless told otherwise.
+ *
+ * @param  array<string, string>  $statuses  permission => granted | declined
+ * @return array<string, mixed>
+ */
+function metaPermissions(array $statuses = []): array
+{
+    $statuses = [...array_fill_keys(MetaAdsClient::SCOPES, 'granted'), ...$statuses];
+
+    return ['graph.facebook.com/*/me/permissions*' => Http::response(['data' => array_map(
+        fn (string $permission, string $status): array => ['permission' => $permission, 'status' => $status],
+        array_keys($statuses),
+        $statuses,
+    )])];
 }
 
 function adAccountOf(Shop $shop, array $attributes = []): AdAccount
@@ -99,6 +117,7 @@ it('brings ads and their daily results from Meta and links each ad to the produc
     $account = adAccountOf($shop, ['external_id' => 'act_77']);
 
     Http::fake([
+        ...metaPermissions(),
         'graph.facebook.com/*/act_77/ads*' => Http::response(['data' => [
             ['id' => '120001', 'name' => 'შავი საღამოს კაბა — სთორი', 'effective_status' => 'ACTIVE', 'created_time' => '2026-11-10T10:00:00+0400',
                 'campaign' => ['id' => '9001', 'name' => 'ზამთარი'], 'adset' => ['name' => 'თბილისი'], 'creative' => ['image_url' => 'https://cdn.example.com/ad.jpg', 'body' => 'ახალი კოლექცია']],
@@ -243,6 +262,8 @@ it('connects the Meta ad account after the Facebook login and fetches its ads in
         'graph.facebook.com/*/oauth/access_token*' => Http::sequence()
             ->push(['access_token' => 'short'])
             ->push(['access_token' => 'long-token', 'expires_in' => 5184000]),
+        ...metaPermissions(),
+        'graph.facebook.com/*/me/businesses*' => Http::response(['data' => []]),
         'graph.facebook.com/*/me/adaccounts*' => Http::response(['data' => [['id' => 'act_55', 'name' => 'Nino Boutique', 'currency' => 'GEL']]]),
     ]);
 
@@ -267,6 +288,8 @@ it('lets the owner pick the shop’s ad account when their login manages several
     Queue::fake();
     Http::fake([
         'graph.facebook.com/*/oauth/access_token*' => Http::sequence()->push(['access_token' => 'short'])->push(['access_token' => 'long-token']),
+        ...metaPermissions(),
+        'graph.facebook.com/*/me/businesses*' => Http::response(['data' => []]),
         'graph.facebook.com/*/me/adaccounts*' => Http::response(['data' => [
             ['id' => 'act_1', 'name' => 'Personal', 'currency' => 'USD'],
             ['id' => 'act_2', 'name' => 'Nino Boutique', 'currency' => 'GEL'],
@@ -282,6 +305,76 @@ it('lets the owner pick the shop’s ad account when their login manages several
     $this->actingAs($owner)->post(route('marketing.ads.choose'), ['account' => 'act_2'])->assertRedirect(route('marketing.ads'));
 
     expect(inShop($shop, fn () => AdAccount::sole()))->external_id->toBe('act_2')->currency->toBe('GEL')->access_token->toBe('long-token');
+});
+
+it('asks the Facebook login for everything reading ads and their results needs, again if switched off before', function () {
+    [$owner] = ownerWithShop();
+
+    $location = $this->actingAs($owner)->post(route('marketing.ads.connect'))->headers->get('Location');
+    parse_str((string) parse_url((string) $location, PHP_URL_QUERY), $query);
+
+    expect(explode(',', $query['scope']))->toBe(['ads_read', 'business_management', 'pages_show_list', 'pages_read_engagement'])
+        ->and($query['auth_type'])->toBe('rerequest');
+});
+
+it('does not connect when the login switched off reading ads', function () {
+    [$owner, $shop] = ownerWithShop();
+    Queue::fake();
+    Http::fake([
+        'graph.facebook.com/*/oauth/access_token*' => Http::sequence()->push(['access_token' => 'short'])->push(['access_token' => 'long-token']),
+        ...metaPermissions(['ads_read' => 'declined']),
+        'graph.facebook.com/*/me/adaccounts*' => Http::response(['data' => [['id' => 'act_55', 'name' => 'Nino Boutique', 'currency' => 'GEL']]]),
+    ]);
+
+    $this->actingAs($owner)->post(route('marketing.ads.connect'));
+    $this->actingAs($owner)->get(route('marketing.ads.callback', ['code' => 'abc', 'state' => session('ads.oauth_state')['state']]))
+        ->assertRedirect(route('marketing.ads'));
+
+    expect(inShop($shop, fn () => AdAccount::query()->count()))->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+it('finds the ad accounts of the owner’s Business portfolios and points out the permissions left out', function () {
+    [$owner, $shop] = ownerWithShop();
+    Queue::fake();
+    Http::fake([
+        'graph.facebook.com/*/oauth/access_token*' => Http::sequence()->push(['access_token' => 'short'])->push(['access_token' => 'long-token']),
+        ...metaPermissions(['pages_read_engagement' => 'declined']),
+        'graph.facebook.com/*/me/adaccounts*' => Http::response(['data' => [['id' => 'act_1', 'name' => 'Personal', 'currency' => 'USD']]]),
+        'graph.facebook.com/*/me/businesses*' => Http::response(['data' => [[
+            'id' => 'biz-1',
+            'owned_ad_accounts' => ['data' => [['id' => 'act_2', 'name' => 'Nino Boutique', 'currency' => 'GEL'], ['id' => 'act_1', 'name' => 'Personal', 'currency' => 'USD']]],
+            'client_ad_accounts' => ['data' => [['id' => 'act_3', 'name' => 'Agency client', 'currency' => 'GEL']]],
+        ]]]),
+    ]);
+
+    $this->actingAs($owner)->post(route('marketing.ads.connect'));
+    $this->actingAs($owner)->get(route('marketing.ads.callback', ['code' => 'abc', 'state' => session('ads.oauth_state')['state']]));
+
+    $this->actingAs($owner)->get(route('marketing.ads'))
+        ->assertInertia(fn (Assert $page) => $page->where('ads.choose', fn ($accounts) => collect($accounts)->pluck('external_id')->all() === ['act_1', 'act_2', 'act_3']));
+
+    $this->actingAs($owner)->post(route('marketing.ads.choose'), ['account' => 'act_2']);
+
+    expect(inShop($shop, fn () => AdAccount::sole()))->external_id->toBe('act_2')
+        ->missingPermissions()->toBe(['pages_read_engagement']);
+
+    $this->actingAs($owner)->get(route('marketing.ads'))
+        ->assertInertia(fn (Assert $page) => $page->where('ads.report.account.missingPermissions', ['pages_read_engagement']));
+});
+
+it('keeps the granted permissions current on every sync', function () {
+    [, $shop] = ownerWithShop();
+    $account = adAccountOf($shop, ['external_id' => 'act_77', 'permissions' => ['ads_read', 'pages_show_list', 'pages_read_engagement']]);
+
+    Http::fake([
+        'graph.facebook.com/*/act_77/*' => Http::response(['data' => []]),
+        ...metaPermissions(),
+    ]);
+
+    inShop($shop, fn () => app(AdSync::class)->sync($account));
+
+    expect($account->fresh()->missingPermissions())->toBe([]);
 });
 
 it('remembers the ad a buyer wrote from, and lets the shop answer that chat for 7 days', function () {

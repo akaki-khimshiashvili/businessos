@@ -17,7 +17,6 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\PromotionPricer;
-use App\Services\Chat\SampleChats;
 use App\Services\Orders\OrderListFilters;
 use App\Services\Orders\OrderPresenter;
 use App\Services\Orders\OrderService;
@@ -223,7 +222,6 @@ class OrderController extends Controller
                     ])->all(),
                 ])->all(),
             'defaultDeliveryFee' => Money::toInput(isset($shop?->settings['delivery_fee']) ? (int) $shop->settings['delivery_fee'] : null),
-            'samples' => array_map(fn (array $sample): array => [...$sample, 'label' => __($sample['label'])], SampleChats::all()),
         ];
     }
 

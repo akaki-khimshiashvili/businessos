@@ -127,11 +127,11 @@ export default function OrdersIndex({ filters, counts, hasAnyOrders, list, total
                 <EmptyState
                     icon={<ClipboardList />}
                     title={t('No orders yet')}
-                    description={t('When a buyer says "I will take it", add the order here. Paste the chat and we fill in the rest.')}
+                    description={t('When a buyer says "I will take it", add the order here, or pick their Instagram or Facebook chat and we fill in the rest.')}
                     action={
                         <div className="flex flex-col gap-2 sm:flex-row">
-                            <LinkButton href={route('orders.create', { paste: 1 })} icon={<MessageSquareText className="size-5" />}>
-                                {t('Paste the chat')}
+                            <LinkButton href={route('orders.create', { import: 1 })} icon={<MessageSquareText className="size-5" />}>
+                                {t('From a chat')}
                             </LinkButton>
                             <LinkButton href={route('orders.create')} variant="secondary" icon={<Plus className="size-5" />}>
                                 {t('Fill in manually')}

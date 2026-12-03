@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToShop;
+use App\Services\Ads\MetaAdsClient;
 use Database\Factories\AdAccountFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -24,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property string $currency What Meta bills the account in; spend is kept in its minor units
  * @property string|null $access_token
  * @property Carbon|null $token_expires_at
+ * @property list<string>|null $permissions What the owner's Facebook login granted; null when not known yet
  * @property string $status active | error
  * @property string|null $last_error
  * @property Carbon|null $synced_at
@@ -31,7 +33,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
-#[Fillable(['shop_id', 'connected_by', 'external_id', 'name', 'currency', 'access_token', 'token_expires_at', 'status', 'last_error', 'synced_at', 'is_demo'])]
+#[Fillable(['shop_id', 'connected_by', 'external_id', 'name', 'currency', 'access_token', 'token_expires_at', 'permissions', 'status', 'last_error', 'synced_at', 'is_demo'])]
 #[Hidden(['access_token'])]
 class AdAccount extends Model
 {
@@ -50,6 +52,7 @@ class AdAccount extends Model
         return [
             'access_token' => 'encrypted',
             'token_expires_at' => 'datetime',
+            'permissions' => 'array',
             'synced_at' => 'datetime',
             'is_demo' => 'boolean',
         ];
@@ -61,6 +64,20 @@ class AdAccount extends Model
     public function ads(): HasMany
     {
         return $this->hasMany(Ad::class);
+    }
+
+    /**
+     * The permissions the app asks for that the owner's login did not grant (none for a demo, or when not known).
+     *
+     * @return list<string>
+     */
+    public function missingPermissions(): array
+    {
+        if ($this->is_demo || $this->permissions === null) {
+            return [];
+        }
+
+        return array_values(array_diff(MetaAdsClient::SCOPES, $this->permissions));
     }
 
     public function isActive(): bool

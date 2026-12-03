@@ -153,6 +153,53 @@ class MetaClient
     }
 
     /**
+     * The account's latest conversations, newest first, each with who it is with and its last message: the list a person
+     * picks a chat from to import it.
+     *
+     * @return list<array{id: string, updated_time?: string, participants?: array{data?: list<array<string, mixed>>}, messages?: array{data?: list<array<string, mixed>>}}>
+     *
+     * @throws MetaApiException
+     */
+    public function conversations(ChannelConnection $connection, int $limit = 25): array
+    {
+        try {
+            $response = $this->graph($connection)->get("{$connection->external_id}/conversations", [
+                'platform' => $connection->provider === ChannelProvider::Facebook ? 'messenger' : 'instagram',
+                'fields' => 'updated_time,participants,messages.limit(1){id,created_time,from,message,attachments}',
+                'limit' => $limit,
+            ]);
+        } catch (ConnectionException $exception) {
+            throw new MetaApiException('Meta could not be reached: '.$exception->getMessage());
+        }
+
+        $this->ensure($response, 'list the conversations', 'data');
+
+        return array_values(array_filter((array) $response->json('data'), fn (mixed $conversation): bool => is_array($conversation) && isset($conversation['id'])));
+    }
+
+    /**
+     * One conversation's latest messages, newest first (as Meta lists them).
+     *
+     * @return list<array<string, mixed>>
+     *
+     * @throws MetaApiException
+     */
+    public function conversationMessages(ChannelConnection $connection, string $conversationId, int $limit = 50): array
+    {
+        try {
+            $response = $this->graph($connection)->get($conversationId, [
+                'fields' => "messages.limit({$limit}){id,created_time,from,to,message,attachments,shares,story}",
+            ]);
+        } catch (ConnectionException $exception) {
+            throw new MetaApiException('Meta could not be reached: '.$exception->getMessage());
+        }
+
+        $this->ensure($response, 'read the conversation', 'messages');
+
+        return array_values(array_filter((array) $response->json('messages.data'), 'is_array'));
+    }
+
+    /**
      * The buyer's display name (and Instagram username), best effort: null when Meta does not share it.
      *
      * @return array{name: string|null, username: string|null}

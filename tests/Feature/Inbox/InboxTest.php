@@ -68,7 +68,7 @@ it('groups chats into orders, questions, returns and handled', function () {
         ->where('counts.done', 1)
         ->where('counts.topics', ['price' => 1, 'size' => 1])
         ->where('openCount', 5)
-        ->has('samples', 5));
+        ->missing('samples'));
 
     // All question topics share one section. No reply is drafted for the cards: it is one press away in the chat.
     $this->actingAs($owner)->get('/inbox?section=questions')->assertInertia(fn (Assert $page) => $page

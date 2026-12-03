@@ -1,11 +1,5 @@
-import { useForm } from '@inertiajs/react';
-import { Ban, Bot, CircleCheck, CircleHelp, Hand, LifeBuoy, MessageCircleQuestion, PackageSearch, RefreshCcw, Ruler, ShoppingBag, Sparkles, Tag, Truck, type LucideIcon } from 'lucide-react';
-import type { FormEvent } from 'react';
-import { Button } from '@/Components/ui/Button';
+import { Ban, Bot, CircleCheck, CircleHelp, Hand, LifeBuoy, MessageCircleQuestion, PackageSearch, RefreshCcw, Ruler, ShoppingBag, Tag, Truck, type LucideIcon } from 'lucide-react';
 import { GlossIcon, type GlossTone } from '@/Components/ui/Glass';
-import { SegmentedControl } from '@/Components/ui/SegmentedControl';
-import { Sheet } from '@/Components/ui/Sheet';
-import { TextArea } from '@/Components/ui/TextArea';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 
@@ -81,82 +75,3 @@ export function IntentBadge({ intent, size = 'md' }: { intent: ChatIntent; size?
     );
 }
 
-export interface SampleChat {
-    key: string;
-    label: string;
-    channel: ChatChannel;
-    transcript: string;
-}
-
-/**
- * Paste a chat and let the analyzer sort it. The examples fill the form so the flow can be tried
- * without a real conversation at hand.
- *
- * `forOrder`: pasted from the order form, so the chat is saved and the form comes back filled in from it.
- */
-export function PasteChatSheet({ open, onOpenChange, samples, forOrder = false }: { open: boolean; onOpenChange: (open: boolean) => void; samples: SampleChat[]; forOrder?: boolean }) {
-    const t = useT();
-    const form = useForm<{ channel: ChatChannel; transcript: string }>({ channel: 'instagram', transcript: '' });
-
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
-        form.transform((data) => (forOrder ? { ...data, then: 'order' } : data));
-        form.post(route('inbox.store'), { onSuccess: () => form.reset() });
-    };
-
-    return (
-        <Sheet open={open} onOpenChange={onOpenChange} title={t('Paste a chat')} description={t('Copy the whole conversation, your replies too. We sort it and pull out the order details.')}>
-            <form onSubmit={submit} className="flex flex-col gap-4 pt-2" noValidate>
-                <SegmentedControl<ChatChannel>
-                    label={t('Where is the chat from?')}
-                    value={form.data.channel}
-                    onChange={(channel) => form.setData('channel', channel)}
-                    options={[
-                        { value: 'instagram', label: 'Instagram' },
-                        { value: 'facebook', label: 'Facebook' },
-                        { value: 'whatsapp', label: 'WhatsApp' },
-                        { value: 'other', label: t('Other') },
-                    ]}
-                    className="h-10"
-                />
-
-                <TextArea
-                    label={t('Chat')}
-                    rows={8}
-                    value={form.data.transcript}
-                    onChange={(e) => form.setData('transcript', e.target.value)}
-                    error={form.errors.transcript ?? form.errors.channel}
-                    placeholder={t('Nino: Hello, how much is the black dress?')}
-                    autoFocus
-                />
-
-                {samples.length > 0 && (
-                    <div className="flex flex-col gap-2">
-                        <span className="px-1 text-footnote font-medium text-fg-2">{t('No chat at hand? Try an example')}</span>
-                        <div className="flex flex-wrap gap-2">
-                            {samples.map((sample) => (
-                                <button
-                                    key={sample.key}
-                                    type="button"
-                                    onClick={() => form.setData({ channel: sample.channel, transcript: sample.transcript })}
-                                    className="pressable h-9 rounded-full bg-surface-2 px-3.5 text-footnote font-semibold text-fg-2 hover:text-fg"
-                                >
-                                    {sample.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                <p className="flex items-start gap-2 rounded-xl bg-surface-2 px-3.5 py-3 text-footnote text-fg-2">
-                    <Sparkles className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
-                    {t('Demo AI: chats are read by built-in rules for now, nothing is sent outside the app. You can move a chat to another tab if it guessed wrong.')}
-                </p>
-
-                <Button type="submit" fullWidth loading={form.processing} disabled={form.data.transcript.trim() === ''}>
-                    {forOrder ? t('Fill in the order') : t('Sort the chat')}
-                </Button>
-            </form>
-        </Sheet>
-    );
-}

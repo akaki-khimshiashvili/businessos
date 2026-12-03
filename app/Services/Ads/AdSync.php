@@ -52,7 +52,13 @@ class AdSync
             $this->save($account, $ads, $rows);
         });
 
-        $account->update(['synced_at' => now(), 'status' => AdAccount::STATUS_ACTIVE, 'last_error' => null]);
+        // The owner can switch a permission off in their Facebook settings at any time: keep the list current.
+        $account->update([
+            'synced_at' => now(),
+            'status' => AdAccount::STATUS_ACTIVE,
+            'last_error' => null,
+            'permissions' => $this->meta->grantedPermissions((string) $account->access_token) ?? $account->permissions,
+        ]);
     }
 
     /**

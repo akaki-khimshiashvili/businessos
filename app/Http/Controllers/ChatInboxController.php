@@ -21,7 +21,6 @@ use App\Services\Channels\MetaApiException;
 use App\Services\Chat\ChatIntake;
 use App\Services\Chat\ChatPresenter;
 use App\Services\Chat\LeadCapture;
-use App\Services\Chat\SampleChats;
 use App\Services\Chat\SuggestedReplyDrafter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -143,7 +142,6 @@ class ChatInboxController extends Controller
             'openCount' => $waiting,
             'hasAnyChats' => array_sum(array_intersect_key($counts, array_flip(self::SECTIONS))) > 0,
             'aiEnabled' => $aiEnabled,
-            'samples' => array_map(fn (array $sample): array => [...$sample, 'label' => __($sample['label'])], SampleChats::all()),
             'hasConnections' => ChannelConnection::query()->exists(),
         ]);
     }

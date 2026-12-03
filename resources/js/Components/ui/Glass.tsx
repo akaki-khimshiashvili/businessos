@@ -14,9 +14,26 @@ export const GLOSS = {
 
 export type GlossTone = keyof typeof GLOSS;
 
-/** A glass panel: the dashboard's tile. */
-export function GlassPanel({ children, className, as: Tag = 'section' }: { children: ReactNode; className?: string; as?: 'section' | 'div' }) {
-    return <Tag className={cn('glass flex flex-col rounded-[28px] p-5 sm:p-7', className)}>{children}</Tag>;
+/** A glass panel: the dashboard's tile. `gloss` makes it the see-through glossy pane (blurred backdrop, sheen). */
+export function GlassPanel({
+    children,
+    className,
+    as: Tag = 'section',
+    gloss = false,
+    compact = false,
+}: {
+    children: ReactNode;
+    className?: string;
+    as?: 'section' | 'div';
+    gloss?: boolean;
+    /** Less padding, for small stat tiles. */
+    compact?: boolean;
+}) {
+    return (
+        <Tag className={cn(gloss ? 'glass-gloss' : 'glass', 'flex flex-col', compact ? 'rounded-3xl p-4 sm:p-5' : 'rounded-[28px] p-5 sm:p-7', className)}>
+            {children}
+        </Tag>
+    );
 }
 
 /**

@@ -1,19 +1,18 @@
 import { InfiniteScroll, Link, router, usePage } from '@inertiajs/react';
 import { useEcho } from '@laravel/echo-react';
-import { Ban, Bot, ChevronRight, CircleCheck, ClipboardPaste, Hand, LifeBuoy, MessagesSquare, Plug, SearchX, TriangleAlert } from 'lucide-react';
+import { Ban, Bot, ChevronRight, CircleCheck, Download, Hand, LifeBuoy, MessagesSquare, Plug, SearchX, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
     ChannelLabel,
     INTENTS,
-    PasteChatSheet,
     SECTIONS,
     intentMeta,
     type ChatChannel,
     type ChatIntent,
     type InboxSection,
-    type SampleChat,
 } from '@/Components/inbox/shared';
 import { NOTIFICATION_EVENT } from '@/Components/notifications/useLiveNotifications';
+import { ImportChatSheet } from '@/Components/inbox/ImportChatSheet';
 import { PageHeader } from '@/Components/PageHeader';
 import { SearchField } from '@/Components/SearchField';
 import { Button, LinkButton } from '@/Components/ui/Button';
@@ -79,7 +78,6 @@ interface Props {
     counts: Record<InboxSection, number> & { topics: Partial<Record<QuestionTopic, number>> };
     openCount: number;
     hasAnyChats: boolean;
-    samples: SampleChat[];
     /** Whether Instagram / Facebook are connected (messages then arrive by themselves). */
     hasConnections: boolean;
     /** Whether the AI assistant answers buyers (the owner's switch). */
@@ -102,9 +100,9 @@ const INBOX_PROPS = ['conversations', 'filters', 'periodCounts', 'counts', 'open
 
 const QUESTION_TOPICS = INTENTS.filter((intent) => intent.value !== 'order' && intent.value !== 'return');
 
-export default function InboxIndex({ conversations, filters, periodCounts, counts, openCount, hasAnyChats, samples, resultCount, hasConnections, aiEnabled }: Props) {
+export default function InboxIndex({ conversations, filters, periodCounts, counts, openCount, hasAnyChats, resultCount, hasConnections, aiEnabled }: Props) {
     const t = useT();
-    const [pasteOpen, setPasteOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
     const { shop, can } = usePage().props;
     const reloadTimer = useRef<number | undefined>(undefined);
 
@@ -138,10 +136,10 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
         </Link>
     );
 
-    // "Paste the chat" on the New order screen links here with ?paste=1.
+    // Links can open the import picker straight away with ?import=1.
     useEffect(() => {
-        if (new URLSearchParams(window.location.search).get('paste') === '1') {
-            setPasteOpen(true);
+        if (new URLSearchParams(window.location.search).get('import') === '1') {
+            setImportOpen(true);
             window.history.replaceState(window.history.state, '', route('inbox.index'));
         }
     }, []);
@@ -170,7 +168,7 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
         );
     };
 
-    const sheet = <PasteChatSheet open={pasteOpen} onOpenChange={setPasteOpen} samples={samples} />;
+    const sheet = <ImportChatSheet open={importOpen} onOpenChange={setImportOpen} />;
 
     if (!hasAnyChats) {
         return (
@@ -182,7 +180,7 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
                     description={
                         hasConnections
                             ? t('New Instagram and Facebook messages will appear here by themselves, sorted by what the buyer wants.')
-                            : t('Connect Instagram and Facebook and new messages arrive here by themselves. For WhatsApp, paste the chat.')
+                            : t('Connect Instagram and Facebook and new messages arrive here by themselves, already sorted.')
                     }
                     action={
                         <div className="flex flex-col gap-2.5 sm:flex-row">
@@ -191,8 +189,8 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
                                     {t('Connect accounts')}
                                 </LinkButton>
                             )}
-                            <Button variant={!hasConnections && can.manageShop ? 'secondary' : 'primary'} onClick={() => setPasteOpen(true)} icon={<ClipboardPaste className="size-4.5" />}>
-                                {t('Paste a chat')}
+                            <Button variant={!hasConnections && can.manageShop ? 'secondary' : 'primary'} onClick={() => setImportOpen(true)} icon={<Download className="size-4.5" />}>
+                                {t('Import a chat')}
                             </Button>
                         </div>
                     }
@@ -209,8 +207,8 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
                 title={t('Chats')}
                 subtitle={openCount > 0 ? t(':count waiting for a reply', { count: openCount }) : t('All caught up')}
                 actions={
-                    <Button size="sm" variant={hasConnections ? 'secondary' : 'primary'} onClick={() => setPasteOpen(true)} icon={<ClipboardPaste className="size-4" />}>
-                        {t('Paste a chat')}
+                    <Button size="sm" variant={hasConnections ? 'secondary' : 'primary'} onClick={() => setImportOpen(true)} icon={<Download className="size-4" />}>
+                        {t('Import a chat')}
                     </Button>
                 }
             />
@@ -251,7 +249,7 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
                                 description={t('Pick a longer period above to see earlier ones.')}
                             />
                         ) : (
-                            <SectionEmpty section={filters.section} onPaste={() => setPasteOpen(true)} />
+                            <SectionEmpty section={filters.section} onImport={() => setImportOpen(true)} />
                         )
                     ) : (
                         <InfiniteScroll
@@ -665,7 +663,7 @@ function MarkDoneButton({ id }: { id: number }) {
     );
 }
 
-function SectionEmpty({ section, onPaste }: { section: InboxSection; onPaste: () => void }) {
+function SectionEmpty({ section, onImport }: { section: InboxSection; onImport: () => void }) {
     const t = useT();
     const meta = SECTIONS.find((entry) => entry.value === section) ?? SECTIONS[0];
 
@@ -690,8 +688,8 @@ function SectionEmpty({ section, onPaste }: { section: InboxSection; onPaste: ()
             description={copy[section].description}
             action={
                 section !== 'done' && (
-                    <Button variant="secondary" onClick={onPaste} icon={<ClipboardPaste className="size-4.5" />}>
-                        {t('Paste a chat')}
+                    <Button variant="secondary" onClick={onImport} icon={<Download className="size-4.5" />}>
+                        {t('Import a chat')}
                     </Button>
                 )
             }
