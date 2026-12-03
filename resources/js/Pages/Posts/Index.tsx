@@ -1,14 +1,27 @@
 import { router, usePoll } from "@inertiajs/react";
-import { CalendarClock, CircleAlert, CircleCheck, ExternalLink, Loader, Megaphone, Plus, RotateCcw, Trash2 } from "lucide-react";
+import {
+    CalendarClock,
+    CircleAlert,
+    CircleCheck,
+    ExternalLink,
+    Loader,
+    Megaphone,
+    Plus,
+    RotateCcw,
+    Trash2,
+} from "lucide-react";
 import { useEffect } from "react";
 import { ChannelLabel } from "@/Components/inbox/shared";
+import { AccountFeed, type FeedAccount } from "@/Components/posts/AccountFeed";
 import { PageHeader } from "@/Components/PageHeader";
+import { SectionTabs } from "@/Components/SectionTabs";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 
-type PostStatus = "scheduled" | "publishing" | "published" | "partly" | "failed";
+type PostStatus =
+    "scheduled" | "publishing" | "published" | "partly" | "failed";
 
 interface Target {
     id: number;
@@ -35,22 +48,57 @@ interface Props {
     posts: PostItem[];
     canDelete: boolean;
     hasAccounts: boolean;
+    accounts: FeedAccount[];
 }
 
-const STATUS: Record<PostStatus, { label: string; className: string; icon: typeof CircleCheck }> = {
-    scheduled: { label: "Scheduled", className: "bg-accent-soft text-accent", icon: CalendarClock },
-    publishing: { label: "Publishing…", className: "bg-surface-2 text-fg-2", icon: Loader },
-    published: { label: "Published", className: "bg-success-soft text-success", icon: CircleCheck },
-    partly: { label: "Partly published", className: "bg-warning-soft text-warning", icon: CircleAlert },
-    failed: { label: "Not published", className: "bg-danger-soft text-danger", icon: CircleAlert },
+const STATUS: Record<
+    PostStatus,
+    { label: string; className: string; icon: typeof CircleCheck }
+> = {
+    scheduled: {
+        label: "Scheduled",
+        className: "bg-accent-soft text-accent",
+        icon: CalendarClock,
+    },
+    publishing: {
+        label: "Publishing…",
+        className: "bg-surface-2 text-fg-2",
+        icon: Loader,
+    },
+    published: {
+        label: "Published",
+        className: "bg-success-soft text-success",
+        icon: CircleCheck,
+    },
+    partly: {
+        label: "Partly published",
+        className: "bg-warning-soft text-warning",
+        icon: CircleAlert,
+    },
+    failed: {
+        label: "Not published",
+        className: "bg-danger-soft text-danger",
+        icon: CircleAlert,
+    },
 };
 
-export default function PostsIndex({ posts, canDelete, hasAccounts }: Props) {
+export default function PostsIndex({
+    posts,
+    canDelete,
+    hasAccounts,
+    accounts,
+}: Props) {
     const t = useT();
     const publishing = posts.some((post) => post.status === "publishing");
+    // Published posts are in the account's own feed; this list keeps what is not out yet, or did not make it.
+    const pending = posts.filter((post) => post.status !== "published");
 
     // While something is going out, the list refreshes itself every few seconds to show how it went, then stops.
-    const { start, stop } = usePoll(3000, { only: ["posts"] }, { autoStart: false });
+    const { start, stop } = usePoll(
+        3000,
+        { only: ["posts"] },
+        { autoStart: false },
+    );
 
     useEffect(() => {
         if (publishing) {
@@ -61,42 +109,114 @@ export default function PostsIndex({ posts, canDelete, hasAccounts }: Props) {
     }, [publishing, start, stop]);
 
     return (
-        <div className="mx-auto w-full max-w-4xl">
+        <div className="mx-auto w-full max-w-6xl">
             <PageHeader
-                title={t("Posts")}
-                subtitle={t("Publish on your Instagram and Facebook from here, now or at a time you pick.")}
+                back={{
+                    href: route("more"),
+                    label: t("More"),
+                    mobileOnly: true,
+                }}
+                title={t("Marketing")}
+                subtitle={t(
+                    "Publish on your Instagram and Facebook from here, now or at a time you pick.",
+                )}
                 actions={
-                    <LinkButton href={route("posts.create")} icon={<Plus className="size-4.5" />}>
+                    <LinkButton
+                        href={route("posts.create")}
+                        icon={<Plus className="size-4.5" />}
+                    >
                         {t("New post")}
                     </LinkButton>
                 }
             />
+            <SectionTabs section="marketing" />
 
-            {posts.length === 0 ? (
+            {accounts.length === 0 && pending.length === 0 ? (
                 <EmptyState
                     icon={<Megaphone />}
                     title={t("No posts yet")}
                     description={
                         hasAccounts
-                            ? t("Pick a product, let the AI write the caption, and post it on Instagram and Facebook in one go.")
-                            : t("Connect your Instagram or Facebook first, then post from here.")
+                            ? t(
+                                  "Pick a product, let the AI write the caption, and post it on Instagram and Facebook in one go.",
+                              )
+                            : t(
+                                  "Connect your Instagram or Facebook first, then post from here.",
+                              )
                     }
                     action={
                         hasAccounts ? (
-                            <LinkButton href={route("posts.create")} icon={<Plus className="size-4.5" />}>
+                            <LinkButton
+                                href={route("posts.create")}
+                                icon={<Plus className="size-4.5" />}
+                            >
                                 {t("New post")}
                             </LinkButton>
                         ) : (
-                            <LinkButton href={route("settings.channels")}>{t("Connected accounts")}</LinkButton>
+                            <LinkButton href={route("settings.channels")}>
+                                {t("Connected accounts")}
+                            </LinkButton>
                         )
                     }
                 />
             ) : (
-                <ul className="flex flex-col gap-4">
-                    {posts.map((post) => (
-                        <PostRow key={post.id} post={post} canDelete={canDelete} />
-                    ))}
-                </ul>
+                <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_21rem]">
+                    <aside
+                        aria-labelledby="pending-posts"
+                        className={cn(
+                            "flex flex-col gap-3 lg:sticky lg:top-6 lg:order-2",
+                            pending.length === 0 && "max-lg:hidden",
+                        )}
+                    >
+                        <h2
+                            id="pending-posts"
+                            className="px-1 text-headline text-fg"
+                        >
+                            {t("Not out yet")}
+                        </h2>
+                        {pending.length > 0 ? (
+                            <ul className="flex flex-col gap-3">
+                                {pending.map((post) => (
+                                    <PostRow
+                                        key={post.id}
+                                        post={post}
+                                        canDelete={canDelete}
+                                    />
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="rounded-3xl bg-surface p-5 text-callout text-pretty text-fg-2 shadow-card">
+                                {t(
+                                    "Nothing waiting. Scheduled posts, and any that did not go out, show here.",
+                                )}
+                            </p>
+                        )}
+                    </aside>
+
+                    <section
+                        aria-label={t("Your posts")}
+                        className="mx-auto w-full max-w-[40rem] lg:order-1 lg:mx-0"
+                    >
+                        {accounts.length > 0 ? (
+                            <AccountFeed accounts={accounts} />
+                        ) : (
+                            <EmptyState
+                                icon={<Megaphone />}
+                                title={t("No account connected")}
+                                description={t(
+                                    "Connect your Instagram or Facebook first, then post from here.",
+                                )}
+                                action={
+                                    <LinkButton
+                                        href={route("settings.channels")}
+                                    >
+                                        {t("Connected accounts")}
+                                    </LinkButton>
+                                }
+                            />
+                        )}
+                    </section>
+                </div>
             )}
         </div>
     );
@@ -109,18 +229,38 @@ function PostRow({ post, canDelete }: { post: PostItem; canDelete: boolean }) {
     const failed = post.targets.some((target) => target.status === "failed");
 
     return (
-        <li className="enter-fade flex flex-col gap-4 rounded-3xl bg-surface p-4 shadow-card sm:flex-row sm:p-5">
-            <div className="relative aspect-[4/5] w-full shrink-0 overflow-hidden rounded-2xl bg-surface-2 sm:w-32">
-                {post.photos[0] && <img src={post.photos[0]} alt="" className="size-full object-cover" loading="lazy" />}
+        <li className="enter-fade flex gap-3.5 rounded-3xl bg-surface p-3.5 shadow-card">
+            <div className="relative aspect-[4/5] w-16 shrink-0 self-start overflow-hidden rounded-xl bg-surface-2">
+                {post.photos[0] && (
+                    <img
+                        src={post.photos[0]}
+                        alt=""
+                        className="size-full object-cover"
+                        loading="lazy"
+                    />
+                )}
                 {post.photos.length > 1 && (
-                    <span className="absolute top-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-caption font-semibold text-white tabular-nums">{post.photos.length}</span>
+                    <span className="absolute top-1 right-1 rounded-full bg-black/60 px-1.5 text-caption font-semibold text-white tabular-nums">
+                        {post.photos.length}
+                    </span>
                 )}
             </div>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-caption font-semibold", status.className)}>
-                        <StatusIcon className={cn("size-3.5", post.status === "publishing" && "animate-spin")} aria-hidden="true" />
+                    <span
+                        className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-caption font-semibold",
+                            status.className,
+                        )}
+                    >
+                        <StatusIcon
+                            className={cn(
+                                "size-3.5",
+                                post.status === "publishing" && "animate-spin",
+                            )}
+                            aria-hidden="true"
+                        />
                         {t(status.label)}
                     </span>
                     <span className="text-footnote text-fg-3">
@@ -130,29 +270,56 @@ function PostRow({ post, canDelete }: { post: PostItem; canDelete: boolean }) {
                               ? t("Published :time", { time: post.publishedAt })
                               : post.createdAt}
                     </span>
-                    {post.product && <span className="truncate text-footnote text-fg-3">· {post.product}</span>}
+                    {post.product && (
+                        <span className="truncate text-footnote text-fg-3">
+                            · {post.product}
+                        </span>
+                    )}
                 </div>
 
-                <p className="line-clamp-3 text-callout whitespace-pre-line text-fg">{post.caption}</p>
+                <p className="line-clamp-2 text-footnote whitespace-pre-line text-fg">
+                    {post.caption}
+                </p>
 
                 <ul className="flex flex-col gap-1.5">
                     {post.targets.map((target) => (
-                        <li key={target.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote">
+                        <li
+                            key={target.id}
+                            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote"
+                        >
                             <ChannelLabel channel={target.provider} />
-                            <span className="font-semibold text-fg">{target.account}</span>
+                            <span className="font-semibold text-fg">
+                                {target.account}
+                            </span>
                             {target.status === "published" ? (
                                 target.permalink ? (
-                                    <a href={target.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:underline">
+                                    <a
+                                        href={target.permalink}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 font-semibold text-accent hover:underline"
+                                    >
                                         {t("View post")}
-                                        <ExternalLink className="size-3.5" aria-hidden="true" />
+                                        <ExternalLink
+                                            className="size-3.5"
+                                            aria-hidden="true"
+                                        />
                                     </a>
                                 ) : (
-                                    <span className="text-success">{t("Published")}</span>
+                                    <span className="text-success">
+                                        {t("Published")}
+                                    </span>
                                 )
                             ) : target.status === "failed" ? (
-                                <span className="text-danger">{target.error ?? t("Not published")}</span>
+                                <span className="text-danger">
+                                    {target.error ?? t("Not published")}
+                                </span>
                             ) : (
-                                <span className="text-fg-3">{post.status === "scheduled" ? t("Waiting for its time") : t("Publishing…")}</span>
+                                <span className="text-fg-3">
+                                    {post.status === "scheduled"
+                                        ? t("Waiting for its time")
+                                        : t("Publishing…")}
+                                </span>
                             )}
                         </li>
                     ))}
@@ -161,7 +328,18 @@ function PostRow({ post, canDelete }: { post: PostItem; canDelete: boolean }) {
                 {(failed || canDelete) && post.status !== "publishing" && (
                     <div className="flex flex-wrap gap-2">
                         {failed && (
-                            <Button size="sm" variant="secondary" onClick={() => router.post(route("posts.retry", post.id), {}, { preserveScroll: true })} icon={<RotateCcw className="size-4" />}>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() =>
+                                    router.post(
+                                        route("posts.retry", post.id),
+                                        {},
+                                        { preserveScroll: true },
+                                    )
+                                }
+                                icon={<RotateCcw className="size-4" />}
+                            >
                                 {t("Try again")}
                             </Button>
                         )}
@@ -170,15 +348,25 @@ function PostRow({ post, canDelete }: { post: PostItem; canDelete: boolean }) {
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => {
-                                    const question = post.status === "scheduled" ? t("Cancel this scheduled post?") : t("Remove it from this list? It stays on Instagram and Facebook.");
+                                    const question =
+                                        post.status === "scheduled"
+                                            ? t("Cancel this scheduled post?")
+                                            : t(
+                                                  "Remove it from this list? It stays on Instagram and Facebook.",
+                                              );
 
                                     if (window.confirm(question)) {
-                                        router.delete(route("posts.destroy", post.id), { preserveScroll: true });
+                                        router.delete(
+                                            route("posts.destroy", post.id),
+                                            { preserveScroll: true },
+                                        );
                                     }
                                 }}
                                 icon={<Trash2 className="size-4" />}
                             >
-                                {post.status === "scheduled" ? t("Cancel") : t("Remove from list")}
+                                {post.status === "scheduled"
+                                    ? t("Cancel")
+                                    : t("Remove from list")}
                             </Button>
                         )}
                     </div>
@@ -187,4 +375,3 @@ function PostRow({ post, canDelete }: { post: PostItem; canDelete: boolean }) {
         </li>
     );
 }
-

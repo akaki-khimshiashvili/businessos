@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { setFontUrls } from './fonts';
 import { setStoreScope } from './store';
+import { setViewsEndpoint } from './track';
 import type { Catalog, StoreConfig } from './types';
 
 /**
@@ -19,6 +20,7 @@ if (container && data.catalog) {
     // The bag and saved items belong to this shop (several shops can share one address: /s/{name}).
     setStoreScope(data.config.api);
     setFontUrls(data.config.fonts);
+    setViewsEndpoint(data.config);
 
     // Shown once the fonts it is drawn in have arrived (a second at most), so the text never redraws in another face.
     container.style.visibility = 'hidden';

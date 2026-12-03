@@ -29,6 +29,16 @@ enum OrderStatus: string
     }
 
     /**
+     * Orders that did not end in a sale: they don't count as a purchase in insights.
+     *
+     * @return list<self>
+     */
+    public static function notSold(): array
+    {
+        return [self::Cancelled, self::Returned];
+    }
+
+    /**
      * @return list<string>
      */
     public static function values(): array

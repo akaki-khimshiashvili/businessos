@@ -1,0 +1,991 @@
+import { Link, router } from "@inertiajs/react";
+import {
+    BadgeDollarSign,
+    Ban,
+    CircleAlert,
+    Coins,
+    Flame,
+    Lightbulb,
+    Megaphone,
+    MessageCircle,
+    MousePointerClick,
+    Package,
+    RefreshCw,
+    ShoppingBag,
+    Sparkles,
+    TrendingUp,
+    Trophy,
+    Unplug,
+    Users,
+} from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@/Components/ui/Button";
+import {
+    GlassPanel,
+    PanelHeader,
+    ToneDot,
+    type GlossTone,
+} from "@/Components/ui/Glass";
+import { cn } from "@/lib/cn";
+import { useLocale, useT } from "@/lib/i18n";
+import { formatGel } from "@/lib/money";
+import { StatTile } from "@/Pages/Money/Index";
+import { ProductThumb } from "@/Pages/Products/Index";
+
+type AdviceKind = "ads" | "sell" | "stock" | "price" | "customers";
+
+interface AdRow {
+    id: number;
+    name: string;
+    campaign: string | null;
+    status: string | null;
+    imageUrl: string | null;
+    product: { id: number; name: string } | null;
+    spend: number;
+    impressions: number;
+    clicks: number;
+    clickRate: number | null;
+    engagements: number;
+    messages: number;
+    costPerMessage: number | null;
+    chats: number;
+    orders: number;
+    revenue: number;
+    returnOnSpend: number | null;
+}
+
+interface AdReport {
+    days: number;
+    account: {
+        name: string;
+        currency: string;
+        isDemo: boolean;
+        status: string;
+        lastError: string | null;
+        syncedAt: string | null;
+    };
+    summary: Omit<
+        AdRow,
+        "id" | "name" | "campaign" | "status" | "imageUrl" | "product"
+    >;
+    ads: AdRow[];
+    highlights: {
+        cheapestMessages: number | null;
+        mostInteractions: number | null;
+        mostOrders: number | null;
+        wasteful: number | null;
+    };
+    campaigns: {
+        name: string;
+        ads: number;
+        running: boolean;
+        spend: number;
+        messages: number;
+        costPerMessage: number | null;
+        orders: number;
+        revenue: number;
+    }[];
+    daily: { date: string; spend: number; messages: number }[];
+}
+
+export interface AdsPageProps {
+    configured: boolean;
+    report: AdReport | null;
+    ranges: number[];
+    days: number;
+    choose: { external_id: string; name: string; currency: string }[] | null;
+    advice: {
+        items: {
+            kind: AdviceKind;
+            title: string;
+            detail: string;
+            productId: number | null;
+            productUrl: string | null;
+        }[];
+        source: "ai" | "rules";
+        generatedAt: string;
+        canRefresh: boolean;
+        /** AI advice the owner may still ask for this month. */
+        left: number;
+        limit: number;
+    } | null;
+}
+
+const KINDS: Record<
+    AdviceKind,
+    { label: string; tone: GlossTone; icon: ReactNode }
+> = {
+    ads: { label: "Ads", tone: "blue", icon: <Megaphone /> },
+    sell: { label: "Selling", tone: "teal", icon: <ShoppingBag /> },
+    stock: { label: "Stock", tone: "amber", icon: <Package /> },
+    price: { label: "Price", tone: "green", icon: <BadgeDollarSign /> },
+    customers: { label: "Buyers", tone: "rose", icon: <Users /> },
+};
+
+/**
+ * The shop's Meta ads: what they cost and what they brought (messages, then orders from those chats), the ads worth a
+ * look, and the AI's advice on what to do next. Without an ad account: connect one, or try it with demo ads.
+ */
+export function AdsTab({ data }: { data: AdsPageProps }) {
+    const { report } = data;
+
+    return (
+        <div className="flex flex-col gap-4 sm:gap-5">
+            {data.choose && <ChooseAccount accounts={data.choose} />}
+            {report ? (
+                <AdReportView report={report} />
+            ) : (
+                !data.choose && <ConnectAds configured={data.configured} />
+            )}
+            <AdvicePanel advice={data.advice} expected={report !== null} />
+            {report && <AdLists report={report} />}
+        </div>
+    );
+}
+
+/* Connecting ---------------------------------------------------------------------------------------------------- */
+
+function ConnectAds({ configured }: { configured: boolean }) {
+    const t = useT();
+    const [busy, setBusy] = useState<"connect" | "demo" | null>(null);
+
+    return (
+        <GlassPanel className="gap-4">
+            <PanelHeader
+                tone="blue"
+                icon={<Megaphone />}
+                title={t("See which ads bring buyers")}
+            />
+            <ul className="flex flex-col gap-2 text-callout text-pretty text-fg-2">
+                <li className="flex gap-2.5">
+                    <ToneDot tone="blue" className="mt-2 size-2" />
+                    {t(
+                        "What each Facebook and Instagram ad cost, and how many people wrote to you from it.",
+                    )}
+                </li>
+                <li className="flex gap-2.5">
+                    <ToneDot tone="green" className="mt-2 size-2" />
+                    {t(
+                        "Which ads led to real orders: the app follows the chats an ad started.",
+                    )}
+                </li>
+                <li className="flex gap-2.5">
+                    <ToneDot tone="amber" className="mt-2 size-2" />
+                    {t(
+                        "Advice on which ads to stop, which to give more money, and what to advertise next.",
+                    )}
+                </li>
+            </ul>
+            <p className="text-footnote text-pretty text-fg-3">
+                {t(
+                    "The app only reads your ads. It never changes them or spends money.",
+                )}
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+                {configured && (
+                    <Button
+                        icon={<Megaphone />}
+                        loading={busy === "connect"}
+                        disabled={busy !== null}
+                        onClick={() => {
+                            setBusy("connect");
+                            router.post(
+                                route("marketing.ads.connect"),
+                                {},
+                                { onFinish: () => setBusy(null) },
+                            );
+                        }}
+                    >
+                        {t("Connect Meta ads")}
+                    </Button>
+                )}
+                <Button
+                    variant="secondary"
+                    icon={<Sparkles />}
+                    loading={busy === "demo"}
+                    disabled={busy !== null}
+                    onClick={() => {
+                        setBusy("demo");
+                        router.post(
+                            route("marketing.ads.demo"),
+                            {},
+                            {
+                                preserveScroll: true,
+                                onFinish: () => setBusy(null),
+                            },
+                        );
+                    }}
+                >
+                    {t("Try with demo ads")}
+                </Button>
+            </div>
+        </GlassPanel>
+    );
+}
+
+function ChooseAccount({
+    accounts,
+}: {
+    accounts: NonNullable<AdsPageProps["choose"]>;
+}) {
+    const t = useT();
+    const [busy, setBusy] = useState<string | null>(null);
+
+    return (
+        <GlassPanel className="gap-3">
+            <PanelHeader
+                tone="blue"
+                icon={<Megaphone />}
+                title={t("Which ad account is the shop’s?")}
+            />
+            <ul className="flex flex-col gap-2">
+                {accounts.map((account) => (
+                    <li key={account.external_id}>
+                        <button
+                            type="button"
+                            disabled={busy !== null}
+                            onClick={() => {
+                                setBusy(account.external_id);
+                                router.post(
+                                    route("marketing.ads.choose"),
+                                    { account: account.external_id },
+                                    { onFinish: () => setBusy(null) },
+                                );
+                            }}
+                            className="glass-well pressable flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition-colors duration-150 hover:bg-surface-2 disabled:opacity-60"
+                        >
+                            <span className="min-w-0 flex-1 truncate text-callout font-semibold text-fg">
+                                {account.name}
+                            </span>
+                            <span className="text-footnote text-fg-3">
+                                {account.currency}
+                            </span>
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </GlassPanel>
+    );
+}
+
+/* Report -------------------------------------------------------------------------------------------------------- */
+
+function useMoney(currency: string) {
+    const locale = useLocale();
+
+    return (minor: number, whole = false) =>
+        currency === "GEL"
+            ? formatGel(minor, locale, { whole })
+            : `${(whole ? Math.round(minor / 100) : minor / 100).toLocaleString(locale === "ka" ? "ka-GE" : "en-US", { maximumFractionDigits: whole ? 0 : 2 })} ${currency}`;
+}
+
+function AdReportView({ report }: { report: AdReport }) {
+    const t = useT();
+    const locale = useLocale();
+    const money = useMoney(report.account.currency);
+    const gel = (tetri: number) => formatGel(tetri, locale, { whole: true });
+    const { summary, account } = report;
+    const [busy, setBusy] = useState<"sync" | "disconnect" | null>(null);
+
+    const synced = account.syncedAt
+        ? new Date(account.syncedAt).toLocaleString(
+              locale === "ka" ? "ka-GE" : "en-GB",
+              {
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+              },
+          )
+        : null;
+
+    return (
+        <>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote text-fg-3">
+                    <span className="font-semibold text-fg-2">
+                        {account.name}
+                    </span>
+                    {account.isDemo && (
+                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-caption font-semibold text-accent">
+                            {t("Demo numbers")}
+                        </span>
+                    )}
+                    {synced && (
+                        <span>{t("Updated :time", { time: synced })}</span>
+                    )}
+                </p>
+                <div className="flex gap-2">
+                    {!account.isDemo && (
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<RefreshCw />}
+                            loading={busy === "sync"}
+                            disabled={busy !== null}
+                            onClick={() => {
+                                setBusy("sync");
+                                router.post(
+                                    route("marketing.ads.sync"),
+                                    {},
+                                    {
+                                        preserveScroll: true,
+                                        onFinish: () => setBusy(null),
+                                    },
+                                );
+                            }}
+                        >
+                            {t("Update now")}
+                        </Button>
+                    )}
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={<Unplug />}
+                        loading={busy === "disconnect"}
+                        disabled={busy !== null}
+                        onClick={() => {
+                            if (
+                                !window.confirm(
+                                    account.isDemo
+                                        ? t("Remove the demo ads?")
+                                        : t(
+                                              "Disconnect :name? Its numbers are removed from the app.",
+                                              { name: account.name },
+                                          ),
+                                )
+                            ) {
+                                return;
+                            }
+                            setBusy("disconnect");
+                            router.delete(route("marketing.ads.destroy"), {
+                                preserveScroll: true,
+                                onFinish: () => setBusy(null),
+                            });
+                        }}
+                    >
+                        {account.isDemo ? t("Remove demo") : t("Disconnect")}
+                    </Button>
+                </div>
+            </div>
+
+            {account.status === "error" && (
+                <div className="flex gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-callout text-pretty text-fg">
+                    <CircleAlert
+                        className="mt-0.5 size-5 shrink-0 text-warning"
+                        aria-hidden="true"
+                    />
+                    <span>
+                        {t(
+                            "Meta stopped sharing the numbers. Connect again to continue.",
+                        )}
+                        {account.lastError && (
+                            <span className="block text-footnote text-fg-3">
+                                {account.lastError}
+                            </span>
+                        )}
+                    </span>
+                </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
+                <StatTile
+                    tone="steel"
+                    icon={<Coins />}
+                    label={t("Spent on ads")}
+                    value={money(summary.spend, true)}
+                    footer={
+                        <Hint>
+                            {t("Shown :count times", {
+                                count: summary.impressions.toLocaleString(),
+                            })}
+                        </Hint>
+                    }
+                />
+                <StatTile
+                    tone="blue"
+                    icon={<MessageCircle />}
+                    label={t("Messages from ads")}
+                    value={String(summary.messages)}
+                    footer={
+                        <Hint>
+                            {summary.costPerMessage !== null
+                                ? t(":amount per message", {
+                                      amount: money(summary.costPerMessage),
+                                  })
+                                : t("No messages yet")}
+                        </Hint>
+                    }
+                />
+                <StatTile
+                    tone="green"
+                    icon={<ShoppingBag />}
+                    label={t("Orders from ads")}
+                    value={String(summary.orders)}
+                    footer={
+                        <Hint>
+                            {t(":amount in sales", {
+                                amount: gel(summary.revenue),
+                            })}
+                        </Hint>
+                    }
+                />
+                <StatTile
+                    tone="amber"
+                    icon={<TrendingUp />}
+                    label={t("Back per 1 spent")}
+                    value={
+                        summary.returnOnSpend !== null
+                            ? `${summary.returnOnSpend.toLocaleString(locale === "ka" ? "ka-GE" : "en-US")} ₾`
+                            : "—"
+                    }
+                    valueTone={
+                        summary.returnOnSpend !== null &&
+                        summary.returnOnSpend < 1
+                            ? "text-warning"
+                            : undefined
+                    }
+                    footer={
+                        <Hint>
+                            {summary.returnOnSpend !== null
+                                ? t("Sales for every 1 ₾ of ads")
+                                : t("Shown when ads are paid in lari")}
+                        </Hint>
+                    }
+                />
+            </div>
+        </>
+    );
+}
+
+function AdLists({ report }: { report: AdReport }) {
+    const t = useT();
+    const locale = useLocale();
+    const money = useMoney(report.account.currency);
+    const byId = new Map(report.ads.map((ad) => [ad.id, ad]));
+
+    const highlights: {
+        key: string;
+        ad: AdRow | undefined;
+        tone: GlossTone;
+        icon: ReactNode;
+        title: string;
+        detail: (ad: AdRow) => string;
+    }[] = [
+        {
+            key: "orders",
+            ad: byId.get(report.highlights.mostOrders ?? -1),
+            tone: "green",
+            icon: <Trophy />,
+            title: t("Most orders"),
+            detail: (ad) =>
+                t(":count orders · :amount", {
+                    count: ad.orders,
+                    amount: formatGel(ad.revenue, locale, { whole: true }),
+                }),
+        },
+        {
+            key: "cheap",
+            ad: byId.get(report.highlights.cheapestMessages ?? -1),
+            tone: "blue",
+            icon: <MessageCircle />,
+            title: t("Cheapest messages"),
+            detail: (ad) =>
+                t(":amount per message", {
+                    amount: money(ad.costPerMessage ?? 0),
+                }),
+        },
+        {
+            key: "busy",
+            ad: byId.get(report.highlights.mostInteractions ?? -1),
+            tone: "teal",
+            icon: <Flame />,
+            title: t("Most interactions"),
+            detail: (ad) =>
+                t(":count likes, comments and taps", {
+                    count: (
+                        ad.engagements +
+                        ad.clicks +
+                        ad.messages
+                    ).toLocaleString(),
+                }),
+        },
+        {
+            key: "waste",
+            ad: byId.get(report.highlights.wasteful ?? -1),
+            tone: "rose",
+            icon: <Ban />,
+            title: t("Spending without orders"),
+            detail: (ad) =>
+                t(":amount spent, no orders", {
+                    amount: money(ad.spend, true),
+                }),
+        },
+    ];
+
+    return (
+        <>
+            {highlights.some((item) => item.ad) && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
+                    {highlights.map(
+                        (item) =>
+                            item.ad && (
+                                <GlassPanel key={item.key} className="gap-3">
+                                    <PanelHeader
+                                        tone={item.tone}
+                                        icon={item.icon}
+                                        title={item.title}
+                                    />
+                                    <div className="flex items-center gap-3">
+                                        <ProductThumb
+                                            url={item.ad.imageUrl}
+                                            name={item.ad.name}
+                                            className="size-12 rounded-xl"
+                                        />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="line-clamp-2 text-callout font-semibold text-fg">
+                                                {item.ad.name}
+                                            </span>
+                                            <span className="block text-footnote text-fg-3">
+                                                {item.detail(item.ad)}
+                                            </span>
+                                        </span>
+                                    </div>
+                                </GlassPanel>
+                            ),
+                    )}
+                </div>
+            )}
+
+            <GlassPanel>
+                <PanelHeader
+                    tone="blue"
+                    icon={<Megaphone />}
+                    title={t("Ads, best first")}
+                />
+                {report.ads.length === 0 ? (
+                    <p className="mt-5 text-footnote text-fg-3">
+                        {t("No ads ran in this period.")}
+                    </p>
+                ) : (
+                    <ol className="mt-3">
+                        {report.ads.map((ad, index) => (
+                            <li
+                                key={ad.id}
+                                className="flex items-center gap-3 border-t border-separator py-3 first:border-t-0"
+                            >
+                                <span className="glass-well flex size-7 shrink-0 items-center justify-center rounded-lg text-footnote font-semibold text-fg-2 tabular-nums">
+                                    {index + 1}
+                                </span>
+                                <ProductThumb
+                                    url={ad.imageUrl}
+                                    name={ad.name}
+                                    className="size-11 rounded-lg"
+                                />
+                                <span className="min-w-0 flex-1">
+                                    <span className="flex items-center gap-2">
+                                        <span className="line-clamp-1 text-callout text-fg">
+                                            {ad.name}
+                                        </span>
+                                        {ad.status === "ACTIVE" && (
+                                            <ToneDot
+                                                tone="green"
+                                                className="size-2 shrink-0"
+                                            />
+                                        )}
+                                    </span>
+                                    <span className="block truncate text-footnote text-fg-3">
+                                        {[ad.campaign, ad.product?.name]
+                                            .filter(Boolean)
+                                            .join(" · ")}
+                                    </span>
+                                    <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-footnote text-fg-2 tabular-nums md:hidden">
+                                        <span>{money(ad.spend, true)}</span>
+                                        <span>
+                                            {t(":count messages", {
+                                                count: ad.messages,
+                                            })}
+                                        </span>
+                                        <span>
+                                            {t(":count orders", {
+                                                count: ad.orders,
+                                            })}
+                                        </span>
+                                    </span>
+                                </span>
+                                <Stat
+                                    value={money(ad.spend, true)}
+                                    hint={t("spent")}
+                                />
+                                <Stat
+                                    value={String(ad.messages)}
+                                    hint={
+                                        ad.costPerMessage !== null
+                                            ? t(":amount each", {
+                                                  amount: money(
+                                                      ad.costPerMessage,
+                                                  ),
+                                              })
+                                            : t("messages")
+                                    }
+                                />
+                                <Stat
+                                    value={String(ad.clicks.toLocaleString())}
+                                    hint={
+                                        ad.clickRate !== null
+                                            ? t(":rate% tapped", {
+                                                  rate: ad.clickRate,
+                                              })
+                                            : t("taps")
+                                    }
+                                />
+                                <Stat
+                                    value={String(ad.orders)}
+                                    hint={
+                                        ad.orders > 0
+                                            ? formatGel(ad.revenue, locale, {
+                                                  whole: true,
+                                              })
+                                            : t("orders")
+                                    }
+                                    strong={ad.orders > 0}
+                                />
+                            </li>
+                        ))}
+                    </ol>
+                )}
+            </GlassPanel>
+
+            <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 [&>*]:min-w-0">
+                <GlassPanel>
+                    <PanelHeader
+                        tone="steel"
+                        icon={<MousePointerClick />}
+                        title={t("Spending and messages by day")}
+                    />
+                    <DailyBars days={report.daily} money={money} />
+                </GlassPanel>
+
+                <GlassPanel>
+                    <PanelHeader
+                        tone="amber"
+                        icon={<Megaphone />}
+                        title={t("Campaigns")}
+                    />
+                    {report.campaigns.length === 0 ? (
+                        <p className="mt-5 text-footnote text-fg-3">
+                            {t("No ads ran in this period.")}
+                        </p>
+                    ) : (
+                        <ul className="mt-3">
+                            {report.campaigns.map((campaign) => (
+                                <li
+                                    key={campaign.name}
+                                    className="flex items-center gap-3 border-t border-separator py-2.5 first:border-t-0"
+                                >
+                                    <ToneDot
+                                        tone={
+                                            campaign.running ? "green" : "slate"
+                                        }
+                                        className="size-2 shrink-0"
+                                    />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="line-clamp-1 text-callout text-fg">
+                                            {campaign.name}
+                                        </span>
+                                        <span className="block text-footnote text-fg-3">
+                                            {[
+                                                t(":count ads", {
+                                                    count: campaign.ads,
+                                                }),
+                                                t(":count messages", {
+                                                    count: campaign.messages,
+                                                }),
+                                                t(":count orders", {
+                                                    count: campaign.orders,
+                                                }),
+                                            ].join(" · ")}
+                                        </span>
+                                    </span>
+                                    <span className="text-callout font-semibold text-fg tabular-nums">
+                                        {money(campaign.spend, true)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </GlassPanel>
+            </div>
+
+            <p className="px-1 text-footnote text-pretty text-fg-3">
+                {t(
+                    "Orders count for an ad when they were placed in a chat the ad started, or by the same buyer within 30 days. Spend and reach come from Meta.",
+                )}
+            </p>
+        </>
+    );
+}
+
+function Stat({
+    value,
+    hint,
+    strong = false,
+}: {
+    value: string;
+    hint: string;
+    strong?: boolean;
+}) {
+    return (
+        <span className="hidden w-24 shrink-0 flex-col items-end md:flex">
+            <span
+                className={cn(
+                    "text-callout font-semibold tabular-nums",
+                    strong ? "text-success" : "text-fg",
+                )}
+            >
+                {value}
+            </span>
+            <span className="truncate text-caption text-fg-3">{hint}</span>
+        </span>
+    );
+}
+
+/** Spend per day as columns, with the day's messages written above; numbers are in the label, never color alone. */
+function DailyBars({
+    days,
+    money,
+}: {
+    days: AdReport["daily"];
+    money: (minor: number, whole?: boolean) => string;
+}) {
+    const t = useT();
+    const max = Math.max(1, ...days.map((day) => day.spend));
+    const totalMessages = days.reduce((sum, day) => sum + day.messages, 0);
+
+    return (
+        <div className="mt-4">
+            <div
+                className="flex h-36 items-end gap-px"
+                role="img"
+                aria-label={days
+                    .map(
+                        (day) =>
+                            `${day.date}: ${money(day.spend)}, ${day.messages}`,
+                    )
+                    .join("; ")}
+            >
+                {days.map((day) => (
+                    <div
+                        key={day.date}
+                        title={`${day.date} · ${money(day.spend)} · ${t(":count messages", { count: day.messages })}`}
+                        className="min-w-0 flex-1 rounded-t-sm bg-chart-revenue"
+                        style={{
+                            height: `${Math.max(day.spend > 0 ? 3 : 0, (day.spend / max) * 100)}%`,
+                        }}
+                    />
+                ))}
+            </div>
+            <div className="mt-1.5 flex justify-between text-caption text-fg-3 tabular-nums">
+                <span>{days[0]?.date.slice(5)}</span>
+                <span>{days[days.length - 1]?.date.slice(5)}</span>
+            </div>
+            <p className="mt-3 text-footnote text-fg-2">
+                {t(":count messages in this period", { count: totalMessages })}
+            </p>
+        </div>
+    );
+}
+
+/* Advice -------------------------------------------------------------------------------------------------------- */
+
+function AdvicePanel({
+    advice,
+    expected,
+}: {
+    advice: AdsPageProps["advice"];
+    expected: boolean;
+}) {
+    const t = useT();
+    const locale = useLocale();
+    const [waitingSince, setWaitingSince] = useState<string | null>(null);
+    const [gaveUp, setGaveUp] = useState(false);
+    const [busy, setBusy] = useState(false);
+    // Ads were just added and their first advice is still being written: wait for it like after pressing "New advice".
+    const awaitingFirst = expected && advice === null && !gaveUp;
+    const writing =
+        awaitingFirst ||
+        (waitingSince !== null && (advice?.generatedAt ?? "") === waitingSince);
+
+    // New advice is written in the background: look again every few seconds until it is there (at most a minute).
+    useEffect(() => {
+        if (!writing) {
+            return;
+        }
+        const poll = window.setInterval(
+            () => router.reload({ only: ["ads"] }),
+            4000,
+        );
+        const giveUp = window.setTimeout(() => {
+            window.clearInterval(poll);
+            setWaitingSince(null);
+            setGaveUp(true);
+        }, 60000);
+
+        return () => {
+            window.clearInterval(poll);
+            window.clearTimeout(giveUp);
+        };
+    }, [writing]);
+
+    const refresh = () => {
+        setBusy(true);
+        router.post(
+            route("marketing.advice"),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => setWaitingSince(advice?.generatedAt ?? ""),
+                onFinish: () => setBusy(false),
+            },
+        );
+    };
+
+    const generated = advice
+        ? new Date(advice.generatedAt).toLocaleString(
+              locale === "ka" ? "ka-GE" : "en-GB",
+              {
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+              },
+          )
+        : null;
+
+    return (
+        <GlassPanel className="gap-4">
+            <PanelHeader
+                tone="amber"
+                icon={<Lightbulb />}
+                title={t("What to do next")}
+                trailing={
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={<Sparkles />}
+                        loading={busy || writing}
+                        disabled={
+                            busy ||
+                            writing ||
+                            (advice !== null && !advice.canRefresh)
+                        }
+                        onClick={refresh}
+                    >
+                        {advice ? t("New advice") : t("Get advice")}
+                    </Button>
+                }
+            />
+
+            {writing ? (
+                <div className="flex flex-col gap-2" aria-busy="true">
+                    {[0, 1, 2].map((index) => (
+                        <div
+                            key={index}
+                            className="glass-well h-16 animate-pulse rounded-2xl"
+                        />
+                    ))}
+                    <p className="text-footnote text-fg-3">
+                        {t("The AI is reading your ads, sales and stock…")}
+                    </p>
+                </div>
+            ) : !advice || advice.items.length === 0 ? (
+                <p className="text-callout text-pretty text-fg-3">
+                    {advice
+                        ? t(
+                              "Nothing stands out right now. Ask again after a few more sales.",
+                          )
+                        : t(
+                              "The AI reads your ads, sales, stock and buyers, and tells you what to do next and what to sell.",
+                          )}
+                </p>
+            ) : (
+                <>
+                    <ol className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                        {advice.items.map((item, index) => {
+                            const kind = KINDS[item.kind] ?? KINDS.sell;
+                            const body = (
+                                <>
+                                    <span className="flex items-center gap-2">
+                                        <ToneDot
+                                            tone={kind.tone}
+                                            className="size-2 shrink-0"
+                                        />
+                                        <span className="text-caption font-semibold tracking-wide text-fg-3 uppercase">
+                                            {t(kind.label)}
+                                        </span>
+                                    </span>
+                                    <span className="mt-1 block text-callout font-semibold text-pretty text-fg">
+                                        {item.title}
+                                    </span>
+                                    <span className="mt-0.5 block text-footnote text-pretty text-fg-2">
+                                        {item.detail}
+                                    </span>
+                                </>
+                            );
+
+                            return (
+                                <li
+                                    key={index}
+                                    className={cn(
+                                        advice.items.length % 2 === 1 &&
+                                            index === 0 &&
+                                            "md:col-span-2",
+                                    )}
+                                >
+                                    {item.productUrl ? (
+                                        <Link
+                                            prefetch
+                                            href={item.productUrl}
+                                            className="glass-well pressable block h-full rounded-2xl px-4 py-3 transition-colors duration-150 hover:bg-surface-2"
+                                        >
+                                            {body}
+                                        </Link>
+                                    ) : (
+                                        <div className="glass-well h-full rounded-2xl px-4 py-3">
+                                            {body}
+                                        </div>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ol>
+                    <p className="text-footnote text-fg-3">
+                        {advice.source === "ai"
+                            ? t("Written by AI from the last 30 days · :time", {
+                                  time: generated ?? "",
+                              })
+                            : t("From the last 30 days · :time", {
+                                  time: generated ?? "",
+                              })}
+                        {" · "}
+                        {advice.left > 0
+                            ? t(":left of :limit AI advice left this month", {
+                                  left: advice.left,
+                                  limit: advice.limit,
+                              })
+                            : t(
+                                  "All :limit AI advice used this month, more on the 1st",
+                                  {
+                                      limit: advice.limit,
+                                  },
+                              )}
+                    </p>
+                </>
+            )}
+        </GlassPanel>
+    );
+}
+
+function Hint({ children }: { children: ReactNode }) {
+    return <p className="text-footnote text-fg-3">{children}</p>;
+}

@@ -1,5 +1,20 @@
 import { usePage } from "@inertiajs/react";
-import { BadgePercent, BookOpen, FileText, Gauge, Globe, LifeBuoy, LogOut, Megaphone, Plug, Shield, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
+import {
+    BookOpen,
+    FileText,
+    Gauge,
+    LifeBuoy,
+    LogOut,
+    Megaphone,
+    MessagesSquare,
+    Plug,
+    Shield,
+    ShieldCheck,
+    Sparkles,
+    Store,
+    Users,
+    Wallet,
+} from "lucide-react";
 import { PageHeader } from "@/Components/PageHeader";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { Group, Row } from "@/Components/ui/Group";
@@ -36,29 +51,33 @@ export default function MoreIndex() {
                     </div>
                 </div>
 
-
-                <Group>
+                {/* The sections that are in the desktop sidebar but not in the phone tab bar. */}
+                <Group className="lg:hidden">
                     <Row
-                        icon={<Globe />}
-                        iconTint="bg-[#5e5ce6]"
-                        label={t("Website")}
-                        detail={t("Your own shop website, with your products sorted and ready to order")}
-                        href={route("website.index")}
-                    />
-                    <Row
-                        icon={<BadgePercent />}
-                        iconTint="bg-[#e0457b]"
-                        label={t("Promotions")}
-                        detail={t("Discounts, 1+1 and other deals the AI assistant tells buyers about")}
-                        href={route("sales.index")}
+                        icon={<MessagesSquare />}
+                        iconTint="bg-[#7088b0]"
+                        label={t("Chats")}
+                        detail={t("Messages from Instagram and Facebook")}
+                        href={route("inbox.index")}
                     />
                     <Row
                         icon={<Megaphone />}
-                        iconTint="bg-[#30a46c]"
-                        label={t("Posts")}
-                        detail={t("Publish on Instagram and Facebook, now or later")}
+                        iconTint="bg-[#e0457b]"
+                        label={t("Marketing")}
+                        detail={t(
+                            "Posts, promotions, ads with AI advice, and your website",
+                        )}
                         href={route("posts.index")}
                     />
+                    {can.viewFinancials && (
+                        <Row
+                            icon={<Wallet />}
+                            iconTint="bg-[#30a46c]"
+                            label={t("Money")}
+                            detail={t("Income, profit and expenses")}
+                            href={route("money.index")}
+                        />
+                    )}
                 </Group>
 
                 {(can.manageShop || can.manageTeam) && (
@@ -76,7 +95,9 @@ export default function MoreIndex() {
                                 icon={<Plug />}
                                 iconTint="bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)]"
                                 label={t("Connected accounts")}
-                                detail={t("Instagram and Facebook messages arrive by themselves")}
+                                detail={t(
+                                    "Instagram and Facebook messages arrive by themselves",
+                                )}
                                 href={route("settings.channels")}
                             />
                         )}
@@ -85,7 +106,9 @@ export default function MoreIndex() {
                                 icon={<Sparkles />}
                                 iconTint="bg-[#7c5cff]"
                                 label={t("Plan")}
-                                detail={t("Your plan, AI chats this month, extra chats")}
+                                detail={t(
+                                    "Your plan, AI chats this month, extra chats",
+                                )}
                                 href={route("settings.plan")}
                             />
                         )}
@@ -103,7 +126,13 @@ export default function MoreIndex() {
 
                 {auth.user?.isAdmin && (
                     <Group title="BusinessOS">
-                        <Row icon={<Gauge />} iconTint="bg-[#1c1c1e]" label="Admin panel" detail="Shops, payments and website health" href={route("admin.overview")} />
+                        <Row
+                            icon={<Gauge />}
+                            iconTint="bg-[#1c1c1e]"
+                            label="Admin panel"
+                            detail="Shops, payments and website health"
+                            href={route("admin.overview")}
+                        />
                     </Group>
                 )}
 
@@ -123,21 +152,38 @@ export default function MoreIndex() {
                         icon={<BookOpen />}
                         iconTint="bg-[#34c759]"
                         label={t("Setup guide")}
-                        detail={t("Connect Instagram and Facebook, step by step")}
+                        detail={t(
+                            "Connect Instagram and Facebook, step by step",
+                        )}
                         href={route("guide")}
                     />
                     <Row
                         icon={<LifeBuoy />}
                         iconTint="bg-[#0a84ff]"
                         label={t("Help and ideas")}
-                        detail={t("Ask for help, report a problem or suggest a feature")}
+                        detail={t(
+                            "Ask for help, report a problem or suggest a feature",
+                        )}
                         href={route("support.index")}
                     />
                 </Group>
 
                 <Group title={t("Legal")}>
-                    <Row icon={<Shield />} iconTint="bg-[#30b0c7]" label={t("Privacy Policy")} href={route("legal.privacy")} />
-                    <Row icon={<FileText />} iconTint="bg-[#8e8e93]" label={t("Terms of Service")} detail={t("Terms, data processing agreement, data deletion")} href={route("legal.terms")} />
+                    <Row
+                        icon={<Shield />}
+                        iconTint="bg-[#30b0c7]"
+                        label={t("Privacy Policy")}
+                        href={route("legal.privacy")}
+                    />
+                    <Row
+                        icon={<FileText />}
+                        iconTint="bg-[#8e8e93]"
+                        label={t("Terms of Service")}
+                        detail={t(
+                            "Terms, data processing agreement, data deletion",
+                        )}
+                        href={route("legal.terms")}
+                    />
                 </Group>
 
                 <Group title={t("Account")}>

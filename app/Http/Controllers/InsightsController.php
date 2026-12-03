@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AdAccount;
+use App\Models\Customer;
+use App\Models\Product;
+use App\Services\Ads\MetaAdsClient;
+use App\Services\Ads\ShopAdvisor;
+use App\Services\Reports\AdInsights;
+use App\Services\Reports\CustomerInsights;
+use App\Services\Reports\ProductInsights;
+use App\Support\Tenancy\CurrentShop;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Insights: how products perform and how buyers behave. Everyone in the shop can open it; money (revenue, profit,
+ * margins, stock value) is only shown to those who may see the shop's finances.
+ */
+class InsightsController extends Controller
+{
+    public function products(Request $request, CurrentShop $currentShop, ProductInsights $insights): Response
+    {
+        Gate::authorize('viewAny', Product::class);
+        $shop = $currentShop->get();
+
+        return Inertia::render('Products/Analytics', [
+            'products' => $insights->build($shop, $this->days($request), $this->withMoney($request), CarbonImmutable::now()),
+        ]);
+    }
+
+    public function customers(Request $request, CurrentShop $currentShop, CustomerInsights $insights): Response
+    {
+        Gate::authorize('viewAny', Customer::class);
+
+        return Inertia::render('Customers/Analytics', [
+            'customers' => $insights->overview($this->days($request), $this->withMoney($request), CarbonImmutable::now()),
+        ]);
+    }
+
+    /**
+     * The shop's Meta ads, ranked by what they brought, and the AI's advice on what to do next. Owners only (money).
+     */
+    public function ads(Request $request, CurrentShop $currentShop, AdInsights $insights, ShopAdvisor $advisor, MetaAdsClient $meta): Response
+    {
+        $shop = $currentShop->get();
+        Gate::authorize('viewFinancials', $shop);
+
+        $now = CarbonImmutable::now();
+        $days = $request->integer('days', AdInsights::RANGES[1]);
+        $days = in_array($days, AdInsights::RANGES, true) ? $days : AdInsights::RANGES[1];
+        $account = AdAccount::query()->first();
+        $advice = $advisor->latest();
+        $pending = $request->session()->get('ads.pending');
+
+        return Inertia::render('Marketing/Ads', [
+            'ads' => [
+                'configured' => $meta->isConfigured(),
+                'report' => $account !== null ? $insights->build($shop, $account, $days, $now) : null,
+                'ranges' => AdInsights::RANGES,
+                'days' => $days,
+                'choose' => is_array($pending) && $pending['shop'] === $shop?->id ? $pending['accounts'] : null,
+                'advice' => $advice !== null ? [
+                    'items' => collect($advice->items)->map(fn (array $item): array => [
+                        ...$item,
+                        'productUrl' => ($item['productId'] ?? null) !== null ? route('products.edit', $item['productId']) : null,
+                    ])->all(),
+                    'source' => $advice->source,
+                    'generatedAt' => $advice->generated_at->toIso8601String(),
+                    'canRefresh' => $advisor->canRefresh($advice, $now),
+                    'left' => $advisor->aiLeft($advice, $now),
+                    'limit' => (int) config('businessos.advisor.monthly_limit'),
+                ] : null,
+            ],
+        ]);
+    }
+
+    private function days(Request $request): int
+    {
+        $days = $request->integer('days', ProductInsights::RANGES[0]);
+
+        return in_array($days, ProductInsights::RANGES, true) ? $days : ProductInsights::RANGES[0];
+    }
+
+    private function withMoney(Request $request): bool
+    {
+        $shop = app(CurrentShop::class)->get();
+
+        return $shop !== null && ($request->user()?->can('viewFinancials', $shop) ?? false);
+    }
+}

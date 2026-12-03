@@ -16,8 +16,8 @@ final readonly class IncomingMessage
      * @param  bool  $fromShop  An "echo": the shop wrote it (from the Meta apps, or from here)
      * @param  string|null  $attachment  image | video | audio | file | sticker: the first media, for labels
      * @param  list<array{type: string, url: string}>  $media  Pictures, videos, voice notes and files that came with it
-     * @param  array{kind: string, url?: string|null, title?: string|null, mediaId?: string|null, postId?: string|null, permalink?: string|null}|null  $context
-     *                                                                                                                                                           What it answers: a story, a shared post or reel, an ad, a post it comments on
+     * @param  array{kind: string, url?: string|null, title?: string|null, mediaId?: string|null, postId?: string|null, permalink?: string|null, adId?: string|null}|null  $context
+     *                                                                                                                                                                               What it answers: a story, a shared post or reel, an ad, a post it comments on
      * @param  string|null  $commentId  Set for a comment under a post (answered with a private reply)
      * @param  array{name: string|null, username: string|null}|null  $profile  Who wrote it, when the webhook says so (comments do)
      */

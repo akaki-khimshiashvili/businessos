@@ -463,7 +463,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
     );
 }
 
-function StatTile({
+export function StatTile({
     tone,
     icon,
     label,
@@ -730,7 +730,7 @@ function PeriodButton({
 }
 
 /** Single-series horizontal bars: magnitude in one hue, values in text ink. */
-function HBars({
+export function HBars({
     rows,
     empty,
     className,

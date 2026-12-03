@@ -616,6 +616,125 @@ class MetaClient
     }
 
     /**
+     * One page of what is on the account, newest first: every post, whether it was made here or in Meta's own apps.
+     * `next` is the cursor for the page after this one, null at the end.
+     *
+     * @return array{items: list<array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null}>, next: string|null}
+     *
+     * @throws MetaApiException
+     */
+    public function accountPosts(ChannelConnection $connection, ?string $after = null, int $limit = 10): array
+    {
+        $query = array_filter(['limit' => $limit, 'after' => $after]);
+        $facebookFields = 'id,message,permalink_url,full_picture,created_time,attachments{type,subattachments.limit(20){type}},shares';
+        // Reaction and comment counts need pages_read_user_content; a Page connected before it was asked for has the
+        // posts without them, so the feed still loads (and stops asking for them for a while).
+        $countsKey = "meta.no-post-counts.{$connection->id}";
+        $withCounts = ! Cache::has($countsKey);
+
+        try {
+            if ($connection->provider === ChannelProvider::Instagram) {
+                $response = $this->graph($connection)->get("{$connection->external_id}/media", $query + [
+                    'fields' => 'id,caption,permalink,media_type,media_url,thumbnail_url,timestamp,like_count,comments_count,children{id}',
+                ]);
+            } else {
+                $response = $this->graph($connection)->get("{$connection->external_id}/published_posts", $query + [
+                    'fields' => $facebookFields.($withCounts ? ',reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)' : ''),
+                ]);
+
+                if ($withCounts && $response->failed() && (int) $response->json('error.code') === 10) {
+                    Cache::put($countsKey, true, now()->addHour());
+                    $response = $this->graph($connection)->get("{$connection->external_id}/published_posts", $query + ['fields' => $facebookFields]);
+                }
+            }
+        } catch (ConnectionException $exception) {
+            throw new MetaApiException('Meta did not answer: '.$exception->getMessage(), 504);
+        }
+
+        if ($response->failed() || ! is_array($response->json('data'))) {
+            throw MetaApiException::fromResponse($response, 'list the posts');
+        }
+
+        $items = [];
+
+        foreach ($response->json('data') as $row) {
+            if (is_array($row) && isset($row['id'])) {
+                $items[] = $connection->provider === ChannelProvider::Instagram ? $this->instagramPost($row) : $this->facebookPost($row);
+            }
+        }
+
+        $next = $response->json('paging.next') !== null ? $response->json('paging.cursors.after') : null;
+
+        return ['items' => $items, 'next' => is_string($next) && $next !== '' ? $next : null];
+    }
+
+    /**
+     * The account's profile picture, for showing its posts as they look on Instagram or Facebook. Best effort, kept a few hours.
+     */
+    public function accountPicture(ChannelConnection $connection): ?string
+    {
+        return Cache::remember("meta.picture.{$connection->id}", now()->addHours(6), function () use ($connection): ?string {
+            try {
+                $response = $connection->provider === ChannelProvider::Instagram
+                    ? $this->graph($connection)->get($connection->external_id, ['fields' => 'profile_picture_url'])
+                    : $this->graph($connection)->get($connection->external_id, ['fields' => 'picture.type(large){url}']);
+            } catch (ConnectionException) {
+                return null;
+            }
+
+            $url = $response->json('profile_picture_url') ?? $response->json('picture.data.url');
+
+            return $response->successful() && is_string($url) ? $url : null;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null}
+     */
+    private function instagramPost(array $row): array
+    {
+        $video = in_array($row['media_type'] ?? null, ['VIDEO', 'REELS'], true);
+        $children = data_get($row, 'children.data');
+
+        return [
+            'id' => (string) $row['id'],
+            'caption' => is_string($row['caption'] ?? null) ? $row['caption'] : null,
+            'permalink' => is_string($row['permalink'] ?? null) ? $row['permalink'] : null,
+            'imageUrl' => ($video ? ($row['thumbnail_url'] ?? null) : null) ?? $row['media_url'] ?? null,
+            'photos' => is_array($children) ? max(1, count($children)) : 1,
+            'video' => $video,
+            'publishedAt' => is_string($row['timestamp'] ?? null) ? Carbon::parse($row['timestamp'])->toIso8601String() : null,
+            'likes' => isset($row['like_count']) ? (int) $row['like_count'] : null,
+            'comments' => isset($row['comments_count']) ? (int) $row['comments_count'] : null,
+            'shares' => null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null}
+     */
+    private function facebookPost(array $row): array
+    {
+        $type = (string) data_get($row, 'attachments.data.0.type', '');
+        $parts = data_get($row, 'attachments.data.0.subattachments.data');
+
+        return [
+            'id' => (string) $row['id'],
+            'caption' => is_string($row['message'] ?? null) ? $row['message'] : null,
+            'permalink' => is_string($row['permalink_url'] ?? null) ? $row['permalink_url'] : null,
+            'imageUrl' => is_string($row['full_picture'] ?? null) ? $row['full_picture'] : null,
+            'photos' => is_array($parts) ? max(1, count($parts)) : (isset($row['full_picture']) ? 1 : 0),
+            'video' => str_contains($type, 'video'),
+            'publishedAt' => is_string($row['created_time'] ?? null) ? Carbon::parse($row['created_time'])->toIso8601String() : null,
+            'likes' => is_numeric($likes = data_get($row, 'reactions.summary.total_count')) ? (int) $likes : null,
+            'comments' => is_numeric($comments = data_get($row, 'comments.summary.total_count')) ? (int) $comments : null,
+            'shares' => (int) data_get($row, 'shares.count', 0),
+        ];
+    }
+
+    /**
      * The id Meta answered with, or why it refused.
      *
      * @throws MetaApiException

@@ -160,6 +160,41 @@ return [
     ],
 
     /*
+     * Messages the app sends to buyers by itself (order reminders, "it is back in stock") go out only between these
+     * hours, Tbilisi time: never at night. Anything due at night waits for the morning.
+     */
+    'followups' => [
+        'day_starts' => (int) env('FOLLOWUPS_DAY_STARTS', 10),
+        'day_ends' => (int) env('FOLLOWUPS_DAY_ENDS', 21),
+    ],
+
+    /*
+     * "What to do next" advice in Analytics (ShopAdvisor): Claude reads the shop's ads, sales, stock and buyers and
+     * writes a few concrete steps. Without ANTHROPIC_API_KEY, or when Claude fails, simple rules write them. The AI
+     * writes a shop's advice at most monthly_limit times per calendar month (Tbilisi time): when the owner asks, and
+     * once by itself when ads are first added. Advice written by the rules does not count.
+     */
+    'advisor' => [
+        'model' => env('ADVISOR_MODEL', 'claude-opus-5-5'),
+        'effort' => env('ADVISOR_EFFORT', 'medium'),
+        'monthly_limit' => (int) env('ADVISOR_MONTHLY_LIMIT', 4),
+    ],
+
+    /*
+     * Insights (products and customers). A buyer whose last order is within active_days is active (new, returning or
+     * loyal from loyal_orders orders); after that they are slipping away, and lost after lost_after_days.
+     */
+    'insights' => [
+        'active_days' => 45,
+        'lost_after_days' => 90,
+        'loyal_orders' => 3,
+        /* "Not sold lately": in stock, but no order for this many days. */
+        'unsold_days' => 30,
+        /* "Lots of interest, few sales" needs at least this many website views + chats about the product. */
+        'interest_min' => 5,
+    ],
+
+    /*
      * Privacy Policy, Terms, the data processing agreement and data deletion. The documents in resources/legal read
      * these values, and the clean-up jobs (routes/console.php) delete data on exactly these schedules, so what the
      * documents promise is what the app does.

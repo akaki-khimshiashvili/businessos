@@ -13,6 +13,7 @@ use App\Services\Assistant\AssistantAllowance;
 use App\Services\Assistant\AssistantDecision;
 use App\Services\Assistant\ChatAssistant;
 use App\Services\Assistant\RuleBasedChatAssistant;
+use App\Services\Catalog\StockRequests;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Services\Health\Alerter;
@@ -45,7 +46,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         return (string) $this->conversationId;
     }
 
-    public function handle(ChatAssistant $assistant, ChannelReplySender $sender, CurrentShop $currentShop, AssistantAllowance $allowance): void
+    public function handle(ChatAssistant $assistant, ChannelReplySender $sender, CurrentShop $currentShop, AssistantAllowance $allowance, StockRequests $stockRequests): void
     {
         $conversation = ChatConversation::withoutGlobalScope(ShopScope::class)->find($this->conversationId);
         $shop = $conversation !== null ? Shop::query()->find($conversation->shop_id) : null;
@@ -54,7 +55,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             return;
         }
 
-        $currentShop->runAs($shop, function () use ($conversation, $shop, $assistant, $sender, $allowance): void {
+        $currentShop->runAs($shop, function () use ($conversation, $shop, $assistant, $sender, $allowance, $stockRequests): void {
             $conversation->load('channelConnection');
 
             if (! $this->isAssistantsTurn($conversation, $shop)) {
@@ -111,6 +112,13 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
             $text = $this->message($conversation, $shop, $decision);
 
+            // The buyer wants a size that is sold out: the reply also asks whether they want a reminder when it is back.
+            $offer = $text !== '' && $decision->handoff === null ? $stockRequests->reminderOffer($conversation) : null;
+
+            if ($offer !== null) {
+                $text .= "\n\n".$offer['text'];
+            }
+
             if ($text !== '') {
                 try {
                     $sender->send($conversation, $text, sender: null, byAssistant: true, assistantTag: $decision->tag);
@@ -124,6 +132,10 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
                 // Only this column: the sender already saved the message on a fresh copy of the chat.
                 $conversation->increment('ai_replies');
+
+                if ($offer !== null) {
+                    $stockRequests->markOffered($offer['requests']);
+                }
             }
 
             if ($decision->handoff !== null) {

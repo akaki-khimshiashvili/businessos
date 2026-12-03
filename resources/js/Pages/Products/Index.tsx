@@ -1,7 +1,20 @@
 import { InfiniteScroll, Link, router } from "@inertiajs/react";
-import { Boxes, ChevronRight, FileSpreadsheet, Package, PackageMinus, PackageX, Plus, SearchX, Tags, type LucideIcon } from "lucide-react";
+import {
+    BellRing,
+    Boxes,
+    ChevronRight,
+    FileSpreadsheet,
+    Package,
+    PackageMinus,
+    PackageX,
+    Plus,
+    SearchX,
+    Tags,
+    type LucideIcon,
+} from "lucide-react";
 import type { CSSProperties } from "react";
 import { PageHeader } from "@/Components/PageHeader";
+import { SectionTabs } from "@/Components/SectionTabs";
 import { SearchField } from "@/Components/SearchField";
 import { Badge } from "@/Components/ui/Badge";
 import { LinkButton } from "@/Components/ui/Button";
@@ -44,15 +57,26 @@ interface Props {
     /** Whether any product has a category (none yet: the page offers to make them). */
     hasCategories: boolean;
     canManageCategories: boolean;
+    /** Buyers waiting for a sold-out size (or told by nobody yet that it is back). */
+    waitingCount: number;
 }
 
-
-
-
 /** Columns of the wide-screen rows: product · sizes · price · stock · arrow. */
-const COLUMNS = "md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_7.5rem_6.5rem_1.25rem] md:gap-4";
+const COLUMNS =
+    "md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_7.5rem_6.5rem_1.25rem] md:gap-4";
 
-export default function ProductsIndex({ products, filters, counts, total, lowThreshold, canImport, hasAnyProducts, hasCategories, canManageCategories }: Props) {
+export default function ProductsIndex({
+    products,
+    filters,
+    counts,
+    total,
+    lowThreshold,
+    canImport,
+    hasAnyProducts,
+    hasCategories,
+    canManageCategories,
+    waitingCount,
+}: Props) {
     const t = useT();
     const catalog = useCatalog();
 
@@ -61,13 +85,22 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
 
         router.get(
             route("products.index"),
-            { ...(merged.q ? { q: merged.q } : {}), ...(merged.stock ? { stock: merged.stock } : {}) },
+            {
+                ...(merged.q ? { q: merged.q } : {}),
+                ...(merged.stock ? { stock: merged.stock } : {}),
+            },
             {
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
                 // `reset` alone would reload only the list and leave the filters stale.
-                only: ["products", "filters", "counts", "total", "hasAnyProducts"],
+                only: [
+                    "products",
+                    "filters",
+                    "counts",
+                    "total",
+                    "hasAnyProducts",
+                ],
                 reset: ["products"],
             },
         );
@@ -75,17 +108,21 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
 
     const actions = (
         <>
-            {canManageCategories && hasAnyProducts && (
-                <LinkButton href={route("products.categories.index")} variant="secondary" size="sm" icon={<Tags className="size-4" />}>
-                    <span className="max-sm:sr-only">{t("Categories")}</span>
-                </LinkButton>
-            )}
             {canImport && (
-                <LinkButton href={route("products.import.create")} variant="secondary" size="sm" icon={<FileSpreadsheet className="size-4" />}>
+                <LinkButton
+                    href={route("products.import.create")}
+                    variant="secondary"
+                    size="sm"
+                    icon={<FileSpreadsheet className="size-4" />}
+                >
                     <span className="max-sm:sr-only">{t("Import")}</span>
                 </LinkButton>
             )}
-            <LinkButton href={route("products.create")} size="sm" icon={<Plus className="size-4" strokeWidth={2.5} />}>
+            <LinkButton
+                href={route("products.create")}
+                size="sm"
+                icon={<Plus className="size-4" strokeWidth={2.5} />}
+            >
                 {t("Add")}
             </LinkButton>
         </>
@@ -98,14 +135,25 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
                 <EmptyState
                     icon={<Package />}
                     title={t("No products yet")}
-                    description={t("Add products with sizes, colors and stock, or import them from Excel.")}
+                    description={t(
+                        "Add products with sizes, colors and stock, or import them from Excel.",
+                    )}
                     action={
                         <div className="flex flex-col items-center gap-3 sm:flex-row">
-                            <LinkButton href={route("products.create")} icon={<Plus className="size-4.5" />}>
+                            <LinkButton
+                                href={route("products.create")}
+                                icon={<Plus className="size-4.5" />}
+                            >
                                 {t("Add product")}
                             </LinkButton>
                             {canImport && (
-                                <LinkButton href={route("products.import.create")} variant="secondary" icon={<FileSpreadsheet className="size-4.5" />}>
+                                <LinkButton
+                                    href={route("products.import.create")}
+                                    variant="secondary"
+                                    icon={
+                                        <FileSpreadsheet className="size-4.5" />
+                                    }
+                                >
                                     {t("Import from Excel")}
                                 </LinkButton>
                             )}
@@ -116,15 +164,25 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
         );
     }
 
-    const showsCost = products.data.some((product) => product.costPrice !== null);
+    const showsCost = products.data.some(
+        (product) => product.costPrice !== null,
+    );
 
     return (
         <div className="mx-auto w-full max-w-6xl">
             <PageHeader title={t("Products")} actions={actions} />
+            <SectionTabs section="products" />
 
             {/* Stock at a glance; each tile filters the list (tap again to show everything). */}
             <div className="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
-                <StockTile icon={Boxes} tone="steel" label={t("All products")} count={counts.all} selected={filters.stock === null} onClick={() => visit({ stock: null })} />
+                <StockTile
+                    icon={Boxes}
+                    tone="steel"
+                    label={t("All products")}
+                    count={counts.all}
+                    selected={filters.stock === null}
+                    onClick={() => visit({ stock: null })}
+                />
                 <StockTile
                     icon={PackageMinus}
                     tone="amber"
@@ -132,7 +190,9 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
                     count={counts.low}
                     selected={filters.stock === "low"}
                     alert={counts.low > 0}
-                    onClick={() => visit({ stock: filters.stock === "low" ? null : "low" })}
+                    onClick={() =>
+                        visit({ stock: filters.stock === "low" ? null : "low" })
+                    }
                 />
                 <StockTile
                     icon={PackageX}
@@ -141,10 +201,41 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
                     count={counts.out}
                     selected={filters.stock === "out"}
                     alert={counts.out > 0}
-                    onClick={() => visit({ stock: filters.stock === "out" ? null : "out" })}
+                    onClick={() =>
+                        visit({ stock: filters.stock === "out" ? null : "out" })
+                    }
                 />
             </div>
 
+            {waitingCount > 0 && (
+                <Link
+                    prefetch
+                    href={route("customers.waiting")}
+                    className="mb-6 flex items-center gap-3 rounded-3xl bg-surface p-4 shadow-card transition-colors duration-100 hover:bg-surface-2 sm:p-5"
+                >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                        <BellRing className="size-5" />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="text-callout font-semibold text-fg">
+                            {waitingCount === 1
+                                ? t("1 buyer is waiting for a restock")
+                                : t(":count buyers are waiting for a restock", {
+                                      count: waitingCount,
+                                  })}
+                        </span>
+                        <span className="text-footnote text-pretty text-fg-3">
+                            {t(
+                                "Who asked for sold-out sizes, and how to reach them when they are back.",
+                            )}
+                        </span>
+                    </span>
+                    <ChevronRight
+                        className="size-4 shrink-0 text-fg-3"
+                        aria-hidden="true"
+                    />
+                </Link>
+            )}
 
             {canManageCategories && !hasCategories && (
                 <div className="mb-6 flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
@@ -153,29 +244,53 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
                             <Tags className="size-5" />
                         </span>
                         <span className="flex min-w-0 flex-col gap-0.5">
-                            <span className="text-callout font-semibold text-fg">{t("Sort products into categories")}</span>
-                            <span className="text-footnote text-pretty text-fg-3">{t("Your website groups products by category, so buyers find things faster.")}</span>
+                            <span className="text-callout font-semibold text-fg">
+                                {t("Sort products into categories")}
+                            </span>
+                            <span className="text-footnote text-pretty text-fg-3">
+                                {t(
+                                    "Your website groups products by category, so buyers find things faster.",
+                                )}
+                            </span>
                         </span>
                     </span>
-                    <LinkButton href={route("products.categories.index")} size="sm" icon={<Plus className="size-4" strokeWidth={2.5} />}>
+                    <LinkButton
+                        href={route("products.categories.index")}
+                        size="sm"
+                        icon={<Plus className="size-4" strokeWidth={2.5} />}
+                    >
                         {t("Make categories")}
                     </LinkButton>
                 </div>
             )}
 
-            <SearchField value={filters.q} onSearch={(q) => visit({ q })} placeholder={t("Search by name or SKU")} className="mb-4 lg:max-w-md" />
+            <SearchField
+                value={filters.q}
+                onSearch={(q) => visit({ q })}
+                placeholder={t("Search by name or SKU")}
+                className="mb-4 lg:max-w-md"
+            />
 
             {products.data.length === 0 ? (
                 <EmptyState
                     icon={<SearchX />}
                     title={t("Nothing found")}
-                    description={filters.q ? t("No products match “:q”.", { q: filters.q }) : t("No products here right now.")}
+                    description={
+                        filters.q
+                            ? t("No products match “:q”.", { q: filters.q })
+                            : t("No products here right now.")
+                    }
                 />
             ) : (
                 <div className="overflow-hidden rounded-3xl bg-surface shadow-card">
-                    <div aria-hidden="true" className={cn("table-head hidden px-5 py-3", COLUMNS)}>
+                    <div
+                        aria-hidden="true"
+                        className={cn("table-head hidden px-5 py-3", COLUMNS)}
+                    >
                         <span className="pl-15">{t("Product")}</span>
-                        <span>{t(":options and stock", { options: catalog.both })}</span>
+                        <span>
+                            {t(":options and stock", { options: catalog.both })}
+                        </span>
                         <span className="text-right">{t("Price")}</span>
                         <span className="text-right">{t("In stock")}</span>
                         <span />
@@ -190,9 +305,17 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
                             </div>
                         )}
                     >
-                        <ul id="product-rows" className="[&>*+*]:border-t [&>*+*]:border-separator">
+                        <ul
+                            id="product-rows"
+                            className="[&>*+*]:border-t [&>*+*]:border-separator"
+                        >
                             {products.data.map((product) => (
-                                <ProductRow key={product.id} product={product} showsCost={showsCost} lowThreshold={lowThreshold} />
+                                <ProductRow
+                                    key={product.id}
+                                    product={product}
+                                    showsCost={showsCost}
+                                    lowThreshold={lowThreshold}
+                                />
                             ))}
                         </ul>
                     </InfiniteScroll>
@@ -200,7 +323,12 @@ export default function ProductsIndex({ products, filters, counts, total, lowThr
             )}
 
             {products.data.length > 0 && (
-                <p className="mt-3 px-1 text-footnote text-fg-3 tabular-nums">{t("Showing :shown of :total", { shown: products.data.length, total })}</p>
+                <p className="mt-3 px-1 text-footnote text-fg-3 tabular-nums">
+                    {t("Showing :shown of :total", {
+                        shown: products.data.length,
+                        total,
+                    })}
+                </p>
             )}
         </div>
     );
@@ -231,31 +359,62 @@ function StockTile({
             style={{ "--tone": GLOSS[tone] } as CSSProperties}
             className={cn(
                 "pressable flex min-w-0 flex-col gap-2 rounded-3xl bg-surface p-3 text-left shadow-card ring-inset transition-shadow duration-150 sm:flex-row sm:items-center sm:gap-3 sm:p-4",
-                selected ? "ring-2 ring-(--tone)" : "hover:ring-1 hover:ring-separator",
+                selected
+                    ? "ring-2 ring-(--tone)"
+                    : "hover:ring-1 hover:ring-separator",
             )}
         >
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
-                <Icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
+                <Icon
+                    className="size-4.5"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                />
             </span>
             <span className="flex min-w-0 flex-col">
-                <span className={cn("text-title leading-tight tabular-nums", alert ? "text-(--tone)" : "text-fg")}>{count}</span>
+                <span
+                    className={cn(
+                        "text-title leading-tight tabular-nums",
+                        alert ? "text-(--tone)" : "text-fg",
+                    )}
+                >
+                    {count}
+                </span>
                 {/* Phones: a third of the width, so the label may take two lines rather than being cut. */}
-                <span className="text-caption leading-snug font-semibold text-pretty text-fg-2 max-[359px]:text-[0.6875rem] sm:text-footnote">{label}</span>
+                <span className="text-caption leading-snug font-semibold text-pretty text-fg-2 max-[359px]:text-[0.6875rem] sm:text-footnote">
+                    {label}
+                </span>
             </span>
         </button>
     );
 }
 
-function ProductRow({ product, showsCost, lowThreshold }: { product: ProductListItem; showsCost: boolean; lowThreshold: number }) {
+function ProductRow({
+    product,
+    showsCost,
+    lowThreshold,
+}: {
+    product: ProductListItem;
+    showsCost: boolean;
+    lowThreshold: number;
+}) {
     const t = useT();
     const locale = useLocale();
-    const margin = product.costPrice !== null && product.sellPrice > 0 ? Math.round(((product.sellPrice - product.costPrice) / product.sellPrice) * 100) : null;
+    const margin =
+        product.costPrice !== null && product.sellPrice > 0
+            ? Math.round(
+                  ((product.sellPrice - product.costPrice) /
+                      product.sellPrice) *
+                      100,
+              )
+            : null;
     // Products without sizes or colors have one blank variant: no chips, just the total.
     const chips = product.variants.filter((variant) => variant.label !== "");
 
     return (
         <li className="enter-fade">
-            <Link prefetch
+            <Link
+                prefetch
                 href={route("products.edit", product.id)}
                 className={cn(
                     "flex flex-col gap-2.5 px-4 py-3.5 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2 md:items-center md:px-5",
@@ -267,50 +426,111 @@ function ProductRow({ product, showsCost, lowThreshold }: { product: ProductList
                     <ProductThumb url={product.imageUrl} name={product.name} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="text-callout font-semibold text-pretty text-fg">{product.name}</span>
+                            <span className="text-callout font-semibold text-pretty text-fg">
+                                {product.name}
+                            </span>
                             {!product.isActive && <Badge>{t("Hidden")}</Badge>}
                         </span>
-                        <span className="truncate text-footnote text-fg-3">{[product.category, product.sku ?? t("No SKU")].filter(Boolean).join(" · ")}</span>
+                        <span className="truncate text-footnote text-fg-3">
+                            {[product.category, product.sku ?? t("No SKU")]
+                                .filter(Boolean)
+                                .join(" · ")}
+                        </span>
                     </span>
                     {/* Phones: price and total on the right of the name. */}
                     <span className="flex shrink-0 flex-col items-end gap-1 md:hidden">
-                        <span className="text-callout font-semibold text-fg tabular-nums">{formatGel(product.sellPrice, locale)}</span>
-                        <StockBadge stock={product.stock} low={product.lowStock} />
+                        <span className="text-callout font-semibold text-fg tabular-nums">
+                            {formatGel(product.sellPrice, locale)}
+                        </span>
+                        <StockBadge
+                            stock={product.stock}
+                            low={product.lowStock}
+                        />
                     </span>
                 </span>
 
                 <span className="flex min-w-0 flex-wrap gap-1.5">
                     {chips.length === 0 ? (
-                        <span className="hidden text-footnote text-fg-3 md:inline">{t("No options")}</span>
+                        <span className="hidden text-footnote text-fg-3 md:inline">
+                            {t("No options")}
+                        </span>
                     ) : (
-                        chips.slice(0, 8).map((variant) => <VariantChip key={variant.id} label={variant.label} stock={variant.stock} lowThreshold={lowThreshold} />)
+                        chips
+                            .slice(0, 8)
+                            .map((variant) => (
+                                <VariantChip
+                                    key={variant.id}
+                                    label={variant.label}
+                                    stock={variant.stock}
+                                    lowThreshold={lowThreshold}
+                                />
+                            ))
                     )}
-                    {chips.length > 8 && <span className="self-center text-caption text-fg-3">+{chips.length - 8}</span>}
+                    {chips.length > 8 && (
+                        <span className="self-center text-caption text-fg-3">
+                            +{chips.length - 8}
+                        </span>
+                    )}
                 </span>
 
                 <span className="hidden flex-col items-end md:flex">
-                    <span className="text-callout font-semibold text-fg tabular-nums">{formatGel(product.sellPrice, locale)}</span>
-                    {showsCost && margin !== null && <span className="text-caption text-fg-3 tabular-nums">{t(":percent% margin", { percent: margin })}</span>}
+                    <span className="text-callout font-semibold text-fg tabular-nums">
+                        {formatGel(product.sellPrice, locale)}
+                    </span>
+                    {showsCost && margin !== null && (
+                        <span className="text-caption text-fg-3 tabular-nums">
+                            {t(":percent% margin", { percent: margin })}
+                        </span>
+                    )}
                 </span>
 
                 <span className="hidden justify-end md:flex">
                     <StockBadge stock={product.stock} low={product.lowStock} />
                 </span>
 
-                <ChevronRight className="hidden size-5 text-fg-3 md:block" aria-hidden="true" />
+                <ChevronRight
+                    className="hidden size-5 text-fg-3 md:block"
+                    aria-hidden="true"
+                />
             </Link>
         </li>
     );
 }
 
 /** "M 3": a size and what is left of it; amber when running low, struck through and red when gone. */
-function VariantChip({ label, stock, lowThreshold }: { label: string; stock: number; lowThreshold: number }) {
+function VariantChip({
+    label,
+    stock,
+    lowThreshold,
+}: {
+    label: string;
+    stock: number;
+    lowThreshold: number;
+}) {
     const t = useT();
-    const tone = stock <= 0 ? "bg-danger-soft text-danger" : stock <= lowThreshold ? "bg-warning-soft text-warning" : "bg-surface-2 text-fg-2";
+    const tone =
+        stock <= 0
+            ? "bg-danger-soft text-danger"
+            : stock <= lowThreshold
+              ? "bg-warning-soft text-warning"
+              : "bg-surface-2 text-fg-2";
 
     return (
-        <span className={cn("inline-flex h-6 max-w-full items-center gap-1 rounded-lg px-2 text-caption font-semibold", tone)} title={t(":label: :count in stock", { label, count: stock })}>
-            <span className={cn("max-w-48 truncate", stock <= 0 && "line-through decoration-1")}>{label}</span>
+        <span
+            className={cn(
+                "inline-flex h-6 max-w-full items-center gap-1 rounded-lg px-2 text-caption font-semibold",
+                tone,
+            )}
+            title={t(":label: :count in stock", { label, count: stock })}
+        >
+            <span
+                className={cn(
+                    "max-w-48 truncate",
+                    stock <= 0 && "line-through decoration-1",
+                )}
+            >
+                {label}
+            </span>
             <span className="tabular-nums opacity-80">{stock}</span>
         </span>
     );
@@ -323,14 +543,37 @@ export function StockBadge({ stock, low }: { stock: number; low: boolean }) {
         return <Badge tone="danger">{t("Out of stock")}</Badge>;
     }
 
-    return <Badge tone={low ? "warning" : "neutral"}>{t(":count in stock", { count: stock })}</Badge>;
+    return (
+        <Badge tone={low ? "warning" : "neutral"}>
+            {t(":count in stock", { count: stock })}
+        </Badge>
+    );
 }
 
-export function ProductThumb({ url, name, className }: { url: string | null; name: string; className?: string }) {
+export function ProductThumb({
+    url,
+    name,
+    className,
+}: {
+    url: string | null;
+    name: string;
+    className?: string;
+}) {
     return (
-        <span className={cn("flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-fg-3", className)}>
+        <span
+            className={cn(
+                "flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-fg-3",
+                className,
+            )}
+        >
             {url ? (
-                <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+                <img
+                    src={url}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="size-full object-cover"
+                />
             ) : (
                 <span className="text-headline text-fg-3" aria-hidden="true">
                     {name.slice(0, 1)}

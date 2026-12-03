@@ -1,4 +1,5 @@
 import { Check, Expand, Link2, Share2, ShoppingBag } from 'lucide-react';
+import { trackView } from './track';
 import { useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { sortSizes } from './colors';
 import { LangContext, money, usePaymentName, useT } from './i18n';
@@ -20,6 +21,7 @@ export function ProductPage({ catalog, product, router }: { catalog: Catalog; pr
     useEffect(() => {
         if (product) {
             rememberViewed(product.id);
+            trackView(product.id);
         }
     }, [product]);
 

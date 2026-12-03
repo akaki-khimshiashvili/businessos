@@ -204,6 +204,8 @@ class MetaWebhookParser
             'url' => $ad['photo_url'] ?? $ad['video_url'] ?? null,
             'title' => $ad['ad_title'] ?? null,
             'postId' => isset($ad['post_id']) ? (string) $ad['post_id'] : null,
+            // Which ad they tapped: chats and orders are traced back to it (Analytics → Ads).
+            'adId' => isset($referral['ad_id']) ? (string) $referral['ad_id'] : (isset($ad['ad_id']) ? (string) $ad['ad_id'] : null),
         ];
     }
 

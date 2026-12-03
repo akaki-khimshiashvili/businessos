@@ -10,7 +10,9 @@ use App\Models\PostTarget;
 use App\Models\Product;
 use App\Services\Catalog\PostCaptionWriter;
 use App\Services\Catalog\ProductService;
+use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
+use App\Services\Posts\AccountFeed;
 use App\Services\Posts\PostPhotos;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -43,7 +46,39 @@ class PostController extends Controller
             'canDelete' => $request->user()?->can('deleteAny', Post::class) ?? false,
             // Nothing to post to yet: the page points to Connected accounts.
             'hasAccounts' => ChannelConnection::query()->exists(),
+            // Whose posts the page shows, as they look there (loaded a page at a time from posts.feed).
+            'accounts' => ChannelConnection::query()->where('status', ChannelConnection::STATUS_ACTIVE)->orderByDesc('provider')->get()
+                ->map(fn (ChannelConnection $connection): array => [
+                    'id' => $connection->id,
+                    'provider' => $connection->provider->value,
+                    'name' => $connection->provider->value === 'instagram' && $connection->username ? $connection->username : $connection->name,
+                    'isDemo' => $connection->is_demo,
+                ])->all(),
         ]);
+    }
+
+    /**
+     * One page of what is on an Instagram account or Facebook Page, every post (made here or not), for "Load more".
+     */
+    public function feed(Request $request, AccountFeed $feed): JsonResponse
+    {
+        Gate::authorize('viewAny', Post::class);
+
+        $data = $request->validate([
+            'account' => ['required', 'integer'],
+            'after' => ['nullable', 'string', 'max:500'],
+        ]);
+        $connection = ChannelConnection::query()->where('status', ChannelConnection::STATUS_ACTIVE)->findOrFail($data['account']);
+
+        try {
+            return response()->json($feed->page($connection, $data['after'] ?? null));
+        } catch (MetaApiException $exception) {
+            Log::info('The account posts were not loaded', ['account' => $connection->id, 'error' => $exception->getMessage()]);
+
+            return response()->json(['message' => $exception->isExpiredLogin()
+                ? __('The login to this account expired. Reconnect it in Connected accounts.')
+                : __('Instagram or Facebook did not answer. Try again in a minute.')], 502);
+        }
     }
 
     public function create(Request $request, MetaClient $meta): Response

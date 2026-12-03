@@ -192,6 +192,20 @@ class NotificationPresenter
     }
 
     /**
+     * Who heard from the assistant already and who still needs a message from the team.
+     */
+    private function restockBody(int $waiting, int $told): string
+    {
+        $left = $waiting - $told;
+
+        return match (true) {
+            $told === 0 => trans_choice('{1} 1 buyer asked for it. Write to them now.|[2,*] :count buyers asked for it. Write to them now.', $waiting, ['count' => $waiting]),
+            $left === 0 => trans_choice('{1} The AI assistant told the buyer who asked for it.|[2,*] The AI assistant told all :count buyers who asked for it.', $told, ['count' => $told]),
+            default => trans_choice('{1} The AI assistant told 1 buyer. :left still need a message from you.|[2,*] The AI assistant told :count buyers. :left still need a message from you.', $told, ['count' => $told, 'left' => $left]),
+        };
+    }
+
+    /**
      * A sold-out size is back, and buyers asked for it meanwhile.
      *
      * @param  array<string, mixed>  $data
@@ -204,7 +218,7 @@ class NotificationPresenter
 
         return [
             __(':product is back in stock', ['product' => $details === '' ? $product : $product.' ('.$details.')']),
-            trans_choice('{1} 1 buyer asked for it. Write to them now.|[2,*] :count buyers asked for it. Write to them now.', (int) $data['waiting'], ['count' => (int) $data['waiting']]),
+            $this->restockBody((int) $data['waiting'], (int) ($data['told'] ?? 0)),
             route('products.edit', $data['productId']).'#waiting',
         ];
     }

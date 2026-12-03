@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CustomerSegment;
 use App\Enums\CustomerStage;
 use App\Http\Requests\Customers\SaveCustomerRequest;
 use App\Models\ChatConversation;
@@ -9,7 +10,9 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Reports\CustomerInsights;
 use App\Support\Tenancy\CurrentShop;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,6 +36,8 @@ class CustomerController extends Controller
         $blacklistOnly = $request->boolean('blacklisted');
         $riskyOnly = ! $blacklistOnly && $request->boolean('risky');
         $leadsOnly = ! $blacklistOnly && ! $riskyOnly && $request->string('stage')->toString() === CustomerStage::Lead->value;
+        // A buyer group from Insights (new, returning, loyal, slipping away, lost); works with search, not the other filters.
+        $segment = ! $blacklistOnly && ! $riskyOnly && ! $leadsOnly ? CustomerSegment::tryFrom($request->string('segment')->toString()) : null;
 
         $customers = Customer::query()
             ->search($search)
@@ -41,6 +46,7 @@ class CustomerController extends Controller
             ->when($blacklistOnly, fn ($query) => $query->blacklisted()->orderByDesc('blacklisted_at'))
             // Potential customers: whoever wrote most recently first, so follow-ups are at the top.
             ->when($leadsOnly, fn ($query) => $query->where('stage', CustomerStage::Lead)->orderByRaw('last_contacted_at desc nulls last'))
+            ->when($segment !== null, fn ($query) => $query->inSegment($segment))
             ->orderBy('name')
             ->orderBy('id')
             ->paginate(self::PER_PAGE)
@@ -62,12 +68,12 @@ class CustomerController extends Controller
 
         return Inertia::render('Customers/Index', [
             'customers' => Inertia::scroll($customers),
-            'filters' => ['q' => $search, 'risky' => $riskyOnly, 'leads' => $leadsOnly, 'blacklisted' => $blacklistOnly],
+            'filters' => ['q' => $search, 'risky' => $riskyOnly, 'leads' => $leadsOnly, 'blacklisted' => $blacklistOnly, 'segment' => $segment?->value],
             // For "Showing 20 of 54" under the list.
             'total' => $customers->total(),
             'leadCount' => Customer::query()->where('stage', CustomerStage::Lead)->count(),
             'blacklistCount' => Customer::query()->blacklisted()->count(),
-            'hasAnyCustomers' => $search === '' && ! $riskyOnly && ! $leadsOnly && ! $blacklistOnly ? $customers->total() > 0 : Customer::query()->exists(),
+            'hasAnyCustomers' => $search === '' && ! $riskyOnly && ! $leadsOnly && ! $blacklistOnly && $segment === null ? $customers->total() > 0 : Customer::query()->exists(),
         ]);
     }
 
@@ -124,11 +130,12 @@ class CustomerController extends Controller
         return redirect()->route('customers.show', $customer);
     }
 
-    public function show(Request $request, Customer $customer, CurrentShop $currentShop): Response
+    public function show(Request $request, Customer $customer, CurrentShop $currentShop, CustomerInsights $insights): Response
     {
         Gate::authorize('view', $customer);
 
         $shop = $currentShop->get();
+        $withMoney = $shop !== null && ($request->user()?->can('viewFinancials', $shop) ?? false);
 
         return Inertia::render('Customers/Show', [
             'customer' => [
@@ -151,7 +158,7 @@ class CustomerController extends Controller
                 ] : null,
                 'sourceChannel' => $customer->source_channel?->value,
                 'lastContact' => $customer->last_contacted_at?->locale(app()->getLocale())->diffForHumans(),
-                'totalSpent' => $shop !== null && ($request->user()?->can('viewFinancials', $shop) ?? false) ? $customer->total_spent : null,
+                'totalSpent' => $withMoney ? $customer->total_spent : null,
                 'since' => $customer->created_at->locale(app()->getLocale())->translatedFormat('j F Y'),
             ],
             'orders' => $customer->orders()
@@ -168,6 +175,8 @@ class CustomerController extends Controller
                     'itemsCount' => (int) $order->items_count,
                 ])->all(),
             'ordersCount' => $customer->orders()->count(),
+            // Where they stand, what they like and every item they bought.
+            'profile' => $insights->profile($customer, $withMoney, CarbonImmutable::now()),
             // What they wrote about: every pasted chat from this person, newest first.
             'chats' => $customer->conversations()
                 ->latest()

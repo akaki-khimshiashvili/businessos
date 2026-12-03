@@ -11,6 +11,7 @@ use App\Services\Website\StorefrontCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -25,7 +26,7 @@ class StorefrontController extends Controller
      */
     private const CORS = [
         'Access-Control-Allow-Origin' => '*',
-        'Access-Control-Allow-Methods' => 'GET, OPTIONS',
+        'Access-Control-Allow-Methods' => 'GET, POST, OPTIONS',
         'Access-Control-Allow-Headers' => 'Accept, ngrok-skip-browser-warning',
         'Access-Control-Max-Age' => '86400',
     ];
@@ -44,6 +45,28 @@ class StorefrontController extends Controller
 
         // A minute of caching in browsers and on the way: prices and stock still feel live, and a busy day stays cheap.
         return response()->json($catalog->build($website), 200, [...self::CORS, 'Cache-Control' => 'public, max-age=60'], JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * A buyer opened a product page on the website: counted per product per day for the owner's insights. Sites send
+     * it with navigator.sendBeacon as plain text (no preflight), once per product per visit.
+     */
+    public function view(Request $request, string $subdomain): Response
+    {
+        $website = ShopWebsite::findPublic($subdomain);
+        $data = json_decode($request->getContent(), true);
+        $productId = is_array($data) ? filter_var($data['product'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+
+        if ($website !== null && $website->isPublic() && is_int($productId) && Product::withoutGlobalScope(ShopScope::class)
+            ->where('shop_id', $website->shop_id)->where('is_active', true)->whereKey($productId)->exists()) {
+            DB::table('product_views')->upsert(
+                [['shop_id' => $website->shop_id, 'product_id' => $productId, 'viewed_on' => now()->toDateString(), 'views' => 1]],
+                ['product_id', 'viewed_on'],
+                ['views' => DB::raw('product_views.views + 1')],
+            );
+        }
+
+        return response()->noContent(204, self::CORS);
     }
 
     public function preflight(): Response

@@ -2,9 +2,13 @@
 
 namespace App\Models;
 
+use App\Enums\CustomerSegment;
 use App\Enums\CustomerStage;
 use App\Enums\OrderChannel;
+use App\Enums\OrderStatus;
 use App\Models\Concerns\BelongsToShop;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -139,6 +143,34 @@ class Customer extends Model
     public function scopeBlacklisted(Builder $query): void
     {
         $query->whereNotNull('blacklisted_at');
+    }
+
+    /**
+     * Buyers in a segment (see CustomerSegment::of), judged by their orders that ended in a sale or are still open.
+     *
+     * @param  Builder<Customer>  $query
+     */
+    public function scopeInSegment(Builder $query, CustomerSegment $segment, ?CarbonInterface $now = null): void
+    {
+        $now = CarbonImmutable::instance($now ?? now());
+        $activeSince = $now->subDays(CustomerSegment::activeDays());
+        $lostBefore = $now->subDays(CustomerSegment::lostAfterDays());
+
+        $buyers = Order::query()
+            ->whereNotNull('customer_id')
+            ->whereNotIn('status', OrderStatus::notSold())
+            ->select('customer_id')
+            ->groupBy('customer_id');
+
+        match ($segment) {
+            CustomerSegment::New => $buyers->havingRaw('count(*) = 1')->havingRaw('max(created_at) >= ?', [$activeSince]),
+            CustomerSegment::Returning => $buyers->havingRaw('count(*) between 2 and ?', [CustomerSegment::loyalOrders() - 1])->havingRaw('max(created_at) >= ?', [$activeSince]),
+            CustomerSegment::Loyal => $buyers->havingRaw('count(*) >= ?', [CustomerSegment::loyalOrders()])->havingRaw('max(created_at) >= ?', [$activeSince]),
+            CustomerSegment::Slipping => $buyers->havingRaw('max(created_at) < ?', [$activeSince])->havingRaw('max(created_at) >= ?', [$lostBefore]),
+            CustomerSegment::Lost => $buyers->havingRaw('max(created_at) < ?', [$lostBefore]),
+        };
+
+        $query->whereIn('customers.id', $buyers);
     }
 
     /**

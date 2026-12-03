@@ -1,6 +1,6 @@
 import { Link, router } from "@inertiajs/react";
-import { BellRing, ChevronRight, Download, Megaphone, Sparkles, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { BellRing, Check, ChevronRight, Download, Megaphone, Phone, Send, Sparkles, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { ChannelLabel, type ChatChannel } from "@/Components/inbox/shared";
 import { LinkButton } from "@/Components/ui/Button";
 import { cn } from "@/lib/cn";
@@ -8,13 +8,26 @@ import { useT } from "@/lib/i18n";
 
 export interface WaitingBuyer {
     id: number;
+    productId: number;
     buyer: string;
+    customerId: number | null;
     channel: ChatChannel | null;
     /** "M · black"; empty for a product without sizes or colors. */
     variant: string;
     askedAt: string;
-    /** It came back in stock after they asked: write to them. */
+    /** It came back in stock after they asked. */
     back: boolean;
+    /** Their answer to "would you like a reminder when it is back?": null while not answered (or not asked). */
+    wantsReminder: boolean | null;
+    /**
+     * waiting: still sold out; told: they got the "it is back" message; send: back, and the team can send it from here;
+     * call: back, but Meta no longer lets the shop write to them (their last message is over 7 days old);
+     * skipped: back, but they said no thanks to a reminder.
+     */
+    status: "waiting" | "told" | "send" | "call" | "skipped";
+    /** Who told them: a team member's name, or "AI assistant". */
+    toldBy: string | null;
+    phone: string | null;
     chatUrl: string;
 }
 
@@ -41,7 +54,8 @@ function Card({ id, icon, title, description, children }: { id?: string; icon: R
  */
 export function WaitingBuyers({ waiting }: { waiting: WaitingBuyer[] }) {
     const t = useT();
-    const back = waiting.filter((entry) => entry.back).length;
+    const back = waiting.filter((entry) => entry.back);
+    const forTeam = back.filter((entry) => entry.status === "send" || entry.status === "call").length;
 
     return (
         <Card
@@ -50,50 +64,111 @@ export function WaitingBuyers({ waiting }: { waiting: WaitingBuyer[] }) {
             title={t("Waiting for this")}
             description={
                 waiting.length === 0
-                    ? t("When a buyer asks for a size that is sold out, they are listed here. When it is back in stock, you get a notification to write to them.")
-                    : back > 0
-                      ? t("It is back in stock: write to these buyers before they buy elsewhere.")
-                      : t("These buyers asked while it was sold out. You get a notification when it is back in stock.")
+                    ? t("When a buyer asks for a size that is sold out, they are listed here. When it is back, the AI assistant tells them and asks if they want to order it.")
+                    : forTeam > 0
+                      ? t("It is back in stock. Write to the buyers the assistant could not reach, before they buy elsewhere.")
+                      : back.length > 0
+                        ? t("It is back in stock, and the buyers who asked were told.")
+                        : t("These buyers asked while it was sold out. When it is back, the AI assistant tells them where Meta allows it, and you hear about the rest.")
             }
         >
-            {waiting.length > 0 && (
-                <ul className="flex flex-col divide-y divide-separator overflow-hidden rounded-2xl bg-surface-2/60">
-                    {waiting.map((entry) => (
-                        <li key={entry.id} className="flex items-center gap-2 pr-2">
-                            <Link href={entry.chatUrl} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-2">
-                                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                    <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-                                        <span className="truncate text-callout font-semibold text-fg">{entry.buyer}</span>
-                                        {entry.channel && <ChannelLabel channel={entry.channel} compact />}
-                                    </span>
-                                    <span className="text-footnote text-fg-3">
-                                        {[entry.variant, t("asked :when", { when: entry.askedAt })].filter(Boolean).join("  ·  ")}
-                                    </span>
-                                </span>
-                                <span
-                                    className={cn(
-                                        "shrink-0 rounded-full px-2.5 py-1 text-caption font-semibold",
-                                        entry.back ? "bg-success-soft text-success" : "bg-surface text-fg-3",
-                                    )}
-                                >
-                                    {entry.back ? t("Back in stock") : t("Still sold out")}
-                                </span>
-                                <ChevronRight className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
-                            </Link>
-                            <button
-                                type="button"
-                                onClick={() => router.delete(route("stock-requests.destroy", entry.id), { preserveScroll: true })}
-                                aria-label={t("Remove :name from the list", { name: entry.buyer })}
-                                title={t("Done")}
-                                className="hit-area flex size-8 shrink-0 items-center justify-center rounded-full text-fg-3 hover:bg-surface hover:text-fg"
-                            >
-                                <X className="size-4" aria-hidden="true" />
-                            </button>
-                        </li>
-                    ))}
-                </ul>
-            )}
+            {waiting.length > 0 && <WaitingList waiting={waiting} />}
         </Card>
+    );
+}
+
+/**
+ * Buyers waiting for a size: who they are, how to reach them and where they stand, with the action the team can take.
+ */
+export function WaitingList({ waiting }: { waiting: WaitingBuyer[] }) {
+    const t = useT();
+    const [sending, setSending] = useState<number | null>(null);
+
+    const tell = (entry: WaitingBuyer) => {
+        setSending(entry.id);
+        router.post(route("stock-requests.tell", entry.id), {}, { preserveScroll: true, onFinish: () => setSending(null) });
+    };
+
+    return (
+        <ul className="flex flex-col divide-y divide-separator overflow-hidden rounded-2xl bg-surface-2/60">
+            {waiting.map((entry) => (
+                <li key={entry.id} className="flex items-center gap-2 pr-2">
+                    <Link href={entry.chatUrl} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-2">
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                                <span className="truncate text-callout font-semibold text-fg">{entry.buyer}</span>
+                                {entry.channel && <ChannelLabel channel={entry.channel} compact />}
+                            </span>
+                            <span className="text-footnote text-fg-3">
+                                {[
+                                    entry.variant,
+                                    t("asked :when", { when: entry.askedAt }),
+                                    entry.wantsReminder === true ? t("wants a reminder") : entry.wantsReminder === false ? t("no reminder, thanks") : null,
+                                    entry.phone,
+                                ]
+                                    .filter(Boolean)
+                                    .join("  ·  ")}
+                            </span>
+                        </span>
+                        <WaitingStatus entry={entry} />
+                        <ChevronRight className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                    </Link>
+                    {entry.status === "send" && (
+                        <button
+                            type="button"
+                            onClick={() => tell(entry)}
+                            disabled={sending !== null}
+                            title={t("Sends: it is back in stock, would you like to order it?")}
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-caption font-semibold text-accent-fg transition-[opacity,transform] duration-150 hover:bg-accent-hover active:scale-[0.97] disabled:opacity-60"
+                        >
+                            <Send className="size-3.5" aria-hidden="true" />
+                            {sending === entry.id ? t("Sending…") : t("Tell them")}
+                        </button>
+                    )}
+                    {entry.status === "call" && entry.phone && (
+                        <a
+                            href={`tel:${entry.phone}`}
+                            title={t("Meta allows messages only within 7 days of the buyer's last message.")}
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-caption font-semibold text-fg shadow-card"
+                        >
+                            <Phone className="size-3.5" aria-hidden="true" />
+                            {t("Call")}
+                        </a>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => router.delete(route("stock-requests.destroy", entry.id), { preserveScroll: true })}
+                        aria-label={t("Remove :name from the list", { name: entry.buyer })}
+                        title={t("Done")}
+                        className="hit-area flex size-8 shrink-0 items-center justify-center rounded-full text-fg-3 hover:bg-surface hover:text-fg"
+                    >
+                        <X className="size-4" aria-hidden="true" />
+                    </button>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function WaitingStatus({ entry }: { entry: WaitingBuyer }) {
+    const t = useT();
+
+    const [label, tone] = {
+        waiting: [t("Still sold out"), "bg-surface text-fg-3"],
+        told: [entry.toldBy ? t("Told by :name", { name: entry.toldBy }) : t("Told"), "bg-success-soft text-success"],
+        send: [t("Back in stock"), "bg-success-soft text-success"],
+        call: [t("Too late to message"), "bg-warning-soft text-warning"],
+        skipped: [t("Not interested"), "bg-surface text-fg-3"],
+    }[entry.status];
+
+    return (
+        <span
+            className={cn("inline-flex max-w-40 shrink-0 items-center gap-1 truncate rounded-full px-2.5 py-1 text-caption font-semibold", tone)}
+            title={entry.status === "call" ? t("Meta allows messages only within 7 days of the buyer's last message.") : undefined}
+        >
+            {entry.status === "told" && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+            <span className="truncate">{label}</span>
+        </span>
     );
 }
 

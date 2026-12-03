@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AdAccountController;
 use App\Http\Controllers\Admin\AdminAlertController;
 use App\Http\Controllers\Admin\AdminHealthController;
 use App\Http\Controllers\Admin\AdminLogController;
@@ -22,6 +23,7 @@ use App\Http\Controllers\ChatInboxController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\InsightsController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\NotificationController;
@@ -38,10 +40,12 @@ use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\ShopSettingsController;
 use App\Http\Controllers\StockRequestController;
+use App\Http\Controllers\StockRequestListController;
 use App\Http\Controllers\SupportRequestController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\WebsiteController;
 use App\Http\Middleware\UseConsoleLocale;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -183,11 +187,14 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/products/categories/sort', [ProductCategoryController::class, 'sort'])->middleware('throttle:10,1')->name('products.categories.sort');
             Route::get('/posts', [PostController::class, 'index'])->name('posts.index');
             Route::get('/posts/new', [PostController::class, 'create'])->name('posts.create');
+            Route::get('/posts/feed', [PostController::class, 'feed'])->middleware('throttle:60,1')->name('posts.feed');
             Route::post('/posts', [PostController::class, 'store'])->middleware('throttle:20,1')->name('posts.store');
             Route::post('/posts/caption', [PostController::class, 'caption'])->middleware('throttle:20,1')->name('posts.caption');
             Route::post('/posts/{post}/retry', [PostController::class, 'retry'])->middleware('throttle:20,1')->name('posts.retry');
             Route::delete('/posts/{post}', [PostController::class, 'destroy'])->name('posts.destroy');
+            Route::post('/stock-requests/{stockRequest}/tell', [StockRequestController::class, 'tell'])->middleware('throttle:30,1')->name('stock-requests.tell');
             Route::delete('/stock-requests/{stockRequest}', [StockRequestController::class, 'destroy'])->name('stock-requests.destroy');
+            Route::get('/products/analytics', [InsightsController::class, 'products'])->name('products.analytics');
             Route::resource('products', ProductController::class)->except('show');
 
             Route::get('/website', [WebsiteController::class, 'index'])->name('website.index');
@@ -212,7 +219,27 @@ Route::middleware('auth')->group(function (): void {
             Route::patch('/customers/{customer}/stage', [CustomerController::class, 'updateStage'])->name('customers.stage');
             Route::post('/customers/{customer}/blacklist', [CustomerController::class, 'blacklist'])->name('customers.blacklist');
             Route::delete('/customers/{customer}/blacklist', [CustomerController::class, 'removeFromBlacklist'])->name('customers.blacklist.destroy');
+            Route::get('/customers/analytics', [InsightsController::class, 'customers'])->name('customers.analytics');
+            Route::get('/customers/waiting', StockRequestListController::class)->name('customers.waiting');
             Route::resource('customers', CustomerController::class);
+
+            // Marketing: posts, promotions, ads with the AI's advice, and the website, under one section.
+            Route::get('/marketing', fn () => redirect()->route('posts.index'))->name('marketing');
+            Route::get('/marketing/ads', [InsightsController::class, 'ads'])->name('marketing.ads');
+            Route::post('/marketing/ads/connect', [AdAccountController::class, 'connect'])->name('marketing.ads.connect');
+            Route::get('/marketing/ads/callback', [AdAccountController::class, 'callback'])->name('marketing.ads.callback');
+            Route::post('/marketing/ads/choose', [AdAccountController::class, 'choose'])->name('marketing.ads.choose');
+            Route::post('/marketing/ads/demo', [AdAccountController::class, 'demo'])->middleware('throttle:10,1')->name('marketing.ads.demo');
+            Route::post('/marketing/ads/sync', [AdAccountController::class, 'sync'])->middleware('throttle:10,1')->name('marketing.ads.sync');
+            Route::delete('/marketing/ads', [AdAccountController::class, 'destroy'])->name('marketing.ads.destroy');
+            Route::post('/marketing/advice', [AdAccountController::class, 'advice'])->middleware('throttle:10,1')->name('marketing.advice');
+
+            // Analytics moved into its section (products, customers, marketing): old links and bookmarks still work.
+            Route::get('/insights', fn () => redirect()->route('products.analytics'));
+            Route::get('/insights/products', fn (Request $request) => redirect()->route('products.analytics', $request->query()));
+            Route::get('/insights/customers', fn (Request $request) => redirect()->route('customers.analytics', $request->query()));
+            Route::get('/insights/ads', fn (Request $request) => redirect()->route('marketing.ads', $request->query()));
+            Route::get('/products/waiting', fn (Request $request) => redirect()->route('customers.waiting', $request->query()));
             Route::get('/money', [MoneyController::class, 'index'])->name('money.index');
             Route::get('/money/export', [ExportController::class, 'money'])->middleware('throttle:10,1')->name('money.export');
             Route::get('/money/expenses', [ExpenseController::class, 'index'])->name('money.expenses');

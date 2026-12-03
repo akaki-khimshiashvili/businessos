@@ -10,6 +10,7 @@ use App\Models\ProductVariant;
 use App\Models\StockRequest;
 use App\Services\Catalog\ProductCategories;
 use App\Services\Catalog\ProductService;
+use App\Services\Catalog\StockRequests;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Builder;
@@ -62,6 +63,10 @@ class ProductController extends Controller
             // No categories yet: the page offers to make them (the owner decides when).
             'hasCategories' => Product::query()->whereNotNull('category')->where('category', '!=', '')->exists(),
             'canManageCategories' => $request->user()?->can('create', Product::class) ?? false,
+            // Buyers still waiting for a sold-out size, or back in stock and not told yet: the "Waiting for restock" list.
+            'waitingCount' => StockRequest::query()->whereNull('told_at')
+                ->where(fn (Builder $query) => $query->whereNull('wants_reminder')->orWhere('wants_reminder', true))
+                ->count(),
         ]);
     }
 
@@ -110,7 +115,7 @@ class ProductController extends Controller
         return redirect()->route('products.index');
     }
 
-    public function edit(Request $request, Product $product): Response
+    public function edit(Request $request, Product $product, StockRequests $stockRequests): Response
     {
         Gate::authorize('update', $product);
 
@@ -138,22 +143,12 @@ class ProductController extends Controller
             'showCost' => $showCost,
             'categories' => $this->categorySuggestions(),
             'canDelete' => $request->user()?->can('delete', $product) ?? false,
-            // Buyers who asked for a sold-out size of it: still waiting, or told it is back (the team writes to them).
-            'waiting' => StockRequest::query()
+            // Buyers who asked for a sold-out size of it, from still waiting to told it is back (see StockRequests::present).
+            'waiting' => $stockRequests->present(StockRequest::query()
                 ->where('product_id', $product->id)
-                ->with(['variant', 'conversation:id,buyer_name,channel', 'customer:id,name'])
+                ->with(StockRequests::presentWith())
                 ->latest()
-                ->get()
-                ->map(fn (StockRequest $waiting): array => [
-                    'id' => $waiting->id,
-                    'buyer' => $waiting->customer->name ?? $waiting->conversation->buyer_name ?? __('Buyer'),
-                    'channel' => $waiting->conversation?->channel->value,
-                    'variant' => implode(' · ', array_filter([$waiting->variant?->size, $waiting->variant?->color])),
-                    'askedAt' => $waiting->created_at->locale(app()->getLocale())->diffForHumans(),
-                    'back' => $waiting->restocked_at !== null,
-                    'chatUrl' => route('inbox.show', $waiting->chat_conversation_id),
-                ])
-                ->all(),
+                ->get()),
         ]);
     }
 

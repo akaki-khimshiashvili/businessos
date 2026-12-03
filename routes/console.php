@@ -38,6 +38,12 @@ Schedule::command('channels:poll')->everyFiveSeconds()->withoutOverlapping(1);
 /* Buyers who started an order with the AI assistant and went quiet get one friendly reminder. */
 Schedule::command('chats:nudge')->everyFifteenMinutes()->withoutOverlapping();
 
+/* Sizes that came back in stock at night (or whose round did not run): their waiting buyers are told in the daytime. */
+Schedule::command('stock:tell-waiting')->everyFifteenMinutes()->withoutOverlapping();
+
+/* Yesterday's ad numbers from Meta (Meta finishes a day's figures overnight), and fresh advice before the owner starts. */
+Schedule::command('ads:sync')->dailyAt('07:00')->withoutOverlapping();
+
 /* Each owner's day at a glance, before the shop gets busy (app timezone: Tbilisi). */
 Schedule::command('shops:morning-summary')->dailyAt('09:00')->withoutOverlapping();
 

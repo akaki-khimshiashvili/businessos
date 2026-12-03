@@ -294,6 +294,14 @@ class ChannelMessageIngestor
         } elseif (! $incoming->fromShop) {
             $conversation->last_buyer_message_at = $incoming->sentAt;
         }
+
+        // The buyer tapped an ad to write: the chat (and any order from it) counts for that ad.
+        $adId = $incoming->context['adId'] ?? null;
+
+        if (! $incoming->fromShop && ($incoming->context['kind'] ?? null) === 'ad' && is_string($adId) && $adId !== '') {
+            $conversation->ad_external_id = $adId;
+            $conversation->ad_started_at = $incoming->sentAt;
+        }
     }
 
     /**

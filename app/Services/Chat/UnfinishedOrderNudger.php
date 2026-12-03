@@ -7,6 +7,7 @@ use App\Models\ChatConversation;
 use App\Models\Shop;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
+use App\Support\Daytime;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\Log;
  *
  * Only while the assistant is answering the chat, the buyer picked at least one item, the order is not with the team
  * yet, the assistant had the last word, and Meta's 24-hour window is still open. One reminder per request: a buyer who
- * stays quiet after it is left alone.
+ * stays quiet after it is left alone. Only in the daytime (config businessos.followups).
  */
 class UnfinishedOrderNudger
 {
@@ -31,7 +32,8 @@ class UnfinishedOrderNudger
      */
     public function nudge(Shop $shop): int
     {
-        if (! $shop->aiRepliesEnabled()) {
+        // Never at night: a buyer still in the window in the morning gets it then.
+        if (! $shop->aiRepliesEnabled() || ! Daytime::contains()) {
             return 0;
         }
 

@@ -57,6 +57,8 @@ use Illuminate\Support\Facades\Storage;
  * @property Carbon|null $request_started_at
  * @property Carbon|null $last_message_at
  * @property Carbon|null $last_buyer_message_at Last direct message from the buyer (opens Meta's 24-hour window)
+ * @property string|null $ad_external_id The Meta ad the buyer tapped to start writing
+ * @property Carbon|null $ad_started_at When they wrote from it (opens a 7-day window, see dmWindowOpen)
  * @property array{id: string, at: string}|null $pending_comment The buyer's latest unanswered comment (a private reply is allowed for 7 days)
  * @property array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>, delivery?: 'courier'|'pickup'|null, payment?: string|null, source?: 'assistant'} $extracted What the buyer wants (delivery: by courier or collected in person; payment: a PaymentType value the buyer chose); source "assistant" when the AI assistant read it from the whole chat
  * @property Carbon $created_at
@@ -99,6 +101,7 @@ class ChatConversation extends Model
             'request_started_at' => 'datetime',
             'last_message_at' => 'datetime',
             'last_buyer_message_at' => 'datetime',
+            'ad_started_at' => 'datetime',
             'pending_comment' => 'array',
             'extracted' => 'array',
         ];
@@ -396,6 +399,9 @@ class ChatConversation extends Model
     /** Meta's standard messaging window: replies through the API are allowed this long after the buyer's last message. */
     public const REPLY_WINDOW_HOURS = 24;
 
+    /** A chat started from a click-to-message ad may be answered (also by the assistant) for this long after that first message. */
+    public const AD_WINDOW_DAYS = 7;
+
     /** A comment can be answered with one private message for this long. */
     public const COMMENT_REPLY_DAYS = 7;
 
@@ -426,11 +432,13 @@ class ChatConversation extends Model
     }
 
     /**
-     * The buyer wrote a direct message within Meta's 24-hour window.
+     * The buyer wrote a direct message within Meta's 24-hour window, or started this chat from a click-to-message ad within
+     * the last 7 days (Meta: "the window may last up to 7 days from that message").
      */
     public function dmWindowOpen(): bool
     {
-        return $this->last_buyer_message_at !== null && $this->last_buyer_message_at->gt(now()->subHours(self::REPLY_WINDOW_HOURS));
+        return ($this->last_buyer_message_at !== null && $this->last_buyer_message_at->gt(now()->subHours(self::REPLY_WINDOW_HOURS)))
+            || ($this->ad_started_at !== null && $this->ad_started_at->gt(now()->subDays(self::AD_WINDOW_DAYS)));
     }
 
     /**
