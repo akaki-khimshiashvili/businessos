@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\ChannelProvider;
 use App\Jobs\PollChannelMessages;
 use App\Models\ChannelConnection;
 use App\Models\Scopes\ShopScope;
@@ -26,6 +27,7 @@ class PollChannels extends Command
         $connections = ChannelConnection::withoutGlobalScope(ShopScope::class)
             ->where('is_demo', false)
             ->where('status', ChannelConnection::STATUS_ACTIVE)
+            ->whereNot('provider', ChannelProvider::Whatsapp)
             ->get();
 
         foreach ($connections as $connection) {

@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * A Facebook Page or Instagram professional account connected to a shop: its new messages are imported
+ * A Facebook Page, Instagram professional account or WhatsApp Business number connected to a shop: its new messages are imported
  * automatically and replies can be sent back through it.
  *
  * Demo connections (made by `php artisan channels:simulate`) have no token and never call Meta.
@@ -25,10 +25,12 @@ use Illuminate\Support\Carbon;
  * @property int|null $connected_by
  * @property string|null $meta_user_id
  * @property ChannelProvider $provider
- * @property string $external_id Page id or Instagram user id (what webhooks are addressed to)
+ * @property string $external_id Page id, Instagram user id or WhatsApp phone number id (what webhooks are addressed to)
+ * @property string|null $business_account_id WhatsApp: the WhatsApp Business Account the number belongs to
  * @property string $name
  * @property string|null $username
  * @property string|null $access_token
+ * @property string|null $registration_pin WhatsApp: the two-step verification PIN the number was registered with
  * @property Carbon|null $token_expires_at
  * @property string $status active | error
  * @property string|null $last_error
@@ -37,8 +39,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
-#[Fillable(['shop_id', 'connected_by', 'meta_user_id', 'provider', 'external_id', 'name', 'username', 'access_token', 'token_expires_at', 'status', 'last_error', 'is_demo'])]
-#[Hidden(['access_token'])]
+#[Fillable(['shop_id', 'connected_by', 'meta_user_id', 'provider', 'external_id', 'business_account_id', 'name', 'username', 'access_token', 'registration_pin', 'token_expires_at', 'status', 'last_error', 'is_demo'])]
+#[Hidden(['access_token', 'registration_pin'])]
 class ChannelConnection extends Model
 {
     /** @use HasFactory<ChannelConnectionFactory> */
@@ -56,6 +58,7 @@ class ChannelConnection extends Model
         return [
             'provider' => ChannelProvider::class,
             'access_token' => 'encrypted',
+            'registration_pin' => 'encrypted',
             'token_expires_at' => 'datetime',
             'messages_checked_at' => 'datetime',
             'is_demo' => 'boolean',

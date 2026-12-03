@@ -2140,5 +2140,14 @@
     "Ad accounts that belong to a Business portfolio": "სარეკლამო ანგარიშები, რომლებიც Business პორტფოლიოს ეკუთვნის",
     "The Pages your ads run from": "გვერდები, საიდანაც რეკლამები ეშვება",
     "Pictures and text of ads that promote a Page post": "გვერდის პოსტის რეკლამების სურათი და ტექსტი",
-    "Connect again": "თავიდან დაკავშირება"
+    "Connect again": "თავიდან დაკავშირება",
+    "No WhatsApp number was shared. Connect again and finish every step in Meta’s window.": "WhatsApp-ის ნომერი არ გაზიარდა. დააკავშირეთ თავიდან და Meta-ს ფანჯარაში ყველა ნაბიჯი ბოლომდე გაიარეთ.",
+    "Their last message is more than 24 hours old. WhatsApp only lets apps reply within 24 hours, so answer in WhatsApp.": "მათი ბოლო მესიჯი 24 საათზე ძველია. WhatsApp აპლიკაციებს პასუხის უფლებას მხოლოდ 24 საათის განმავლობაში აძლევს, ამიტომ უპასუხეთ WhatsApp-ში.",
+    "Messages to your WhatsApp Business number. Replies within 24 hours are free.": "თქვენს WhatsApp Business ნომერზე მოსული მესიჯები. 24 საათის განმავლობაში პასუხი უფასოა.",
+    "Send the suggested reply straight to their Instagram, Messenger or WhatsApp.": "შემოთავაზებული პასუხი პირდაპირ გაუგზავნეთ Instagram-ში, Messenger-ში ან WhatsApp-ში.",
+    "Meta lets apps reply for 24 hours after the buyer’s last message, and on WhatsApp those replies are free. Later, answer in the app itself.": "Meta აპლიკაციებს მყიდველის ბოლო მესიჯიდან 24 საათის განმავლობაში აძლევს პასუხის უფლებას, WhatsApp-ზე კი ეს პასუხები უფასოა. მერე უპასუხეთ თავად აპლიკაციაში.",
+    "Needs a phone number that is not used in the WhatsApp app. Meta sends it a code to confirm.": "საჭიროა ნომერი, რომელიც WhatsApp აპლიკაციაში არ გამოიყენება. Meta მასზე დასადასტურებელ კოდს გამოგზავნის.",
+    "Choose only one Facebook Page: a shop connects one. Connect again and tick just the shop’s Page.": "აირჩიეთ მხოლოდ ერთი Facebook გვერდი: მაღაზია ერთ გვერდს აკავშირებს. დააკავშირეთ თავიდან და მონიშნეთ მხოლოდ მაღაზიის გვერდი.",
+    ":name is already connected. Disconnect it first to connect another Facebook Page.": ":name უკვე დაკავშირებულია. სხვა Facebook გვერდის დასაკავშირებლად ჯერ ეს გათიშეთ.",
+    "A shop connects one Facebook Page. To use another, disconnect this one first.": "მაღაზია ერთ Facebook გვერდს აკავშირებს. სხვის გამოსაყენებლად ჯერ ეს გათიშეთ."
 }

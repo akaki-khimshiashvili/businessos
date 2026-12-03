@@ -35,6 +35,7 @@ it('queues signed deliveries and answers at once', function (string $object, str
 })->with([
     'instagram (signed with the Meta app secret)' => ['instagram', 'fb-secret'],
     'messenger (signed with the Meta app secret)' => ['page', 'fb-secret'],
+    'whatsapp (signed with the Meta app secret)' => ['whatsapp_business_account', 'fb-secret'],
 ]);
 
 it('rejects deliveries that are not signed by Meta', function (?string $signature) {
@@ -55,7 +56,7 @@ it('rejects deliveries that are not signed by Meta', function (?string $signatur
 it('acknowledges webhooks it does not use without queueing them', function () {
     Queue::fake();
 
-    $this->postJson('/webhooks/meta', ['object' => 'whatsapp_business_account', 'entry' => []])->assertOk();
+    $this->postJson('/webhooks/meta', ['object' => 'permissions', 'entry' => []])->assertOk();
 
     Queue::assertNothingPushed();
 });

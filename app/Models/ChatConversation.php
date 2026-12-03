@@ -420,7 +420,16 @@ class ChatConversation extends Model
     public function canReplyInApp(bool $byPerson = false): bool
     {
         return $this->channelConnection?->isActive() === true
-            && ($this->dmWindowOpen() || ($byPerson && $this->humanAgentWindowOpen()) || $this->answerableComment() !== null);
+            && ($this->dmWindowOpen() || ($byPerson && ! $this->isWhatsapp() && $this->humanAgentWindowOpen()) || $this->answerableComment() !== null);
+    }
+
+    /**
+     * A WhatsApp chat: replies are free, and only possible, within 24 hours of the buyer's last message. Later it would
+     * take a paid template message, which the app never sends.
+     */
+    public function isWhatsapp(): bool
+    {
+        return $this->channel === OrderChannel::Whatsapp && $this->channel_connection_id !== null;
     }
 
     /**
@@ -438,7 +447,7 @@ class ChatConversation extends Model
     public function dmWindowOpen(): bool
     {
         return ($this->last_buyer_message_at !== null && $this->last_buyer_message_at->gt(now()->subHours(self::REPLY_WINDOW_HOURS)))
-            || ($this->ad_started_at !== null && $this->ad_started_at->gt(now()->subDays(self::AD_WINDOW_DAYS)));
+            || (! $this->isWhatsapp() && $this->ad_started_at !== null && $this->ad_started_at->gt(now()->subDays(self::AD_WINDOW_DAYS)));
     }
 
     /**

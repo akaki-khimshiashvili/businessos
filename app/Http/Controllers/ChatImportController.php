@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ChannelProvider;
 use App\Http\Requests\Inbox\ImportChatRequest;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
@@ -37,7 +38,8 @@ class ChatImportController extends Controller
     {
         Gate::authorize('create', ChatConversation::class);
 
-        $connections = ChannelConnection::query()->where('is_demo', false)->get()->filter(fn (ChannelConnection $connection): bool => $connection->isActive());
+        // WhatsApp keeps no conversation list to pick from: its chats come in as they are written.
+        $connections = ChannelConnection::query()->where('is_demo', false)->whereNot('provider', ChannelProvider::Whatsapp)->get()->filter(fn (ChannelConnection $connection): bool => $connection->isActive());
         $chats = [];
         $failed = [];
 
@@ -109,7 +111,7 @@ class ChatImportController extends Controller
      */
     public function store(ImportChatRequest $request, MetaApiMessages $apiMessages, ChannelMessageIngestor $ingestor): RedirectResponse
     {
-        $connection = ChannelConnection::query()->where('is_demo', false)->findOrFail($request->integer('connection_id'));
+        $connection = ChannelConnection::query()->where('is_demo', false)->whereNot('provider', ChannelProvider::Whatsapp)->findOrFail($request->integer('connection_id'));
 
         try {
             $raw = $this->meta->conversationMessages($connection, $request->string('conversation_id')->toString(), self::MESSAGE_LIMIT);

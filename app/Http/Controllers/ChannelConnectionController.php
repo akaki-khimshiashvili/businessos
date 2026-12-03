@@ -20,7 +20,7 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
- * "Connected accounts": the owner logs in with Meta once and the shop's Facebook Page / Instagram messages
+ * "Connected accounts": the owner logs in with Meta once and the shop's Facebook Page / Instagram / WhatsApp messages
  * are imported from then on.
  */
 class ChannelConnectionController extends Controller
@@ -62,6 +62,7 @@ class ChannelConnectionController extends Controller
             'configured' => [
                 'facebook' => $this->meta->isConfigured(ChannelProvider::Facebook),
                 'instagram' => $this->meta->isConfigured(ChannelProvider::Instagram),
+                'whatsapp' => $this->meta->isConfigured(ChannelProvider::Whatsapp),
             ],
         ]);
     }
@@ -119,24 +120,33 @@ class ChannelConnectionController extends Controller
         }
 
         if ($accounts === []) {
-            Inertia::flash('error', __('No Facebook Page was shared. Connect again and tick your shop’s Page.'));
+            Inertia::flash('error', $provider === ChannelProvider::Whatsapp
+                ? __('No WhatsApp number was shared. Connect again and finish every step in Meta’s window.')
+                : __('No Facebook Page was shared. Connect again and tick your shop’s Page.'));
 
             return redirect()->route('settings.channels');
         }
 
-        // A shop has one Instagram account: its chats, its AI replies and its buyers all belong to that one profile.
-        if ($provider === ChannelProvider::Instagram) {
+        // A shop has one Instagram account and one Facebook Page: its chats, its AI replies and its buyers all belong to
+        // that one profile.
+        if ($provider !== ChannelProvider::Whatsapp) {
+            $isInstagram = $provider === ChannelProvider::Instagram;
+
             if (count($accounts) > 1) {
-                Inertia::flash('error', __('Choose only one Instagram account: a shop connects one. Connect again and pick just the shop’s account.'));
+                Inertia::flash('error', $isInstagram
+                    ? __('Choose only one Instagram account: a shop connects one. Connect again and pick just the shop’s account.')
+                    : __('Choose only one Facebook Page: a shop connects one. Connect again and tick just the shop’s Page.'));
 
                 return redirect()->route('settings.channels');
             }
 
-            $current = ChannelConnection::query()->where('provider', ChannelProvider::Instagram)->where('is_demo', false)->first();
+            $current = ChannelConnection::query()->where('provider', $provider)->where('is_demo', false)->first();
 
             // Logging in again with the same account renews it; a different one needs the current one disconnected first.
             if ($current !== null && $current->external_id !== $accounts[0]['external_id']) {
-                Inertia::flash('error', __(':name is already connected. Disconnect it first to connect another Instagram account.', ['name' => $current->name]));
+                Inertia::flash('error', $isInstagram
+                    ? __(':name is already connected. Disconnect it first to connect another Instagram account.', ['name' => $current->name])
+                    : __(':name is already connected. Disconnect it first to connect another Facebook Page.', ['name' => $current->name]));
 
                 return redirect()->route('settings.channels');
             }
@@ -159,6 +169,8 @@ class ChannelConnectionController extends Controller
                     'status' => ChannelConnection::STATUS_ACTIVE,
                     'last_error' => null,
                     'is_demo' => false,
+                    // WhatsApp: the business account, and the PIN when the number was registered just now.
+                    ...array_intersect_key($account, array_flip(['business_account_id', 'registration_pin'])),
                 ],
             );
         }

@@ -66,15 +66,17 @@ it('connects the shared Instagram account when the owner comes back from Meta, a
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/17841400000001/subscribed_apps') && $request['subscribed_fields'] === 'messages,comments');
 });
 
-it('connects every Facebook Page the owner shares, each subscribed to messages', function () {
+it('connects one Facebook Page per shop: several shared at once, or a second one, are refused', function () {
     [$owner, $shop] = ownerWithShop();
     Http::fake([
         'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'user-token']),
         'graph.facebook.com/*/me?fields=id*' => Http::response(['id' => '9001']),
-        'graph.facebook.com/*/me/accounts*' => Http::response(['data' => [
-            ['id' => '1001', 'name' => 'ნინოს ბუტიკი', 'access_token' => 'page-token-1'],
-            ['id' => '1002', 'name' => 'ნინოს აუთლეტი', 'access_token' => 'page-token-2'],
-        ]]),
+        'graph.facebook.com/*/me/accounts*' => Http::sequence()
+            ->push(['data' => [
+                ['id' => '1001', 'name' => 'ნინოს ბუტიკი', 'access_token' => 'page-token-1'],
+                ['id' => '1002', 'name' => 'ნინოს აუთლეტი', 'access_token' => 'page-token-2'],
+            ]])
+            ->push(['data' => [['id' => '1002', 'name' => 'ნინოს აუთლეტი', 'access_token' => 'page-token-2']]]),
         'graph.facebook.com/*/subscribed_apps' => Http::response(['success' => true]),
     ]);
 
@@ -82,8 +84,15 @@ it('connects every Facebook Page the owner shares, each subscribed to messages',
         ->get('/settings/channels/facebook/callback?code=c&state=abc')
         ->assertRedirect('/settings/channels');
 
-    expect(inShop($shop, fn () => ChannelConnection::query()->orderBy('external_id')->pluck('access_token', 'external_id')->all()))
-        ->toBe(['1001' => 'page-token-1', '1002' => 'page-token-2']);
+    expect(inShop($shop, fn () => ChannelConnection::query()->count()))->toBe(0);
+
+    // One Page connects; another Page later needs the first one disconnected.
+    inShop($shop, fn () => ChannelConnection::factory()->facebook()->create(['shop_id' => $shop->id, 'external_id' => '1001']));
+
+    $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'facebook', 'shop' => $shop->id]])
+        ->get('/settings/channels/facebook/callback?code=c&state=abc');
+
+    expect(inShop($shop, fn () => ChannelConnection::query()->pluck('external_id')->all()))->toBe(['1001']);
 });
 
 it('connects the Page ticked in Facebook Login for Business when Meta leaves it out of the Page list', function () {

@@ -31,7 +31,8 @@ class MetaInboxPoller
      */
     public function poll(ChannelConnection $connection): int
     {
-        if ($connection->is_demo || ! $connection->isActive()) {
+        // WhatsApp has no list of conversations to check: its messages only come by webhook.
+        if ($connection->is_demo || ! $connection->isActive() || $connection->provider->isMessagingOnly()) {
             return 0;
         }
 

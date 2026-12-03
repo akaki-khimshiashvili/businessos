@@ -84,7 +84,7 @@ interface ChatDetail {
     requestFrom: number;
     isImported: boolean;
     /** How a reply reaches the buyer. */
-    reach: { canSend: boolean; viaComment: boolean; humanAgent: boolean; pasted: boolean; account: string | null; windowClosed: boolean; disconnected: boolean; isDemo: boolean };
+    reach: { canSend: boolean; viaComment: boolean; humanAgent: boolean; pasted: boolean; account: string | null; windowClosed: boolean; disconnected: boolean; isDemo: boolean; whatsapp: boolean };
     phone: string | null;
     phoneE164: string | null;
     city: string | null;
@@ -879,7 +879,9 @@ ${text}`))}
             {reach.windowClosed && (
                 <p className="flex items-start gap-2 px-1 text-footnote text-pretty text-fg-3">
                     <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                    {t('Their last message is more than 7 days old, so Meta only allows answering in the Instagram or Messenger app. Copy the reply and send it there.')}
+                    {reach.whatsapp
+                        ? t('Their last message is more than 24 hours old. WhatsApp only lets apps reply within 24 hours, so answer in WhatsApp.')
+                        : t('Their last message is more than 7 days old, so Meta only allows answering in the Instagram or Messenger app. Copy the reply and send it there.')}
                 </p>
             )}
             {reach.pasted && (

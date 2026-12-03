@@ -15,6 +15,7 @@ use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Notifications\BuyerKeepsWritingNotification;
 use App\Notifications\NewChatNotification;
+use App\Services\Auth\PhoneNormalizer;
 use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\LeadCapture;
 use App\Support\Tenancy\CurrentShop;
@@ -415,6 +416,12 @@ class ChannelMessageIngestor
         $conversation->analyzer = $this->analyzer->name();
         $extracted = $analysis->extracted();
 
+        // On WhatsApp the buyer's number is who they are: the order has a phone even when they never type it.
+        $whatsappPhone = $conversation->isWhatsapp() && $conversation->external_thread_id !== null
+            ? PhoneNormalizer::normalizeMobile($conversation->external_thread_id) ?? '+'.ltrim($conversation->external_thread_id, '+')
+            : null;
+        $extracted['phone'] ??= $whatsappPhone;
+
         // "Price?" under a post, or a photo: the words name no product, the post or the picture does.
         if ($extracted['items'] === [] && $hinted !== []) {
             $extracted['items'] = $hinted;
@@ -439,7 +446,7 @@ class ChannelMessageIngestor
         $conversation->extracted = $extracted;
 
         // Everyone who writes is kept as a customer or potential customer, with the platform; new details fill blanks only.
-        $conversation->customer_id = $this->leads->captureFromChat($conversation, $analysis->phone, $analysis->city, $analysis->address)->id ?? $conversation->customer_id;
+        $conversation->customer_id = $this->leads->captureFromChat($conversation, $analysis->phone ?? $whatsappPhone, $analysis->city, $analysis->address)->id ?? $conversation->customer_id;
     }
 
     /**

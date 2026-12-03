@@ -282,7 +282,7 @@ class ChatPresenter
     /**
      * How the reply gets to the buyer: sent from here (imported, within Meta's window), or copied into their app.
      *
-     * @return array{canSend: bool, viaComment: bool, humanAgent: bool, pasted: bool, account: string|null, windowClosed: bool, disconnected: bool, isDemo: bool}
+     * @return array{canSend: bool, viaComment: bool, humanAgent: bool, pasted: bool, account: string|null, windowClosed: bool, disconnected: bool, isDemo: bool, whatsapp: bool}
      */
     private function reach(ChatConversation $conversation): array
     {
@@ -305,6 +305,8 @@ class ChatPresenter
             // Imported from an account that was disconnected or needs logging in again.
             'disconnected' => $conversation->isImported() && ($connection === null || ! $connection->isActive()),
             'isDemo' => $connection !== null && $connection->is_demo,
+            // WhatsApp only allows (free) replies within 24 hours; after that, answer in the WhatsApp Business app.
+            'whatsapp' => $conversation->isWhatsapp(),
         ];
     }
 

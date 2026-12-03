@@ -46,6 +46,9 @@ return [
         /* Optional: a "Facebook Login for Business" configuration for Pages (user access token, with the Pages messaging
            permissions). When set, connecting Facebook uses it instead of asking for the permissions directly. */
         'facebook_config_id' => env('META_FACEBOOK_CONFIG_ID'),
+        /* WhatsApp Embedded Signup: a "Facebook Login for Business" configuration of the WhatsApp Embedded Signup kind,
+           with whatsapp_business_management and whatsapp_business_messaging. Without it WhatsApp cannot be connected. */
+        'whatsapp_config_id' => env('META_WHATSAPP_CONFIG_ID'),
         /* Optional: a "Facebook Login for Business" configuration for the Ads page. It must ask for ads_read,
            business_management, pages_show_list and pages_read_engagement (see MetaAdsClient::SCOPES). Without it the
            permissions are asked for directly. */

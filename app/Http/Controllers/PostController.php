@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ChannelProvider;
 use App\Http\Requests\Posts\StorePostRequest;
 use App\Jobs\PublishPost;
 use App\Models\ChannelConnection;
@@ -45,9 +46,9 @@ class PostController extends Controller
             'posts' => $posts->map(fn (Post $post): array => $this->listItem($post))->all(),
             'canDelete' => $request->user()?->can('deleteAny', Post::class) ?? false,
             // Nothing to post to yet: the page points to Connected accounts.
-            'hasAccounts' => ChannelConnection::query()->exists(),
+            'hasAccounts' => ChannelConnection::query()->whereNot('provider', ChannelProvider::Whatsapp)->exists(),
             // Whose posts the page shows, as they look there (loaded a page at a time from posts.feed).
-            'accounts' => ChannelConnection::query()->where('status', ChannelConnection::STATUS_ACTIVE)->orderByDesc('provider')->get()
+            'accounts' => ChannelConnection::query()->where('status', ChannelConnection::STATUS_ACTIVE)->whereNot('provider', ChannelProvider::Whatsapp)->orderByDesc('provider')->get()
                 ->map(fn (ChannelConnection $connection): array => [
                     'id' => $connection->id,
                     'provider' => $connection->provider->value,
@@ -68,7 +69,7 @@ class PostController extends Controller
             'account' => ['required', 'integer'],
             'after' => ['nullable', 'string', 'max:500'],
         ]);
-        $connection = ChannelConnection::query()->where('status', ChannelConnection::STATUS_ACTIVE)->findOrFail($data['account']);
+        $connection = ChannelConnection::query()->where('status', ChannelConnection::STATUS_ACTIVE)->whereNot('provider', ChannelProvider::Whatsapp)->findOrFail($data['account']);
 
         try {
             return response()->json($feed->page($connection, $data['after'] ?? null));
@@ -88,7 +89,8 @@ class PostController extends Controller
         $product = $request->integer('product') > 0 ? Product::query()->find($request->integer('product')) : null;
 
         return Inertia::render('Posts/Create', [
-            'accounts' => ChannelConnection::query()->orderBy('provider')->get()->map(fn (ChannelConnection $connection): array => [
+            // WhatsApp has no posts.
+            'accounts' => ChannelConnection::query()->whereNot('provider', ChannelProvider::Whatsapp)->orderBy('provider')->get()->map(fn (ChannelConnection $connection): array => [
                 'id' => $connection->id,
                 'provider' => $connection->provider->value,
                 'name' => $connection->provider->value === 'instagram' && $connection->username ? '@'.$connection->username : $connection->name,

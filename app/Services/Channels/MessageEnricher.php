@@ -147,7 +147,14 @@ class MessageEnricher
             return $connection->is_demo && $disk->exists($path) ? ['bytes' => (string) $disk->get($path), 'mime' => (string) $disk->mimeType($path)] : null;
         }
 
-        return $connection->is_demo ? null : $this->meta->download($url);
+        if ($connection->is_demo) {
+            return null;
+        }
+
+        // WhatsApp gives a media id: its link opens only with the account's token.
+        return str_starts_with($url, 'whatsapp-media:')
+            ? $this->meta->downloadWhatsappMedia($connection, substr($url, strlen('whatsapp-media:')))
+            : $this->meta->download($url);
     }
 
     /**

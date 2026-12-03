@@ -1,5 +1,5 @@
 import { Link, router, useForm } from "@inertiajs/react";
-import { BookOpen, Bot, Camera, ChevronRight, CircleAlert, Clock, Hand, MessageSquareText, MessagesSquare, Plug, RotateCcw, Send, Unplug } from "lucide-react";
+import { BookOpen, Bot, Camera, ChevronRight, CircleAlert, Clock, Hand, MessageSquareText, MessagesSquare, Phone, Plug, RotateCcw, Send, Unplug } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
@@ -10,7 +10,7 @@ import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 
-type Provider = "instagram" | "facebook";
+type Provider = "instagram" | "facebook" | "whatsapp";
 
 interface Connection {
     id: number;
@@ -42,7 +42,7 @@ interface Props {
 
 
 /**
- * Connected accounts: log in with Meta once, and new Messenger / Instagram messages arrive in Chats by themselves.
+ * Connected accounts: log in with Meta once, and new Messenger / Instagram / WhatsApp messages arrive in Chats by themselves.
  */
 export default function ChannelSettings({ connections, configured, aiReplies, aiIntro, aiIntroDefault, aiUsage, aiInPlan }: Props) {
     const t = useT();
@@ -66,7 +66,8 @@ export default function ChannelSettings({ connections, configured, aiReplies, ai
             </Link>
 
             <div className="flex flex-col gap-6">
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                {/* One full-width card per platform: room for names, numbers and dates on one line. */}
+                <div className="flex flex-col gap-4">
                     <ProviderCard
                         provider="instagram"
                         title="Instagram"
@@ -81,6 +82,13 @@ export default function ChannelSettings({ connections, configured, aiReplies, ai
                         connections={connections.filter((connection) => connection.provider === "facebook")}
                         configured={configured.facebook}
                     />
+                    <ProviderCard
+                        provider="whatsapp"
+                        title="WhatsApp"
+                        description={t("Messages to your WhatsApp Business number. Replies within 24 hours are free.")}
+                        connections={connections.filter((connection) => connection.provider === "whatsapp")}
+                        configured={configured.whatsapp}
+                    />
                 </div>
 
                 {aiInPlan ? (
@@ -94,10 +102,10 @@ export default function ChannelSettings({ connections, configured, aiReplies, ai
                         {t("When someone writes again, their chat moves back to the top and is sorted by what they want now.")}
                     </Fact>
                     <Fact icon={<Send />} title={t("Answer from here")}>
-                        {t("Send the suggested reply straight to their Instagram or Messenger.")}
+                        {t("Send the suggested reply straight to their Instagram, Messenger or WhatsApp.")}
                     </Fact>
                     <Fact icon={<Clock />} title={t("Within 24 hours")}>
-                        {t("Meta lets apps reply for 24 hours after the buyer’s last message. Later, answer in the Instagram or Messenger app.")}
+                        {t("Meta lets apps reply for 24 hours after the buyer’s last message, and on WhatsApp those replies are free. Later, answer in the app itself.")}
                     </Fact>
                 </section>
             </div>
@@ -256,56 +264,56 @@ function ProviderCard({
 }) {
     const t = useT();
     const [connecting, setConnecting] = useState(false);
+    const hasReal = connections.some((connection) => !connection.isDemo);
 
     // The server answers with a redirect to Meta's login page.
     const connect = () => router.post(route("settings.channels.connect", provider), {}, { onStart: () => setConnecting(true), onFinish: () => setConnecting(false) });
 
+    // What each needs, said once under the description.
+    const requirement = !configured
+        ? t("Connecting is not set up on this server yet.")
+        : provider === "instagram"
+          ? hasReal
+              ? t("A shop connects one Instagram account. To use another, disconnect this one first.")
+              : t("Needs an Instagram professional account (Business or Creator).")
+          : provider === "whatsapp"
+            ? t("Needs a phone number that is not used in the WhatsApp app. Meta sends it a code to confirm.")
+            : hasReal
+              ? t("A shop connects one Facebook Page. To use another, disconnect this one first.")
+              : t("Needs a Facebook Page that you manage.");
+
     return (
         <section className="flex flex-col gap-5 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
-            <div className="flex items-start gap-3.5">
-                <BrandTile provider={provider} />
-                <div className="min-w-0 flex-1">
-                    <h2 className="text-headline text-fg">{title}</h2>
-                    <p className="mt-0.5 text-footnote text-fg-2">{description}</p>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
+                <div className="flex min-w-0 flex-1 items-start gap-4">
+                    <BrandTile provider={provider} />
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <h2 className="text-headline text-fg">{title}</h2>
+                        <p className="max-w-prose text-callout text-pretty text-fg-2">{description}</p>
+                        <p className="max-w-prose text-footnote text-pretty text-fg-3">{requirement}</p>
+                    </div>
                 </div>
+
+                <Button
+                    variant={hasReal ? "secondary" : "primary"}
+                    onClick={connect}
+                    loading={connecting}
+                    disabled={!configured}
+                    icon={<Plug className="size-4.5" />}
+                    className="w-full shrink-0 sm:w-auto sm:min-w-44"
+                >
+                    {/* One Instagram account and one Facebook Page per shop: once connected, the button only renews the login. */}
+                    {!hasReal ? t("Connect :network", { network: title }) : provider === "whatsapp" ? t("Connect another") : t("Log in again")}
+                </Button>
             </div>
 
             {connections.length > 0 && (
-                <ul className="flex flex-col gap-2.5">
+                <ul className="flex flex-col gap-2">
                     {connections.map((connection) => (
                         <ConnectionRow key={connection.id} connection={connection} />
                     ))}
                 </ul>
             )}
-
-            <div className="flex flex-col gap-2">
-                <Button
-                    variant={connections.length > 0 ? "secondary" : "primary"}
-                    onClick={connect}
-                    loading={connecting}
-                    disabled={!configured}
-                    icon={<Plug className="size-4.5" />}
-                    fullWidth
-                >
-                    {/* One Instagram account per shop: once connected, the button only renews its login. Facebook can add more Pages. */}
-                    {!connections.some((connection) => !connection.isDemo)
-                        ? t("Connect :network", { network: title })
-                        : provider === "instagram"
-                          ? t("Log in again")
-                          : t("Connect another")}
-                </Button>
-                {!configured && <p className="px-1 text-center text-footnote text-fg-3">{t("Connecting is not set up on this server yet.")}</p>}
-                {/* What each needs, under the button on both cards, so the two cards line up. */}
-                {configured && (
-                    <p className="px-1 text-center text-footnote text-fg-3">
-                        {provider === "instagram"
-                            ? connections.some((connection) => !connection.isDemo)
-                                ? t("A shop connects one Instagram account. To use another, disconnect this one first.")
-                                : t("Needs an Instagram professional account (Business or Creator).")
-                            : t("Needs a Facebook Page that you manage.")}
-                    </p>
-                )}
-            </div>
         </section>
     );
 }
@@ -313,6 +321,9 @@ function ProviderCard({
 function ConnectionRow({ connection }: { connection: Connection }) {
     const t = useT();
     const needsLogin = connection.status === "error";
+    const handle = connection.username && (connection.provider === "whatsapp" ? connection.username : `@${connection.username}`);
+    // Each fact stays whole ("3 December 2026"); only the gaps between them wrap.
+    const facts = [handle, t(":count chats", { count: connection.chatsCount }), t("since :date", { date: connection.connectedAt })].filter(Boolean) as string[];
 
     const disconnect = () => {
         if (window.confirm(t("Stop importing messages from :name? Chats already here stay.", { name: connection.name }))) {
@@ -321,31 +332,38 @@ function ConnectionRow({ connection }: { connection: Connection }) {
     };
 
     return (
-        <li className="flex flex-col gap-2 rounded-2xl bg-surface-2/60 px-4 py-3 shadow-[inset_0_0_0_1px_var(--line)]">
+        <li className="flex flex-col gap-2 rounded-2xl bg-surface-2/60 px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line)]">
             <div className="flex items-center gap-3">
                 <span className={cn("size-2 shrink-0 rounded-full", needsLogin ? "bg-warning" : "bg-success shadow-[0_0_0_3px_var(--success-soft)]")} aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                    <p className="truncate text-callout font-semibold text-fg">{connection.name}</p>
-                    <p className="text-footnote text-pretty text-fg-3">
-                        {[connection.username && `@${connection.username}`, t(":count chats", { count: connection.chatsCount }), t("since :date", { date: connection.connectedAt })]
-                            .filter(Boolean)
-                            .join(" · ")}
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <p className="truncate text-callout font-semibold text-fg" title={connection.name}>
+                        {connection.name}
+                    </p>
+                    <p className="flex flex-wrap gap-x-2 text-footnote text-fg-3">
+                        {facts.map((fact, index) => (
+                            <span key={index} className="whitespace-nowrap">
+                                {index > 0 && <span className="mr-2" aria-hidden="true">·</span>}
+                                {fact}
+                            </span>
+                        ))}
                     </p>
                 </div>
-                {connection.isDemo && <Badge>{t("Demo")}</Badge>}
-                {needsLogin ? <Badge tone="warning">{t("Log in again")}</Badge> : !connection.isDemo && <Badge tone="success">{t("Active")}</Badge>}
-                <button
-                    type="button"
-                    onClick={disconnect}
-                    className="hit-area shrink-0 rounded-lg p-1 text-fg-3 transition-colors hover:text-danger"
-                    aria-label={t("Disconnect :name", { name: connection.name })}
-                    title={t("Disconnect")}
-                >
-                    <Unplug className="size-4.5" aria-hidden="true" />
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                    {connection.isDemo && <Badge>{t("Demo")}</Badge>}
+                    {needsLogin ? <Badge tone="warning">{t("Log in again")}</Badge> : !connection.isDemo && <Badge tone="success" className="max-sm:hidden">{t("Active")}</Badge>}
+                    <button
+                        type="button"
+                        onClick={disconnect}
+                        className="hit-area rounded-lg p-1.5 text-fg-3 transition-colors hover:bg-surface-3 hover:text-danger"
+                        aria-label={t("Disconnect :name", { name: connection.name })}
+                        title={t("Disconnect")}
+                    >
+                        <Unplug className="size-4.5" aria-hidden="true" />
+                    </button>
+                </div>
             </div>
             {needsLogin && connection.lastError && (
-                <p className="flex items-start gap-1.5 text-footnote text-warning">
+                <p className="flex items-start gap-1.5 pl-5 text-footnote text-pretty text-warning">
                     <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                     {connection.lastError}
                 </p>
@@ -356,6 +374,14 @@ function ConnectionRow({ connection }: { connection: Connection }) {
 
 /** Network colours with a plain glyph: recognisable without copying the logos. */
 function BrandTile({ provider }: { provider: Provider }) {
+    if (provider === "whatsapp") {
+        return (
+            <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#25d366] text-white" aria-hidden="true">
+                <Phone className="size-5" strokeWidth={2.2} />
+            </span>
+        );
+    }
+
     return provider === "instagram" ? (
         <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)] text-white" aria-hidden="true">
             <Camera className="size-5.5" strokeWidth={2.2} />

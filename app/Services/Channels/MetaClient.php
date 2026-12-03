@@ -21,6 +21,10 @@ use Illuminate\Support\Sleep;
  * - Instagram: "Instagram API with Unified Login" (Facebook Login for Business with a login configuration whose
  *   permissions live in the Meta dashboard) → a system-user token that does not expire → the Instagram accounts the
  *   owner shared → subscribe each to message webhooks. Calls go to graph.facebook.com, addressed by the account id.
+ * - WhatsApp: Embedded Signup (a Facebook Login for Business configuration of the WhatsApp kind) → a business token →
+ *   the WhatsApp Business Account(s) shared, read from the token → subscribe each to webhooks, and register its numbers
+ *   for the Cloud API. Messages go out from the phone number id. Only free replies are sent: text answers within 24 hours
+ *   of the buyer's last message (no paid template messages).
  *
  * Demo connections never reach this class.
  */
@@ -51,6 +55,7 @@ class MetaClient
         return match ($provider) {
             ChannelProvider::Facebook => filled(config('services.meta.app_id')) && filled(config('services.meta.app_secret')),
             ChannelProvider::Instagram => filled(config('services.meta.app_id')) && filled(config('services.meta.app_secret')) && filled(config('services.meta.instagram_config_id')),
+            ChannelProvider::Whatsapp => filled(config('services.meta.app_id')) && filled(config('services.meta.app_secret')) && filled(config('services.meta.whatsapp_config_id')),
         };
     }
 
@@ -89,19 +94,32 @@ class MetaClient
                 'response_type' => 'code',
                 'override_default_response_type' => 'true',
             ]),
+            // Embedded Signup: the owner picks (or creates) the business, WhatsApp Business Account and number in Meta's window.
+            ChannelProvider::Whatsapp => 'https://www.facebook.com/'.$this->version().'/dialog/oauth?'.http_build_query([
+                'client_id' => config('services.meta.app_id'),
+                'config_id' => config('services.meta.whatsapp_config_id'),
+                'redirect_uri' => $redirectUri,
+                'state' => $state,
+                'response_type' => 'code',
+                'override_default_response_type' => 'true',
+                'extras' => json_encode(['setup' => (object) [], 'featureType' => '', 'sessionInfoVersion' => '3']),
+            ]),
         };
     }
 
     /**
      * Finishes the login: exchanges the code, finds the account(s) and subscribes them to message webhooks.
      *
-     * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null, meta_user_id: string|null}>
+     * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null, meta_user_id: string|null, business_account_id?: string, registration_pin?: string}>
+     *
+     * @throws MetaApiException
      */
     public function connect(ChannelProvider $provider, string $code, string $redirectUri): array
     {
         return match ($provider) {
             ChannelProvider::Facebook => $this->connectFacebook($code, $redirectUri),
             ChannelProvider::Instagram => $this->connectInstagram($code, $redirectUri),
+            ChannelProvider::Whatsapp => $this->connectWhatsapp($code, $redirectUri),
         };
     }
 
@@ -206,6 +224,11 @@ class MetaClient
      */
     public function profile(ChannelConnection $connection, string $buyerId): array
     {
+        // WhatsApp sends the buyer's name with each message; there is nothing to ask.
+        if ($connection->provider === ChannelProvider::Whatsapp) {
+            return ['name' => null, 'username' => null];
+        }
+
         try {
             $response = $connection->provider === ChannelProvider::Facebook
                 ? $this->graph($connection)->get($buyerId, ['fields' => 'first_name,last_name'])
@@ -234,6 +257,10 @@ class MetaClient
      */
     public function send(ChannelConnection $connection, string $buyerId, string $text, bool $humanAgent = false): string
     {
+        if ($connection->provider === ChannelProvider::Whatsapp) {
+            return $this->sendWhatsapp($connection, $buyerId, $text);
+        }
+
         $path = $connection->external_id.'/messages';
         $payload = ['recipient' => ['id' => $buyerId], 'message' => ['text' => $text]];
 
@@ -252,6 +279,61 @@ class MetaClient
         }
 
         return $response->json('message_id');
+    }
+
+    /**
+     * A free-form text message on WhatsApp. Meta only delivers it within 24 hours of the buyer's last message, and
+     * such replies are free; outside that window it would take a paid template message, which this app never sends.
+     *
+     * @throws MetaApiException
+     */
+    private function sendWhatsapp(ChannelConnection $connection, string $buyerId, string $text): string
+    {
+        $response = $this->graph($connection)->post($connection->external_id.'/messages', [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $buyerId,
+            'type' => 'text',
+            'text' => ['body' => $text, 'preview_url' => false],
+        ]);
+
+        $id = $response->json('messages.0.id');
+
+        if ($response->failed() || ! is_string($id)) {
+            throw MetaApiException::fromResponse($response, 'send the WhatsApp message');
+        }
+
+        return $id;
+    }
+
+    /**
+     * A photo, video, voice note or file a buyer sent on WhatsApp: Meta gives its id, then a short-lived link that only
+     * opens with the account's token. Null when too big or gone.
+     *
+     * @return array{bytes: string, mime: string}|null
+     */
+    public function downloadWhatsappMedia(ChannelConnection $connection, string $mediaId): ?array
+    {
+        try {
+            $info = $this->graph($connection)->get($mediaId);
+            $url = $info->json('url');
+
+            if ($info->failed() || ! is_string($url) || ! str_starts_with($url, 'https://') || (int) $info->json('file_size') > self::MAX_MEDIA_BYTES) {
+                return null;
+            }
+
+            $file = Http::withToken((string) $connection->access_token)->timeout(20)->get($url);
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        $bytes = $file->successful() ? $file->body() : '';
+
+        if ($bytes === '' || strlen($bytes) > self::MAX_MEDIA_BYTES) {
+            return null;
+        }
+
+        return ['bytes' => $bytes, 'mime' => (string) ($info->json('mime_type') ?: strtok((string) $file->header('Content-Type'), ';') ?: 'application/octet-stream')];
     }
 
     /**
@@ -463,6 +545,87 @@ class MetaClient
     }
 
     /**
+     * Embedded Signup finished: the WhatsApp Business Accounts the owner shared (read from the token, as Meta advises for
+     * the redirect flow), each subscribed to webhooks, and each of their numbers ready for the Cloud API.
+     *
+     * @return list<array{external_id: string, name: string, username: string|null, access_token: string, token_expires_at: Carbon|null, meta_user_id: string|null, business_account_id: string, registration_pin?: string}>
+     *
+     * @throws MetaApiException
+     */
+    private function connectWhatsapp(string $code, string $redirectUri): array
+    {
+        $base = 'https://graph.facebook.com/'.$this->version();
+
+        $login = Http::get("{$base}/oauth/access_token", [
+            'client_id' => config('services.meta.app_id'),
+            'client_secret' => config('services.meta.app_secret'),
+            'redirect_uri' => $redirectUri,
+            'code' => $code,
+        ]);
+        $this->ensure($login, 'accept the WhatsApp login', 'access_token');
+        $token = (string) $login->json('access_token');
+
+        $debug = Http::get("{$base}/debug_token", [
+            'input_token' => $token,
+            'access_token' => config('services.meta.app_id').'|'.config('services.meta.app_secret'),
+        ]);
+
+        $businessAccountIds = collect($debug->json('data.granular_scopes') ?? [])
+            ->filter(fn (mixed $scope): bool => is_array($scope) && in_array($scope['scope'] ?? null, ['whatsapp_business_management', 'whatsapp_business_messaging'], true))
+            ->flatMap(fn (array $scope): array => (array) ($scope['target_ids'] ?? []))
+            ->map(fn (mixed $id): string => (string) $id)
+            ->unique()
+            ->values();
+
+        if ($businessAccountIds->isEmpty()) {
+            Log::warning('WhatsApp login shared no WhatsApp Business Account', ['granted' => $debug->json('data.scopes'), 'error' => $debug->json('error.message')]);
+
+            return [];
+        }
+
+        $metaUserId = $this->metaUserId($base, $token);
+        $accounts = [];
+
+        foreach ($businessAccountIds as $businessAccountId) {
+            $subscribe = Http::withToken($token)->post("{$base}/{$businessAccountId}/subscribed_apps");
+            $this->ensure($subscribe, 'subscribe the WhatsApp Business Account to messages', 'success');
+
+            $numbers = Http::withToken($token)->get("{$base}/{$businessAccountId}/phone_numbers", [
+                'fields' => 'id,display_phone_number,verified_name,platform_type,status',
+            ]);
+            $this->ensure($numbers, 'list the WhatsApp numbers', 'data');
+
+            foreach ((array) $numbers->json('data') as $number) {
+                if (! is_array($number) || ! isset($number['id'])) {
+                    continue;
+                }
+
+                $account = [
+                    'external_id' => (string) $number['id'],
+                    'business_account_id' => $businessAccountId,
+                    'name' => (string) ($number['verified_name'] ?? $number['display_phone_number'] ?? $number['id']),
+                    'username' => isset($number['display_phone_number']) ? (string) $number['display_phone_number'] : null,
+                    'access_token' => $token,
+                    'token_expires_at' => $this->expiry($login),
+                    'meta_user_id' => $metaUserId,
+                ];
+
+                // A new number has to be registered for the Cloud API once, which sets its two-step verification PIN.
+                if (($number['platform_type'] ?? null) !== 'CLOUD_API') {
+                    $pin = (string) random_int(100000, 999999);
+                    $register = Http::withToken($token)->post("{$base}/{$number['id']}/register", ['messaging_product' => 'whatsapp', 'pin' => $pin]);
+                    $this->ensure($register, 'register '.($account['username'] ?? 'the number').' for WhatsApp messages', 'success');
+                    $account['registration_pin'] = $pin;
+                }
+
+                $accounts[] = $account;
+            }
+        }
+
+        return $accounts;
+    }
+
+    /**
      * The Pages the person ticked in Meta's login window, read from the token's granted permissions, each with its own
      * Page token. Empty when Meta lists none.
      *
@@ -546,6 +709,10 @@ class MetaClient
      */
     public function canPublish(ChannelConnection $connection): ?bool
     {
+        if ($connection->provider->isMessagingOnly()) {
+            return false;
+        }
+
         if ($connection->is_demo) {
             return true;
         }

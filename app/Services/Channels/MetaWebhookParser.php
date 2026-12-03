@@ -14,6 +14,10 @@ use Illuminate\Support\Carbon;
  *   and the ad or post a conversation started from.
  * - Comments under posts: entry[].changes[] — Instagram field "comments", Facebook field "feed" (item "comment", verb "add").
  *
+ * - WhatsApp ("whatsapp_business_account"): entry[].changes[] field "messages" { metadata.phone_number_id, contacts[], messages[] },
+ *   and field "smb_message_echoes" for what the shop typed in the WhatsApp Business app on the same number. Media come as
+ *   ids ("whatsapp-media:<id>"), downloaded with the account's token.
+ *
  * Reads, reactions, deliveries, edits and the shop's own comments are ignored.
  */
 class MetaWebhookParser
@@ -28,6 +32,10 @@ class MetaWebhookParser
 
         if ($provider === null) {
             return [];
+        }
+
+        if ($provider === ChannelProvider::Whatsapp) {
+            return $this->whatsapp($payload);
         }
 
         $messages = [];
@@ -83,6 +91,101 @@ class MetaWebhookParser
             attachment: $media[0]['type'] ?? null,
             media: $media,
             context: $context,
+        );
+    }
+
+    /**
+     * WhatsApp messages from buyers, and the shop's own from the WhatsApp Business app. Statuses (sent, delivered, read) are skipped.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<IncomingMessage>
+     */
+    private function whatsapp(array $payload): array
+    {
+        $messages = [];
+
+        foreach ((array) ($payload['entry'] ?? []) as $entry) {
+            foreach ((array) ($entry['changes'] ?? []) as $change) {
+                $field = $change['field'] ?? null;
+                $value = (array) ($change['value'] ?? []);
+                $accountId = (string) ($value['metadata']['phone_number_id'] ?? '');
+
+                if ($accountId === '' || ! in_array($field, ['messages', 'smb_message_echoes'], true)) {
+                    continue;
+                }
+
+                $names = collect((array) ($value['contacts'] ?? []))
+                    ->filter(fn (mixed $contact): bool => is_array($contact) && isset($contact['wa_id']))
+                    ->mapWithKeys(fn (array $contact): array => [(string) $contact['wa_id'] => $contact['profile']['name'] ?? null]);
+
+                $fromShop = $field === 'smb_message_echoes';
+
+                foreach ((array) ($fromShop ? ($value['message_echoes'] ?? []) : ($value['messages'] ?? [])) as $message) {
+                    if (is_array($message)) {
+                        $messages[] = $this->whatsappMessage($accountId, $message, $fromShop, $names->all());
+                    }
+                }
+            }
+        }
+
+        return array_values(array_filter($messages));
+    }
+
+    /**
+     * @param  array<string, mixed>  $message
+     * @param  array<string, string|null>  $names  wa_id => the name the buyer set in WhatsApp
+     */
+    private function whatsappMessage(string $accountId, array $message, bool $fromShop, array $names): ?IncomingMessage
+    {
+        $buyerId = (string) ($fromShop ? ($message['to'] ?? '') : ($message['from'] ?? ''));
+        $type = (string) ($message['type'] ?? '');
+        $part = (array) ($message[$type] ?? []);
+        $media = [];
+
+        if (in_array($type, ['image', 'video', 'audio', 'document', 'sticker'], true) && isset($part['id'])) {
+            $media[] = ['type' => $type === 'document' ? 'file' : $type, 'url' => 'whatsapp-media:'.$part['id']];
+        }
+
+        $text = trim((string) match ($type) {
+            'text' => $part['body'] ?? '',
+            'image', 'video', 'document' => $part['caption'] ?? '',
+            'button' => $part['text'] ?? '',
+            'interactive' => $part['button_reply']['title'] ?? $part['list_reply']['title'] ?? '',
+            'location' => trim('📍 '.implode(', ', array_filter([$part['name'] ?? null, $part['address'] ?? null, isset($part['latitude'], $part['longitude']) ? "https://maps.google.com/?q={$part['latitude']},{$part['longitude']}" : null]))),
+            'contacts' => implode(', ', array_filter(array_map(fn (mixed $contact): ?string => is_array($contact) ? trim(($contact['name']['formatted_name'] ?? '').' '.($contact['phones'][0]['phone'] ?? '')) : null, $part ?: (array) ($message['contacts'] ?? [])))),
+            default => '',
+        });
+
+        $context = null;
+        $referral = $message['referral'] ?? null;
+
+        // A click-to-WhatsApp ad: which ad, and its picture and headline.
+        if (is_array($referral)) {
+            $context = [
+                'kind' => ($referral['source_type'] ?? null) === 'ad' ? 'ad' : 'post',
+                'url' => $referral['image_url'] ?? $referral['thumbnail_url'] ?? null,
+                'title' => $referral['headline'] ?? $referral['body'] ?? null,
+                'permalink' => $referral['source_url'] ?? null,
+                'adId' => ($referral['source_type'] ?? null) === 'ad' && isset($referral['source_id']) ? (string) $referral['source_id'] : null,
+            ];
+        }
+
+        if ($buyerId === '' || ! isset($message['id']) || ($text === '' && $media === [] && $context === null)) {
+            return null;
+        }
+
+        return new IncomingMessage(
+            provider: ChannelProvider::Whatsapp,
+            accountId: $accountId,
+            buyerId: $buyerId,
+            mid: (string) $message['id'],
+            text: $text,
+            fromShop: $fromShop,
+            sentAt: $this->time(is_numeric($message['timestamp'] ?? null) ? (int) $message['timestamp'] * 1000 : null),
+            attachment: $media[0]['type'] ?? null,
+            media: $media,
+            context: $context,
+            profile: $fromShop ? null : ['name' => $names[$buyerId] ?? null, 'username' => null],
         );
     }
 
