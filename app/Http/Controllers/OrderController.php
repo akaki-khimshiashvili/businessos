@@ -40,8 +40,13 @@ class OrderController extends Controller
 
     public function __construct(private CurrentShop $currentShop, private OrderPresenter $presenter, private PromotionPricer $pricer) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
+        // Orders is where everyone lands after signing in; staff without orders start where they may work instead.
+        if (Gate::denies('viewAny', Order::class) && $this->currentShop->check()) {
+            return redirect()->route($this->currentShop->homeRoute());
+        }
+
         Gate::authorize('viewAny', Order::class);
 
         $filters = $request->validate(OrderListFilters::rules());

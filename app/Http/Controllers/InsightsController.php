@@ -48,13 +48,15 @@ class InsightsController extends Controller
     public function ads(Request $request, CurrentShop $currentShop, AdInsights $insights, ShopAdvisor $advisor, MetaAdsClient $meta): Response
     {
         $shop = $currentShop->get();
-        Gate::authorize('viewFinancials', $shop);
+        Gate::authorize('manageAds', $shop);
 
         $now = CarbonImmutable::now();
         $days = $request->integer('days', AdInsights::RANGES[1]);
         $days = in_array($days, AdInsights::RANGES, true) ? $days : AdInsights::RANGES[1];
         $account = AdAccount::query()->first();
-        $advice = $advisor->latest();
+        // The advice is written from profit and margins, so it is money: only for people who may see the shop's finances.
+        $adviceVisible = $request->user()?->can('viewFinancials', $shop) ?? false;
+        $advice = $adviceVisible ? $advisor->latest() : null;
         $pending = $request->session()->get('ads.pending');
 
         return Inertia::render('Marketing/Ads', [
@@ -63,6 +65,7 @@ class InsightsController extends Controller
                 'report' => $account !== null ? $insights->build($shop, $account, $days, $now) : null,
                 'ranges' => AdInsights::RANGES,
                 'days' => $days,
+                'adviceHidden' => ! $adviceVisible,
                 'choose' => is_array($pending) && $pending['shop'] === $shop?->id ? $pending['accounts'] : null,
                 'advice' => $advice !== null ? [
                     'summary' => $advice->summary,

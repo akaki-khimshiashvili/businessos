@@ -174,9 +174,9 @@ it('does not start the same import twice', function () {
     $this->actingAs($owner)->put("/products/import/{$import->id}", ['mapping' => $import->mapping])->assertSessionHasErrors('mapping');
 });
 
-it('keeps staff out of imports', function () {
+it('keeps staff without products access out of imports', function () {
     [$owner, $shop] = ownerWithShop();
-    $staff = staffOf($shop);
+    $staff = staffWith($shop, ['products' => false]);
     $import = uploadImport($this, $owner);
 
     $this->actingAs($staff)->get('/products/import')->assertForbidden();
@@ -199,4 +199,27 @@ it('recognises the columns of our template for any kind of shop, and the shop’
     $custom = uploadImport($this, $owner, "სახელი,ფორმატი,მარაგი\nკალენდარი,A4,10\n");
 
     expect($custom->mapping)->toMatchArray(['name' => 0, 'size' => 1, 'stock' => 2]);
+});
+
+it('keeps cost prices out of imports for staff without money access', function () {
+    [$owner, $shop] = ownerWithShop();
+    $ownersImport = uploadImport($this, $owner);
+    $staff = staffOf($shop);
+
+    // Someone else's file shows its rows, cost column included.
+    $this->actingAs($staff)->get("/products/import/{$ownersImport->id}")->assertForbidden();
+
+    $import = uploadImport($this, $staff);
+    expect($import->mapping['cost_price'])->not->toBeNull();
+
+    $this->actingAs($staff)->get("/products/import/{$import->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('fields', fn ($fields) => ! collect($fields)->contains('cost_price'))
+        ->missing('import.mapping.cost_price'));
+
+    $this->actingAs($staff)->put("/products/import/{$import->id}", ['mapping' => $import->mapping])->assertRedirect();
+    expect($import->fresh()->mapping['cost_price'])->toBeNull();
+
+    // With money access they may open others' imports and set cost prices.
+    $this->actingAs(staffWith($shop, ['money' => true]))->get("/products/import/{$ownersImport->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('fields', fn ($fields) => collect($fields)->contains('cost_price')));
 });

@@ -25,7 +25,7 @@ class InviteService
      *
      * @return array{invite: Invite, url: string}
      */
-    public function create(Shop $shop, User $inviter, ?string $email, ?string $phone, ShopRole $role = ShopRole::Staff): array
+    public function create(Shop $shop, User $inviter, ?string $email, ?string $phone, ShopRole $role = ShopRole::Staff, ?array $permissions = null): array
     {
         $token = Str::random(48);
 
@@ -35,6 +35,8 @@ class InviteService
             'email' => $email !== null ? mb_strtolower($email) : null,
             'phone' => $phone,
             'role' => $role,
+            // What they may do once they join (null: the defaults).
+            'permissions' => $permissions,
             'token_hash' => hash('sha256', $token),
             'expires_at' => now()->addDays(config('businessos.auth.invite_ttl_days')),
         ]);
@@ -76,7 +78,12 @@ class InviteService
                 return false;
             }
 
-            $locked->shop->addMember($user, $locked->role);
+            $member = $locked->shop->addMember($user, $locked->role);
+
+            // The access the owner chose when inviting (a person already on the team keeps theirs).
+            if ($member->wasRecentlyCreated && $locked->permissions !== null) {
+                $member->update(['permissions' => $locked->permissions]);
+            }
             $locked->forceFill(['accepted_at' => now(), 'accepted_by' => $user->id])->save();
 
             return true;

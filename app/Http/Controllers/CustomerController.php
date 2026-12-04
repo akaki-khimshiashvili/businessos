@@ -82,7 +82,7 @@ class CustomerController extends Controller
      */
     public function lookup(Request $request): JsonResponse
     {
-        Gate::authorize('viewAny', Customer::class);
+        Gate::authorize('lookup', Customer::class);
 
         $search = trim($request->string('q')->toString());
 

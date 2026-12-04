@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Team;
 
+use App\Enums\StaffPermission;
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Models\Invite;
 use App\Models\User;
@@ -34,6 +35,7 @@ class StoreInviteRequest extends FormRequest
             'channel' => ['required', 'in:email,phone'],
             'email' => ['required_if:channel,email', 'nullable', 'string', 'email:rfc', 'max:255'],
             'phone' => ['required_if:channel,phone', 'nullable', 'string', new GeorgianMobile],
+            ...UpdateMemberPermissionsRequest::permissionRules(required: false),
         ];
     }
 
@@ -73,6 +75,16 @@ class StoreInviteRequest extends FormRequest
     public function contactEmail(): ?string
     {
         return $this->input('channel') === 'email' ? $this->string('email')->toString() : null;
+    }
+
+    /**
+     * The access chosen when inviting; null keeps the defaults.
+     *
+     * @return array<string, bool>|null
+     */
+    public function permissions(): ?array
+    {
+        return $this->filled('permissions') ? StaffPermission::resolve($this->input('permissions')) : null;
     }
 
     public function contactPhone(): ?string

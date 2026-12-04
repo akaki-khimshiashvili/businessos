@@ -11,8 +11,8 @@ interface Tab {
     route: string;
     /** Route names (wildcards allowed) that belong to the tab, so it stays selected on the tab's inner pages. */
     matches: string[];
-    /** Hidden from people who may not open it. */
-    ownerOnly?: boolean;
+    /** The switch it needs (Team → a person's access); hidden from people without it. */
+    permission?: "customers" | "posts" | "ads";
 }
 
 /**
@@ -55,13 +55,13 @@ const SECTIONS: Record<Section, Tab[]> = {
         },
     ],
     marketing: [
-        { label: "Posts", route: "posts.index", matches: ["posts.*"] },
+        { label: "Posts", route: "posts.index", matches: ["posts.*"], permission: "posts" },
         { label: "Promotions", route: "sales.index", matches: ["sales.*"] },
         {
             label: "Ads",
             route: "marketing.ads",
             matches: ["marketing.ads"],
-            ownerOnly: true,
+            permission: "ads",
         },
         { label: "Website", route: "website.index", matches: ["website.*"] },
     ],
@@ -86,7 +86,7 @@ export function SectionTabs({
     const t = useT();
     const { can } = usePage().props;
     const tabs = SECTIONS[section].filter(
-        (tab) => !tab.ownerOnly || can.viewFinancials,
+        (tab) => !tab.permission || can[tab.permission],
     );
 
     return (

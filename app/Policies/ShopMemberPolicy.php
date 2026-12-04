@@ -12,6 +12,14 @@ class ShopMemberPolicy
     public function __construct(private CurrentShop $currentShop) {}
 
     /**
+     * Owners choose what each staff member may do; an owner's own access is never switched.
+     */
+    public function update(User $user, ShopMember $member): bool
+    {
+        return $this->delete($user, $member);
+    }
+
+    /**
      * Owners can remove staff of their own shop, never themselves or another owner.
      */
     public function delete(User $user, ShopMember $member): bool

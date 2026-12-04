@@ -13,9 +13,9 @@ use Inertia\Response;
  */
 class AppPagesController extends Controller
 {
-    public function home(): RedirectResponse
+    public function home(CurrentShop $currentShop): RedirectResponse
     {
-        return redirect()->route('orders.index');
+        return redirect()->route($currentShop->homeRoute());
     }
 
     public function more(): Response

@@ -4,11 +4,14 @@ namespace App\Http\Middleware;
 
 use App\Enums\ChatStatus;
 use App\Enums\Locale;
+use App\Enums\Plan;
+use App\Enums\StaffPermission;
 use App\Models\ChatConversation;
 use App\Models\OpsAlert;
 use App\Models\Scopes\ShopScope;
 use App\Models\SupportRequest;
 use App\Notifications\ShopNotification;
+use App\Services\Assistant\AssistantAllowance;
 use App\Services\Billing\FlittClient;
 use App\Services\Notifications\NotificationPresenter;
 use App\Support\Tenancy\CurrentShop;
@@ -82,15 +85,26 @@ class HandleInertiaRequests extends Middleware
             'can' => [
                 'manageShop' => $isOwner,
                 'manageTeam' => $isOwner,
-                'viewFinancials' => $isOwner,
+                // What this person may do (Team → their switches); owners may do everything.
+                'viewFinancials' => $shop !== null && $currentShop->allows(StaffPermission::Money),
+                ...collect(StaffPermission::cases())->mapWithKeys(fn (StaffPermission $permission): array => [
+                    $permission->value => $shop !== null && $currentShop->allows($permission),
+                ])->all(),
             ],
             // Buyer chats still waiting to be handled: a badge on the Chats shortcut, so they are never out of sight on phones.
             // Chats the AI assistant is answering are not waiting for anyone.
-            'openChats' => $shop === null ? null : fn (): int => ChatConversation::query()
+            'openChats' => $shop === null || ! $currentShop->allows(StaffPermission::Chats) ? null : fn (): int => ChatConversation::query()
                 ->where('status', ChatStatus::Open)
                 ->when($shop->aiRepliesEnabled(), fn ($query) => $query->whereNot(fn ($query) => $query
                     ->whereNotNull('channel_connection_id')->where('handler', ChatConversation::HANDLER_AI)->whereNull('handoff_reason')))
                 ->count(),
+            // The free trial, for the owner's banner: days and AI chats left, or that it ended. Null once a plan is bought.
+            'trial' => $shop === null || ! $isOwner || $shop->trial() === null ? null : fn (): array => [
+                'plan' => __((Plan::tryFrom($shop->trial()['plan']) ?? Plan::Business)->label()),
+                'daysLeft' => $shop->isOnTrial() ? max(1, (int) ceil(now()->diffInDays($shop->trialEndsAt()))) : 0,
+                'chatsLeft' => max(0, $shop->aiChatsPerMonth() - app(AssistantAllowance::class)->used($shop)),
+                'ended' => $shop->trialHasEnded(),
+            ],
             'notifications' => $user === null || $shop === null ? null : Inertia::live(
                 fn (): array => app(NotificationPresenter::class)->feed($user, $shop),
                 on: ShopNotification::BROADCAST_NAME,

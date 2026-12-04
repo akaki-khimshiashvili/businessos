@@ -201,6 +201,8 @@ class AdAccountController extends Controller
     public function advice(Request $request, ShopAdvisor $advisor): RedirectResponse
     {
         $this->authorizeOwner();
+        // Written from profit and margins: money access too.
+        Gate::authorize('viewFinancials', $this->currentShop->get());
 
         if (! $advisor->canRefresh($advisor->latest(), CarbonImmutable::now())) {
             Inertia::flash('error', __('This month’s :count AI advice are used up. New ones on the 1st.', ['count' => $advisor->aiLimit()]));
@@ -254,7 +256,7 @@ class AdAccountController extends Controller
 
     private function authorizeOwner(): void
     {
-        Gate::authorize('viewFinancials', $this->currentShop->get());
+        Gate::authorize('manageAds', $this->currentShop->get());
     }
 
     private function redirectUri(): string

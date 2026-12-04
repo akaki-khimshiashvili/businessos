@@ -78,6 +78,14 @@ class ProductImportController extends Controller
     {
         Gate::authorize('view', $import);
 
+        // Cost prices are money: people who may not see them cannot set them from a file either.
+        $withCost = Gate::allows('viewFinancials', app(CurrentShop::class)->get());
+        $mapping = $import->mapping;
+
+        if (! $withCost && is_array($mapping)) {
+            unset($mapping['cost_price']);
+        }
+
         return Inertia::render('Products/ImportMapping', [
             'import' => [
                 'id' => $import->id,
@@ -85,7 +93,7 @@ class ProductImportController extends Controller
                 'status' => $import->status->value,
                 'headers' => $import->headers,
                 'sampleRows' => $import->sample_rows,
-                'mapping' => $import->mapping,
+                'mapping' => $mapping,
                 'totalRows' => $import->total_rows,
                 'createdCount' => $import->created_count,
                 'updatedCount' => $import->updated_count,
@@ -96,13 +104,19 @@ class ProductImportController extends Controller
                     $import->errors ?? [],
                 ),
             ],
-            'fields' => ProductImport::FIELDS,
+            'fields' => $withCost ? ProductImport::FIELDS : array_values(array_diff(ProductImport::FIELDS, ['cost_price'])),
         ]);
     }
 
     public function update(StartImportRequest $request, ProductImport $import): RedirectResponse
     {
-        $import->forceFill(['mapping' => $request->mapping(), 'status' => ImportStatus::Queued])->save();
+        $mapping = $request->mapping();
+
+        if (Gate::denies('viewFinancials', app(CurrentShop::class)->get())) {
+            $mapping['cost_price'] = null;
+        }
+
+        $import->forceFill(['mapping' => $mapping, 'status' => ImportStatus::Queued])->save();
 
         ImportProducts::dispatch($import->id);
 

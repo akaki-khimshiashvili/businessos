@@ -50,6 +50,9 @@ Schedule::command('shops:morning-summary')->dailyAt('09:00')->withoutOverlapping
 /* Scheduled Instagram / Facebook posts go out on time. */
 Schedule::command('posts:publish-due')->everyMinute()->withoutOverlapping();
 
+/* Free trials: a reminder a few days before the end, and a note when one ended without a plan. Hourly, so "ended" comes on time. */
+Schedule::command('trials:remind')->hourly()->withoutOverlapping();
+
 /* Plans whose paid period ended: charge the saved card (failed ones are retried daily). */
 Schedule::command('billing:renew')->hourly()->withoutOverlapping();
 

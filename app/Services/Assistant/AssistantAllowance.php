@@ -36,14 +36,41 @@ class AssistantAllowance
      */
     public function used(?Shop $shop = null): int
     {
+        $shop ??= $this->currentShop->get();
+
+        // The free trial's chats are for the whole trial, not per month: they count from its start.
+        if ($shop?->isOnTrial()) {
+            return AssistantChat::query()->where('from_credit', false)->where('counted_at', '>=', Carbon::parse($shop->trial()['started_at']))->count();
+        }
+
         $from = now()->startOfMonth();
-        $reset = ($shop ?? $this->currentShop->get())?->settings['ai_usage_from'] ?? null;
+        $reset = $shop?->settings['ai_usage_from'] ?? null;
 
         if (is_string($reset) && Carbon::parse($reset)->greaterThan($from)) {
             $from = Carbon::parse($reset);
         }
 
         return AssistantChat::query()->where('from_credit', false)->where('counted_at', '>=', $from)->count();
+    }
+
+    /**
+     * The AI chats as the plan page and Connected accounts show them: used, allowed, extra, and when they start again
+     * (the 1st of next month; on the free trial, the day it ends).
+     *
+     * @return array{used: int, allowance: int, credits: int, resetsOn: string, trial: bool}
+     */
+    public function usage(Shop $shop): array
+    {
+        $trialEnds = $shop->isOnTrial() ? $shop->trialEndsAt() : null;
+
+        return [
+            'used' => $this->used($shop),
+            'allowance' => $shop->aiChatsPerMonth(),
+            // Extra chats bought and not used yet: they never expire.
+            'credits' => $shop->aiChatCredits(),
+            'resetsOn' => ($trialEnds ?? now()->addMonthNoOverflow()->startOfMonth())->locale(app()->getLocale())->translatedFormat('j F'),
+            'trial' => $trialEnds !== null,
+        ];
     }
 
     /**
@@ -172,6 +199,11 @@ class AssistantAllowance
             $taken['source'] === 'credit' && $taken['credits'] === 0 => 'credits_used',
             default => null,
         };
+
+        // On the free trial the same moments say "trial": its chats do not come back next month.
+        if ($stage !== null && $shop->isOnTrial()) {
+            $stage = 'trial_'.$stage;
+        }
 
         if ($stage !== null) {
             Notification::send($shop->recipients(), new AssistantAllowanceNotification($shop->id, $taken['used'], $allowance, $taken['credits'], $stage, $shop->hasCustomPlan() ? null : $shop->plan()->value));

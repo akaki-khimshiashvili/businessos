@@ -112,6 +112,8 @@ export interface AdsPageProps {
     ranges: number[];
     days: number;
     choose: { external_id: string; name: string; currency: string }[] | null;
+    /** The advice talks about profit and margins: hidden from staff without money access. */
+    adviceHidden?: boolean;
     advice: {
         /** The main diagnosis: where the shop loses the most sales right now (AI only). */
         summary: string | null;
@@ -153,7 +155,7 @@ export function AdsTab({ data }: { data: AdsPageProps }) {
             ) : (
                 !data.choose && <ConnectAds configured={data.configured} />
             )}
-            <AdvicePanel advice={data.advice} expected={report !== null} />
+            {!data.adviceHidden && <AdvicePanel advice={data.advice} expected={report !== null} />}
             {report && <AdLists report={report} />}
         </div>
     );

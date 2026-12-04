@@ -301,8 +301,9 @@ class SubscriptionBilling
         // A new plan (bought now, or a queued one starting at renewal) starts with all its AI chats.
         $isNewPlan = $payment->kind !== ChargeKind::Renewal || $subscription?->plan !== $plan;
 
+        // A plan bought: the free trial (if any) is over, and the plan's own chats start.
         $shop->update(['settings' => [
-            ...($shop->settings ?? []),
+            ...Shop::withoutTrial($shop->settings ?? []),
             'plan' => $plan->value,
             'billing_period' => $period,
             ...($isNewPlan ? ['ai_usage_from' => now()->toIso8601String()] : []),

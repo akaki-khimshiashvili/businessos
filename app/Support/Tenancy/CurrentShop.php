@@ -3,6 +3,7 @@
 namespace App\Support\Tenancy;
 
 use App\Enums\ShopRole;
+use App\Enums\StaffPermission;
 use App\Models\Shop;
 use App\Models\ShopMember;
 
@@ -58,6 +59,34 @@ class CurrentShop
     public function isOwner(): bool
     {
         return $this->role() === ShopRole::Owner;
+    }
+
+    /**
+     * Whether the signed-in person may do it in this shop: owners always, staff as the owner set it.
+     */
+    public function allows(StaffPermission $permission): bool
+    {
+        return $this->membership?->allows($permission) ?? false;
+    }
+
+    /**
+     * Where this person starts: orders, else chats, else products (which every member sees).
+     */
+    public function homeRoute(): string
+    {
+        return match (true) {
+            $this->allows(StaffPermission::Orders) => 'orders.index',
+            $this->allows(StaffPermission::Chats) => 'inbox.index',
+            default => 'products.index',
+        };
+    }
+
+    /**
+     * The first Marketing tab this person may open: posts, else sales (which every member sees).
+     */
+    public function marketingRoute(): string
+    {
+        return $this->allows(StaffPermission::Posts) ? 'posts.index' : 'sales.index';
     }
 
     /**

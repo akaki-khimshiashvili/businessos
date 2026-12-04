@@ -50,12 +50,7 @@ class ChannelConnectionController extends Controller
             // Lite has no AI replies: the switch is off and points to the plans.
             'aiInPlan' => $shop?->aiAnswersInPlan() ?? false,
             // This month's AI chats: how many the assistant took on, out of the plan's allowance, and when it starts again.
-            'aiUsage' => [
-                'used' => $allowance->used(),
-                'allowance' => $shop?->aiChatsPerMonth() ?? 0,
-                'credits' => $shop?->aiChatCredits() ?? 0,
-                'resetsOn' => now()->addMonthNoOverflow()->startOfMonth()->locale(app()->getLocale())->translatedFormat('j F'),
-            ],
+            'aiUsage' => $shop !== null ? $allowance->usage($shop) : ['used' => 0, 'allowance' => 0, 'credits' => 0, 'resetsOn' => '', 'trial' => false],
             // The assistant's first message: the owner's own (null = not written), and the built-in one shown as the placeholder.
             'aiIntro' => $this->currentShop->get()?->assistantIntro(),
             'aiIntroDefault' => __('Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $this->currentShop->get()?->name]),

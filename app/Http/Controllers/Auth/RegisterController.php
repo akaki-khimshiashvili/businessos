@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\Plan;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Services\Auth\RegistrationService;
@@ -14,7 +15,14 @@ class RegisterController extends Controller
 {
     public function create(): Response
     {
-        return Inertia::render('Auth/Register');
+        // What the free trial gives, said under the title.
+        return Inertia::render('Auth/Register', [
+            'trial' => [
+                'plan' => __((Plan::tryFrom((string) config('businessos.billing.trial.plan')) ?? Plan::Business)->label()),
+                'days' => (int) config('businessos.billing.trial.days'),
+                'aiChats' => (int) config('businessos.billing.trial.ai_chats'),
+            ],
+        ]);
     }
 
     public function store(RegisterRequest $request, RegistrationService $registration): RedirectResponse

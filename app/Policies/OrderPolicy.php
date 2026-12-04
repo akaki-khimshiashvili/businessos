@@ -3,13 +3,15 @@
 namespace App\Policies;
 
 use App\Enums\OrderStatus;
+use App\Enums\StaffPermission;
 use App\Models\Order;
 use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
 
 /**
- * The whole team takes and moves orders. Only the owner deletes them, and only before anything happened to them
- * (new or cancelled), so stock and money history stay intact. Profit is guarded by ShopPolicy::viewFinancials.
+ * Staff with the Orders switch take and move orders. Deleting needs the Deleting switch too (owners always have
+ * both), and only before anything happened to the order (new or cancelled), so stock and money history stay intact.
+ * Profit is guarded by ShopPolicy::viewFinancials.
  */
 class OrderPolicy
 {
@@ -17,7 +19,7 @@ class OrderPolicy
 
     public function viewAny(User $user): bool
     {
-        return $this->currentShop->membership() !== null;
+        return $this->currentShop->allows(StaffPermission::Orders);
     }
 
     public function view(User $user, Order $order): bool
@@ -37,7 +39,7 @@ class OrderPolicy
 
     public function delete(User $user, Order $order): bool
     {
-        return $this->currentShop->isOwner()
+        return $this->currentShop->allows(StaffPermission::Orders) && $this->currentShop->allows(StaffPermission::Delete)
             && $order->shop_id === $this->currentShop->id()
             && ! $order->status->holdsStock()
             && $order->status !== OrderStatus::Returned;

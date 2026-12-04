@@ -32,11 +32,15 @@ class RegistrationService
                 'terms_version' => (string) config('businessos.legal.version'),
             ]);
 
+            // One free trial per phone number: a number that already has a shop starts without one.
+            $hadShop = Shop::query()->where('phone', $data['phone'])->exists();
+
             $shop = Shop::create([
                 'name' => $data['shop_name'],
                 'phone' => $data['phone'],
             ]);
 
+            $shop->startTrial(eligible: ! $hadShop);
             $shop->addMember($user, ShopRole::Owner);
 
             return [$user, $shop];

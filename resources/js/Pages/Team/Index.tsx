@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from "@inertiajs/react";
-import { ArrowUpRight, Check, Copy, Mail, Phone, Send, UserPlus, Users, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronRight, Copy, Mail, Phone, Send, UserPlus, Users } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { Badge } from "@/Components/ui/Badge";
@@ -8,6 +8,8 @@ import { Group, Row } from "@/Components/ui/Group";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Sheet } from "@/Components/ui/Sheet";
 import { TextField } from "@/Components/ui/TextField";
+import { PermissionSwitches, accessSummary, type PermissionInfo, type Permissions } from "@/Components/team/PermissionSwitches";
+import { MemberAccessSheet } from "@/Components/team/MemberAccessSheet";
 import { useT } from "@/lib/i18n";
 
 interface Member {
@@ -17,6 +19,8 @@ interface Member {
     phone: string | null;
     role: "owner" | "staff";
     isYou: boolean;
+    /** What they may do; all on for the owner. */
+    permissions: Permissions;
 }
 
 interface PendingInvite {
@@ -40,20 +44,26 @@ interface Props {
     invites: PendingInvite[];
     inviteTtlDays: number;
     seats: Seats;
+    /** Every switch, in order, with what it allows. */
+    permissionList: PermissionInfo[];
 }
 
-export default function TeamIndex({ members, invites, inviteTtlDays, seats }: Props) {
+export default function TeamIndex({ members, invites, inviteTtlDays, seats, permissionList }: Props) {
     const t = useT();
     const isFull = seats.limit !== null && seats.taken >= seats.limit;
     const { flash } = usePage();
     const [inviteOpen, setInviteOpen] = useState(false);
     const [shareUrl, setShareUrl] = useState<string | null>(null);
+    const [openMemberId, setOpenMemberId] = useState<number | null>(null);
+    const openMember = members.find((member) => member.id === openMemberId) ?? null;
+    const defaults = Object.fromEntries(permissionList.map((permission) => [permission.key, permission.default])) as Permissions;
 
     const form = useForm<{
         channel: "email" | "phone";
         email: string;
         phone: string;
-    }>({ channel: "phone", email: "", phone: "" });
+        permissions: Permissions;
+    }>({ channel: "phone", email: "", phone: "", permissions: defaults });
 
     // The raw invite link is shown once, right after it is created.
     useEffect(() => {
@@ -66,7 +76,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats }: Pr
         event.preventDefault();
         form.post(route("team.invites.store"), {
             preserveScroll: true,
-            onSuccess: () => form.reset("email", "phone"),
+            onSuccess: () => form.reset("email", "phone", "permissions"),
         });
     };
 
@@ -102,7 +112,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats }: Pr
                         seats.limit !== null
                             ? t(":taken of :limit team seats used on :plan.", { taken: seats.taken, limit: seats.limit, plan: seats.plan })
                             : null,
-                        t("Staff can take and manage orders. They never see cost prices, profit or shop settings."),
+                        t("Tap someone to choose what they can see and do."),
                     ]
                         .filter(Boolean)
                         .join(" ")}
@@ -110,63 +120,25 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats }: Pr
                     {members.map((member) => (
                         <Row
                             key={member.id}
+                            onClick={member.role === "owner" ? undefined : () => setOpenMemberId(member.id)}
                             label={
                                 <span className="flex flex-wrap items-center gap-x-2">
                                     {member.name}
-                                    {member.isYou && (
-                                        <span className="text-fg-3">
-                                            ({t("you")})
-                                        </span>
-                                    )}
+                                    {member.isYou && <span className="text-fg-3">({t("you")})</span>}
                                 </span>
                             }
-                            detail={member.phone ?? member.email}
+                            detail={
+                                member.role === "owner"
+                                    ? member.phone ?? member.email
+                                    : accessSummary(member.permissions, permissionList, t)
+                            }
                             trailing={
-                                <span className="flex items-center gap-2">
-                                    <Badge
-                                        tone={
-                                            member.role === "owner"
-                                                ? "accent"
-                                                : "neutral"
-                                        }
-                                    >
-                                        {member.role === "owner"
-                                            ? t("Owner")
-                                            : t("Staff")}
+                                <span className="flex items-center gap-1.5">
+                                    <Badge tone={member.role === "owner" ? "accent" : "neutral"}>
+                                        {member.role === "owner" ? t("Owner") : t("Staff")}
                                     </Badge>
                                     {member.role !== "owner" && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                if (
-                                                    window.confirm(
-                                                        t(
-                                                            "Remove :name from the team?",
-                                                            {
-                                                                name: member.name,
-                                                            },
-                                                        ),
-                                                    )
-                                                ) {
-                                                    router.delete(
-                                                        route(
-                                                            "team.members.destroy",
-                                                            member.id,
-                                                        ),
-                                                        {
-                                                            preserveScroll: true,
-                                                        },
-                                                    );
-                                                }
-                                            }}
-                                            className="pressable flex size-9 items-center justify-center rounded-full text-fg-3 hover:bg-danger-soft hover:text-danger"
-                                            aria-label={t(
-                                                "Remove :name from the team?",
-                                                { name: member.name },
-                                            )}
-                                        >
-                                            <X className="size-4.5" />
-                                        </button>
+                                        <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden="true" />
                                     )}
                                 </span>
                             }
@@ -225,7 +197,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats }: Pr
                           })
                         : isFull
                           ? t(":plan allows :count people besides you.", { plan: seats.plan, count: seats.limit ?? 0 })
-                          : t("They will join as staff.")
+                          : t("They will join as staff, with the access you choose below.")
                 }
             >
                 {shareUrl ? (
@@ -303,6 +275,11 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats }: Pr
                                 autoFocus
                             />
                         )}
+                        <PermissionSwitches
+                            permissions={form.data.permissions}
+                            list={permissionList}
+                            onChange={(permissions) => form.setData("permissions", permissions)}
+                        />
                         <Button
                             type="submit"
                             fullWidth
@@ -314,6 +291,12 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats }: Pr
                     </form>
                 )}
             </Sheet>
+
+            <MemberAccessSheet
+                member={openMember}
+                list={permissionList}
+                onClose={() => setOpenMemberId(null)}
+            />
         </>
     );
 }

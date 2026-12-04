@@ -70,13 +70,9 @@ class PlanController extends Controller
                 'change' => $this->changeProps($shop, $plan),
                 'popular' => $plan->isPopular(),
             ], Plan::cases()),
-            'usage' => [
-                'used' => $allowance->used(),
-                'allowance' => $shop->aiChatsPerMonth(),
-                // Extra chats bought and not used yet: they never expire.
-                'credits' => $shop->aiChatCredits(),
-                'resetsOn' => now()->addMonthNoOverflow()->startOfMonth()->locale(app()->getLocale())->translatedFormat('j F'),
-            ],
+            'usage' => $allowance->usage($shop),
+            // The free trial: running (days and chats left), or ended without a plan. Null once a plan is bought.
+            'trial' => $this->trialProps($shop),
             'topUp' => ['aiChats' => (int) $topUp['ai_chats'], 'price' => (int) $topUp['price']],
             'customFrom' => (int) config('businessos.billing.custom_from'),
             'sale' => $sale,
@@ -112,7 +108,13 @@ class PlanController extends Controller
         }
 
         $this->ensureSelfServe();
-        $shop->update(['settings' => [...($shop->settings ?? []), 'plan' => $plan->value, 'billing_period' => $period]]);
+        // Bought (for free on this machine): the trial is over and the plan starts with all its chats.
+        $shop->update(['settings' => [
+            ...Shop::withoutTrial($shop->settings ?? []),
+            'plan' => $plan->value,
+            'billing_period' => $period,
+            ...($shop->trial() !== null ? ['ai_usage_from' => now()->toIso8601String()] : []),
+        ]]);
         Log::info('Plan switched without payment (free switching on this machine)', ['shop_id' => $shop->id, 'plan' => $plan->value, 'period' => $period]);
 
         Inertia::flash('success', __('You are on :plan now.', ['plan' => __($plan->label())]));
@@ -127,6 +129,13 @@ class PlanController extends Controller
     {
         $shop = $this->currentShop->get();
         Gate::authorize('update', $shop);
+
+        // Extra chats come on top of a plan: on the free trial (or after it) the way on is buying one.
+        if ($shop->trial() !== null) {
+            Inertia::flash('error', __('Extra AI chats come on top of a plan. Choose a plan first.'));
+
+            return back();
+        }
 
         // Extra AI chats are for AI replies, which Lite does not have.
         if (! $shop->aiAnswersInPlan()) {
@@ -255,6 +264,33 @@ class PlanController extends Controller
             'pendingPeriod' => $subscription->pending_period,
             'card' => $subscription->card_mask !== null ? ['mask' => $subscription->card_mask, 'type' => $subscription->card_type] : null,
             'renewalAmount' => Subscription::priceOf($subscription->renewalPlan(), $subscription->renewalPeriod()),
+        ];
+    }
+
+    /**
+     * @return array{plan: string, planId: string, endsOn: string, daysLeft: int, ended: bool, repeat: bool, aiChats: int}|null
+     */
+    private function trialProps(Shop $shop): ?array
+    {
+        $trial = $shop->trial();
+
+        if ($trial === null) {
+            return null;
+        }
+
+        $plan = Plan::tryFrom($trial['plan']) ?? Plan::Business;
+        $endsAt = $shop->trialEndsAt();
+
+        return [
+            'plan' => __($plan->label()),
+            'planId' => $plan->value,
+            'endsOn' => $this->date($endsAt),
+            // Whole days left, counting today: "1 day left" on the last day.
+            'daysLeft' => $shop->isOnTrial() ? max(1, (int) ceil(now()->diffInDays($endsAt))) : 0,
+            'ended' => $shop->trialHasEnded(),
+            // The phone number already had a trial: this shop starts without one.
+            'repeat' => (bool) ($trial['repeat'] ?? false),
+            'aiChats' => (int) $trial['ai_chats'],
         ];
     }
 

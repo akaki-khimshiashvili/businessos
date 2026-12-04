@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ShopRole;
+use App\Enums\StaffPermission;
 use Database\Factories\ShopMemberFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -17,8 +18,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $shop_id
  * @property int $user_id
  * @property ShopRole $role
+ * @property array<string, bool>|null $permissions What the owner lets this person do; null: the defaults
  */
-#[Fillable(['shop_id', 'user_id', 'role'])]
+#[Fillable(['shop_id', 'user_id', 'role', 'permissions'])]
 class ShopMember extends Model
 {
     /** @use HasFactory<ShopMemberFactory> */
@@ -31,7 +33,30 @@ class ShopMember extends Model
     {
         return [
             'role' => ShopRole::class,
+            'permissions' => 'array',
         ];
+    }
+
+    /**
+     * Whether this person may do it: owners always; staff as the owner switched it (the default when never chosen).
+     */
+    public function allows(StaffPermission $permission): bool
+    {
+        return $this->role === ShopRole::Owner || $this->permissionMap()[$permission->value];
+    }
+
+    /**
+     * Every permission with its state for this person.
+     *
+     * @return array<string, bool>
+     */
+    public function permissionMap(): array
+    {
+        if ($this->role === ShopRole::Owner) {
+            return array_map(fn (): bool => true, StaffPermission::defaults());
+        }
+
+        return StaffPermission::resolve($this->permissions);
     }
 
     /**

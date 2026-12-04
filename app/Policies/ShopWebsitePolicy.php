@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StaffPermission;
 use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
 
@@ -20,6 +21,6 @@ class ShopWebsitePolicy
 
     public function manage(User $user): bool
     {
-        return $this->currentShop->isOwner();
+        return $this->currentShop->allows(StaffPermission::Website);
     }
 }

@@ -8,6 +8,7 @@ use App\Enums\Plan;
 use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\MorningSummaryNotification;
+use App\Notifications\TrialNotification;
 use Carbon\CarbonInterface;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
@@ -68,6 +69,7 @@ class NotificationPresenter
             'expense' => $this->expense($data),
             'assistant' => $this->assistant($data),
             'billing' => $this->billing($data),
+            'trial' => [...TrialNotification::text((string) ($data['stage'] ?? ''), (string) $data['endsAt'], (string) ($data['plan'] ?? '')), route('settings.plan')],
             'support' => [
                 ($data['hasReply'] ?? false) ? __('BusinessOS answered your request') : __('Your request was updated'),
                 '“'.(string) ($data['subject'] ?? '').'”',
@@ -168,12 +170,21 @@ class NotificationPresenter
             'plan_used' => $credits > 0
                 ? [__('AI chats for this month are used up'), __('The assistant now uses your extra chats: :count left.', ['count' => $credits])]
                 : [__('AI chats for this month are used up'), __('New chats come to you until :date. You can buy more chats any time.', ['date' => $resetsOn])],
+            // The free trial: its chats do not come back, so the way on is buying a plan.
+            'trial_plan_used' => [__('Your free trial AI chats are used up'), __('New chats come to you now. Choose a plan to turn the AI back on.')],
+            'trial_warning' => [__(':used of :allowance free trial AI chats used', ['used' => $used, 'allowance' => $allowance]), __('When they run out, the AI pauses until you choose a plan.')],
             default => [__(':used of :allowance AI chats used this month', ['used' => $used, 'allowance' => $allowance]), __('When they run out, new chats come to you until :date.', ['date' => $resetsOn])],
         };
 
+        $plan = Plan::tryFrom((string) ($data['plan'] ?? ''));
+
         // Running out on a plan with a bigger one above it: say what the next plan gives, the step most shops take.
-        // Not while extra chats are still answering.
-        $next = $stage === 'plan_used' && $credits > 0 ? null : Plan::tryFrom((string) ($data['plan'] ?? ''))?->next();
+        // On the free trial, what the plan they are trying gives once bought. Not while extra chats are still answering.
+        $next = match (true) {
+            str_starts_with($stage, 'trial_') => $plan,
+            $stage === 'plan_used' && $credits > 0 => null,
+            default => $plan?->next(),
+        };
 
         if ($next !== null) {
             $body .= ' '.__(':plan gives :count AI chats a month for :price ₾.', [

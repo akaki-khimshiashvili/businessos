@@ -139,11 +139,84 @@ class Shop extends Model
     }
 
     /**
-     * The subscription plan; the default one until the owner picks.
+     * The subscription plan: the trial's plan while the free trial runs, otherwise the one bought (the default one
+     * until the owner picks).
      */
     public function plan(): Plan
     {
+        if ($this->isOnTrial()) {
+            return Plan::tryFrom((string) $this->settings['trial']['plan']) ?? Plan::Business;
+        }
+
         return Plan::tryFrom((string) ($this->settings['plan'] ?? '')) ?? Plan::from((string) config('businessos.billing.default_plan'));
+    }
+
+    /**
+     * The free trial new shops get (see config billing.trial), until a plan is bought: then it is gone. Null for shops
+     * that bought a plan, and for shops from before trials.
+     *
+     * @return array{plan: string, ai_chats: int, started_at: string, ends_at: string, repeat?: bool, reminded?: bool, ended_notified?: bool}|null
+     */
+    public function trial(): ?array
+    {
+        $trial = $this->settings['trial'] ?? null;
+
+        return is_array($trial) && isset($trial['ends_at'], $trial['started_at']) ? $trial : null;
+    }
+
+    /**
+     * Starts the free trial on a new shop. A phone number that already had a shop gets no new trial: its trial is over
+     * from the start, so the AI waits for a plan.
+     */
+    public function startTrial(bool $eligible = true): void
+    {
+        $now = now();
+
+        $this->update(['settings' => [...($this->settings ?? []), 'trial' => [
+            'plan' => (string) config('businessos.billing.trial.plan'),
+            'ai_chats' => (int) config('businessos.billing.trial.ai_chats'),
+            'started_at' => $now->toIso8601String(),
+            'ends_at' => ($eligible ? $now->copy()->addDays((int) config('businessos.billing.trial.days')) : $now)->toIso8601String(),
+            ...($eligible ? [] : ['repeat' => true]),
+        ]]]);
+    }
+
+    /**
+     * Settings with the trial gone: a plan was bought.
+     *
+     * @param  array<string, mixed>  $settings
+     * @return array<string, mixed>
+     */
+    public static function withoutTrial(array $settings): array
+    {
+        unset($settings['trial']);
+
+        return $settings;
+    }
+
+    public function trialEndsAt(): ?Carbon
+    {
+        $trial = $this->trial();
+
+        return $trial !== null ? Carbon::parse($trial['ends_at']) : null;
+    }
+
+    /**
+     * Whether the free trial is running: started, not ended, and no plan bought yet.
+     */
+    public function isOnTrial(): bool
+    {
+        return $this->trialEndsAt()?->isFuture() ?? false;
+    }
+
+    /**
+     * Whether the free trial ended without a plan being bought: the AI waits for a plan, everything else works.
+     */
+    public function trialHasEnded(): bool
+    {
+        $endsAt = $this->trialEndsAt();
+
+        return $endsAt !== null && ! $endsAt->isFuture();
     }
 
     /**
@@ -171,8 +244,13 @@ class Shop extends Model
     {
         // A paid plan whose period ended unpaid (renewal declined, cancelled) gives no AI chats until a payment succeeds.
         // Everything else in the app keeps working.
-        if ($this->hasLapsedPlan()) {
+        if ($this->hasLapsedPlan() || $this->trialHasEnded()) {
             return 0;
+        }
+
+        // The free trial: its own number of chats for the whole trial (counted from its start, see AssistantAllowance).
+        if ($this->isOnTrial()) {
+            return (int) $this->settings['trial']['ai_chats'];
         }
 
         return isset($this->settings['ai_chats_per_month']) ? (int) $this->settings['ai_chats_per_month'] : $this->plan()->aiChats();

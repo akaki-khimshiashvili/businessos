@@ -23,7 +23,7 @@ export interface AuthUser {
     isAdmin: boolean;
 }
 
-export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'restock' | 'summary' | 'expense' | 'assistant' | 'billing' | 'support';
+export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'restock' | 'summary' | 'expense' | 'assistant' | 'billing' | 'trial' | 'support';
 
 /** One entry in the bell, already worded in the reader's language. */
 export interface NotificationItem {
@@ -55,11 +55,28 @@ export interface SharedProps {
     shop: { id: number; name: string; role: ShopRole } | null;
     /** Signed in to the admin console (its own sign-in); only on /admin pages. */
     admin: { name: string; email: string; environment: string; testPayments: boolean; openAlerts: number; newRequests: number } | null;
-    can: { manageShop: boolean; manageTeam: boolean; viewFinancials: boolean };
+    /** What the signed-in person may do here: the owner everything, staff what the owner switched on (Team). */
+    can: {
+        manageShop: boolean;
+        manageTeam: boolean;
+        viewFinancials: boolean;
+        orders: boolean;
+        chats: boolean;
+        products: boolean;
+        customers: boolean;
+        posts: boolean;
+        sales: boolean;
+        ads: boolean;
+        money: boolean;
+        delete: boolean;
+        website: boolean;
+    };
     /** What the shop sells and what a product's two options are called there. Null outside a shop. */
     catalog: { type: ShopType; options: [string, string]; quickValues: string[] } | null;
     /** Buyer chats not yet handled in the current shop. Null outside a shop. */
     openChats: number | null;
+    /** The free trial, for the owner's banner; null once a plan is bought (and for staff). */
+    trial: { plan: string; daysLeft: number; chatsLeft: number; ended: boolean } | null;
     /** Live: refreshed by Reverb whenever a notification arrives. Null outside a shop. */
     notifications: { unread: number; items: NotificationItem[] } | null;
     translations: Record<string, string>;

@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StaffPermission;
 use App\Models\Post;
 use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
@@ -16,21 +17,21 @@ class PostPolicy
 
     public function viewAny(User $user): bool
     {
-        return $this->currentShop->membership() !== null;
+        return $this->currentShop->allows(StaffPermission::Posts);
     }
 
     public function create(User $user): bool
     {
-        return $this->currentShop->membership() !== null;
+        return $this->viewAny($user);
     }
 
     public function deleteAny(User $user): bool
     {
-        return $this->currentShop->isOwner();
+        return $this->currentShop->allows(StaffPermission::Posts) && $this->currentShop->allows(StaffPermission::Delete);
     }
 
     public function delete(User $user, Post $post): bool
     {
-        return $this->currentShop->isOwner() && $post->shop_id === $this->currentShop->id();
+        return $this->deleteAny($user) && $post->shop_id === $this->currentShop->id();
     }
 }

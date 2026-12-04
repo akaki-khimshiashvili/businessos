@@ -47,6 +47,7 @@ use App\Http\Controllers\SupportRequestController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\WebsiteController;
 use App\Http\Middleware\UseConsoleLocale;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -237,7 +238,7 @@ Route::middleware('auth')->group(function (): void {
             Route::resource('customers', CustomerController::class);
 
             // Marketing: posts, promotions, ads with the AI's advice, and the website, under one section.
-            Route::get('/marketing', fn () => redirect()->route('posts.index'))->name('marketing');
+            Route::get('/marketing', fn (CurrentShop $currentShop) => redirect()->route($currentShop->marketingRoute()))->name('marketing');
             Route::get('/marketing/ads', [InsightsController::class, 'ads'])->name('marketing.ads');
             Route::post('/marketing/ads/connect', [AdAccountController::class, 'connect'])->name('marketing.ads.connect');
             Route::get('/marketing/ads/callback', [AdAccountController::class, 'callback'])->name('marketing.ads.callback');
@@ -276,6 +277,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/team', [TeamController::class, 'index'])->name('team.index');
             Route::post('/team/invites', [TeamController::class, 'storeInvite'])->middleware('throttle:20,1')->name('team.invites.store');
             Route::delete('/team/invites/{invite}', [TeamController::class, 'destroyInvite'])->name('team.invites.destroy');
+            Route::put('/team/members/{member}/permissions', [TeamController::class, 'updatePermissions'])->name('team.members.permissions');
             Route::delete('/team/members/{member}', [TeamController::class, 'destroyMember'])->name('team.members.destroy');
 
             Route::get('/settings/shop', [ShopSettingsController::class, 'edit'])->name('settings.shop');

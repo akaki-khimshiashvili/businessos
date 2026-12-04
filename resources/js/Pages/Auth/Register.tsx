@@ -6,7 +6,12 @@ import { PasswordField, TextField } from "@/Components/ui/TextField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { useT } from "@/lib/i18n";
 
-export default function Register() {
+/** The free trial every new shop gets. */
+interface Props {
+    trial: { plan: string; days: number; aiChats: number };
+}
+
+export default function Register({ trial }: Props) {
     const t = useT();
     const form = useForm({
         name: "",
@@ -31,7 +36,8 @@ export default function Register() {
             <AuthHeading
                 title={t("Create your shop")}
                 subtitle={t(
-                    "Orders, couriers and cash in one place. Free to start.",
+                    "Try :plan free for :days days, with :chats AI chats. No card needed.",
+                    { plan: trial.plan, days: trial.days, chats: trial.aiChats },
                 )}
             />
 

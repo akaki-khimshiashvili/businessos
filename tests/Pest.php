@@ -45,6 +45,19 @@ function staffOf(Shop $shop, array $attributes = []): User
 }
 
 /**
+ * A staff member with the owner's switches set: the given ones changed, the rest at their defaults.
+ *
+ * @param  array<string, bool>  $permissions
+ */
+function staffWith(Shop $shop, array $permissions): User
+{
+    $staff = staffOf($shop);
+    $staff->memberships()->where('shop_id', $shop->id)->update(['permissions' => json_encode($permissions)]);
+
+    return $staff;
+}
+
+/**
  * The most recent emailed code of the given purpose (requires Mail::fake()).
  */
 function lastEmailedCode(?AuthCodePurpose $purpose = null): string

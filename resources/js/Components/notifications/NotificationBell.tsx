@@ -59,6 +59,11 @@ function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossTone } {
         return { icon: CreditCard, tone: "rose" };
     }
 
+    // The free trial ends soon, or ended.
+    if (item.kind === "trial") {
+        return { icon: CreditCard, tone: "amber" };
+    }
+
     // A sold-out size is back and buyers asked for it.
     if (item.kind === "restock") {
         return { icon: PackageCheck, tone: "green" };

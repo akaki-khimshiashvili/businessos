@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StaffPermission;
 use App\Models\SavedReply;
 use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
@@ -20,16 +21,16 @@ class SavedReplyPolicy
 
     public function create(User $user): bool
     {
-        return $this->currentShop->membership() !== null;
+        return $this->currentShop->allows(StaffPermission::Chats);
     }
 
     public function update(User $user, SavedReply $savedReply): bool
     {
-        return $this->currentShop->membership() !== null && $savedReply->shop_id === $this->currentShop->id();
+        return $this->create($user) && $savedReply->shop_id === $this->currentShop->id();
     }
 
     public function delete(User $user, SavedReply $savedReply): bool
     {
-        return $this->currentShop->isOwner() && $savedReply->shop_id === $this->currentShop->id();
+        return $this->currentShop->allows(StaffPermission::Chats) && $this->currentShop->allows(StaffPermission::Delete) && $savedReply->shop_id === $this->currentShop->id();
     }
 }

@@ -17,6 +17,7 @@ import { sectionRoutes } from "@/Components/SectionTabs";
 import { NotificationBell } from "@/Components/notifications/NotificationBell";
 import { useLiveNotifications } from "@/Components/notifications/useLiveNotifications";
 import { GlossIcon, type GlossTone } from "@/Components/ui/Glass";
+import { TrialBanner } from "@/Components/plan/TrialBanner";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 
@@ -90,7 +91,7 @@ function useNavItems(): NavItem[] {
         {
             key: "marketing",
             label: t("Marketing"),
-            href: route("posts.index"),
+            href: route("marketing"),
             icon: Megaphone,
             active: is(...sectionRoutes("marketing")),
             desktopOnly: true,
@@ -124,8 +125,16 @@ function useNavItems(): NavItem[] {
         },
     ];
 
-    // Staff never see money (cost prices, profit).
-    return items.filter((item) => item.key !== "money" || can.viewFinancials);
+    // Staff see only the sections the owner switched on for them (Team → their access).
+    const allowed: Record<string, boolean> = {
+        orders: can.orders,
+        new: can.orders,
+        inbox: can.chats,
+        customers: can.customers,
+        money: can.viewFinancials,
+    };
+
+    return items.filter((item) => allowed[item.key] ?? true);
 }
 
 /** Sidebar text: hidden on the rail, fades in a beat after the rail starts widening, leaves at once. */
@@ -271,6 +280,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
             <main className="min-w-0 flex-1 pb-[calc(var(--tabbar-height)+var(--safe-bottom)+2.75rem)] lg:pb-14">
                 <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-10 2xl:px-16">
+                    <TrialBanner />
                     {children}
                 </div>
             </main>

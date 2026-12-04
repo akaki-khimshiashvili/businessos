@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AuthEventType;
+use App\Enums\StaffPermission;
 use App\Http\Requests\Team\StoreInviteRequest;
+use App\Http\Requests\Team\UpdateMemberPermissionsRequest;
 use App\Models\Invite;
 use App\Models\Shop;
 use App\Models\ShopMember;
@@ -38,6 +40,7 @@ class TeamController extends Controller
                 'role' => $member->role->value,
                 'joinedAt' => $member->created_at?->toIso8601String(),
                 'isYou' => $member->user_id === auth()->id(),
+                'permissions' => $member->permissionMap(),
             ]);
 
         $invites = Invite::query()
@@ -58,6 +61,13 @@ class TeamController extends Controller
             'invites' => $invites,
             'inviteTtlDays' => config('businessos.auth.invite_ttl_days'),
             'seats' => $this->seats($shop),
+            'permissionList' => collect(StaffPermission::cases())->map(fn (StaffPermission $permission): array => [
+                'key' => $permission->value,
+                'label' => __($permission->label()),
+                'description' => __($permission->description()),
+                'area' => $permission->area(),
+                'default' => $permission->isOnByDefault(),
+            ])->values(),
         ]);
     }
 
@@ -68,6 +78,7 @@ class TeamController extends Controller
             $request->user(),
             $request->contactEmail(),
             $request->contactPhone(),
+            permissions: $request->permissions(),
         );
 
         // The raw link exists only now; hand it to the owner once so they can share it.
@@ -87,6 +98,15 @@ class TeamController extends Controller
         $events->log(AuthEventType::InviteRevoked, auth()->user(), null, ['invite_id' => $invite->id]);
 
         Inertia::flash('success', __('Invite cancelled.'));
+
+        return back();
+    }
+
+    public function updatePermissions(UpdateMemberPermissionsRequest $request, ShopMember $member, AuthEventLogger $events): RedirectResponse
+    {
+        $member->update(['permissions' => $request->permissions()]);
+
+        Inertia::flash('success', __('Access saved for :name.', ['name' => $member->user->name]));
 
         return back();
     }

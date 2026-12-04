@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StaffPermission;
 use App\Models\Promotion;
 use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
@@ -20,12 +21,12 @@ class PromotionPolicy
 
     public function create(User $user): bool
     {
-        return $this->currentShop->isOwner();
+        return $this->currentShop->allows(StaffPermission::Sales);
     }
 
     public function update(User $user, Promotion $promotion): bool
     {
-        return $this->currentShop->isOwner() && $promotion->shop_id === $this->currentShop->id();
+        return $this->create($user) && $promotion->shop_id === $this->currentShop->id();
     }
 
     public function delete(User $user, Promotion $promotion): bool

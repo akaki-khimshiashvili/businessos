@@ -53,13 +53,15 @@ export default function MoreIndex() {
 
                 {/* The sections that are in the desktop sidebar but not in the phone tab bar. */}
                 <Group className="lg:hidden">
-                    <Row
-                        icon={<MessagesSquare />}
-                        iconTint="bg-[#7088b0]"
-                        label={t("Chats")}
-                        detail={t("Messages from Instagram and Facebook")}
-                        href={route("inbox.index")}
-                    />
+                    {can.chats && (
+                        <Row
+                            icon={<MessagesSquare />}
+                            iconTint="bg-[#7088b0]"
+                            label={t("Chats")}
+                            detail={t("Messages from Instagram and Facebook")}
+                            href={route("inbox.index")}
+                        />
+                    )}
                     <Row
                         icon={<Megaphone />}
                         iconTint="bg-[#e0457b]"
@@ -67,7 +69,7 @@ export default function MoreIndex() {
                         detail={t(
                             "Posts, promotions, ads with AI advice, and your website",
                         )}
-                        href={route("posts.index")}
+                        href={route("marketing")}
                     />
                     {can.viewFinancials && (
                         <Row

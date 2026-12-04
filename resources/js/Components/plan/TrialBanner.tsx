@@ -1,0 +1,56 @@
+import { Link, usePage } from "@inertiajs/react";
+import { ChevronRight, Gift, PauseCircle } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { useT } from "@/lib/i18n";
+
+/**
+ * The free trial, above every page for the owner: what is left (days and AI chats), or that it ended and the AI
+ * waits for a plan. One tap leads to the plans. Not on the plan page itself, which says it in full.
+ */
+export function TrialBanner() {
+    const t = useT();
+    const { trial } = usePage().props;
+
+    if (!trial || route().current("settings.plan")) {
+        return null;
+    }
+
+    const paused = trial.ended || trial.chatsLeft === 0;
+    const Icon = paused ? PauseCircle : Gift;
+
+    const message = trial.ended
+        ? t(
+              "Your free trial has ended: the AI assistant is paused until you choose a plan.",
+          )
+        : trial.chatsLeft === 0
+          ? t(
+                "Your free trial AI chats are used up: the AI assistant is paused until you choose a plan.",
+            )
+          : t("Free trial of :plan: :days days and :chats AI chats left.", {
+                plan: trial.plan,
+                days: trial.daysLeft,
+                chats: trial.chatsLeft,
+            });
+
+    return (
+        <Link
+            href={route("settings.plan")}
+            className={cn(
+                "group mt-4 flex items-center gap-3 rounded-2xl px-4 py-3 text-callout transition-colors duration-150 lg:mt-6",
+                paused
+                    ? "bg-warning-soft text-warning hover:bg-warning/20"
+                    : "bg-accent-soft text-accent hover:bg-accent/15",
+            )}
+        >
+            <Icon className="size-5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1 text-pretty">{message}</span>
+            <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold">
+                {t("Choose a plan")}
+                <ChevronRight
+                    className="size-4 transition-transform duration-150 group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                />
+            </span>
+        </Link>
+    );
+}

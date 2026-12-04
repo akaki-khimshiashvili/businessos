@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StaffPermission;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
@@ -24,18 +25,21 @@ class ProductPolicy
         return $this->viewAny($user) && $product->shop_id === $this->currentShop->id();
     }
 
+    /**
+     * Every member sees the products (orders need them); changing them is a switch.
+     */
     public function create(User $user): bool
     {
-        return $this->viewAny($user);
+        return $this->currentShop->allows(StaffPermission::Products);
     }
 
     public function update(User $user, Product $product): bool
     {
-        return $this->view($user, $product);
+        return $this->create($user) && $this->view($user, $product);
     }
 
     public function delete(User $user, Product $product): bool
     {
-        return $this->currentShop->isOwner() && $product->shop_id === $this->currentShop->id();
+        return $this->currentShop->allows(StaffPermission::Products) && $this->currentShop->allows(StaffPermission::Delete) && $product->shop_id === $this->currentShop->id();
     }
 }

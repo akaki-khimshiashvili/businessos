@@ -100,6 +100,16 @@ return [
             'ends_on' => env('BILLING_SALE_ENDS_ON'),
         ],
 
+        /* New shops try this plan for free for "days" days, with "ai_chats" AI chats in all (not the plan's monthly
+           number). When either runs out the AI pauses until a plan is bought; everything else keeps working. Owners
+           are reminded "remind_days_before" days before the end. One trial per phone number. */
+        'trial' => [
+            'plan' => env('BILLING_TRIAL_PLAN', 'business'),
+            'days' => (int) env('BILLING_TRIAL_DAYS', 14),
+            'ai_chats' => (int) env('BILLING_TRIAL_AI_CHATS', 200),
+            'remind_days_before' => 3,
+        ],
+
         /* Extra AI chats for the current month, on top of the plan. */
         'top_up' => ['ai_chats' => 100, 'price' => 2500],
 

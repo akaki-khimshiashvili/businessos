@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StaffPermission;
 use App\Models\ChatConversation;
 use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
@@ -15,7 +16,7 @@ class ChatConversationPolicy
 
     public function viewAny(User $user): bool
     {
-        return $this->currentShop->membership() !== null;
+        return $this->currentShop->allows(StaffPermission::Chats);
     }
 
     public function view(User $user, ChatConversation $conversation): bool
@@ -35,6 +36,6 @@ class ChatConversationPolicy
 
     public function delete(User $user, ChatConversation $conversation): bool
     {
-        return $this->currentShop->isOwner() && $conversation->shop_id === $this->currentShop->id();
+        return $this->currentShop->allows(StaffPermission::Chats) && $this->currentShop->allows(StaffPermission::Delete) && $conversation->shop_id === $this->currentShop->id();
     }
 }

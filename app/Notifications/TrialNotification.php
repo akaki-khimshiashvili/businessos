@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Enums\Plan;
+use App\Models\User;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\Carbon;
+
+/**
+ * The shop's free trial: "ending" (a few days before it ends) or "ended" (it ended without a plan: the AI waits for one,
+ * everything else works). In the bell and by email, in the owner's language.
+ */
+class TrialNotification extends ShopNotification
+{
+    public function __construct(int $shopId, private string $stage, private string $endsAt, private string $plan)
+    {
+        parent::__construct($shopId);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function via(object $notifiable): array
+    {
+        return ['database', 'broadcast', 'mail'];
+    }
+
+    /**
+     * @return array{kind: string, stage: string, endsAt: string, plan: string}
+     */
+    public function toArray(object $notifiable): array
+    {
+        return ['kind' => 'trial', 'stage' => $this->stage, 'endsAt' => $this->endsAt, 'plan' => $this->plan];
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $locale = $notifiable instanceof User ? $notifiable->locale : app()->getLocale();
+
+        return $this->withLocale($locale, function (): MailMessage {
+            [$title, $body] = self::text($this->stage, $this->endsAt, $this->plan);
+
+            return (new MailMessage)->subject($title)->line($body)->action(__('Choose a plan'), route('settings.plan'));
+        });
+    }
+
+    /**
+     * The title and text, in the current language: shared by the bell and the email.
+     *
+     * @return array{string, string}
+     */
+    public static function text(string $stage, string $endsAt, string $plan): array
+    {
+        $date = Carbon::parse($endsAt)->locale(app()->getLocale())->translatedFormat('j F');
+        $trialPlan = Plan::tryFrom($plan) ?? Plan::Business;
+        $offer = __(':plan gives :count AI chats a month for :price ₾.', [
+            'plan' => __($trialPlan->label()),
+            'count' => number_format($trialPlan->aiChats(), 0, '.', ' '),
+            'price' => intdiv($trialPlan->monthlyPrice(), 100),
+        ]);
+
+        return $stage === 'ended'
+            ? [__('Your free trial has ended'), __('The AI assistant is paused. Orders, chats and everything else still work. Choose a plan to turn the AI back on.').' '.$offer]
+            : [__('Your free trial ends on :date', ['date' => $date]), __('Choose a plan before then to keep the AI answering your buyers.').' '.$offer];
+    }
+}

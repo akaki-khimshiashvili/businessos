@@ -1,5 +1,5 @@
 import { router } from "@inertiajs/react";
-import { Briefcase, Building2, CalendarClock, Check, CircleAlert, CircleCheck, CircleMinus, CreditCard, Crown, Flame, ListChecks, Lock, Plus, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
+import { Briefcase, Building2, CalendarClock, Check, CircleAlert, CircleCheck, CircleMinus, CreditCard, Crown, Flame, Gift, ListChecks, Lock, PauseCircle, Plus, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
@@ -39,8 +39,21 @@ interface PlanOffer {
     change: { mode: "now" | "queue" | "locked"; opensOn: string | null };
 }
 
+/** The free trial: running, or ended without a plan. Null once a plan is bought. */
+interface Trial {
+    plan: string;
+    planId: string;
+    endsOn: string;
+    daysLeft: number;
+    ended: boolean;
+    /** The phone number already had a trial: this shop started without one. */
+    repeat: boolean;
+    aiChats: number;
+}
+
 interface Props {
     current: { plan: string; period: Period; isCustom: boolean; answersChats: boolean };
+    trial: Trial | null;
     plans: PlanOffer[];
     usage: AiUsage;
     topUp: { aiChats: number; price: number };
@@ -91,13 +104,15 @@ function priceOf(plan: PlanOffer, period: Period) {
  * The plan, the way a settings screen changes one: pick from a short list, then one button says what will happen.
  * Every plan has the whole app; they differ in how many chats the AI assistant answers each month.
  */
-export default function PlanSettings({ current, plans, usage, topUp, customFrom, sale, freeMonths, selfServe, billing, subscription, returnedPayment, payments }: Props) {
+export default function PlanSettings({ current, trial, plans, usage, topUp, customFrom, sale, freeMonths, selfServe, billing, subscription, returnedPayment, payments }: Props) {
     const t = useT();
     const locale = useLocale();
     const [period, setPeriod] = useState<Period>(current.period);
     const [processing, setProcessing] = useState<string | null>(null);
 
     const currentPlan = plans.find((plan) => plan.id === current.plan);
+    // On the free trial nothing is bought yet: every plan, the trial's one too, can be purchased.
+    const hasBoughtPlan = trial === null;
     const viaFlitt = billing.mode === "flitt";
     const paidUp = subscription !== null && subscription.status === "active";
 
@@ -107,7 +122,7 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
 
     /** What a plan's button says, and whether it can be pressed. */
     const actionFor = (plan: PlanOffer) => {
-        const isCurrentChoice = !current.isCustom && plan.id === current.plan && period === current.period;
+        const isCurrentChoice = hasBoughtPlan && !current.isCustom && plan.id === current.plan && period === current.period;
         // Through Flitt the plan only counts as yours once it is paid; a planned change is undone by picking the plan again.
         const isUnchanged = viaFlitt ? isCurrentChoice && paidUp && subscription.pendingPlan === null : isCurrentChoice;
         const keepsCurrent = hasPaidPlan && isCurrentChoice && subscription.pendingPlan !== null;
@@ -183,7 +198,8 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
                                 plan={plan}
                                 previous={index > 0 ? plans[index - 1] : null}
                                 period={period}
-                                isCurrent={!current.isCustom && plan.id === current.plan}
+                                isCurrent={hasBoughtPlan && !current.isCustom && plan.id === current.plan}
+                                isTrial={trial !== null && !trial.ended && plan.id === trial.planId}
                                 startsOn={action.isQueued ? (subscription?.endsOn ?? null) : null}
                                 action={
                                     <Button
@@ -253,8 +269,10 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
                     <div className="flex flex-col gap-0.5">
                         <span className="text-footnote font-semibold text-fg-2">{t("Your plan")}</span>
                         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                            <h2 className="text-title text-fg">{current.isCustom ? t("Custom") : currentPlan?.name}</h2>
-                            {currentPlan && !current.isCustom && (
+                            <h2 className="text-title text-fg">
+                                {trial ? (trial.ended ? t("No plan yet") : t(":plan free trial", { plan: trial.plan })) : current.isCustom ? t("Custom") : currentPlan?.name}
+                            </h2>
+                            {currentPlan && !current.isCustom && !trial && (
                                 <span className="text-callout text-fg-2 tabular-nums">
                                     {current.period === "yearly"
                                         ? t(":price a year", { price: formatGel(currentPlan.yearly, locale) })
@@ -263,7 +281,8 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
                             )}
                         </div>
                     </div>
-                    {current.answersChats ? (
+                    {trial && <TrialStatus trial={trial} />}
+                    {trial?.ended ? null : current.answersChats ? (
                         <UsageMeter usage={usage} />
                     ) : (
                         <p className="text-callout text-pretty text-fg-2">{t("Your team answers the chats. The AI sorts every new message and helps you create sales.")}</p>
@@ -273,7 +292,7 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
 
                 <aside className="flex flex-col gap-8">
                     <Group title={t("More AI chats")}>
-                        {current.answersChats && (
+                        {current.answersChats && !trial && (
                             <Row
                                 icon={<Plus />}
                                 iconTint="bg-accent"
@@ -369,7 +388,24 @@ function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: stri
  * One plan as a card: icon, name, who it is for, the price, then everything it includes and one button that says
  * exactly what happens. The most popular plan is outlined and lifted so it is the one the eye lands on.
  */
-function PlanCard({ plan, previous, period, isCurrent, startsOn, action }: { plan: PlanOffer; previous: PlanOffer | null; period: Period; isCurrent: boolean; startsOn: string | null; action: ReactNode }) {
+function PlanCard({
+    plan,
+    previous,
+    period,
+    isCurrent,
+    isTrial = false,
+    startsOn,
+    action,
+}: {
+    plan: PlanOffer;
+    previous: PlanOffer | null;
+    period: Period;
+    isCurrent: boolean;
+    /** The plan the shop is trying for free. */
+    isTrial?: boolean;
+    startsOn: string | null;
+    action: ReactNode;
+}) {
     const t = useT();
     const locale = useLocale();
     const price = priceOf(plan, period);
@@ -412,6 +448,12 @@ function PlanCard({ plan, previous, period, isCurrent, startsOn, action }: { pla
                             <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2.5 py-0.5 text-footnote font-semibold text-success">
                                 <Check className="size-3.5" aria-hidden="true" />
                                 {t("Active")}
+                            </span>
+                        )}
+                        {isTrial && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-footnote font-semibold text-accent">
+                                <Gift className="size-3.5" aria-hidden="true" />
+                                {t("Free trial")}
                             </span>
                         )}
                         {startsOn && (
@@ -569,6 +611,34 @@ function ChangePlanSheet({
                 )}
             </div>
         </Sheet>
+    );
+}
+
+/**
+ * The free trial in plain words: how long it runs and what it includes, or that it ended and the AI waits for a plan.
+ */
+function TrialStatus({ trial }: { trial: Trial }) {
+    const t = useT();
+
+    if (trial.ended) {
+        return (
+            <Notice tone="warning" icon={<PauseCircle />}>
+                {trial.repeat
+                    ? t("This phone number already had a free trial, so this shop starts without one. Choose a plan to turn on the AI assistant.")
+                    : t("Your free trial has ended, so the AI assistant is paused. Orders, chats and everything else still work. Choose a plan to turn it back on.")}
+            </Notice>
+        );
+    }
+
+    return (
+        <Notice tone="neutral" icon={<Gift />}>
+            {t("You are trying :plan for free until :date (:days days left), with :chats AI chats. When the days or the chats run out, the AI pauses until you choose a plan. Everything else keeps working.", {
+                plan: trial.plan,
+                date: trial.endsOn,
+                days: trial.daysLeft,
+                chats: trial.aiChats,
+            })}
+        </Notice>
     );
 }
 

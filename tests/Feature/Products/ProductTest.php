@@ -75,7 +75,7 @@ it('hides cost prices from staff in the product list and form', function () {
     $this->actingAs($staff)->get('/products')->assertInertia(fn (Assert $page) => $page
         ->component('Products/Index')
         ->where('products.data.0.costPrice', null)
-        ->where('canImport', false));
+        ->where('canImport', true));
 
     $this->actingAs($staff)->get("/products/{$product->id}/edit")->assertInertia(fn (Assert $page) => $page
         ->where('showCost', false)
