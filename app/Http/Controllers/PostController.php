@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ChannelProvider;
 use App\Http\Requests\Posts\StorePostRequest;
 use App\Jobs\PublishPost;
+use App\Models\AccountPost;
 use App\Models\ChannelConnection;
 use App\Models\Post;
 use App\Models\PostTarget;
@@ -14,6 +15,7 @@ use App\Services\Catalog\ProductService;
 use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
 use App\Services\Posts\AccountFeed;
+use App\Services\Posts\PostCatalog;
 use App\Services\Posts\PostPhotos;
 use App\Services\Posts\PostStats;
 use App\Support\Tenancy\CurrentShop;
@@ -56,6 +58,9 @@ class PostController extends Controller
                     'name' => $connection->provider->value === 'instagram' && $connection->username ? $connection->username : $connection->name,
                     'isDemo' => $connection->is_demo,
                 ])->all(),
+            // For "Product in this post": what buyers asking about the post are told about.
+            'products' => Product::query()->where('is_active', true)->orderBy('name')->limit(500)->get(['id', 'name'])
+                ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name])->all(),
         ]);
     }
 
@@ -81,6 +86,25 @@ class PostController extends Controller
                 ? __('The login to this account expired. Reconnect it in Connected accounts.')
                 : __('Instagram or Facebook did not answer. Try again in a minute.')], 502);
         }
+    }
+
+    /**
+     * The owner says which product a post on the account shows (or none): buyers asking about the post get its price.
+     */
+    public function product(Request $request, PostCatalog $catalog): JsonResponse
+    {
+        Gate::authorize('create', Post::class);
+
+        $data = $request->validate([
+            'account' => ['required', 'integer'],
+            'post' => ['required', 'string', 'max:100'],
+            'product' => ['nullable', 'integer', Rule::exists('products', 'id')->where('shop_id', $this->currentShop->id())],
+        ]);
+        $post = AccountPost::query()->where('channel_connection_id', $data['account'])->where('external_id', $data['post'])->firstOrFail();
+
+        $catalog->choose($post, $data['product'] ?? null);
+
+        return response()->json(['productId' => $post->product_id]);
     }
 
     /**

@@ -196,6 +196,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/posts', [PostController::class, 'index'])->name('posts.index');
             Route::get('/posts/new', [PostController::class, 'create'])->name('posts.create');
             Route::get('/posts/feed', [PostController::class, 'feed'])->middleware('throttle:60,1')->name('posts.feed');
+            Route::put('/posts/feed/product', [PostController::class, 'product'])->middleware('throttle:60,1')->name('posts.product');
             Route::get('/posts/feed/stats', [PostController::class, 'stats'])->middleware('throttle:60,1')->name('posts.stats');
             Route::post('/posts', [PostController::class, 'store'])->middleware('throttle:20,1')->name('posts.store');
             Route::post('/posts/caption', [PostController::class, 'caption'])->middleware('throttle:20,1')->name('posts.caption');
@@ -267,6 +268,7 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/money/recurring/{recurringExpense}/skip', [ExpenseController::class, 'skip'])->name('money.recurring.skip');
             Route::get('/notifications/{notification}', [NotificationController::class, 'open'])->whereUuid('notification')->name('notifications.open');
             Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+            Route::post('/notifications/test-alert', [NotificationController::class, 'testAlert'])->middleware('throttle:10,1')->name('notifications.test-alert');
 
             Route::get('/more', [AppPagesController::class, 'more'])->name('more');
             Route::get('/guide', [AppPagesController::class, 'guide'])->name('guide');

@@ -117,6 +117,11 @@ class ChannelMessageIngestor
                 $conversation->personWrote($aiEnabled);
             }
 
+            // A chat left with the team that nobody from the team is answering: the assistant answers the buyer.
+            if ($aiEnabled && ! $incoming->fromShop && ! $incoming->isComment() && $conversation->status === ChatStatus::Open && $conversation->goesBackToAi()) {
+                $conversation->handBackToAi();
+            }
+
             $parked = $aiEnabled && ! $incoming->fromShop && $this->routeForAssistant($conversation, $incoming);
 
             // The buyer answers someone from the team who wrote a moment ago (even if they already pressed "Finished"):
@@ -137,7 +142,12 @@ class ChannelMessageIngestor
         });
 
         if ($changed) {
-            ChatUpdated::dispatch($shop->id, $conversation->id);
+            if ($incoming->fromShop) {
+                ChatUpdated::dispatch($shop->id, $conversation->id);
+            } else {
+                // The buyer wrote: open pages chime, and show a desktop notification while the app is in the background.
+                ChatUpdated::dispatch($shop->id, $conversation->id, ChatUpdated::SOUND_MESSAGE, $conversation->buyer_name, $this->preview($incoming));
+            }
         }
 
         $assistantAnswers = $aiEnabled && $conversation->status === ChatStatus::Open && $conversation->assistantMayAnswer();
@@ -334,7 +344,7 @@ class ChannelMessageIngestor
     }
 
     /**
-     * @param  array{media: list<array<string, mixed>>, context: array<string, mixed>|null, productIds: list<int>, matchedBy: string|null}|null  $extras
+     * @param  array{media: list<array<string, mixed>>, context: array<string, mixed>|null, productIds: list<int>, matchedBy: string|null, seen?: string|null, seenItems?: list<array{description: string, productId: int|null}>}|null  $extras
      */
     private function append(ChatConversation $conversation, ChannelConnection $connection, IncomingMessage $incoming, bool $startsRequest, ?array $extras = null): void
     {
@@ -363,6 +373,8 @@ class ChannelMessageIngestor
             'comment' => $incoming->isComment() ?: null,
             'productIds' => ($extras['productIds'] ?? []) ?: null,
             'matchedBy' => $extras['matchedBy'] ?? null,
+            'seen' => $extras['seen'] ?? null,
+            'seenItems' => ($extras['seenItems'] ?? []) ?: null,
         ], fn (mixed $value, string $key): bool => $value !== null || in_array($key, ['author', 'time'], true), ARRAY_FILTER_USE_BOTH);
 
         $conversation->messages = $messages;

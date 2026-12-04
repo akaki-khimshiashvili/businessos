@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import { ChannelLabel } from "@/Components/inbox/shared";
-import { AccountFeed, type FeedAccount } from "@/Components/posts/AccountFeed";
+import {
+    AccountFeed,
+    type FeedAccount,
+    type FeedProduct,
+} from "@/Components/posts/AccountFeed";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { Button, LinkButton } from "@/Components/ui/Button";
@@ -49,6 +53,7 @@ interface Props {
     canDelete: boolean;
     hasAccounts: boolean;
     accounts: FeedAccount[];
+    products: FeedProduct[];
 }
 
 const STATUS: Record<
@@ -87,6 +92,7 @@ export default function PostsIndex({
     canDelete,
     hasAccounts,
     accounts,
+    products,
 }: Props) {
     const t = useT();
     const publishing = posts.some((post) => post.status === "publishing");
@@ -198,7 +204,10 @@ export default function PostsIndex({
                         className="mx-auto w-full max-w-[40rem] lg:order-1 lg:mx-0"
                     >
                         {accounts.length > 0 ? (
-                            <AccountFeed accounts={accounts} />
+                            <AccountFeed
+                                accounts={accounts}
+                                products={products}
+                            />
                         ) : (
                             <EmptyState
                                 icon={<Megaphone />}

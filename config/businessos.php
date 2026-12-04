@@ -36,6 +36,10 @@ return [
         /* Checks a finished order only when the free checks in code find a problem (wrong product, size, stock or total). */
         'review_model' => env('ASSISTANT_REVIEW_MODEL', 'claude-sonnet-5-5'),
 
+        /* Looks at a buyer's photo or screenshot once, when its fingerprint matched no product photo: says what it shows
+           and which product it is. The quick, cheap model (well under a cent a photo); videos are never sent. */
+        'photo_model' => env('ASSISTANT_PHOTO_MODEL', 'claude-haiku-5-5'),
+
         /* Catalogs with up to this many products are sent to Claude whole with every reply. Bigger ones go as a short
            index (names and prices) plus the sizes, colors and stock of the products the chat is about: much cheaper. */
         'whole_catalog_up_to' => (int) env('ASSISTANT_WHOLE_CATALOG_UP_TO', 40),
@@ -57,6 +61,11 @@ return [
         /* The assistant stays quiet in a chat where someone from the team wrote within this many minutes, even after
            "Finished" (the buyer's "ok, thanks" is still part of their conversation with the person). */
         'person_quiet_minutes' => (int) env('ASSISTANT_PERSON_QUIET_MINUTES', 30),
+
+        /* A chat left with the team (imported, or taken over) where nobody from the team has written for this many hours
+           goes back to the assistant when the buyer writes again, so they are not left unanswered. 0 = never. Chats the
+           assistant handed over on purpose (asked for a person, order to confirm, return, unsure, limits) stay with people. */
+        'take_back_after_hours' => (int) env('ASSISTANT_TAKE_BACK_AFTER_HOURS', 4),
 
         /* A buyer waiting for a person who sends this many messages without an answer (and every this many after)
            makes the team get a "keeps writing" alert. */

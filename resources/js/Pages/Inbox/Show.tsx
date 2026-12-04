@@ -78,7 +78,7 @@ interface ChatDetail {
         /** What the message answers: a story, a shared post or reel, an ad, the post a comment is under. */
         context?: { kind: ContextKind; title: string | null; caption: string | null; permalink: string | null; imageUrl: string | null };
         /** The product(s) recognised in the photo or post. */
-        recognised?: { by: 'photo' | 'post'; names: string[] } | null;
+        recognised?: { by: 'photo' | 'video' | 'post' | 'website'; names: string[] } | null;
     }[];
     /** Imported threads: messages before this index are history (an earlier request). */
     requestFrom: number;
@@ -372,7 +372,7 @@ function MessageGroup({ messages }: { messages: Message[] }) {
                                 <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-caption font-semibold text-success">
                                     <ScanSearch className="size-3.5 shrink-0" aria-hidden="true" />
                                     <span className="truncate">
-                                        {message.recognised.by === 'photo' ? t('Recognised in the photo') : t('From the post')}: {message.recognised.names.join(', ')}
+                                        {message.recognised.by === 'photo' ? t('Recognised in the photo') : message.recognised.by === 'video' ? t('Recognised in the video') : t('From the post')}: {message.recognised.names.join(', ')}
                                     </span>
                                 </span>
                             )}

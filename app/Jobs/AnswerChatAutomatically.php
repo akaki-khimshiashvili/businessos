@@ -256,7 +256,12 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         $conversation->handOff($reason);
         $conversation->save();
 
-        ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+        if ($reason === HandoffReason::OrderReady) {
+            // Its own sound and desktop notification: an order is waiting to be confirmed.
+            ChatUpdated::dispatch($conversation->shop_id, $conversation->id, ChatUpdated::SOUND_ORDER, $conversation->buyer_name);
+        } else {
+            ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+        }
         Notification::send(Shop::query()->findOrFail($conversation->shop_id)->recipients(), new ChatHandoffNotification($conversation));
     }
 }

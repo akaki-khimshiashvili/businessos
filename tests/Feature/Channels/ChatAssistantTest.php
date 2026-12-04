@@ -2,6 +2,7 @@
 
 use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
+use App\Events\ChatUpdated;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
@@ -16,6 +17,7 @@ use App\Notifications\ChatHandoffNotification;
 use App\Notifications\NewChatNotification;
 use App\Services\Notifications\NotificationPresenter;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -690,10 +692,12 @@ it('does not answer when the owner writes into a handled chat', function () {
     $chat = inShop($shop, fn () => ChatConversation::sole());
     $this->actingAs($owner)->patch("/inbox/{$chat->id}", ['status' => 'done'])->assertRedirect();
 
-    // Hours later the owner writes to the buyer from the app, and the buyer answers much later still.
+    // Hours later the owner writes to the buyer from the app, and the buyer answers a while later (before the
+    // assistant would take an unanswered chat back).
+    config(['businessos.assistant.take_back_after_hours' => 1]);
     $this->travel(3)->hours();
     shopWritesInInstagramApp($connection, 'ახალი კაბები შემოვიდა, გაინტერესებთ?');
-    $this->travel(2)->hours();
+    $this->travel(45)->minutes();
     buyerWrites($connection, 'კი, მაჩვენეთ');
 
     expect(sentToBuyer())->toHaveCount(1)
@@ -723,8 +727,84 @@ it('leaves a chat the owner was answering with the owner when the assistant is t
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
     shopWritesInInstagramApp($connection, '120 ლარი');
     $shop->update(['settings' => [...$shop->settings, 'ai_replies' => true]]);
-    $this->travel(2)->hours();
+    config(['businessos.assistant.take_back_after_hours' => 1]);
+    $this->travel(45)->minutes();
     buyerWrites($connection, 'M ზომა გაქვთ?');
+
+    expect(sentToBuyer())->toBe([]);
+});
+
+it('gives a chat nobody from the team has written in for hours back to the assistant when the buyer writes again', function () {
+    metaGivesEachReplyAnId();
+    [, $shop, $connection] = shopWithAssistant();
+
+    shopWritesInInstagramApp($connection, 'ახალი კაბები შემოვიდა, გაინტერესებთ?');
+    buyerWrites($connection, 'კი');
+    expect(sentToBuyer())->toBe([]);
+
+    $this->travel(5)->hours();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect(sentToBuyer())->toHaveCount(1)
+        ->and($chat->isAnsweredByAi())->toBeTrue();
+});
+
+it('brings a deleted chat back when the buyer writes again, and the assistant answers it', function () {
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $this->actingAs($owner)->delete("/inbox/{$chat->id}")->assertRedirect();
+    expect(inShop($shop, fn () => ChatConversation::count()))->toBe(0);
+
+    buyerWrites($connection, 'M ზომა გაქვთ?');
+
+    $back = inShop($shop, fn () => ChatConversation::sole());
+    expect($back->status)->toBe(ChatStatus::Open)
+        ->and($back->isAnsweredByAi())->toBeTrue()
+        ->and(array_column($back->messages, 'text'))->toContain('M ზომა გაქვთ?')
+        ->and(sentToBuyer())->toHaveCount(2);
+});
+
+it('tells open pages to play the message sound for a buyer’s message and the order sound for a ready order', function () {
+    Event::fake([ChatUpdated::class]);
+    [, , $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა M ზომაში ავიღებ');
+
+    Event::assertDispatched(ChatUpdated::class, fn (ChatUpdated $event): bool => $event->sound === ChatUpdated::SOUND_MESSAGE);
+    Event::assertNotDispatched(ChatUpdated::class, fn (ChatUpdated $event): bool => $event->sound === ChatUpdated::SOUND_ORDER);
+
+    buyerWrites($connection, 'ჩემი ნომერია 599 12 34 56, მისამართი: თბილისი, პეკინის ქ. 24');
+
+    Event::assertDispatched(ChatUpdated::class, fn (ChatUpdated $event): bool => $event->sound === ChatUpdated::SOUND_ORDER
+        && $event->broadcastWith()['sound'] === 'order');
+});
+
+it('keeps a chat the assistant handed to a person with the team, however long it waits', function () {
+    metaGivesEachReplyAnId();
+    [, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'ოპერატორი');
+    $handOffNotes = count(sentToBuyer());
+
+    $this->travel(5)->hours();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(sentToBuyer())->toHaveCount($handOffNotes)
+        ->and(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBe(HandoffReason::Requested);
+});
+
+it('never gives chats back to the assistant when the owner turned that off', function () {
+    metaGivesEachReplyAnId();
+    config(['businessos.assistant.take_back_after_hours' => 0]);
+    [, $shop, $connection] = shopWithAssistant();
+
+    shopWritesInInstagramApp($connection, 'ახალი კაბები შემოვიდა, გაინტერესებთ?');
+    $this->travel(5)->hours();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
 
     expect(sentToBuyer())->toBe([]);
 });

@@ -75,6 +75,13 @@ class ClaudeChatAssistant implements ChatAssistant
             return $this->fallback->decide($conversation);
         }
 
+        // A video nothing recognised: Claude cannot watch it either, so the buyer is asked for a screenshot or the model.
+        $aboutVideo = $this->fallback->askAboutUnknownVideo($conversation);
+
+        if ($aboutVideo !== null) {
+            return $aboutVideo;
+        }
+
         // Said after the chat (not in the cached instructions): the catalog's Georgian names otherwise pull replies to Georgian.
         $note = 'Write the reply in '.$this->replyLanguage($conversation).'.';
 
@@ -686,7 +693,7 @@ class ClaudeChatAssistant implements ChatAssistant
             - In the language of the buyer's latest message (English, Russian, Georgian…), in Georgian letters when they write Georgian, even in Latin letters. Short and friendly, like a shop assistant in DMs: one to three short sentences, plain text, no markdown, at most one emoji.
             - Do not introduce yourself and do not greet again once the shop has already written in the chat.
             - Call products by their names. In a reply that is not in Georgian, translate the name naturally (never spell Georgian words in other letters).
-            - Messages in square brackets describe what the buyer sent (photos, shared posts, story replies) and which product the app recognised in them.
+            - Messages in square brackets describe what the buyer sent (photos, screenshots, shared posts, story replies) and which product the app recognised in them. A "recognised product" is that catalog product: answer about it (price, {$firstOption}, {$secondOption}, stock) without asking which item they mean. When a picture or video shows several different items and the buyer has not said which one they want, do not answer about all of them: ask which one they want, naming each briefly (the catalog name for the shop's own), and use "none". When a picture shows something but no product was recognised, use what it shows (the kind of item, color, any name or price written in it) to find it in the catalog; when the shop has nothing like it, say so and offer the closest products it does have; ask which item they mean only when it could be several.
 
             Shop facts:
             - Prices are in Georgian lari (₾).
@@ -921,6 +928,19 @@ class ClaudeChatAssistant implements ChatAssistant
 
             foreach ($message['media'] ?? [] as $media) {
                 $notes[] = "sent a {$media['type']}";
+            }
+
+            // What a look at the buyer's picture or video found in it.
+            if (is_string($message['seen'] ?? null)) {
+                $notes[] = 'it shows: '.$message['seen'];
+            }
+
+            // Several different items: the buyer is asked which one they want.
+            $seenItems = $message['seenItems'] ?? [];
+
+            if (count($seenItems) > 1) {
+                $notes[] = 'it shows '.count($seenItems).' different items: '.collect($seenItems)->values()->map(fn (array $item, int $index): string => ($index + 1).') '
+                    .(isset($item['productId'], $productNames[$item['productId']]) ? "the shop's {$productNames[$item['productId']]}" : $item['description'].' (not in the catalog)'))->implode('; ');
             }
 
             if (isset($message['context']['kind']) && ($message['comment'] ?? false) !== true) {

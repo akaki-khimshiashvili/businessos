@@ -15,14 +15,29 @@ class AccountFeed
 {
     public const PER_PAGE = 10;
 
-    public function __construct(private MetaClient $meta) {}
+    public function __construct(private MetaClient $meta, private PostCatalog $catalog) {}
+
+    /**
+     * @return array{items: list<array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null, fromApp: bool, productId: int|null}>, next: string|null, picture: string|null}
+     *
+     * @throws MetaApiException
+     */
+    public function page(ChannelConnection $connection, ?string $after): array
+    {
+        $page = $this->postsPage($connection, $after);
+        // Kept, with the product each shows: buyers who answer, share or link a post are told its price.
+        $products = $this->catalog->listed($connection, $page['items']);
+        $page['items'] = array_map(fn (array $item): array => $item + ['productId' => $products[$item['id']] ?? null], $page['items']);
+
+        return $page;
+    }
 
     /**
      * @return array{items: list<array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null, fromApp: bool}>, next: string|null, picture: string|null}
      *
      * @throws MetaApiException
      */
-    public function page(ChannelConnection $connection, ?string $after): array
+    private function postsPage(ChannelConnection $connection, ?string $after): array
     {
         if ($connection->is_demo) {
             return $this->demoPage($connection, $after);

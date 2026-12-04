@@ -4,8 +4,10 @@ namespace App\Services\Channels;
 
 use App\Models\ChannelConnection;
 use App\Services\Catalog\ProductPhotoMatcher;
+use App\Services\Catalog\ProductPhotoReader;
 use App\Services\Catalog\VideoFrames;
 use App\Services\Chat\ChatAnalyzer;
+use App\Services\Posts\PostCatalog;
 use App\Services\Website\StorefrontLinks;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -16,7 +18,10 @@ use Illuminate\Support\Str;
  * - photos, videos, voice notes and files are downloaded into the shop's private storage (Meta's links expire);
  * - photos, screenshots and the first seconds of videos and shared reels are compared with the product photos;
  * - a story, shared post, reel, ad or the post a comment is under gets its caption, link and picture;
- * - the product it is about is worked out: from a link to the shop's website, the photo (fingerprint match) or the post's caption.
+ * - the product it is about is worked out: from a link to the shop's website, one of the shop's own posts (answered,
+ *   shared, linked or screenshotted: see PostCatalog), the photo (fingerprint match) or the post's caption;
+ * - a buyer's photo none of that recognised is looked at by Claude (ProductPhotoReader): what it shows, and the product.
+ *   Videos are matched against the product photos only (free): every product their frames show.
  *
  * Runs in the message's shop. Demo connections (the simulator) pass files already stored, as "local:" links.
  */
@@ -28,14 +33,15 @@ class MessageEnricher
         'audio/ogg' => 'ogg', 'application/pdf' => 'pdf',
     ];
 
-    public function __construct(private MetaClient $meta, private ProductPhotoMatcher $photos, private ChatAnalyzer $analyzer, private VideoFrames $videos, private StorefrontLinks $links) {}
+    public function __construct(private MetaClient $meta, private ProductPhotoMatcher $photos, private ChatAnalyzer $analyzer, private VideoFrames $videos, private StorefrontLinks $links, private ProductPhotoReader $reader, private PostCatalog $posts) {}
 
     /**
-     * @return array{media: list<array{id: string, type: string, path: string|null, mime: string|null}>, context: array<string, mixed>|null, productIds: list<int>, matchedBy: string|null}
+     * @return array{media: list<array{id: string, type: string, path: string|null, mime: string|null}>, context: array<string, mixed>|null, productIds: list<int>, matchedBy: string|null, seen: string|null, seenItems: list<array{description: string, productId: int|null}>}
      */
     public function enrich(ChannelConnection $connection, IncomingMessage $incoming): array
     {
         $pictures = [];
+        $frames = [];
         $media = [];
 
         foreach ($incoming->media as $item) {
@@ -45,19 +51,97 @@ class MessageEnricher
             if ($file !== null && in_array($item['type'], ['image', 'sticker'], true)) {
                 $pictures[] = $file['bytes'];
             } elseif ($file !== null && $item['type'] === 'video') {
-                // A screen recording of a post, or a video of the item: look at its first seconds.
-                array_push($pictures, ...$this->videos->of($file['bytes']));
+                // A screen recording of a post, or a video of the item (or of several): frames from its whole length.
+                $videoFrames = $this->videos->of($file['bytes']);
+                array_push($pictures, ...$videoFrames);
+                $frames = $frames === [] ? $videoFrames : $frames;
             }
         }
 
-        $context = $incoming->context === null ? null : $this->context($connection, $incoming->context, $pictures);
-        // A link copied from the shop's website names the product exactly; otherwise photos and the post it answers.
+        $context = $incoming->context === null ? null : $this->context($connection, $incoming->context, $pictures, $frames);
+        // A link copied from the shop's website names the product exactly; so does one of the shop's own posts (the one
+        // answered, shared or commented on, or its link). Otherwise photos and the post's caption.
         $linked = $this->links->productIds($incoming->text);
-        [$productIds, $matchedBy] = $linked !== []
-            ? [$linked, 'website']
-            : $this->products($pictures, $context['caption'] ?? null, $context['title'] ?? null);
+        $fromPost = $linked === [] ? $this->productsFromPosts($connection, $context, $incoming->text) : [];
 
-        return ['media' => $media, 'context' => $context, 'productIds' => $productIds, 'matchedBy' => $matchedBy];
+        if ($linked !== []) {
+            [$productIds, $matchedBy] = [$linked, 'website'];
+        } elseif ($fromPost !== []) {
+            [$productIds, $matchedBy] = [$fromPost, 'post'];
+        } else {
+            [$productIds, $matchedBy] = $this->products($pictures, $context['caption'] ?? null, $context['title'] ?? null);
+
+            // A screenshot of one of the shop's posts (its picture need not be a product photo).
+            $postProduct = $productIds === [] && $pictures !== [] ? $this->posts->productForPicture($pictures) : null;
+
+            if ($postProduct !== null) {
+                [$productIds, $matchedBy, $fromPost] = [[$postProduct], 'post', [$postProduct]];
+            }
+        }
+
+        $seen = null;
+        $seenItems = [];
+
+        if (! $incoming->fromShop && $linked === [] && $fromPost === []) {
+            if ($frames !== []) {
+                // Videos are only matched against the product photos, frame by frame (free; Claude never watches them).
+                // A video going through several products lists them all, so the buyer is asked which one; a video
+                // nothing matches gets the buyer asked for the product's name or a screenshot.
+                $shown = $this->productsInFrames($frames);
+
+                if ($shown !== []) {
+                    $productIds = array_column($shown, 'productId');
+                    $matchedBy = 'video';
+                    $seenItems = count($shown) > 1 ? $shown : [];
+                }
+            } elseif ($productIds === [] && $pictures !== []) {
+                // Nothing recognised a buyer's picture: Claude looks at it (a screenshot, a photo of the item, another shop's post).
+                ['productIds' => $productIds, 'seen' => $seen, 'items' => $seenItems] = $this->reader->read($pictures, $incoming->text);
+                $matchedBy = $productIds === [] ? null : 'photo';
+            }
+        }
+
+        return ['media' => $media, 'context' => $context, 'productIds' => $productIds, 'matchedBy' => $matchedBy, 'seen' => $seen, 'seenItems' => $seenItems];
+    }
+
+    /**
+     * The products of the shop's own posts the message points at: the post a story reply, share or comment is about,
+     * and posts whose links were pasted.
+     *
+     * @param  array<string, mixed>|null  $context
+     * @return list<int>
+     */
+    private function productsFromPosts(ChannelConnection $connection, ?array $context, string $text): array
+    {
+        $answered = $context === null ? null : $this->posts->productForPost(
+            $connection,
+            is_string($context['mediaId'] ?? null) ? $context['mediaId'] : null,
+            is_string($context['postId'] ?? null) ? $context['postId'] : null,
+        );
+        $linked = $this->posts->productsForLinks(implode(' ', array_filter([$text, is_string($context['permalink'] ?? null) ? $context['permalink'] : null])));
+
+        return array_values(array_unique(array_filter([$answered, ...$linked], fn (?int $id): bool => $id !== null)));
+    }
+
+    /**
+     * The different products a video's frames show, in the order they appear (each frame must clearly match one).
+     *
+     * @param  list<string>  $frames
+     * @return list<array{description: string, productId: int}>
+     */
+    private function productsInFrames(array $frames): array
+    {
+        $shown = [];
+
+        foreach ($frames as $frame) {
+            $product = $this->photos->match($frame);
+
+            if ($product !== null && ! isset($shown[$product->id])) {
+                $shown[$product->id] = ['description' => $product->name, 'productId' => $product->id];
+            }
+        }
+
+        return array_values($shown);
     }
 
     /**
@@ -65,18 +149,20 @@ class MessageEnricher
      *
      * @param  array<string, mixed>  $context
      * @param  list<string>  $pictures  Collects the picture, for matching
+     * @param  list<string>  $frames  Collects a shared reel's frames, for Claude to watch (unless the buyer sent a video too)
      * @return array<string, mixed>
      */
-    private function context(ChannelConnection $connection, array $context, array &$pictures): array
+    private function context(ChannelConnection $connection, array $context, array &$pictures, array &$frames): array
     {
         $info = $connection->is_demo ? null : $this->meta->postInfo($connection, $context['mediaId'] ?? null, $context['postId'] ?? null);
         $file = is_string($context['url'] ?? null) ? $this->fetch($connection, $context['url']) : null;
 
         // A shared reel links to its video: its frames are what it shows, and the first one stands for it in the chat.
         if ($file !== null && str_starts_with($file['mime'], 'video/')) {
-            $frames = $this->videos->of($file['bytes']);
-            array_push($pictures, ...$frames);
-            $file = $frames === [] ? null : ['bytes' => $frames[0], 'mime' => 'image/jpeg'];
+            $reelFrames = $this->videos->of($file['bytes']);
+            array_push($pictures, ...$reelFrames);
+            $frames = $frames === [] ? $reelFrames : $frames;
+            $file = $reelFrames === [] ? null : ['bytes' => $reelFrames[0], 'mime' => 'image/jpeg'];
         } elseif ($file !== null && str_starts_with($file['mime'], 'image/')) {
             $pictures[] = $file['bytes'];
         } else {

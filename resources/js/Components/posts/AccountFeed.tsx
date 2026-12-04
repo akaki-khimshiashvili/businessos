@@ -10,12 +10,14 @@ import {
     RotateCcw,
     Share2,
     Sparkles,
+    Tag,
     ThumbsUp,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { PostStatsSheet } from "@/Components/posts/PostStatsSheet";
 import { Button } from "@/Components/ui/Button";
 import { cn } from "@/lib/cn";
+import { xsrfToken } from "@/lib/realtime";
 import { useLocale, useT } from "@/lib/i18n";
 
 export interface FeedAccount {
@@ -37,6 +39,12 @@ export interface FeedPost {
     comments: number | null;
     shares: number | null;
     fromApp: boolean;
+    productId: number | null;
+}
+
+export interface FeedProduct {
+    id: number;
+    name: string;
 }
 
 interface FeedState {
@@ -61,7 +69,13 @@ const EMPTY: FeedState = {
  * Everything on the shop's Instagram account or Facebook Page, shown as it looks there, ten posts at a time with
  * "Load more". Each account keeps what it loaded while switching between them.
  */
-export function AccountFeed({ accounts }: { accounts: FeedAccount[] }) {
+export function AccountFeed({
+    accounts,
+    products,
+}: {
+    accounts: FeedAccount[];
+    products: FeedProduct[];
+}) {
     const t = useT();
     const [activeId, setActiveId] = useState(accounts[0]?.id);
     const [feeds, setFeeds] = useState<Record<number, FeedState>>({});
@@ -203,6 +217,7 @@ export function AccountFeed({ accounts }: { accounts: FeedAccount[] }) {
                                 post={post}
                                 account={account}
                                 picture={feed.picture}
+                                products={products}
                             />
                         </li>
                     ))}
@@ -272,10 +287,12 @@ function SocialPost({
     post,
     account,
     picture,
+    products,
 }: {
     post: FeedPost;
     account: FeedAccount;
     picture: string | null;
+    products: FeedProduct[];
 }) {
     const t = useT();
     const locale = useLocale();
@@ -459,6 +476,14 @@ function SocialPost({
                 </div>
             )}
 
+            {products.length > 0 && (
+                <PostProduct
+                    post={post}
+                    account={account}
+                    products={products}
+                />
+            )}
+
             <footer className="mx-2.5 mt-auto pt-2.5 @[15rem]/post:mx-3.5">
                 <div className="flex items-center gap-1 border-t border-separator py-1">
                     <button
@@ -511,6 +536,112 @@ function SocialPost({
                 account={account}
             />
         </article>
+    );
+}
+
+/**
+ * Which product the post shows: buyers who answer the post, share it or send its link are told this product's price
+ * and stock. Found automatically (posted from here, named in the text, or its photo); the owner can set it.
+ */
+function PostProduct({
+    post,
+    account,
+    products,
+}: {
+    post: FeedPost;
+    account: FeedAccount;
+    products: FeedProduct[];
+}) {
+    const t = useT();
+    const id = useId();
+    const [productId, setProductId] = useState(post.productId);
+    const [saving, setSaving] = useState(false);
+    const [failed, setFailed] = useState(false);
+
+    const choose = async (value: number | null) => {
+        const previous = productId;
+        setProductId(value);
+        setSaving(true);
+        setFailed(false);
+
+        try {
+            const response = await fetch(route("posts.product"), {
+                method: "PUT",
+                headers: {
+                    Accept: "application/json",
+                    "Content-Type": "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "X-XSRF-TOKEN": xsrfToken(),
+                },
+                body: JSON.stringify({
+                    account: account.id,
+                    post: post.id,
+                    product: value,
+                }),
+            });
+
+            if (!response.ok) {
+                throw new Error();
+            }
+        } catch {
+            setProductId(previous);
+            setFailed(true);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <div className="px-2.5 pt-2.5 @[15rem]/post:px-3.5">
+            <label htmlFor={id} className="sr-only">
+                {t("Product in this post")}
+            </label>
+            <div
+                className={cn(
+                    "relative flex min-h-9 items-center gap-1.5 rounded-lg bg-fg/4.5 pr-2 pl-2.5 transition-opacity duration-150 focus-within:outline-2 focus-within:outline-accent",
+                    saving && "opacity-60",
+                )}
+                title={t(
+                    "Buyers who answer this post, share it or send its link are told this product's price.",
+                )}
+            >
+                <Tag
+                    className={cn(
+                        "size-3.5 shrink-0",
+                        productId === null ? "text-fg-3" : "text-accent",
+                    )}
+                    aria-hidden="true"
+                />
+                <select
+                    id={id}
+                    value={productId ?? ""}
+                    disabled={saving}
+                    onChange={(event) =>
+                        void choose(
+                            event.target.value === ""
+                                ? null
+                                : Number(event.target.value),
+                        )
+                    }
+                    className={cn(
+                        "min-w-0 flex-1 cursor-pointer appearance-none truncate bg-transparent py-1.5 text-caption font-semibold outline-none",
+                        productId === null ? "text-fg-3" : "text-fg",
+                    )}
+                >
+                    <option value="">{t("Which product is this?")}</option>
+                    {products.map((product) => (
+                        <option key={product.id} value={product.id}>
+                            {product.name}
+                        </option>
+                    ))}
+                </select>
+            </div>
+            {failed && (
+                <p role="alert" className="mt-1 text-caption text-danger">
+                    {t("Not saved. Try again.")}
+                </p>
+            )}
+        </div>
     );
 }
 

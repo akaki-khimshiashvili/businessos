@@ -3,6 +3,7 @@
 namespace App\Services\Catalog;
 
 use App\Models\Product;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -18,21 +19,17 @@ class ProductPhotoMatcher
 
     public function match(string $bytes): ?Product
     {
-        $variants = $this->fingerprint->variants($bytes);
+        return $this->matchFingerprints($this->fingerprint->variants($bytes));
+    }
 
-        if ($variants === []) {
-            return null;
-        }
-
-        $scores = Product::query()
-            ->whereNotNull('image_hash')
-            ->get(['id', 'name', 'image_hash', 'sell_price'])
-            ->map(fn (Product $product): array => [
-                'product' => $product,
-                'distance' => min(array_map(fn (string $hash): int => $this->fingerprint->distance($hash, (string) $product->image_hash), $variants)),
-            ])
-            ->sortBy('distance')
-            ->values();
+    /**
+     * The product whose photo clearly is one of these fingerprints (see match()), e.g. a stored post's picture.
+     *
+     * @param  list<string>  $hashes
+     */
+    public function matchFingerprints(array $hashes): ?Product
+    {
+        $scores = $this->scores($hashes);
 
         $best = $scores->first();
         $runnerUp = $scores->get(1);
@@ -46,6 +43,41 @@ class ProductPhotoMatcher
         }
 
         return $best['product'];
+    }
+
+    /**
+     * The products whose photos look most like any of the pictures, closest first, even when none is a clear match:
+     * the reference photos for a closer look (see ProductPhotoReader).
+     *
+     * @param  list<string>  $pictures
+     * @return Collection<int, Product>
+     */
+    public function closest(array $pictures, int $limit): Collection
+    {
+        return $this->scores(array_merge([], ...array_map(fn (string $bytes): array => $this->fingerprint->variants($bytes), $pictures)))->take($limit)->pluck('product')->values();
+    }
+
+    /**
+     * Every photographed product with its fingerprint distance to the nearest of the fingerprints, closest first.
+     *
+     * @param  list<string>  $variants
+     * @return Collection<int, array{product: Product, distance: int}>
+     */
+    private function scores(array $variants): Collection
+    {
+        if ($variants === []) {
+            return collect();
+        }
+
+        return Product::query()
+            ->whereNotNull('image_hash')
+            ->get(['id', 'name', 'image_hash', 'image_path', 'sell_price'])
+            ->map(fn (Product $product): array => [
+                'product' => $product,
+                'distance' => min(array_map(fn (string $hash): int => $this->fingerprint->distance($hash, (string) $product->image_hash), $variants)),
+            ])
+            ->sortBy('distance')
+            ->values();
     }
 
     /**

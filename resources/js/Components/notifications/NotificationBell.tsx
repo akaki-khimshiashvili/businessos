@@ -12,6 +12,8 @@ import {
     PackageX,
     Sparkles,
     Sun,
+    Volume2,
+    VolumeX,
     type LucideIcon,
 } from "lucide-react";
 import {
@@ -22,6 +24,8 @@ import {
     type ReactNode,
 } from "react";
 import { intentMeta } from "@/Components/inbox/shared";
+import { AlertSettings } from "@/Components/notifications/AlertSettings";
+import { useAlertPrefs } from "@/Components/notifications/useChatSounds";
 import { GLOSS, type GlossTone } from "@/Components/ui/Glass";
 import { Sheet } from "@/Components/ui/Sheet";
 import { cn } from "@/lib/cn";
@@ -199,7 +203,9 @@ function NotificationPanel({
     const { can } = usePage().props;
     const [filter, setFilter] = useState<Filter>("all");
     const [marking, setMarking] = useState(false);
+    const [settingsOpen, setSettingsOpen] = useState(false);
     const timeAgo = useRelativeTime();
+    const prefs = useAlertPrefs();
 
     const filters: { value: Filter; label: string }[] = [
         { value: "all", label: t("All") },
@@ -233,13 +239,23 @@ function NotificationPanel({
         );
     };
 
+    if (settingsOpen) {
+        return (
+            <div className="-mx-5 flex h-[min(36rem,calc(92dvh-7.5rem-var(--safe-bottom,0px)))] flex-col scroll-area overflow-y-auto px-5 pb-2">
+                <AlertSettings onBack={() => setSettingsOpen(false)} />
+            </div>
+        );
+    }
+
+    const AlertsIcon = prefs.sound ? Volume2 : VolumeX;
+
     return (
         <div className="flex h-[min(36rem,calc(92dvh-7.5rem-var(--safe-bottom,0px)))] flex-col gap-3">
-            <div className="shrink-0">
+            <div className="flex shrink-0 items-start gap-2">
                 <div
                     role="group"
                     aria-label={t("Show")}
-                    className="flex min-w-0 flex-wrap gap-1.5"
+                    className="flex min-w-0 flex-1 flex-wrap gap-1.5"
                 >
                     {filters.map((entry) => {
                         const active = filter === entry.value;
@@ -275,6 +291,15 @@ function NotificationPanel({
                         );
                     })}
                 </div>
+                <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    aria-label={t("Sounds and alerts")}
+                    title={t("Sounds and alerts")}
+                    className="pressable flex size-8 shrink-0 items-center justify-center rounded-full text-fg-2 ring-1 ring-separator ring-inset hover:bg-fg/4.5 hover:text-fg"
+                >
+                    <AlertsIcon className="size-4.5" aria-hidden="true" />
+                </button>
             </div>
 
             <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-4 scroll-area overflow-y-auto px-5 pb-2">

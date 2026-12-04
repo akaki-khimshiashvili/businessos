@@ -499,3 +499,45 @@ it('reads a post shared into Messenger by its text', function () {
     expect($chat->messages[0]['context'])->toMatchArray(['kind' => 'post_share', 'permalink' => 'https://www.facebook.com/shop/posts/123'])
         ->and($chat->extracted['items'][0]['productId'])->toBe($product->id);
 });
+
+it('asks for a screenshot or the model when a video shows nothing it recognises, then passes the chat to a person', function () {
+    [, $shop, $connection] = shopWithPhotographedProduct();
+    Http::fake([
+        'cdn.example.com/*' => Http::response('not really a video', 200, ['Content-Type' => 'video/mp4']),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+    ]);
+
+    dm($connection, ['text' => 'ეს გაქვთ?', 'attachments' => [['type' => 'video', 'payload' => ['url' => 'https://cdn.example.com/a.mp4']]]]);
+    expect(sentTexts()[0])->toContain('სქრინშოტი')->toContain('მოდელი')
+        ->and(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBeNull();
+
+    dm($connection, ['attachments' => [['type' => 'video', 'payload' => ['url' => 'https://cdn.example.com/b.mp4']]]]);
+    expect(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBe(HandoffReason::Unsure);
+});
+
+it('asks for a screenshot or the model about a shared reel it does not recognise', function () {
+    [, , $connection] = shopWithPhotographedProduct();
+    Http::fake([
+        'cdn.example.com/*' => Http::response('not really a video', 200, ['Content-Type' => 'video/mp4']),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
+    ]);
+
+    dm($connection, ['attachments' => [['type' => 'ig_reel', 'payload' => ['url' => 'https://cdn.example.com/reel.mp4', 'title' => 'new drop']]]]);
+
+    expect(sentTexts()[0])->toContain('სქრინშოტი');
+});
+
+it('answers about the product the buyer names, even with a video it does not recognise', function () {
+    [, , $connection] = shopWithPhotographedProduct();
+    Http::fake([
+        'cdn.example.com/*' => Http::response('not really a video', 200, ['Content-Type' => 'video/mp4']),
+        'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
+        'graph.facebook.com/*' => Http::response([]),
+    ]);
+
+    dm($connection, ['text' => 'შავი საღამოს კაბა M ზომაში გაქვთ?', 'attachments' => [['type' => 'video', 'payload' => ['url' => 'https://cdn.example.com/a.mp4']]]]);
+
+    expect(sentTexts()[0])->not->toContain('სქრინშოტი');
+});

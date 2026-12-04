@@ -50,6 +50,9 @@ Schedule::command('shops:morning-summary')->dailyAt('09:00')->withoutOverlapping
 /* Scheduled Instagram / Facebook posts go out on time. */
 Schedule::command('posts:publish-due')->everyMinute()->withoutOverlapping();
 
+/* The shop's own posts and the product each shows, so buyers answering, sharing or linking a post get its price. */
+Schedule::command('posts:sync-catalog')->hourly()->withoutOverlapping();
+
 /* Free trials: a reminder a few days before the end, and a note when one ended without a plan. Hourly, so "ended" comes on time. */
 Schedule::command('trials:remind')->hourly()->withoutOverlapping();
 

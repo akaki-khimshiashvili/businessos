@@ -15,6 +15,7 @@ import { ChatCountBadge } from "@/Components/inbox/ChatsShortcut";
 import { LogoMark } from "@/Components/Logo";
 import { sectionRoutes } from "@/Components/SectionTabs";
 import { NotificationBell } from "@/Components/notifications/NotificationBell";
+import { useChatSounds } from "@/Components/notifications/useChatSounds";
 import { useLiveNotifications } from "@/Components/notifications/useLiveNotifications";
 import { GlossIcon, type GlossTone } from "@/Components/ui/Glass";
 import { TrialBanner } from "@/Components/plan/TrialBanner";
@@ -154,6 +155,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const { shop, auth } = usePage().props;
     const t = useT();
     useLiveNotifications();
+    useChatSounds();
 
     return (
         <div className="min-h-dvh lg:flex">

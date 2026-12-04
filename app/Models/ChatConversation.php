@@ -52,7 +52,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $buyer_name
  * @property string $language Language the buyer writes in: ka or en
  * @property string $transcript The pasted text, as is
- * @property list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, assistantTag?: string}> $messages
+ * @property list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, seen?: string, seenItems?: list<array{description: string, productId: int|null}>, assistantTag?: string}> $messages
  * @property int $request_from Index of the first message of the current request
  * @property Carbon|null $request_started_at
  * @property Carbon|null $last_message_at
@@ -384,6 +384,36 @@ class ChatConversation extends Model
         $this->handBackToAi();
         $this->ai_resumed_at = now();
         $this->review_cleared = true;
+    }
+
+    /**
+     * Whether the buyer's new message goes back to the assistant: the chat is with the team only because it was imported
+     * or taken over, and nobody from the team has written (or taken it) for hours, so the buyer would otherwise wait
+     * unanswered. Chats the assistant handed over on purpose (asked for a person, an order to confirm, a return, unsure,
+     * a limit reached, a failed reply) and blocked buyers stay with the team.
+     */
+    public function goesBackToAi(): bool
+    {
+        $hours = (int) config('businessos.assistant.take_back_after_hours');
+
+        if ($hours < 1 || ! $this->isImported() || $this->isBlockedFromAi() || $this->handler !== self::HANDLER_PERSON
+            || ! in_array($this->handoff_reason, [null, HandoffReason::TakenOver], true)) {
+            return false;
+        }
+
+        $since = now()->subHours($hours);
+
+        if ($this->handoff_at !== null && $this->handoff_at->gt($since)) {
+            return false;
+        }
+
+        foreach ($this->messages as $message) {
+            if ($message['fromShop'] && ($message['byAssistant'] ?? false) !== true && isset($message['at']) && Carbon::parse($message['at'])->gt($since)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

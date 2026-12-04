@@ -5,6 +5,7 @@ namespace App\Services\Assistant;
 use App\Enums\ChatIntent;
 use App\Enums\HandoffReason;
 use App\Models\ChatConversation;
+use App\Models\Product;
 use App\Services\Chat\ChatPresenter;
 
 /**
@@ -17,6 +18,9 @@ use App\Services\Chat\ChatPresenter;
 class RuleBasedChatAssistant implements ChatAssistant
 {
     private const WHICH_ITEM = 'which_item';
+
+    /** Marks the question asking for a screenshot or the model of a video's item. */
+    private const WHICH_VIDEO_ITEM = 'which_video_item';
 
     /** Below this, the analyzer is guessing: better a person than a wrong answer. */
     private const MIN_CONFIDENCE = 35;
@@ -43,6 +47,13 @@ class RuleBasedChatAssistant implements ChatAssistant
             return AssistantDecision::handOff(HandoffReason::Return);
         }
 
+        // A video nothing recognised: ask for a screenshot or the model, once.
+        $aboutVideo = $this->askAboutUnknownVideo($conversation);
+
+        if ($aboutVideo !== null) {
+            return $aboutVideo;
+        }
+
         // A photo, story or post the products could not be matched to: ask once which item it is, then pass it on.
         if ($this->pointsAtUnknownItem($conversation)) {
             return $this->alreadyAsked($conversation, self::WHICH_ITEM)
@@ -62,6 +73,47 @@ class RuleBasedChatAssistant implements ChatAssistant
         }
 
         return trim($reply) === '' ? AssistantDecision::handOff(HandoffReason::Unsure) : AssistantDecision::answer($reply);
+    }
+
+    /**
+     * The buyer sent a video (or shared a reel) that could not be looked at (no frames, no Claude) and no product was
+     * recognised in, and their words name none either: the buyer is asked once for a screenshot or the model's name; a
+     * second unknown video goes to a person. Null when this is not the case. The Claude assistant asks the same way.
+     */
+    public function askAboutUnknownVideo(ChatConversation $conversation): ?AssistantDecision
+    {
+        $latest = $this->latestBuyerMessages($conversation);
+        $showsVideo = collect($latest)->contains(fn (array $message): bool => collect($message['media'] ?? [])->contains(fn (array $media): bool => $media['type'] === 'video')
+            || ($message['context']['kind'] ?? null) === 'reel_share');
+
+        // Claude watched it (it says what it shows): the assistant answers from that instead.
+        if (! $showsVideo
+            || collect($latest)->contains(fn (array $message): bool => ($message['productIds'] ?? []) !== [] || is_string($message['seen'] ?? null))
+            || $this->namesAProduct(implode(' ', array_column($latest, 'text')))) {
+            return null;
+        }
+
+        return $this->alreadyAsked($conversation, self::WHICH_VIDEO_ITEM)
+            ? AssistantDecision::handOff(HandoffReason::Unsure)
+            : new AssistantDecision(__('Thanks for the video! I cannot always tell the item from a video: please write the name or model of the item you want, or send a screenshot of it.', [], $conversation->buyerLocale()), tag: self::WHICH_VIDEO_ITEM);
+    }
+
+    /**
+     * Whether the buyer's words point at one of the shop's products (by its name or English name, matched loosely).
+     */
+    private function namesAProduct(string $text): bool
+    {
+        $stems = collect(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text)) ?: [])
+            ->filter(fn (string $word): bool => mb_strlen($word) >= 4)
+            ->map(fn (string $word): string => mb_substr($word, 0, 4))
+            ->unique();
+
+        if ($stems->isEmpty()) {
+            return false;
+        }
+
+        return Product::query()->where('is_active', true)->get(['name', 'name_en'])
+            ->contains(fn (Product $product): bool => $stems->contains(fn (string $stem): bool => str_contains(mb_strtolower($product->name.' '.$product->name_en), $stem)));
     }
 
     /**
