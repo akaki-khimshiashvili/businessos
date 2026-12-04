@@ -31,7 +31,7 @@ use Illuminate\Support\Sleep;
 class MetaClient
 {
     /* Messages, comments under the Page's posts (read them, answer privately and publicly), and publishing posts. */
-    private const FACEBOOK_SCOPES = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content', 'pages_manage_engagement', 'pages_manage_posts'];
+    private const FACEBOOK_SCOPES = ['pages_show_list', 'pages_messaging', 'pages_manage_metadata', 'pages_read_engagement', 'pages_read_user_content', 'pages_manage_engagement', 'pages_manage_posts', 'read_insights'];
 
     /** The permission each account needs to publish posts from here. */
     public const PUBLISH_PERMISSIONS = [
@@ -880,6 +880,93 @@ class MetaClient
         $next = $response->json('paging.next') !== null ? $response->json('paging.cursors.after') : null;
 
         return ['items' => $items, 'next' => is_string($next) && $next !== '' ? $next : null];
+    }
+
+    /**
+     * A post's results as Meta counts them: reach, views, saves, clicks and the like, by Meta's metric name. A metric
+     * Meta does not have for this kind of post (a reel's watch time on a photo) is left out. A number is a total; a
+     * breakdown (clicks or reactions by type) is a list of counts by type.
+     *
+     * @return array<string, int|array<string, int>>
+     *
+     * @throws MetaApiException When Meta refuses (no insights permission, expired login) or does not answer
+     */
+    public function postInsights(ChannelConnection $connection, string $postId): array
+    {
+        $metrics = $connection->provider === ChannelProvider::Instagram
+            ? ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'total_interactions', 'profile_visits', 'follows', 'ig_reels_avg_watch_time']
+            : ['post_total_media_view_unique', 'post_media_view', 'post_clicks', 'post_clicks_by_type', 'post_reactions_by_type_total', 'post_video_avg_time_watched'];
+
+        $response = $this->insightsResponse($connection, $postId, $metrics);
+
+        if ($response->successful()) {
+            $values = $this->insightValues($response);
+
+            // A Page login without read_insights is not refused: Meta answers with no numbers at all.
+            if ($values === [] && $connection->provider === ChannelProvider::Facebook && ! in_array('read_insights', $this->grantedPermissions($connection) ?? ['read_insights'], true)) {
+                throw new MetaApiException('Meta refused to read the post insights: (#10) the login did not grant read_insights', 403);
+            }
+
+            return $values;
+        }
+
+        // One metric this post does not have fails the whole call (code 100): ask for each on its own instead.
+        if ((int) $response->json('error.code') !== 100) {
+            throw MetaApiException::fromResponse($response, 'read the post insights');
+        }
+
+        $values = [];
+
+        foreach ($metrics as $metric) {
+            $single = $this->insightsResponse($connection, $postId, [$metric]);
+
+            if ($single->successful()) {
+                $values += $this->insightValues($single);
+            } elseif ((int) $single->json('error.code') !== 100) {
+                throw MetaApiException::fromResponse($single, 'read the post insights');
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * @param  list<string>  $metrics
+     *
+     * @throws MetaApiException
+     */
+    private function insightsResponse(ChannelConnection $connection, string $postId, array $metrics): Response
+    {
+        try {
+            // Lifetime totals; without a period Meta answers with the last two days only.
+            return $this->graph($connection)->get("{$postId}/insights", ['metric' => implode(',', $metrics), 'period' => 'lifetime']);
+        } catch (ConnectionException $exception) {
+            throw new MetaApiException('Meta did not answer: '.$exception->getMessage(), 504);
+        }
+    }
+
+    /**
+     * @return array<string, int|array<string, int>>
+     */
+    private function insightValues(Response $response): array
+    {
+        $values = [];
+
+        foreach ((array) $response->json('data') as $row) {
+            if (! is_array($row) || ! is_string($row['name'] ?? null)) {
+                continue;
+            }
+
+            $value = data_get($row, 'values.0.value', data_get($row, 'total_value.value'));
+
+            if (is_numeric($value)) {
+                $values[$row['name']] = (int) round((float) $value);
+            } elseif (is_array($value)) {
+                $values[$row['name']] = array_map(fn (mixed $count): int => (int) $count, array_filter($value, 'is_numeric'));
+            }
+        }
+
+        return $values;
     }
 
     /**

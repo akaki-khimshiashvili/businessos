@@ -301,7 +301,7 @@ function BagItem({ item, catalog, router }: { item: Resolved; catalog: Catalog; 
         );
     }
 
-    const options = [line.size ? `${first}: ${line.size}` : null, line.color ? `${second}: ${line.color}` : null].filter(Boolean).join(' · ');
+    const options = [line.size ? `${first}: ${line.size}` : null, line.color ? `${second}: ${line.color}` : null].filter(Boolean).join(', ');
 
     return (
         <li className="flex gap-4 py-4">

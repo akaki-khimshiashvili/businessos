@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ShopType;
 use App\Http\Requests\Products\SaveProductCategoryRequest;
 use App\Models\Product;
+use App\Services\Catalog\CatalogTranslator;
 use App\Services\Catalog\ProductCategories;
 use App\Services\Catalog\ProductService;
 use App\Support\Tenancy\CurrentShop;
@@ -35,8 +36,12 @@ class ProductCategoryController extends Controller
             ->selectRaw('category, count(*) as products')->groupBy('category')->pluck('products', 'category')
             ->map(fn (mixed $count): int => (int) $count)->all();
 
+        $arranged = $this->categories->arrange($shop, $counts);
+        $english = $this->categories->englishNames($shop, array_column($arranged, 'name'));
+
         return Inertia::render('Products/Categories', [
-            'categories' => $this->categories->arrange($shop, $counts),
+            'categories' => array_map(fn (array $category): array => [...$category, 'nameEn' => $english[$category['name']] ?? null], $arranged),
+            'canTranslate' => app(CatalogTranslator::class)->available(),
             'products' => Product::query()->orderByDesc('is_active')->orderBy('name')->get(['id', 'name', 'category', 'image_path', 'is_active'])
                 ->map(fn (Product $product): array => [
                     'id' => $product->id,
@@ -74,6 +79,7 @@ class ProductCategoryController extends Controller
 
         Product::query()->whereKey($request->productIds())->update(['category' => $name]);
         $this->categories->saveOrder($shop, [...$this->categories->ownOrder($shop), $name]);
+        $this->categories->saveEnglishNames($shop, [$name => $request->validated('name_en')]);
 
         Inertia::flash('success', __('Category “:name” made.', ['name' => $name]));
 
@@ -94,6 +100,7 @@ class ProductCategoryController extends Controller
             // The products picked are on it now; the ones taken off it are left without a category.
             Product::query()->where('category', $name)->whereKeyNot($request->productIds())->update(['category' => null]);
             Product::query()->whereKey($request->productIds())->update(['category' => $name]);
+            $this->categories->saveEnglishNames($shop, [$name => $request->validated('name_en')]);
         });
 
         Inertia::flash('success', __('Saved.'));

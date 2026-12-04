@@ -68,6 +68,10 @@ class StorefrontCatalog
 
         // Shelves in the owner's order, then the order a buyer of this kind of shop expects; the rest biggest first.
         $categories = $this->categories->arrange($shop, $products->pluck('category')->filter()->countBy()->all());
+        // English names for the website's English version (null: the name as it is).
+        $english = $this->categories->englishNames($shop, array_column($categories, 'name'));
+        $categories = array_map(fn (array $category): array => [...$category, 'nameEn' => $english[$category['name']] ?? null], $categories);
+        $products = $products->map(fn (array $product): array => [...$product, 'categoryEn' => $product['category'] !== null ? ($english[$product['category']] ?? null) : null]);
 
         $deliveryFee = isset($shop->settings['delivery_fee']) ? (int) $shop->settings['delivery_fee'] : null;
 
@@ -91,6 +95,7 @@ class StorefrontCatalog
             ],
             'template' => $website->template->value,
             'look' => $website->look() ?: null,
+            'heroPhotos' => array_map(fn (array $photo): array => self::heroPhoto($website, $photo, $preview), $website->heroPhotos()),
             'contacts' => $this->contacts($website, $shop),
             'categories' => $categories,
             'products' => $products->all(),
@@ -110,6 +115,7 @@ class StorefrontCatalog
             'id' => $product->id,
             'slug' => $product->id.'-'.self::slug($product->name),
             'name' => $product->name,
+            'nameEn' => filled($product->name_en) ? $product->name_en : null,
             'category' => $product->category,
             'price' => $sale['price'] ?? $product->sell_price,
             'regularPrice' => $sale !== null ? $product->sell_price : null,
@@ -154,6 +160,29 @@ class StorefrontCatalog
         return [
             'image' => $url(1200),
             'srcset' => implode(', ', array_map(fn (int $width): string => $url($width).' '.$width.'w', ProductPhotos::WIDTHS)),
+        ];
+    }
+
+    /**
+     * A photo the owner chose for the hero, with the product it links to (null: none). The owner's preview reads it
+     * through the app (signed in); the published site through its public link.
+     *
+     * @param  array{id: string, product: int|null}  $photo
+     * @return array{id: string, image: string, srcset: string|null, product: int|null}
+     */
+    public static function heroPhoto(ShopWebsite $website, array $photo, bool $preview): array
+    {
+        if ($preview) {
+            return ['id' => $photo['id'], 'image' => URL::route('website.hero.image', ['photo' => $photo['id']]), 'srcset' => null, 'product' => $photo['product'] ?? null];
+        }
+
+        $url = fn (int $width): string => URL::route('storefront.hero', ['subdomain' => $website->subdomain, 'photo' => $photo['id'], 'w' => $width]);
+
+        return [
+            'id' => $photo['id'],
+            'image' => $url(1200),
+            'srcset' => implode(', ', array_map(fn (int $width): string => $url($width).' '.$width.'w', ProductPhotos::WIDTHS)),
+            'product' => $photo['product'] ?? null,
         ];
     }
 

@@ -144,7 +144,7 @@ export const ProductCard = memo(function ProductCard({ product, nav, eager = fal
     const { card, columns } = useTemplate();
     const raised = card === 'raised';
     const sizes = sortSizes(product.sizes);
-    const sizeSummary = sizes.length > 3 ? `${sizes[0]}–${sizes[sizes.length - 1]}` : sizes.join(' · ');
+    const sizeSummary = sizes.length > 3 ? `${sizes[0]}–${sizes[sizes.length - 1]}` : sizes.join(', ');
 
     return (
         <div className={`card group relative flex h-full flex-col gap-3 ${raised ? 'rounded-theme bg-surface p-2 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.12)]' : ''}`}>
@@ -514,7 +514,7 @@ export function Sheet({
     title: string;
     children: ReactNode;
     footer?: ReactNode;
-    placement?: 'side' | 'top' | 'left';
+    placement?: 'side' | 'top' | 'left' | 'right';
     initialFocus?: RefObject<HTMLElement | null>;
     hideTitle?: boolean;
 }) {
@@ -572,7 +572,9 @@ export function Sheet({
                         ? 'inset-x-0 top-0 max-h-[92dvh] rounded-b-3xl'
                         : placement === 'left'
                           ? 'inset-y-0 left-0 w-[min(88vw,24rem)] rounded-r-3xl'
-                          : 'inset-x-0 bottom-0 max-h-[92dvh] rounded-t-3xl md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[28rem] md:rounded-none'
+                          : placement === 'right'
+                            ? 'inset-y-0 right-0 w-[min(88vw,24rem)] rounded-l-3xl'
+                            : 'inset-x-0 bottom-0 max-h-[92dvh] rounded-t-3xl md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[28rem] md:rounded-none'
                 }`}
             >
                 {!hideTitle && (

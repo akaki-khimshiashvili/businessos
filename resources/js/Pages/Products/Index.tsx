@@ -1,5 +1,6 @@
 import { InfiniteScroll, Link, router } from "@inertiajs/react";
 import {
+    Languages,
     BellRing,
     Boxes,
     ChevronRight,
@@ -12,12 +13,12 @@ import {
     Tags,
     type LucideIcon,
 } from "lucide-react";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { SearchField } from "@/Components/SearchField";
 import { Badge } from "@/Components/ui/Badge";
-import { LinkButton } from "@/Components/ui/Button";
+import { Button, LinkButton } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
 import { GLOSS, type GlossTone } from "@/Components/ui/Glass";
 import { Spinner } from "@/Components/ui/Spinner";
@@ -59,6 +60,9 @@ interface Props {
     canManageCategories: boolean;
     /** Buyers waiting for a sold-out size (or told by nobody yet that it is back). */
     waitingCount: number;
+    /** Products without an English name, and whether AI can translate them. */
+    missingEnglish: number;
+    canTranslate: boolean;
 }
 
 /** Columns of the wide-screen rows: product · sizes · price · stock · arrow. */
@@ -76,9 +80,12 @@ export default function ProductsIndex({
     hasCategories,
     canManageCategories,
     waitingCount,
+    missingEnglish,
+    canTranslate,
 }: Props) {
     const t = useT();
     const catalog = useCatalog();
+    const [translating, setTranslating] = useState(false);
 
     const visit = (next: Partial<Props["filters"]>) => {
         const merged = { ...filters, ...next };
@@ -261,6 +268,48 @@ export default function ProductsIndex({
                     >
                         {t("Make categories")}
                     </LinkButton>
+                </div>
+            )}
+
+            {canTranslate && missingEnglish > 0 && (
+                <div className="mb-6 flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                    <span className="flex min-w-0 items-start gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                            <Languages className="size-5" />
+                        </span>
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                            <span className="text-callout font-semibold text-fg">
+                                {missingEnglish === 1
+                                    ? t("1 product has no English name")
+                                    : t(":count products have no English name", {
+                                          count: missingEnglish,
+                                      })}
+                            </span>
+                            <span className="text-footnote text-pretty text-fg-3">
+                                {t(
+                                    "AI translates them and your categories for the English version of your website and for chats in English. You can change any of them later.",
+                                )}
+                            </span>
+                        </span>
+                    </span>
+                    <Button
+                        size="sm"
+                        icon={<Languages className="size-4" />}
+                        loading={translating}
+                        onClick={() =>
+                            router.post(
+                                route("products.translate-missing"),
+                                {},
+                                {
+                                    preserveScroll: true,
+                                    onStart: () => setTranslating(true),
+                                    onFinish: () => setTranslating(false),
+                                },
+                            )
+                        }
+                    >
+                        {t("Translate all")}
+                    </Button>
                 </div>
             )}
 

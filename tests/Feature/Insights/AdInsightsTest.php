@@ -1,5 +1,6 @@
 <?php
 
+use Anthropic\Client;
 use App\Enums\OrderStatus;
 use App\Jobs\SyncAdAccount;
 use App\Models\Ad;
@@ -16,6 +17,11 @@ use App\Services\Ads\AdSync;
 use App\Services\Ads\MetaAdsClient;
 use App\Services\Ads\ShopAdvisor;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -215,6 +221,49 @@ it('writes advice from rules without an AI key: stop the wasteful ad, back the o
 
     // Advice from the rules costs nothing, so it does not count towards the month's AI advice.
     expect($advice->ai_used)->toBe(0);
+});
+
+it('has the AI write a diagnosis and steps with how-to and impact, in the owner’s language', function () {
+    [$owner, $shop] = ownerWithShop(['locale' => 'ka']);
+    $dress = inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'name' => 'შავი კაბა']));
+    $requests = new ArrayObject;
+    $answer = [
+        'summary' => 'რეკლამამ 900 ლარი დახარჯა და 1 შეკვეთა მოიტანა: გაყიდვები ჩატში იკარგება.',
+        'items' => [
+            ['kind' => 'ads', 'title' => 'გათიშეთ შავი კაბის რეკლამა', 'detail' => '315 ლარი, 0 შეკვეთა.', 'steps' => ['დღესვე გათიშეთ.', '  ', 'თანხა ზაფხულის კაბაზე გადაიტანეთ.'], 'impact' => '≈ 300 ლარი თვეში დაზოგილი', 'productId' => $dress->id],
+            ['kind' => 'customers', 'title' => 'მისწერეთ მყიდველებს', 'detail' => '12 მყიდველი აღარ ყიდულობს.', 'steps' => [], 'impact' => null, 'productId' => 99999],
+            ['kind' => 'unknown', 'title' => 'x', 'detail' => 'y', 'steps' => [], 'impact' => null, 'productId' => null],
+        ],
+    ];
+    $stack = HandlerStack::create(new MockHandler([new Response(200, ['Content-Type' => 'application/json'], json_encode([
+        'id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-opus-5-5',
+        'content' => [['type' => 'text', 'text' => json_encode($answer, JSON_UNESCAPED_UNICODE)]],
+        'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 900, 'output_tokens' => 300],
+    ], JSON_UNESCAPED_UNICODE))]));
+    $stack->push(Middleware::history($requests));
+    config(['services.anthropic.api_key' => 'test-key']);
+    app()->instance(Client::class, new Client(apiKey: 'test-key', requestOptions: ['transporter' => new GuzzleClient(['handler' => $stack]), 'maxRetries' => 0]));
+
+    $advice = inShop($shop, fn () => app(ShopAdvisor::class)->refresh($shop, CarbonImmutable::now()));
+
+    $sent = json_decode((string) $requests[0]['request']->getBody(), true);
+    expect($sent['system'])->toContain('senior performance marketer')->toContain('in Georgian')
+        ->and($advice->source)->toBe('ai')
+        ->and($advice->summary)->toBe($answer['summary'])
+        ->and($advice->items)->toHaveCount(2)
+        ->and($advice->items[0]['steps'])->toBe(['დღესვე გათიშეთ.', 'თანხა ზაფხულის კაბაზე გადაიტანეთ.'])
+        ->and($advice->items[0]['impact'])->toBe('≈ 300 ლარი თვეში დაზოგილი')
+        ->and($advice->items[0]['productId'])->toBe($dress->id)
+        // A product the shop does not have is not linked.
+        ->and($advice->items[1]['productId'])->toBeNull();
+
+    $this->actingAs($owner)->get(route('marketing.ads'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('ads.advice.summary', $answer['summary'])
+            ->where('ads.advice.locale', 'ka')
+            ->where('ads.advice.items.0.impact', '≈ 300 ლარი თვეში დაზოგილი')
+            ->where('ads.advice.items.0.productUrl', route('products.edit', $dress->id))
+            ->where('ads.advice.items.1.steps', []));
 });
 
 it('lets the AI write a shop’s advice only 4 times a month, with Opus', function () {

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\Scopes\ShopScope;
 use App\Models\ShopWebsite;
+use App\Services\Website\HeroPhotos;
 use App\Services\Website\ProductPhotos;
 use App\Services\Website\StorefrontBundle;
 use App\Services\Website\StorefrontCatalog;
@@ -92,6 +93,27 @@ class StorefrontController extends Controller
 
         // The link carries a version of the photo, so it can be cached for long; a new photo gets a new link.
         return Storage::disk(config('filesystems.default'))->response((string) $path, null, [
+            'Cache-Control' => 'public, max-age=604800, immutable',
+            'Access-Control-Allow-Origin' => '*',
+        ]);
+    }
+
+    /**
+     * A photo the owner chose for the top of the home page, at the width asked for (only one the website uses).
+     */
+    public function heroImage(Request $request, string $subdomain, string $photo, ProductPhotos $photos): StreamedResponse
+    {
+        $website = ShopWebsite::findPublic($subdomain);
+        abort_if($website === null || ! $website->isPublic(), 404);
+        abort_unless(in_array($photo, array_column($website->heroPhotos(), 'id'), true), 404);
+
+        $path = HeroPhotos::path($website->shop_id, $photo);
+        abort_unless(Storage::disk(config('filesystems.default'))->exists($path), 404);
+        $width = $request->integer('w');
+        $path = in_array($width, ProductPhotos::WIDTHS, true) ? ($photos->resized($path, $width) ?? $path) : $path;
+
+        // Each photo has its own id and never changes, so it can be cached for long.
+        return Storage::disk(config('filesystems.default'))->response($path, null, [
             'Cache-Control' => 'public, max-age=604800, immutable',
             'Access-Control-Allow-Origin' => '*',
         ]);

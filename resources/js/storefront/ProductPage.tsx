@@ -174,7 +174,7 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                         <fieldset ref={sizePicker} aria-describedby={missing === 'size' ? 'pick-size' : undefined}>
                             <legend className="mb-3 text-sm font-semibold">
                                 {firstLabel}
-                                {size && <span className="font-normal text-muted"> · {size}</span>}
+                                {size && <span className="font-normal text-muted">: {size}</span>}
                             </legend>
                             <div className="flex flex-wrap gap-2">
                                 {sizes.map((item) => (
@@ -201,7 +201,7 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                         <fieldset ref={colorPicker} aria-describedby={missing === 'color' ? 'pick-color' : undefined}>
                             <legend className="mb-3 text-sm font-semibold">
                                 {secondLabel}
-                                {color && <span className="font-normal text-muted"> · {color}</span>}
+                                {color && <span className="font-normal text-muted">: {color}</span>}
                             </legend>
                             <div className="flex flex-wrap gap-2">
                                 {product.colors.map((item) => (
@@ -287,7 +287,7 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
 
                     <dl className="flex flex-col divide-y divide-line border-y border-line text-[0.95rem]">
                         <Fact label={t('Delivery')}>{catalog.shop.deliveryFee !== null ? t('Delivery :amount', { amount: money(catalog.shop.deliveryFee) }) : t('Delivery across Georgia')}</Fact>
-                        {catalog.shop.paymentMethods.length > 0 && <Fact label={t('Payment')}>{catalog.shop.paymentMethods.map(payment).join(' · ')}</Fact>}
+                        {catalog.shop.paymentMethods.length > 0 && <Fact label={t('Payment')}>{catalog.shop.paymentMethods.map(payment).join(', ')}</Fact>}
                         <Fact label={t('Returns')}>{catalog.shop.acceptsReturns ? (catalog.shop.returnPolicy ?? t('Returns accepted')) : t('No returns')}</Fact>
                     </dl>
                 </div>

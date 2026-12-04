@@ -75,7 +75,7 @@ export function isFiltered(filters: Filters): boolean {
 /** Whether a product's name or category holds the words typed (each word anywhere, in any order). */
 export function matchesQuery(product: Product, query: string): boolean {
     const words = normalize(query).split(/\s+/).filter(Boolean);
-    const haystack = normalize(`${product.name} ${product.category ?? ''} ${product.colors.join(' ')}`);
+    const haystack = normalize(`${product.name} ${product.otherName ?? ''} ${product.category ?? ''} ${product.colors.join(' ')}`);
 
     return words.every((word) => haystack.includes(word));
 }

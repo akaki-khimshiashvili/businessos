@@ -25,7 +25,7 @@ class LegalDocuments
      */
     public function render(string $slug, string $locale): array
     {
-        $markdown = $this->fill((string) file_get_contents($this->path($slug, $locale)));
+        $markdown = $this->fill((string) file_get_contents($this->path($slug, $locale)), $locale);
 
         // The first line is the title ("# Privacy Policy"); the page shows it in its own header.
         [$heading, $body] = explode("\n", $markdown, 2);
@@ -66,13 +66,14 @@ class LegalDocuments
         return is_file($file) ? $file : resource_path("legal/en/{$slug}.md");
     }
 
-    private function fill(string $markdown): string
+    private function fill(string $markdown, string $locale): string
     {
         $legal = config('businessos.legal');
         $values = [
             'app_name' => (string) config('app.name'),
             'version' => (string) $legal['version'],
-            'hosting' => (string) $legal['hosting'],
+            // Set in .env in English; shown in the document's language when there is a translation.
+            'hosting' => __((string) $legal['hosting'], [], $locale),
         ];
 
         foreach (self::OPERATOR_FIELDS as $placeholder => $field) {

@@ -6,6 +6,7 @@ use App\Enums\ImportStatus;
 use App\Models\ProductImport;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
+use App\Services\Catalog\CatalogTranslator;
 use App\Services\Catalog\ProductImporter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -36,6 +37,11 @@ class ImportProducts implements ShouldQueue
         $shop = Shop::query()->findOrFail($import->shop_id);
 
         $currentShop->runAs($shop, fn () => $importer->run($import));
+
+        // Imported names get their English ones in the background.
+        if (app(CatalogTranslator::class)->available()) {
+            TranslateCatalog::dispatch($shop->id);
+        }
     }
 
     public function failed(?Throwable $exception): void

@@ -1,4 +1,5 @@
 import {
+    ChartColumn,
     CircleAlert,
     ExternalLink,
     Globe,
@@ -12,6 +13,7 @@ import {
     ThumbsUp,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
+import { PostStatsSheet } from "@/Components/posts/PostStatsSheet";
 import { Button } from "@/Components/ui/Button";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
@@ -23,7 +25,7 @@ export interface FeedAccount {
     isDemo: boolean;
 }
 
-interface FeedPost {
+export interface FeedPost {
     id: string;
     caption: string | null;
     permalink: string | null;
@@ -138,7 +140,7 @@ export function AccountFeed({ accounts }: { accounts: FeedAccount[] }) {
     const firstLoad = !feed.loaded && feed.error === null;
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className="@container flex flex-col gap-4">
             {accounts.length > 1 && (
                 <div
                     role="tablist"
@@ -174,7 +176,10 @@ export function AccountFeed({ accounts }: { accounts: FeedAccount[] }) {
             )}
 
             {firstLoad ? (
-                <PostSkeleton />
+                <ul className={FEED_GRID} aria-hidden="true">
+                    <PostSkeleton />
+                    <PostSkeleton />
+                </ul>
             ) : feed.items.length === 0 && feed.error === null ? (
                 <div className="rounded-3xl bg-surface px-6 py-12 text-center shadow-card">
                     <p className="text-headline text-fg">
@@ -191,7 +196,7 @@ export function AccountFeed({ accounts }: { accounts: FeedAccount[] }) {
                     </p>
                 </div>
             ) : (
-                <ul className="flex flex-col gap-4">
+                <ul className={FEED_GRID}>
                     {feed.items.map((post) => (
                         <li key={post.id}>
                             <SocialPost
@@ -256,9 +261,12 @@ export function AccountFeed({ accounts }: { accounts: FeedAccount[] }) {
     );
 }
 
+/** Posts side by side: two columns at any width, three once the column is wide enough to keep them readable. */
+const FEED_GRID = "grid grid-cols-2 gap-2.5 @lg:gap-4 @4xl:grid-cols-3";
+
 /**
- * A post the way it looks on Facebook or Instagram: who posted it and when, the text, the photo edge to edge, and how
- * people reacted.
+ * A post as a compact card: who posted it and when, the photo as a square, the start of the text, and how people
+ * reacted. Square photos keep every row of the grid the same height.
  */
 function SocialPost({
     post,
@@ -273,27 +281,29 @@ function SocialPost({
     const locale = useLocale();
     const [expanded, setExpanded] = useState(false);
     const [imageFailed, setImageFailed] = useState(false);
+    const [statsOpen, setStatsOpen] = useState(false);
     const caption = post.caption?.trim() ?? "";
-    const long = caption.length > 260 || caption.split("\n").length > 5;
+    const long = caption.length > 110 || caption.split("\n").length > 3;
     const isInstagram = account.provider === "instagram";
+    const hasImage = post.imageUrl !== null && !imageFailed;
     const count = (value: number) =>
         new Intl.NumberFormat(locale, { notation: "compact" }).format(value);
     const hasStats =
         (post.likes ?? 0) + (post.comments ?? 0) + (post.shares ?? 0) > 0;
 
     return (
-        <article className="enter-fade overflow-hidden rounded-3xl bg-surface shadow-card">
-            <header className="flex items-center gap-3 px-4 pt-4 pb-3 sm:px-5">
+        <article className="@container/post enter-fade flex h-full flex-col overflow-hidden rounded-2xl bg-surface shadow-card @lg:rounded-3xl">
+            <header className="flex items-center gap-2 px-2.5 py-2.5 @[15rem]/post:gap-2.5 @[15rem]/post:px-3.5">
                 <Avatar
                     account={account}
                     picture={picture}
-                    className="size-10"
+                    className="size-7 @[15rem]/post:size-8"
                 />
                 <div className="min-w-0 flex-1">
-                    <p className="truncate text-callout font-semibold text-fg">
+                    <p className="truncate text-footnote font-semibold text-fg">
                         {account.name}
                     </p>
-                    <p className="flex items-center gap-1 text-caption text-fg-3">
+                    <p className="flex items-center gap-1 truncate text-caption text-fg-3">
                         {post.publishedAt && (
                             <time dateTime={post.publishedAt}>
                                 {relativeTime(post.publishedAt, locale)}
@@ -304,26 +314,79 @@ function SocialPost({
                             <span>Instagram</span>
                         ) : (
                             <Globe
-                                className="size-3"
+                                className="size-3 shrink-0"
                                 aria-label={t("Public")}
                             />
                         )}
                     </p>
                 </div>
-                {post.fromApp && (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-caption font-semibold text-accent">
-                        <Sparkles className="size-3.5" aria-hidden="true" />
-                        {t("Posted from here")}
-                    </span>
-                )}
             </header>
 
-            {caption !== "" && (
-                <div className="px-4 pb-3 sm:px-5">
+            <button
+                type="button"
+                onClick={() => setStatsOpen(true)}
+                aria-label={t("See how this post did")}
+                className="group/photo relative block aspect-square w-full cursor-pointer bg-surface-2 text-left outline-offset-[-2px] transition-[filter] duration-150 active:brightness-90"
+            >
+                {hasImage ? (
+                    <img
+                        src={post.imageUrl ?? undefined}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        onError={() => setImageFailed(true)}
+                        className="absolute inset-0 size-full object-cover"
+                    />
+                ) : (
+                    // A post without a photo shows its text in the square, like a text post on Facebook.
+                    <span className="absolute inset-0 flex items-center justify-center overflow-hidden p-4 text-center text-callout font-semibold break-words whitespace-pre-line text-fg-2">
+                        <span className="line-clamp-6">{caption}</span>
+                    </span>
+                )}
+                {hasImage && post.video && (
+                    <span className="absolute inset-0 flex items-center justify-center">
+                        <span className="flex size-11 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm @[15rem]/post:size-14">
+                            <Play
+                                className="size-5 translate-x-0.5 fill-current @[15rem]/post:size-6"
+                                aria-label={t("Video")}
+                            />
+                        </span>
+                    </span>
+                )}
+                {post.fromApp && (
+                    <span
+                        className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-caption font-semibold text-white backdrop-blur-sm"
+                        title={t("Posted from here")}
+                    >
+                        <Sparkles
+                            className="size-3.5 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <span className="hidden @[15rem]/post:inline">
+                            {t("Posted from here")}
+                        </span>
+                        <span className="sr-only @[15rem]/post:hidden">
+                            {t("Posted from here")}
+                        </span>
+                    </span>
+                )}
+                {hasImage && post.photos > 1 && (
+                    <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-caption font-semibold text-white tabular-nums backdrop-blur-sm">
+                        <Images className="size-3.5" aria-hidden="true" />
+                        {post.photos}
+                        <span className="sr-only">
+                            {t(":count photos", { count: post.photos })}
+                        </span>
+                    </span>
+                )}
+            </button>
+
+            {hasImage && caption !== "" && (
+                <div className="px-2.5 pt-2.5 @[15rem]/post:px-3.5">
                     <p
                         className={cn(
-                            "text-callout break-words whitespace-pre-line text-fg",
-                            long && !expanded && "line-clamp-5",
+                            "text-footnote break-words whitespace-pre-line text-fg",
+                            long && !expanded && "line-clamp-3",
                         )}
                     >
                         {caption}
@@ -332,7 +395,7 @@ function SocialPost({
                         <button
                             type="button"
                             onClick={() => setExpanded((value) => !value)}
-                            className="mt-1 text-callout font-semibold text-fg-2 hover:underline"
+                            className="mt-0.5 text-footnote font-semibold text-fg-2 hover:underline"
                         >
                             {expanded ? t("See less") : t("See more")}
                         </button>
@@ -340,117 +403,113 @@ function SocialPost({
                 </div>
             )}
 
-            {post.imageUrl && !imageFailed && (
-                <div className="relative bg-surface-2">
-                    <img
-                        src={post.imageUrl}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        onError={() => setImageFailed(true)}
-                        className={cn(
-                            "block w-full object-cover",
-                            isInstagram
-                                ? "aspect-[4/5]"
-                                : "max-h-[min(40rem,80vh)]",
-                        )}
-                    />
-                    {post.video && (
-                        <span className="absolute inset-0 flex items-center justify-center">
-                            <span className="flex size-16 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm">
-                                <Play
-                                    className="size-7 translate-x-0.5 fill-current"
-                                    aria-label={t("Video")}
-                                />
-                            </span>
-                        </span>
-                    )}
-                    {post.photos > 1 && (
-                        <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-caption font-semibold text-white tabular-nums backdrop-blur-sm">
-                            <Images className="size-3.5" aria-hidden="true" />
-                            {t(":count photos", { count: post.photos })}
-                        </span>
-                    )}
-                </div>
-            )}
-
             {hasStats && (
-                <div className="flex items-center justify-between gap-3 px-4 pt-3 text-footnote text-fg-3 tabular-nums sm:px-5">
-                    {post.likes !== null ? (
-                        <span className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 pt-2.5 text-caption text-fg-3 tabular-nums @[15rem]/post:px-3.5">
+                    {post.likes !== null && (
+                        <span
+                            className="flex items-center gap-1"
+                            title={t(
+                                isInstagram
+                                    ? ":count likes"
+                                    : ":count reactions",
+                                { count: count(post.likes ?? 0) },
+                            )}
+                        >
                             {isInstagram ? (
                                 <Heart
-                                    className="size-4 fill-[#ff3040] text-[#ff3040]"
+                                    className="size-3.5 fill-[#ff3040] text-[#ff3040]"
                                     aria-hidden="true"
                                 />
                             ) : (
-                                <span className="flex size-4.5 items-center justify-center rounded-full bg-[#1877f2] text-white">
+                                <span className="flex size-3.5 items-center justify-center rounded-full bg-[#1877f2] text-white">
                                     <ThumbsUp
-                                        className="size-2.5 fill-current"
+                                        className="size-2 fill-current"
                                         aria-hidden="true"
                                     />
                                 </span>
                             )}
-                            <span>
-                                {t(
-                                    isInstagram
-                                        ? ":count likes"
-                                        : ":count reactions",
-                                    {
-                                        count: count(post.likes ?? 0),
-                                    },
-                                )}
-                            </span>
+                            {count(post.likes ?? 0)}
                         </span>
-                    ) : (
-                        <span />
                     )}
-                    <span className="flex items-center gap-3">
-                        {post.comments !== null && (
-                            <span className="flex items-center gap-1">
-                                <MessageCircle
-                                    className="size-3.5"
-                                    aria-hidden="true"
-                                />
-                                {t(":count comments", {
-                                    count: count(post.comments ?? 0),
-                                })}
-                            </span>
-                        )}
-                        {post.shares !== null && (
-                            <span className="flex items-center gap-1">
-                                <Share2
-                                    className="size-3.5"
-                                    aria-hidden="true"
-                                />
-                                {t(":count shares", {
-                                    count: count(post.shares),
-                                })}
-                            </span>
-                        )}
-                    </span>
+                    {post.comments !== null && (
+                        <span
+                            className="flex items-center gap-1"
+                            title={t(":count comments", {
+                                count: count(post.comments ?? 0),
+                            })}
+                        >
+                            <MessageCircle
+                                className="size-3.5"
+                                aria-hidden="true"
+                            />
+                            {count(post.comments ?? 0)}
+                        </span>
+                    )}
+                    {post.shares !== null && (
+                        <span
+                            className="flex items-center gap-1"
+                            title={t(":count shares", {
+                                count: count(post.shares),
+                            })}
+                        >
+                            <Share2 className="size-3.5" aria-hidden="true" />
+                            {count(post.shares)}
+                        </span>
+                    )}
                 </div>
             )}
 
-            <footer className="mx-4 mt-3 flex items-center border-t border-separator py-1.5 sm:mx-5">
-                {post.permalink ? (
-                    <a
-                        href={post.permalink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl text-footnote font-semibold text-fg-2 transition-colors duration-150 hover:bg-fg/4.5 hover:text-fg"
+            <footer className="mx-2.5 mt-auto pt-2.5 @[15rem]/post:mx-3.5">
+                <div className="flex items-center gap-1 border-t border-separator py-1">
+                    <button
+                        type="button"
+                        onClick={() => setStatsOpen(true)}
+                        className="pressable flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-1 text-center text-caption font-semibold text-pretty text-accent transition-colors duration-150 hover:bg-fg/4.5"
                     >
-                        <ExternalLink className="size-4" aria-hidden="true" />
-                        {isInstagram
-                            ? t("Open on Instagram")
-                            : t("Open on Facebook")}
-                    </a>
-                ) : (
-                    <span className="flex h-10 flex-1 items-center justify-center text-footnote text-fg-3">
-                        {t("Demo account: not on Meta")}
-                    </span>
-                )}
+                        <ChartColumn
+                            className="size-3.5 shrink-0"
+                            aria-hidden="true"
+                        />
+                        {t("Stats")}
+                    </button>
+                    {post.permalink ? (
+                        <a
+                            href={post.permalink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={
+                                isInstagram
+                                    ? t("Open on Instagram")
+                                    : t("Open on Facebook")
+                            }
+                            title={
+                                isInstagram
+                                    ? t("Open on Instagram")
+                                    : t("Open on Facebook")
+                            }
+                            className="pressable flex size-9 shrink-0 items-center justify-center rounded-lg text-fg-2 transition-colors duration-150 hover:bg-fg/4.5 hover:text-fg"
+                        >
+                            <ExternalLink
+                                className="size-4"
+                                aria-hidden="true"
+                            />
+                        </a>
+                    ) : (
+                        <span
+                            className="shrink-0 px-1.5 text-caption text-fg-3"
+                            title={t("Demo account: not on Meta")}
+                        >
+                            {t("Demo")}
+                        </span>
+                    )}
+                </div>
             </footer>
+            <PostStatsSheet
+                open={statsOpen}
+                onOpenChange={setStatsOpen}
+                post={post}
+                account={account}
+            />
         </article>
     );
 }
@@ -552,24 +611,20 @@ export function BrandMark({
 /** A placeholder post while the first page loads. */
 function PostSkeleton() {
     return (
-        <div
-            aria-hidden="true"
-            className="overflow-hidden rounded-3xl bg-surface shadow-card"
-        >
-            <div className="flex items-center gap-3 px-5 pt-4 pb-3">
-                <div className="size-10 animate-pulse rounded-full bg-surface-2" />
-                <div className="flex flex-col gap-2">
-                    <div className="h-3 w-32 animate-pulse rounded-full bg-surface-2" />
-                    <div className="h-2.5 w-20 animate-pulse rounded-full bg-surface-2" />
+        <li className="overflow-hidden rounded-2xl bg-surface shadow-card @lg:rounded-3xl">
+            <div className="flex items-center gap-2.5 px-3 py-2.5">
+                <div className="size-8 shrink-0 animate-pulse rounded-full bg-surface-2" />
+                <div className="flex flex-1 flex-col gap-1.5">
+                    <div className="h-2.5 w-2/3 animate-pulse rounded-full bg-surface-2" />
+                    <div className="h-2 w-1/3 animate-pulse rounded-full bg-surface-2" />
                 </div>
             </div>
-            <div className="flex flex-col gap-2 px-5 pb-4">
-                <div className="h-3 w-full animate-pulse rounded-full bg-surface-2" />
-                <div className="h-3 w-2/3 animate-pulse rounded-full bg-surface-2" />
+            <div className="aspect-square animate-pulse bg-surface-2" />
+            <div className="flex flex-col gap-2 px-3 py-3">
+                <div className="h-2.5 w-full animate-pulse rounded-full bg-surface-2" />
+                <div className="h-2.5 w-1/2 animate-pulse rounded-full bg-surface-2" />
             </div>
-            <div className="aspect-[4/3] animate-pulse bg-surface-2" />
-            <div className="h-14" />
-        </div>
+        </li>
     );
 }
 

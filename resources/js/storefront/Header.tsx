@@ -4,6 +4,7 @@ import { type Lang, useT } from './i18n';
 import { Link, type Router } from './router';
 import { bag, saved, useStore } from './store';
 import type { Catalog, Channel, Product } from './types';
+import { useTemplate, type MenuSide } from './themes';
 import { ChannelIcon, ProductPhoto, Sheet } from './ui';
 
 const CHANNELS: Channel[] = ['instagram', 'messenger', 'whatsapp'];
@@ -22,8 +23,11 @@ function shopLinks(catalog: Catalog, t: (key: string) => string): { label: strin
 }
 
 /**
- * The top bar. On a computer: Products (a panel with every category opens on hover, like big fashion stores), New in
- * and Sale, then search, saved, bag and language. On phones: a menu button opens the same in a drawer from the left.
+ * The top bar, in the owner's style (Look → nav):
+ * - mega: Products opens a panel with every category on hover (like big fashion stores), and Sale beside it;
+ * - centered: the shop's name in the middle, the menu button on every screen.
+ * Then search, saved, bag and language. On phones a menu button opens the same in a drawer (Look → menu: from the
+ * left, the right or the top).
  */
 export function Header({ catalog, router, lang, onLang }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void }) {
     const t = useT();
@@ -36,6 +40,8 @@ export function Header({ catalog, router, lang, onLang }: { catalog: Catalog; ro
     const closeTimer = useRef<number | undefined>(undefined);
     const trigger = useRef<HTMLButtonElement>(null);
     const hasSale = catalog.products.some((product) => product.regularPrice !== null);
+    const { nav: style = 'mega', menu: side = 'left' } = useTemplate();
+    const centered = style === 'centered';
 
     // Hover intent: a pointer crossing the bar on its way somewhere else does not flash the panel open.
     const openSoon = () => {
@@ -82,40 +88,71 @@ export function Header({ catalog, router, lang, onLang }: { catalog: Catalog; ro
                 onMouseLeave={closeSoon}
                 onBlur={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setPanel(false)}
             >
-                <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-4 sm:px-6 lg:gap-2 lg:px-8">
-                    <IconButton label={t('Menu')} onClick={() => router.nav.open('menu')} className="-ml-2 lg:hidden">
-                        <Menu className="size-5" />
-                    </IconButton>
-                    <Link nav={router.nav} to="" className="press focus-ring display min-w-0 truncate rounded text-xl sm:text-2xl">
-                        {catalog.shop.name}
-                    </Link>
-
-                    <nav className="ml-8 hidden h-16 items-stretch lg:flex" aria-label={t('Shop')}>
-                        <button
-                            ref={trigger}
-                            type="button"
-                            onMouseEnter={openSoon}
-                            onClick={() => setPanel((open) => !open)}
-                            aria-expanded={panel}
-                            aria-controls="shop-panel"
-                            className="nav-item focus-ring flex items-center gap-1 px-3.5 text-[0.95rem] font-semibold"
-                            data-active={panel || router.path === 'shop' || undefined}
-                        >
-                            {t('Products')}
-                            <ChevronDown className={`size-4 transition-transform duration-200 ${panel ? 'rotate-180' : ''}`} aria-hidden="true" />
-                        </button>
-                        {/* New in, bestsellers and the categories are all in the Products panel; only Sale stands out on its own. */}
-                        {hasSale && (
-                            <Link nav={router.nav} to="shop?sale=1" className="nav-item focus-ring flex items-center px-3.5 text-[0.95rem] font-semibold text-sale">
-                                <span onMouseEnter={closeSoon}>{t('On sale')}</span>
+                <div className={`mx-auto h-16 max-w-7xl items-center gap-1 px-4 sm:px-6 lg:gap-2 lg:px-8 ${centered ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex'}`}>
+                    {centered ? (
+                        <>
+                            <div className="flex items-center">
+                                <IconButton label={t('Menu')} onClick={() => router.nav.open('menu')} className="-ml-2">
+                                    <Menu className="size-5" />
+                                </IconButton>
+                                <span className="hidden sm:block">
+                                    <IconButton label={t('Search')} onClick={() => router.nav.open('search')}>
+                                        <SearchIcon className="size-5" />
+                                    </IconButton>
+                                </span>
+                            </div>
+                            <Link nav={router.nav} to="" className="press focus-ring display max-w-[50vw] min-w-0 truncate rounded text-center text-xl sm:text-2xl">
+                                {catalog.shop.name}
                             </Link>
-                        )}
-                    </nav>
+                        </>
+                    ) : (
+                        <>
+                            <IconButton label={t('Menu')} onClick={() => router.nav.open('menu')} className="-ml-2 lg:hidden">
+                                <Menu className="size-5" />
+                            </IconButton>
+                            <Link nav={router.nav} to="" className="press focus-ring display min-w-0 truncate rounded text-xl sm:text-2xl">
+                                {catalog.shop.name}
+                            </Link>
+                        </>
+                    )}
 
-                    <div className="ml-auto flex shrink-0 items-center">
-                        <IconButton label={t('Search')} onClick={() => router.nav.open('search')}>
-                            <SearchIcon className="size-5" />
-                        </IconButton>
+                    {style === 'mega' && (
+                        <nav className="ml-8 hidden h-16 items-stretch lg:flex" aria-label={t('Shop')}>
+                            <button
+                                ref={trigger}
+                                type="button"
+                                onMouseEnter={openSoon}
+                                onClick={() => setPanel((open) => !open)}
+                                aria-expanded={panel}
+                                aria-controls="shop-panel"
+                                className="nav-item focus-ring flex items-center gap-1 px-3.5 text-[0.95rem] font-semibold"
+                                data-active={panel || router.path === 'shop' || undefined}
+                            >
+                                {t('Products')}
+                                <ChevronDown className={`size-4 transition-transform duration-200 ${panel ? 'rotate-180' : ''}`} aria-hidden="true" />
+                            </button>
+                            {/* New in, bestsellers and the categories are all in the Products panel; only Sale stands out on its own. */}
+                            {hasSale && (
+                                <Link nav={router.nav} to="shop?sale=1" className="nav-item focus-ring flex items-center px-3.5 text-[0.95rem] font-semibold text-sale">
+                                    <span onMouseEnter={closeSoon}>{t('On sale')}</span>
+                                </Link>
+                            )}
+                        </nav>
+                    )}
+
+                    <div className={`flex shrink-0 items-center ${centered ? 'justify-end' : 'ml-auto'}`}>
+                        {!centered && (
+                            <IconButton label={t('Search')} onClick={() => router.nav.open('search')}>
+                                <SearchIcon className="size-5" />
+                            </IconButton>
+                        )}
+                        {centered && (
+                            <span className="sm:hidden">
+                                <IconButton label={t('Search')} onClick={() => router.nav.open('search')}>
+                                    <SearchIcon className="size-5" />
+                                </IconButton>
+                            </span>
+                        )}
                         <Link nav={router.nav} to="saved" label={savedIds.length > 0 ? `${t('Saved')} (${savedIds.length})` : t('Saved')} className="press focus-ring relative flex size-10 items-center justify-center rounded-full text-ink hover:bg-tint">
                             <Heart className="size-5" />
                             {savedIds.length > 0 && <span className="absolute top-2 right-2 size-2 rounded-full bg-sale ring-2 ring-bg" aria-hidden="true" />}
@@ -139,13 +176,13 @@ export function Header({ catalog, router, lang, onLang }: { catalog: Catalog; ro
                     </div>
                 </div>
 
-                <ShopPanel catalog={catalog} router={router} open={panel} onEnter={() => window.clearTimeout(closeTimer.current)} />
+                {style === 'mega' && <ShopPanel catalog={catalog} router={router} open={panel} onEnter={() => window.clearTimeout(closeTimer.current)} />}
             </header>
 
             {/* The page dims under the open panel; moving onto it closes the panel. */}
-            <div className="mega-scrim fixed inset-0 top-16 z-30 hidden bg-black/25 lg:block" data-open={panel} onMouseEnter={closeSoon} onClick={() => setPanel(false)} aria-hidden="true" />
+            {style === 'mega' && <div className="mega-scrim fixed inset-0 top-16 z-30 hidden bg-black/25 lg:block" data-open={panel} onMouseEnter={closeSoon} onClick={() => setPanel(false)} aria-hidden="true" />}
 
-            <MobileMenu catalog={catalog} router={router} lang={lang} onLang={onLang} />
+            <MobileMenu catalog={catalog} router={router} lang={lang} onLang={onLang} side={side} />
         </>
     );
 }
@@ -195,7 +232,7 @@ function ShopPanel({ catalog, router, open, onEnter }: { catalog: Catalog; route
                         <span className="rounded-theme block aspect-[4/3] overflow-hidden bg-tint">
                             <ProductPhoto product={featured} sizes="256px" />
                         </span>
-                        <span className="mt-3 block text-xs font-semibold tracking-wide text-muted uppercase">{t('New in')}</span>
+                        <span className="mt-3 block text-sm text-muted">{t('New in')}</span>
                         <span className="mt-0.5 block truncate text-[0.95rem] font-semibold group-hover:underline">{featured.name}</span>
                     </Link>
                 )}
@@ -204,15 +241,19 @@ function ShopPanel({ catalog, router, open, onEnter }: { catalog: Catalog; route
     );
 }
 
-/** Phones and tablets: everything the top bar holds, in a drawer from the left. */
-function MobileMenu({ catalog, router, lang, onLang }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void }) {
+/**
+ * Everything the top bar holds, in a drawer from the side the owner picked. From the top on a wide screen it lays the
+ * same out in three columns, like the Products panel.
+ */
+function MobileMenu({ catalog, router, lang, onLang, side }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void; side: MenuSide }) {
     const t = useT();
     const savedIds = useStore(saved);
     const channels = CHANNELS.filter((channel) => catalog.contacts[channel]);
+    const wide = side === 'top';
 
     return (
-        <Sheet open={router.overlay === 'menu'} onClose={() => router.nav.close()} title={catalog.shop.name} placement="left">
-            <div className="flex flex-col gap-8 px-5 py-5">
+        <Sheet open={router.overlay === 'menu'} onClose={() => router.nav.close()} title={catalog.shop.name} placement={side}>
+            <div className={wide ? 'mx-auto grid w-full max-w-7xl gap-8 px-5 py-5 lg:grid-cols-[14rem_minmax(0,1fr)_16rem] lg:gap-10 lg:px-8 lg:py-8' : 'flex flex-col gap-8 px-5 py-5'}>
                 <ul className="flex flex-col">
                     {shopLinks(catalog, t).map((link) => (
                         <li key={link.to + link.label}>
@@ -227,9 +268,9 @@ function MobileMenu({ catalog, router, lang, onLang }: { catalog: Catalog; route
                 {catalog.categories.length > 0 && (
                     <div>
                         <PanelHeading>{t('Categories')}</PanelHeading>
-                        <ul className="-mx-2 flex flex-col">
+                        <ul className={`-mx-2 ${wide && catalog.categories.length > 6 ? 'flex flex-col lg:block lg:columns-2 lg:gap-x-8' : 'flex flex-col'}`}>
                             {catalog.categories.map((category) => (
-                                <li key={category.name}>
+                                <li key={category.name} className="break-inside-avoid">
                                     <Link nav={router.nav} to={`shop?c=${encodeURIComponent(category.name)}`} className="press focus-ring flex min-h-12 items-center gap-3 rounded-lg px-2 text-[1.02rem] hover:bg-tint">
                                         <span className="wrap-any min-w-0 flex-1">{category.name}</span>
                                         <span className="shrink-0 text-sm text-muted tabular-nums">{category.count}</span>
@@ -241,7 +282,7 @@ function MobileMenu({ catalog, router, lang, onLang }: { catalog: Catalog; route
                     </div>
                 )}
 
-                <div className="flex flex-col gap-4 border-t border-line pt-6">
+                <div className={`flex flex-col gap-4 border-t border-line pt-6 ${wide ? 'lg:border-t-0 lg:pt-0' : ''}`}>
                     <Link nav={router.nav} to="saved" className="press focus-ring flex min-h-11 items-center gap-3 rounded-lg font-medium">
                         <Heart className="size-5" />
                         {t('Saved')}
@@ -273,7 +314,7 @@ function MobileMenu({ catalog, router, lang, onLang }: { catalog: Catalog; route
 }
 
 function PanelHeading({ children }: { children: ReactNode }) {
-    return <p className="mb-3 text-xs font-semibold tracking-wide text-muted uppercase">{children}</p>;
+    return <p className="mb-3 text-sm text-muted">{children}</p>;
 }
 
 function IconButton({ label, onClick, children, className = '' }: { label: string; onClick: () => void; children: ReactNode; className?: string }) {

@@ -1,112 +1,60 @@
 # Privacy Policy
 
-This policy explains what personal data {{app_name}} collects, why, who it is shared with, how long it is kept, and the rights you have. It is written for two groups of people: **shop owners and their staff** who use {{app_name}}, and **buyers** who write to a shop that uses it.
+**In short:** we collect only what {{app_name}} needs to work, we never sell data or use it for advertising, the shop owns its buyers' data, and you can export or delete your data at any time.
 
 ## 1. Who we are
 
-{{app_name}} is run by **{{operator_name}}** (identification code {{operator_id}}), {{operator_address}}. Questions about privacy: **{{contact_email}}**.
+{{app_name}} is run by **{{operator_name}}** (identification code {{operator_id}}), {{operator_address}}. Privacy questions: **{{contact_email}}**.
 
-We play two roles:
+- For **accounts** of shop owners and staff, we are the *controller*.
+- For a **shop's business data** (buyers, chats, orders, products), the **shop is the controller** and we are its *processor*, under our [Data Processing Agreement](/dpa).
 
-- **For accounts** (owners and staff who sign up), we are the *controller*: we decide why and how this data is processed.
-- **For a shop's business data** (its buyers, orders, chats and products), the **shop is the controller** and we are its *processor*: we process that data only to run the service for the shop, under our [Data Processing Agreement](/dpa). A buyer who wants to use their rights should contact the shop first; we help the shop answer.
+## 2. What we collect and why
 
-## 2. What we collect
+| Data | Why | Legal basis |
+| --- | --- | --- |
+| **Account:** name, email, phone, password (hashed), language, sign-in and security log (IP, browser, time), trusted devices, accepted Terms version | To run your account and keep it secure | Contract; legitimate interest in security |
+| **Shop:** shop details, products, stock, orders, finances, team | To run the shop's tools | Contract with the shop |
+| **Buyers:** names or usernames, messages, photos, voice messages and comments from Instagram, Facebook and WhatsApp; name, phone and address for an order | To answer buyers and record orders for the shop | Contract with the shop (we follow its instructions) |
+| **Ads and posts:** statistics of the shop's ads and posts from Meta | To show results and give advice | Contract with the shop |
+| **Billing:** plan, payments, invoices (no card numbers) | To bill and keep accounting records | Contract; legal obligation |
 
-**Account data (owners and staff)**
-- Name, email address, mobile phone number and password (stored only as a one-way hash).
-- Language and appearance settings.
-- Security data: one-time login codes (stored only as a hash), a log of sign-ins and security events with IP address, browser and time, and the devices you chose to trust.
-- The date and version of the Terms and this policy you accepted.
+We use **no advertising or analytics trackers**.
 
-**Shop data (entered by the shop)**
-- Shop details: name, address, city, phone, the payment details the shop gives its buyers (for example bank account numbers), delivery fee and settings.
-- Products, prices, photos and stock; orders; expenses and finances; team members and invitations.
+## 3. The AI assistant and advice
 
-**Buyer data (processed for the shop)**
-- From Instagram and Facebook, when the shop connects its account: the buyer's name or username, the messages, photos, videos and voice messages they send to the shop, comments on the shop's posts, and the posts or stories they share or reply to.
-- Chats the shop pastes in by hand.
-- What the shop or the AI assistant records for an order: the buyer's name, phone number, city and delivery address, the items, and notes (for example a refused delivery).
+When a shop turns them on, we send the latest messages of a chat (at most 12), the product list and settings, or the shop's sales, stock and ad numbers, to our AI provider **Anthropic** to write replies and advice. The assistant says it is automatic, hands over to a person on request, and a person confirms every order. It makes no decisions with legal or similar effect on anyone. Anthropic does not train its models on this data.
 
-**What we do not collect:** we use no advertising or analytics trackers. We do not sell personal data, and we do not use it for advertising.
-
-## 3. Why we use it (and the legal basis)
-
-| Purpose | Legal basis |
-| --- | --- |
-| Creating and running your account, signing you in, keeping it secure | Contract with you; our legitimate interest in security |
-| Running the shop's tools: orders, products, chats, finances | Contract with the shop (we act on its instructions) |
-| The AI assistant answering buyers and reading orders, when the shop turns it on | Contract with the shop; the shop's legitimate interest in answering buyers quickly |
-| Sending login codes and notifications | Contract with you |
-| Billing for plans | Contract; legal obligations (accounting and tax) |
-| Preventing abuse and keeping records the law requires | Legal obligation; legitimate interest |
-
-## 4. The AI assistant
-
-When a shop turns on the AI assistant, {{app_name}} sends the latest messages of a buyer's chat (at most 12 messages, each cut to 1,000 characters), the shop's product list and the shop's settings to our AI provider, Anthropic, so it can write a reply and work out the order. Pasted chats without names are sent to split them into messages.
-
-- The assistant **introduces itself as an automatic assistant** in its first reply and tells buyers how to reach a person (by writing “operator”).
-- It only answers about the shop's products and orders. A person on the shop's team confirms every order; returns, complaints and anything unclear go to a person.
-- It does not make decisions with legal or similarly significant effects about anyone.
-- Under its commercial terms, Anthropic does not use this data to train its models.
-
-## 5. Who we share data with
-
-We use these service providers (*sub-processors*) and share only what each one needs:
+## 4. Who we share data with
 
 | Provider | What for | Where |
 | --- | --- | --- |
-| Anthropic, PBC | The AI assistant | United States |
-| Meta Platforms (Facebook, Instagram) | Receiving and sending the shop's messages | European Union and United States |
-| Our hosting provider | Running the app, the database and file storage | {{hosting}} |
-| Our email provider | Sending login codes and notifications | European Union or United States |
-| Bank of Georgia or TBC Bank (once online payment is available) | Taking payment for plans; we never see or store card numbers | Georgia |
+| Anthropic, PBC | AI assistant and advice | United States |
+| Meta Platforms | Instagram, Facebook and WhatsApp messages, posts and ad statistics | EU and United States |
+| Our hosting provider | App, database and files | {{hosting}} |
+| Our email provider | Login codes and notifications | EU or United States |
+| Flitt | Card payments for plans (we never see card numbers) | Georgia and EU |
 
-Within a shop, its owner and staff see the shop's data according to the access the owner gives them. We may also disclose data when the law requires it, for example to a court or a public authority with a valid legal request.
+For transfers outside Georgia and the EU we rely on contractual safeguards (such as standard data protection clauses), as Georgian law and the GDPR require. We disclose data to authorities only when the law obliges us.
 
-**Transfers abroad.** Some providers are outside Georgia. We use them only with the safeguards the Law of Georgia on Personal Data Protection requires, such as data protection terms in our contracts with them.
+## 5. How long we keep it
 
-## 6. How long we keep it
+- **Account and shop data:** until you delete them; deletion is immediate.
+- **Buyer chats:** deleted automatically after **{{chat_months}} months** without a new message.
+- **Notifications:** {{notification_days}} days. **Security log:** {{security_log_months}} months. **Login codes:** {{auth_code_hours}} hours after they expire.
+- **Unfinished product imports:** {{abandoned_import_days}} days. **Meta deletion records:** {{deletion_request_months}} months.
+- **Billing records:** as long as tax law requires. **Backups:** {{backup_days}} days.
 
-- **Account data:** as long as the account exists. Deleting your account removes it at once (see [Data deletion](/data-deletion)).
-- **Shop data:** as long as the shop exists. When the owner deletes the shop, its data, photos and files are deleted at once.
-- **Buyer chats:** deleted automatically, with their photos and videos, when a chat has had no new message for **{{chat_months}} months**. The shop can delete a chat earlier.
-- **Notifications:** {{notification_days}} days.
-- **Sign-in and security log:** {{security_log_months}} months.
-- **Login codes and password reset links:** {{auth_code_hours}} hours after they expire.
-- **Product import files** that were uploaded but never imported: {{abandoned_import_days}} days. Imported files are deleted as soon as the import finishes.
-- **Records of data deletion requests from Meta:** {{deletion_request_months}} months, so the status page keeps working.
-- **Backups:** deleted data disappears from our backups within **{{backup_days}} days**.
-- **Billing records** are kept as long as accounting and tax law requires.
+## 6. Security and cookies
 
-## 7. How we protect it
+Connections are encrypted (HTTPS); passwords and codes are hashed; Meta access tokens are encrypted; each shop's data is kept separate; new devices need an email code. We use only cookies the service needs (session, security, trusted device, language and theme), so no cookie banner is needed.
 
-All traffic uses encrypted connections (HTTPS). Passwords and login codes are stored only as hashes; sessions and the access tokens Meta gives us are encrypted. Each shop's data is kept separate, and the app refuses to show data when it cannot tell which shop is active. Sign-in attempts are limited, and new devices need a code sent by email.
+## 7. Your rights
 
-## 8. Cookies
+You can ask to **access, correct, delete, restrict or object to** the processing of your data, to **receive it** in a portable format, and to withdraw consent. Owners can export and delete everything in the app. Write to **{{contact_email}}**; we answer within 10 working days. Buyers should contact the shop first. You can complain to the **Personal Data Protection Service of Georgia** (pdps.ge) or, in the EU, to your local data protection authority.
 
-We use only cookies the service needs to work, so we do not ask for cookie consent:
+{{app_name}} is for people aged 18 and over. See [Data deletion](/data-deletion) for Facebook, Instagram and WhatsApp.
 
-- **Session** and **security (XSRF)** cookies, to keep you signed in and protect forms.
-- **Trusted device**, so a device you trust does not need a code each time.
-- **Language** and **theme**, to remember your choices. The theme is also kept in your browser's local storage.
+## 8. Changes
 
-## 9. Your rights
-
-Under the Law of Georgia on Personal Data Protection you can ask to **see** your data, **correct** it, **delete** it, **restrict** or **object to** its processing, **receive it** in a portable format, and **withdraw consent** where processing is based on it. Owners can export a shop's data and delete the shop or their account themselves in the app.
-
-Write to **{{contact_email}}** and we will answer within 10 working days. Buyers: write to the shop first; if it does not help, write to us. You can also complain to the **Personal Data Protection Service of Georgia** (pdps.ge).
-
-## 10. Facebook and Instagram
-
-When a shop connects its Facebook Page or Instagram account, Meta gives {{app_name}} the account's id, name and an access token, and sends us the messages buyers write to it. If the person who connected the account removes the app in their Facebook or Instagram settings, we stop using the account and forget its access token. If they ask for their data to be deleted, we delete the connection data automatically; see [Data deletion](/data-deletion). The shop's chats with buyers stay with the shop, because they are the shop's business records.
-
-## 11. Children
-
-{{app_name}} is for businesses. Accounts are for people aged 18 or over.
-
-## 12. Changes
-
-When we change this policy in a way that matters, we tell owners by email or in the app before the change takes effect. The version below shows the current text.
-
-Version {{version}}.
+We tell users about important changes by email or in the app before they take effect. Version {{version}}.

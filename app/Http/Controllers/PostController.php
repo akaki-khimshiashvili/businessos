@@ -15,6 +15,7 @@ use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
 use App\Services\Posts\AccountFeed;
 use App\Services\Posts\PostPhotos;
+use App\Services\Posts\PostStats;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -79,6 +80,32 @@ class PostController extends Controller
             return response()->json(['message' => $exception->isExpiredLogin()
                 ? __('The login to this account expired. Reconnect it in Connected accounts.')
                 : __('Instagram or Facebook did not answer. Try again in a minute.')], 502);
+        }
+    }
+
+    /**
+     * How one post on the account did (reach, views, likes, saves, clicks…), for the post's details.
+     */
+    public function stats(Request $request, PostStats $stats): JsonResponse
+    {
+        Gate::authorize('viewAny', Post::class);
+
+        $data = $request->validate([
+            'account' => ['required', 'integer'],
+            'post' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9_-]+$/'],
+        ]);
+        $connection = ChannelConnection::query()->where('status', ChannelConnection::STATUS_ACTIVE)->whereNot('provider', ChannelProvider::Whatsapp)->findOrFail($data['account']);
+
+        try {
+            return response()->json($stats->for($connection, $data['post']));
+        } catch (MetaApiException $exception) {
+            Log::info('The post stats were not loaded', ['account' => $connection->id, 'error' => $exception->getMessage()]);
+
+            return response()->json(['message' => match (true) {
+                $exception->isExpiredLogin() => __('The login to this account expired. Reconnect it in Connected accounts.'),
+                $exception->getCode() === 403 || str_contains($exception->getMessage(), '(#10)') || str_contains($exception->getMessage(), '(#200)') => __('Meta does not share this post’s numbers yet. Reconnect the account in Connected accounts and allow access to insights.'),
+                default => __('Instagram or Facebook did not answer. Try again in a minute.'),
+            }], 502);
         }
     }
 

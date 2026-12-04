@@ -1,5 +1,5 @@
 import { MessageCircle, RotateCcw, Truck, Wallet, type LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bag } from './Bag';
 import { loadFonts } from './fonts';
 import { Header } from './Header';
@@ -60,6 +60,9 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
         return () => document.removeEventListener('visibilitychange', onVisible);
     }, [config.api, config.preview]);
 
+    const overlayRef = useRef(router.overlay);
+    overlayRef.current = router.overlay;
+
     // Inside the owner's Website page: unsaved changes arrive as messages from it.
     useEffect(() => {
         if (!config.preview) {
@@ -67,8 +70,23 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
         }
 
         const onMessage = (event: MessageEvent) => {
-            if (event.origin === window.location.origin && event.data?.type === 'businessos:preview') {
+            if (event.origin !== window.location.origin) {
+                return;
+            }
+
+            if (event.data?.type === 'businessos:preview') {
                 setPatch(event.data.patch as PreviewPatch);
+            }
+
+            // The editor opens the menu while the owner picks where it slides in from, and closes it after.
+            if (event.data?.type === 'businessos:menu') {
+                const open = overlayRef.current === 'menu';
+
+                if (event.data.open && !open) {
+                    router.nav.open('menu');
+                } else if (!event.data.open && open) {
+                    router.nav.close();
+                }
             }
         };
 
@@ -76,7 +94,7 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
         window.parent?.postMessage({ type: 'businessos:ready' }, window.location.origin);
 
         return () => window.removeEventListener('message', onMessage);
-    }, [config.preview]);
+    }, [config.preview, router.nav]);
 
     useEffect(() => {
         const query = window.matchMedia('(prefers-color-scheme: dark)');
@@ -86,7 +104,7 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
         return () => query.removeEventListener('change', onChange);
     }, []);
 
-    const shown = useMemo(() => withPatch(catalog, patch), [catalog, patch]);
+    const shown = useMemo(() => inLanguage(withPatch(catalog, patch), lang), [catalog, patch, lang]);
     const template = useMemo(() => resolveTemplate(shown.template, shown.look), [shown.template, shown.look]);
     const darkPage = isDark(shown.look, dark);
 
@@ -187,6 +205,26 @@ function resolve(router: Router): Route {
 /**
  * The owner's unsaved changes on top of the catalog (preview only).
  */
+/**
+ * The catalog in the buyer's language: on the English version, products and categories carry their English names
+ * where the shop has them. Every page reads names from here, so filters and links stay consistent within a language.
+ */
+function inLanguage(catalog: Catalog, lang: Lang): Catalog {
+    if (lang !== 'en') {
+        return catalog;
+    }
+
+    return {
+        ...catalog,
+        categories: catalog.categories.map((category) => ({ ...category, name: category.nameEn || category.name })),
+        products: catalog.products.map((product) =>
+            product.nameEn || product.categoryEn
+                ? { ...product, name: product.nameEn || product.name, otherName: product.name, category: product.category !== null ? product.categoryEn || product.category : null }
+                : product,
+        ),
+    };
+}
+
 function withPatch(catalog: Catalog, patch: PreviewPatch): Catalog {
     if (Object.keys(patch).length === 0) {
         return catalog;
@@ -201,6 +239,7 @@ function withPatch(catalog: Catalog, patch: PreviewPatch): Catalog {
         ...catalog,
         template: patch.template && TEMPLATES[patch.template] ? patch.template : catalog.template,
         look: patch.look !== undefined ? patch.look : catalog.look,
+        heroPhotos: patch.heroPhotos !== undefined ? patch.heroPhotos : catalog.heroPhotos,
         shop: {
             ...catalog.shop,
             tagline: patch.tagline !== undefined ? patch.tagline.trim() || null : catalog.shop.tagline,
@@ -213,7 +252,7 @@ function withPatch(catalog: Catalog, patch: PreviewPatch): Catalog {
             whatsapp: patch.contacts?.whatsapp === false ? null : catalog.contacts.whatsapp,
         },
         // Same shelves in the same order as the server sent them, recounted (hiding sold-out items can empty one).
-        categories: catalog.categories.filter((category) => counts.has(category.name)).map((category) => ({ name: category.name, count: counts.get(category.name) ?? 0 })),
+        categories: catalog.categories.filter((category) => counts.has(category.name)).map((category) => ({ ...category, count: counts.get(category.name) ?? 0 })),
         products,
     };
 }
@@ -275,8 +314,11 @@ function Footer({ catalog, router, lang, onLang }: { catalog: Catalog; router: R
                 </div>
             </div>
             <div className="border-t border-line">
-                <p className="mx-auto max-w-7xl px-4 py-6 text-xs text-muted sm:px-6 lg:px-8">
-                    © {new Date().getFullYear()} {shop.name} · {translate('en', 'Made with BusinessOS')}
+                <p className="mx-auto flex max-w-7xl flex-wrap justify-between gap-x-6 gap-y-1 px-4 py-6 text-sm text-muted sm:px-6 lg:px-8">
+                    <span>
+                        © {new Date().getFullYear()} {shop.name}
+                    </span>
+                    <span>{translate('en', 'Made with BusinessOS')}</span>
                 </p>
             </div>
         </footer>
@@ -290,7 +332,7 @@ function ShopPromises({ catalog }: { catalog: Catalog }) {
     const { shop } = catalog;
     const items: { icon: LucideIcon; title: string; text: string }[] = [
         { icon: Truck, title: t('Delivery'), text: shop.deliveryFee !== null ? t('Delivery :amount', { amount: money(shop.deliveryFee) }) : t('Delivery across Georgia') },
-        ...(shop.paymentMethods.length > 0 ? [{ icon: Wallet, title: t('Payment'), text: shop.paymentMethods.map(payment).join(' · ') }] : []),
+        ...(shop.paymentMethods.length > 0 ? [{ icon: Wallet, title: t('Payment'), text: shop.paymentMethods.map(payment).join(', ') }] : []),
         { icon: RotateCcw, title: t('Returns'), text: shop.acceptsReturns ? (shop.returnPolicy ?? t('Returns accepted')) : t('No returns') },
         { icon: MessageCircle, title: t('Easy ordering'), text: t('Add to bag and send the order in a chat') },
     ];

@@ -93,7 +93,7 @@ class ProductPhotos
     /**
      * Phone photos are often stored sideways with a note saying which way is up; GD ignores the note, so turn them here.
      */
-    private function upright(GdImage $image, string $bytes): GdImage
+    public function upright(GdImage $image, string $bytes): GdImage
     {
         if (! function_exists('exif_read_data') || ! str_starts_with($bytes, "\xFF\xD8")) {
             return $image;

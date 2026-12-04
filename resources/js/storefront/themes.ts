@@ -54,13 +54,35 @@ export interface Template {
     hero: HeroStyle;
     /** Shop by category: photo tiles, or a large typeset index (a photo follows the mouse over it). */
     categories: 'tiles' | 'index';
-    /** A slowly running ribbon of the shop's categories under the hero. */
-    ribbon: boolean;
     /** Product cards: text under the photo, or on a raised card. */
     card: 'bare' | 'raised';
     /** Desktop columns of the product grid. */
     columns: 3 | 4;
+    /** The owner's menu and main-button choices (not in templates.json: every template starts from NAV_DEFAULTS). */
+    nav?: NavStyle;
+    menu?: MenuSide;
+    ctaLabel?: string | null;
+    ctaStyle?: CtaStyle;
+    ctaTarget?: CtaTarget;
+    ctaSecond?: 'sale' | 'none';
 }
+
+/** The bar: products in a panel from the top, or the name centred with a menu button. */
+export type NavStyle = 'mega' | 'centered';
+/** Where the menu slides in from: on phones, and on every screen with the centred bar. */
+export type MenuSide = 'left' | 'right' | 'top';
+export type CtaStyle = 'solid' | 'outline' | 'underline';
+/** Where the main button leads: all products, the newest first, or the items on sale. */
+export type CtaTarget = 'shop' | 'new' | 'sale';
+
+export const NAV_DEFAULTS = {
+    nav: 'mega',
+    menu: 'left',
+    ctaLabel: null,
+    ctaStyle: 'solid',
+    ctaTarget: 'shop',
+    ctaSecond: 'sale',
+} as const satisfies Pick<Template, 'nav' | 'menu' | 'ctaLabel' | 'ctaStyle' | 'ctaTarget' | 'ctaSecond'>;
 
 export type HeroStyle = 'statement' | 'banner' | 'centered' | 'editorial' | 'kinetic' | 'spotlight' | 'mosaic' | 'showcase';
 
@@ -91,6 +113,13 @@ export interface Look {
     columns?: 3 | 4 | null;
     /** Follow the buyer's system, or always light / dark. */
     theme?: 'auto' | 'light' | 'dark' | null;
+    nav?: NavStyle | null;
+    menu?: MenuSide | null;
+    /** The main button's own words (at most 24 characters); none: "Shop now". */
+    ctaLabel?: string | null;
+    ctaStyle?: CtaStyle | null;
+    ctaTarget?: CtaTarget | null;
+    ctaSecond?: 'sale' | 'none' | null;
 }
 
 export const CORNERS: Record<NonNullable<Look['corners']>, { radius: string; buttonRadius: string }> = {
@@ -104,7 +133,7 @@ export function resolveTemplate(id: TemplateId, look: Look | null | undefined): 
     const base = TEMPLATES[id] ?? TEMPLATES.market;
 
     if (!look) {
-        return base;
+        return { ...base, ...NAV_DEFAULTS };
     }
 
     const corners = look.corners ? CORNERS[look.corners] : null;
@@ -123,6 +152,12 @@ export function resolveTemplate(id: TemplateId, look: Look | null | undefined): 
         card: look.cards ?? base.card,
         hero: look.hero ?? base.hero,
         columns: look.columns ?? base.columns,
+        nav: look.nav ?? NAV_DEFAULTS.nav,
+        menu: look.menu ?? NAV_DEFAULTS.menu,
+        ctaLabel: look.ctaLabel?.trim() || null,
+        ctaStyle: look.ctaStyle ?? NAV_DEFAULTS.ctaStyle,
+        ctaTarget: look.ctaTarget ?? NAV_DEFAULTS.ctaTarget,
+        ctaSecond: look.ctaSecond ?? NAV_DEFAULTS.ctaSecond,
         light: look.accent ? { ...base.light, ...accentColors(look.accent, false) } : base.light,
         dark: look.accent ? { ...base.dark, ...accentColors(look.accent, true) } : base.dark,
     };

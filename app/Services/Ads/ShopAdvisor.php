@@ -77,9 +77,9 @@ class ShopAdvisor
         $locale ??= $this->ownerLocale($shop);
         $facts = $this->facts($shop, $now);
 
-        $items = $this->usesClaude() && $this->aiLeft($latest, $now) > 0 ? $this->askClaude($shop, $facts, $locale) : null;
-        $source = $items !== null ? 'ai' : 'rules';
-        $items ??= $this->rules($facts, $locale);
+        $answer = $this->usesClaude() && $this->aiLeft($latest, $now) > 0 ? $this->askClaude($shop, $facts, $locale) : null;
+        $source = $answer !== null ? 'ai' : 'rules';
+        $items = $answer['items'] ?? $this->rules($facts, $locale);
 
         // Only advice the AI wrote counts towards the month (a failed call fell back to the free rules).
         $month = $now->format('Y-m');
@@ -89,6 +89,7 @@ class ShopAdvisor
             ['shop_id' => $shop->id],
             [
                 'items' => $items,
+                'summary' => $answer['summary'] ?? null,
                 'source' => $source,
                 'locale' => $locale,
                 'generated_at' => $now,
@@ -141,7 +142,7 @@ class ShopAdvisor
 
     /**
      * @param  array<string, mixed>  $facts
-     * @return list<array{kind: string, title: string, detail: string, productId: int|null}>|null null when Claude did not answer usefully
+     * @return array{summary: string|null, items: list<array{kind: string, title: string, detail: string, steps: list<string>, impact: string|null, productId: int|null}>}|null null when Claude did not answer usefully
      */
     private function askClaude(Shop $shop, array $facts, string $locale): ?array
     {
@@ -197,34 +198,72 @@ class ShopAdvisor
             }
 
             $productId = is_int($item['productId'] ?? null) && in_array($item['productId'], $known, true) ? $item['productId'] : null;
-            $items[] = ['kind' => $item['kind'], 'title' => trim($item['title']), 'detail' => trim($item['detail']), 'productId' => $productId];
+            $steps = collect(is_array($item['steps'] ?? null) ? $item['steps'] : [])
+                ->filter(fn (mixed $step): bool => is_string($step) && trim($step) !== '')
+                ->map(fn (string $step): string => trim($step))
+                ->take(4)
+                ->values()
+                ->all();
+            $impact = is_string($item['impact'] ?? null) && trim($item['impact']) !== '' ? trim($item['impact']) : null;
+
+            $items[] = ['kind' => $item['kind'], 'title' => trim($item['title']), 'detail' => trim($item['detail']), 'steps' => $steps, 'impact' => $impact, 'productId' => $productId];
         }
 
-        return $items === [] ? null : $items;
+        if ($items === []) {
+            return null;
+        }
+
+        $summary = is_string($answer['summary'] ?? null) && trim($answer['summary']) !== '' ? trim($answer['summary']) : null;
+
+        return ['summary' => $summary, 'items' => $items];
     }
 
     private function instructions(string $language): string
     {
         return <<<TEXT
-            You advise the owner of a small online shop in Georgia that sells through Instagram, Facebook and its own website.
-            Buyers mostly write to the shop in direct messages and order there; ads usually aim to start such chats.
+            You are a senior performance marketer who has run Facebook and Instagram ads for hundreds of small online
+            shops. You now advise the owner of one small shop in Georgia that sells through Instagram, Facebook and its
+            own website. Buyers mostly write to the shop in direct messages and order there, so most ads aim to start
+            such chats. Your one goal: more sales and more profit from the money and stock the owner already has.
 
-            From the numbers you get, write the few steps that would bring the most sales or save the most money in the
-            coming weeks, most important first (at most five). Each step is something the owner can do this week:
-            - ads: which ad to stop, change, or give more budget, and which product to advertise next (cost per message,
-              orders and revenue from an ad's chats matter more than clicks or likes);
-            - sell: products many people ask about but few buy (price, photos, sizes?), or that do not sell and tie up money;
-            - stock: best sellers that are about to run out;
-            - price: products with a thin margin or a price that seems to block sales;
-            - customers: buyers slipping away or lost who are worth a message, or a way to get repeat orders.
+            Think through the whole path before you write: ad money → messages → orders → revenue and profit, then
+            stock and repeat buyers. Find where the most sales are lost right now. Typical causes, in this order:
+            - Chats that do not become orders. Many cheap messages but few orders means the ad works and the sale is
+              lost in the chat or the shop: the size or colour asked for is sold out, the price surprises people,
+              replies come late, or there is no clear way to order. Fix that before touching the ad.
+            - Money spent on ads that bring no orders. Stop them, or change the photo, offer or audience.
+            - Advertising products that are sold out in the popular sizes. Never send more people to an empty shelf.
+            - Best sellers running out. Lost sales from an empty shelf are the cheapest to win back.
+            - People who asked about a product and did not buy, and buyers who stopped ordering. A short personal
+              message (new arrival, small discount, size back in stock) is the cheapest sale there is.
+            - Products that do not sell and tie up money: bundle, discount, or show them to people already chatting.
+
+            Judge like a professional:
+            - Orders and revenue from an ad's chats matter more than messages, and messages more than clicks or likes.
+            - Do not tell the owner to scale an ad on one or two orders: suggest raising its budget by about 20–30%
+              and checking again in a week.
+            - Compare an ad's cost per order with the product's price and profit, not with other ads alone.
+            - Each step must be different: do not give two steps about the same product or ad.
+
+            Write:
+            - summary: one or two sentences, the main diagnosis of the last 30 days with the key numbers
+              (for example what the ads cost, what they brought, and where the sales are lost).
+            - items: at most five steps, the one that wins or saves the most money first. Each step is something the
+              owner can do this week.
+              - kind: ads, sell (asked but not bought, not selling, chats not converting), stock, price, customers.
+              - title: an instruction of at most 8 words that starts with a verb.
+              - detail: why, in one or two short sentences, naming the product or ad and the numbers that show it.
+              - steps: two or three short concrete actions, each one line (what to change, to how much, by when).
+              - impact: what it should win or save, as a short phrase with a rough amount in GEL when the numbers
+                support it (for example "≈ 300 GEL a month saved"); null when they do not.
+              - productId: the product's id when the step is about one product, otherwise null.
 
             Rules:
-            - Use only the numbers given. Name the product or ad and the number that shows the problem. Never invent data.
+            - Use only the numbers given. Never invent data, reply times or benchmarks. Round money to whole lari.
             - Skip what the data cannot support (for example no ads advice without ads data). Fewer good steps beat filler.
-            - When a step is about one product, give its id as productId; otherwise null.
-            - Money in the facts is in whole lari (GEL) unless an ad account says another currency.
-            - Write in {$language}, plainly, the way a shop owner talks: a title of at most 8 words and one or two
-              short sentences of detail. No jargon like ROAS or CTR.
+            - Money in the facts is in whole lari (GEL) unless the ad account says another currency.
+            - Write everything in {$language}, plainly, the way a shop owner talks. Keep product and ad names as
+              given. No jargon such as ROAS, CTR, CPA, funnel or conversion rate.
             TEXT;
     }
 
@@ -236,6 +275,7 @@ class ShopAdvisor
         return [
             'type' => 'object',
             'properties' => [
+                'summary' => ['type' => 'string'],
                 'items' => [
                     'type' => 'array',
                     'items' => [
@@ -244,14 +284,16 @@ class ShopAdvisor
                             'kind' => ['type' => 'string', 'enum' => self::KINDS],
                             'title' => ['type' => 'string'],
                             'detail' => ['type' => 'string'],
+                            'steps' => ['type' => 'array', 'items' => ['type' => 'string']],
+                            'impact' => ['anyOf' => [['type' => 'string'], ['type' => 'null']]],
                             'productId' => ['anyOf' => [['type' => 'integer'], ['type' => 'null']]],
                         ],
-                        'required' => ['kind', 'title', 'detail', 'productId'],
+                        'required' => ['kind', 'title', 'detail', 'steps', 'impact', 'productId'],
                         'additionalProperties' => false,
                     ],
                 ],
             ],
-            'required' => ['items'],
+            'required' => ['summary', 'items'],
             'additionalProperties' => false,
         ];
     }
@@ -260,7 +302,7 @@ class ShopAdvisor
      * The same kind of steps from fixed rules, when Claude is not available.
      *
      * @param  array<string, mixed>  $facts
-     * @return list<array{kind: string, title: string, detail: string, productId: int|null}>
+     * @return list<array{kind: string, title: string, detail: string, steps: list<string>, impact: null, productId: int|null}>
      */
     public function rules(array $facts, string $locale): array
     {
@@ -339,11 +381,11 @@ class ShopAdvisor
     }
 
     /**
-     * @return array{kind: string, title: string, detail: string, productId: int|null}
+     * @return array{kind: string, title: string, detail: string, steps: list<string>, impact: null, productId: int|null}
      */
     private function item(string $kind, string $title, string $detail, ?int $productId): array
     {
-        return ['kind' => $kind, 'title' => $title, 'detail' => $detail, 'productId' => $productId];
+        return ['kind' => $kind, 'title' => $title, 'detail' => $detail, 'steps' => [], 'impact' => null, 'productId' => $productId];
     }
 
     /**

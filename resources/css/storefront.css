@@ -1,3 +1,6 @@
+/* hallmark: redesign 2026-12-04 · scope: shop website templates (8) · signature: the shop's own product photos, staged per template · material: real products, prices, categories; absent: logos, quotes, metrics */
+/* critique: removed eyebrows and tracked-caps labels, middle-dot meta, accent rules and status dots, numbered index, arrows on link text, the category marquee, mouse drift, word-by-word section titles and scroll reveals; one hero entrance + photo parallax remain, still under reduced motion */
+/* waive 1 (literal font-family): the @font-face block below declares the face; every use goes through --display-font / --body-font */
 /* Shop websites (resources/js/storefront). Only the storefront's files are scanned, so the bundle stays small. */
 @import 'tailwindcss' source(none);
 @import '@fontsource-variable/inter';
@@ -74,8 +77,12 @@ html {
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    overflow-x: clip;
     /* The scrollbar's room is kept even when a panel stops the page scrolling, so nothing shifts sideways. */
     scrollbar-gutter: stable;
+    /* Scrollbars in the site's own colors (light or dark, with its accent): a thin thumb on the page itself. */
+    scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+    scrollbar-width: thin;
     /* Small phones: everything is rem, so the whole page scales down a little. */
     @media (max-width: 400px) {
         font-size: calc(93.75% * var(--text-scale, 1));
@@ -301,6 +308,10 @@ svg {
     transform: translateX(-100%);
 }
 
+.sheet[data-open='false'][data-placement='right'] {
+    transform: translateX(100%);
+}
+
 @media (min-width: 768px) {
     .sheet[data-open='false'][data-placement='side'] {
         transform: translateX(100%);
@@ -428,6 +439,32 @@ svg {
     box-shadow: 0 1px 0 var(--line);
 }
 
+/* Safari (and older Chrome): the same scrollbar, drawn by hand; the accent shows while it is held or hovered. */
+::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 45%, transparent);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+    background-color: var(--accent);
+}
+
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
 .no-scrollbar {
     scrollbar-width: none;
 }
@@ -494,21 +531,6 @@ input[type='search']::-webkit-search-cancel-button {
     will-change: transform;
 }
 
-/* Arrows step forward under a mouse. */
-.arrow-nudge {
-    transition: transform 220ms var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .group:hover .arrow-nudge {
-        transform: translate(2px, -2px);
-    }
-
-    .group:hover .arrow-nudge.lucide-arrow-right {
-        transform: translateX(3px);
-    }
-}
-
 /* A link's underline draws from left to right. */
 .link-line {
     background: linear-gradient(currentColor, currentColor) no-repeat 0 100% / 0 1px;
@@ -529,44 +551,6 @@ input[type='search']::-webkit-search-cancel-button {
 
 .stage-photo[data-on] {
     opacity: 1;
-}
-
-/* The running ribbon of categories; held while off screen or under the mouse. */
-.ribbon-track {
-    animation: ribbon 38s linear infinite;
-    animation-play-state: paused;
-}
-
-.ribbon[data-running] .ribbon-track {
-    animation-play-state: running;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .ribbon:hover .ribbon-track {
-        animation-play-state: paused;
-    }
-}
-
-@keyframes ribbon {
-    to {
-        transform: translateX(-50%);
-    }
-}
-
-/* Category tiles: the arrow turns to the accent under a mouse. */
-.tile-arrow {
-    transition:
-        transform 260ms var(--ease-out),
-        background-color 200ms ease,
-        color 200ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .card:hover .tile-arrow {
-        transform: rotate(45deg);
-        background: var(--accent);
-        color: var(--accent-ink);
-    }
 }
 
 /* The typeset category index: the row under the mouse steps forward, the others quiet down. */
@@ -616,16 +600,6 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ribbon-track {
-        animation: none;
-    }
-
-    .ribbon {
-        /* Still: the first names stay readable instead of sliding away. */
-        mask-image: linear-gradient(90deg, #000 80%, transparent);
-    }
-
-    .arrow-nudge,
     .index-name {
         transform: none !important;
     }

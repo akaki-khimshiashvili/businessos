@@ -65,8 +65,12 @@ class InsightsController extends Controller
                 'days' => $days,
                 'choose' => is_array($pending) && $pending['shop'] === $shop?->id ? $pending['accounts'] : null,
                 'advice' => $advice !== null ? [
+                    'summary' => $advice->summary,
+                    'locale' => $advice->locale,
                     'items' => collect($advice->items)->map(fn (array $item): array => [
                         ...$item,
+                        'steps' => $item['steps'] ?? [],
+                        'impact' => $item['impact'] ?? null,
                         'productUrl' => ($item['productId'] ?? null) !== null ? route('products.edit', $item['productId']) : null,
                     ])->all(),
                     'source' => $advice->source,

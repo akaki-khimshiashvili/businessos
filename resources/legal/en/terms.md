@@ -4,67 +4,38 @@ These terms are the agreement between **{{operator_name}}** (identification code
 
 ## 1. The service
 
-{{app_name}} is an online tool for small shops: orders, products and stock, customers, finances, a team, chats from Instagram and Facebook, and an optional AI assistant that answers buyers. We may improve and change features. We will not remove a core feature you pay for without telling you in advance.
+{{app_name}} is an online tool for small shops: orders, products, stock, customers, finances, team, chats from Instagram, Facebook and WhatsApp, posts, ad statistics, and an optional AI assistant. We may improve features, but will not remove a core feature you pay for without notice.
 
-## 2. Your account
+## 2. Your account and responsibilities
 
-- You must be 18 or over and act for a real business. The information you give must be true and kept up to date.
-- Keep your password and login codes to yourself. You are responsible for what happens in your account and for the staff you invite and the access you give them.
-- Tell us at once at {{contact_email}} if you think someone else has accessed your account.
+- You must be 18 or over, act for a real business, and keep your details true and your login private. You are responsible for your account and the staff you invite.
+- You are responsible for what you sell and promise, for following Georgian consumer protection law and Meta's terms, and for telling your buyers how you use their data.
+- You must not use {{app_name}} for spam, deception, harassment, illegal goods, attacking the service, or reselling it.
 
-## 3. Your responsibilities as a shop
+## 3. The AI assistant
 
-You are responsible for your business and your data in {{app_name}}, including that:
+It is optional and answers from your products and settings. It can make mistakes, so **a person on your team confirms every order**, and you remain responsible for what is promised to buyers. Each plan includes a monthly number of AI chats with fair-use limits shown in the app; past a limit, chats go to your team. AI advice is a suggestion, not a guarantee of results.
 
-- what you sell, and how you describe and deliver it, is lawful and follows Georgian consumer protection law;
-- you tell your buyers how you use their data (for example with a short note in your profile or a link to your own privacy notice), and you only enter data you are allowed to use;
-- your use of Instagram and Facebook follows Meta's terms and policies;
-- you answer your buyers' requests about their personal data (we help you, see the Data Processing Agreement).
+## 4. Plans and payment
 
-You must not use {{app_name}} to send spam, to deceive or harass anyone, to sell illegal goods, to break into or overload the service, or to copy or resell it.
+- Prices are in Georgian lari, shown on the Plans page, paid in advance monthly or yearly.
+- Included AI chats reset each month; extra AI chats you buy do not expire.
+- You can change or cancel at any time. Upgrades start at once; cancellations and downgrades at the end of the paid period.
+- **Refunds:** a full refund if you ask within **1 hour** of paying; later only where the law requires or if we end the service without a reason from your side.
+- Unpaid after 14 days, a shop may be moved to the basic plan or paused. Price changes are announced **30 days** in advance.
 
-## 4. The AI assistant
+## 5. Your data
 
-The AI assistant is optional; you turn it on and off. It answers from your product list and settings and introduces itself to buyers as an automatic assistant. It can make mistakes: **a person on your team confirms every order**, and you remain responsible for what is promised to your buyers. Returns, complaints and anything the assistant is unsure about go to your team.
+Your shop's data belongs to you. We process it only to provide the service, as the [Data Processing Agreement](/dpa) describes. You can export or delete it at any time. We never sell it or use it for advertising.
 
-To keep the service fair and its costs predictable, the assistant has limits: each plan includes a number of **AI chats per calendar month** (a chat counts once, from a buyer's first message until you mark it finished), one chat gets at most a set number of AI replies, and one buyer gets at most a set number of AI replies a day. Past a limit, the chat goes to your team. The current numbers are shown in the app.
+## 6. Availability, suspension and ending
 
-## 5. Plans and payment
+We take reasonable care and keep backups, but cannot promise uninterrupted service, especially for features that depend on Meta or our AI provider. You can leave at any time. We may suspend accounts that seriously break these terms or stay unpaid, warning you first except in urgent cases. If we close the service, we give **60 days'** notice and refund unused paid time.
 
-- Prices are shown in Georgian lari on the Plans page and include all fees we charge. You pay monthly or for a year at once, in advance.
-- **AI chats included in a plan** are for that calendar month and do not carry over.
-- **Extra AI chats** you buy **do not expire**: they are used only after the month's included chats run out, and stay on your account until used.
-- Sale prices are shown with the regular price they replace and the date they end, if any.
-- You can change or cancel your plan at any time. Upgrades take effect at once. Cancellations and downgrades take effect at the end of the period you have paid for. Paid periods and extra chats you have bought are not refunded, except within one hour of paying: if you write to us within that hour, we return the full amount of that payment. Later refunds are made only when the law says so or we end the service without a reason from your side (see section 8).
-- If a payment fails, we will tell you. If it is still unpaid after 14 days, we may move the shop to the most basic plan or pause it until it is paid.
-- We will tell you at least 30 days before a price change for your plan takes effect.
+## 7. Liability
 
-## 6. Your data
+We are not liable for indirect losses such as lost profit or sales, or for content you and your buyers enter. Our total liability is limited to what you paid in the **3 months** before the claim, except where the law does not allow a limit (for example intent or gross negligence).
 
-Your shop's data belongs to you. We process it only to provide the service, as described in the [Data Processing Agreement](/dpa). You can export all of it at any time and delete your shop or account in the app. We do not sell your data or use it for advertising.
+## 8. Changes, law and contact
 
-## 7. Availability
-
-We work to keep {{app_name}} available and your data safe, and we keep backups. We cannot promise the service will never be interrupted, for example during maintenance or because of problems at Meta, our AI provider or our hosting provider. Features that depend on Meta (Instagram and Facebook chats) depend on Meta's rules and availability.
-
-## 8. Suspension and ending
-
-You can stop using {{app_name}} and delete your shop at any time. We may suspend or close an account that seriously or repeatedly breaks these terms, puts others at risk, or is unpaid as described in section 5. Except in urgent cases, we tell you first and give you time to fix the problem and export your data. If we close the service for everyone, we tell you at least 60 days in advance and refund any paid time you could not use.
-
-## 9. Liability
-
-We provide the service with reasonable care and skill. We are not liable for indirect losses such as lost profits or lost sales, or for the content of messages, orders and products you and your buyers enter. Our total liability for a claim is limited to what you paid us in the 3 months before it. Nothing in these terms limits liability that the law does not allow to be limited, for example for intent or gross negligence.
-
-## 10. Changes to these terms
-
-If we change these terms in a way that matters, we tell you by email or in the app at least 30 days before the change takes effect. If you do not agree, you can cancel before then.
-
-## 11. Law and disputes
-
-These terms are governed by the law of Georgia. We will first try to solve any dispute with you directly at {{contact_email}}. If we cannot, the courts of Tbilisi have jurisdiction.
-
-## 12. Contact
-
-{{operator_name}}, {{operator_address}}, {{contact_email}}.
-
-Version {{version}}.
+We announce important changes to these terms **30 days** in advance; if you disagree, you can cancel before then. Georgian law applies, and disputes we cannot settle together go to the courts of Tbilisi. Contact: **{{contact_email}}**. Version {{version}}.

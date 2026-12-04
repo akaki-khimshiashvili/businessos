@@ -145,6 +145,62 @@ class ProductCategories
     }
 
     /**
+     * Each category's name in English, as the owner wrote it or a translation filled in (the website's English
+     * version). The suggested categories know theirs already.
+     *
+     * @param  list<string>  $names
+     * @return array<string, string|null> name => English name (null: none yet)
+     */
+    public function englishNames(Shop $shop, array $names): array
+    {
+        $own = $this->ownEnglishNames($shop);
+        $suggested = [];
+
+        // Suggested categories are stored in the language they were picked in (Georgian, mostly).
+        foreach ($this->suggestions($shop->type()) as $key) {
+            foreach (array_unique(['ka', (string) config('app.locale')]) as $locale) {
+                $suggested[mb_strtolower(__($key, [], $locale))] = $key;
+            }
+        }
+
+        return collect($names)->mapWithKeys(fn (string $name): array => [
+            $name => $own[$name] ?? $suggested[mb_strtolower($name)] ?? (preg_match('/^[\x20-\x7E]+$/', $name) === 1 ? $name : null),
+        ])->all();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function ownEnglishNames(Shop $shop): array
+    {
+        $names = $shop->settings['category_names_en'] ?? [];
+
+        return is_array($names) ? array_filter($names, fn (mixed $value, mixed $key): bool => is_string($key) && is_string($value) && $value !== '', ARRAY_FILTER_USE_BOTH) : [];
+    }
+
+    /**
+     * Sets (or clears, with null) the English names of categories.
+     *
+     * @param  array<string, string|null>  $names  name => English name
+     */
+    public function saveEnglishNames(Shop $shop, array $names): void
+    {
+        $own = $this->ownEnglishNames($shop);
+
+        foreach ($names as $name => $english) {
+            $english = $english !== null ? trim(preg_replace('/\s+/u', ' ', $english) ?? '') : '';
+
+            if ($english === '') {
+                unset($own[$name]);
+            } else {
+                $own[$name] = mb_substr($english, 0, 60);
+            }
+        }
+
+        $shop->update(['settings' => [...($shop->settings ?? []), 'category_names_en' => $own]]);
+    }
+
+    /**
      * Gives every product without a category one guessed from its name (the owner asks for it on the Categories page).
      * Returns how many found a category; products nothing fits stay as they are.
      */
@@ -177,6 +233,13 @@ class ProductCategories
 
         $order = array_map(fn (string $name): string => $name === $from ? $to : $name, $this->ownOrder($shop));
         $this->saveOrder($shop, $order);
+
+        // The English name goes with it, unless the category it joins has one already.
+        $english = $this->ownEnglishNames($shop);
+
+        if (isset($english[$from])) {
+            $this->saveEnglishNames($shop, [$from => null, ...(isset($english[$to]) ? [] : [$to => $english[$from]])]);
+        }
     }
 
     /**
@@ -186,6 +249,7 @@ class ProductCategories
     {
         Product::query()->where('category', $name)->update(['category' => null]);
         $this->saveOrder($shop, array_values(array_diff($this->ownOrder($shop), [$name])));
+        $this->saveEnglishNames($shop, [$name => null]);
     }
 
     /**

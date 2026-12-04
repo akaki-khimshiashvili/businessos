@@ -9,6 +9,7 @@ import {
     type ReactNode,
 } from "react";
 import { PageHeader } from "@/Components/PageHeader";
+import { EnglishNameField } from "@/Components/products/EnglishNameField";
 import { PostThisProduct, WaitingBuyers, type WaitingBuyer } from "@/Components/products/ProductExtras";
 import { Button } from "@/Components/ui/Button";
 import { Stepper } from "@/Components/ui/Stepper";
@@ -22,6 +23,7 @@ import { useCatalog } from "@/lib/catalog";
 interface EditableProduct {
     id: number;
     name: string;
+    nameEn: string | null;
     category: string | null;
     sku: string | null;
     sellPrice: string;
@@ -39,6 +41,8 @@ interface Props {
     /** One-tap categories: the shop's own first, then suggestions for its kind of shop. */
     categories?: string[];
     canDelete?: boolean;
+    /** Whether AI can translate names into English. */
+    canTranslate?: boolean;
     /** Buyers who asked for a sold-out size of it (existing products only). */
     waiting?: WaitingBuyer[];
 }
@@ -53,6 +57,7 @@ interface VariantRow {
 
 type FormData = {
     name: string;
+    name_en: string;
     category: string;
     sku: string;
     sell_price: string;
@@ -73,6 +78,7 @@ export default function ProductEdit({
     showCost,
     categories = [],
     canDelete = false,
+    canTranslate = false,
     waiting = [],
 }: Props) {
     const t = useT();
@@ -83,6 +89,7 @@ export default function ProductEdit({
 
     const form = useForm<FormData>({
         name: product?.name ?? "",
+        name_en: product?.nameEn ?? "",
         category: product?.category ?? "",
         sku: product?.sku ?? "",
         sell_price: product?.sellPrice ?? "",
@@ -341,6 +348,17 @@ export default function ProductEdit({
                                     error={errors.name}
                                     placeholder={t("e.g. Summer dress")}
                                     autoFocus={isNew}
+                                />
+                                <EnglishNameField
+                                    source={form.data.name}
+                                    value={form.data.name_en}
+                                    onChange={(value) =>
+                                        form.setData("name_en", value)
+                                    }
+                                    error={errors.name_en}
+                                    canTranslate={canTranslate}
+                                    maxLength={160}
+                                    placeholder="e.g. Summer dress"
                                 />
                             </div>
                         </div>

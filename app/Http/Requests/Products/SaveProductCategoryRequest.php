@@ -35,6 +35,7 @@ class SaveProductCategoryRequest extends FormRequest
         return [
             'original' => ['nullable', 'string', 'max:60'],
             'name' => ['required', 'string', 'max:60'],
+            'name_en' => ['nullable', 'string', 'max:60'],
             'product_ids' => ['array', 'max:5000'],
             'product_ids.*' => ['integer', Rule::exists('products', 'id')->where('shop_id', app(CurrentShop::class)->id())],
         ];

@@ -1,10 +1,9 @@
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { applyFilters, EMPTY_FILTERS } from './filters';
 import { money, useT } from './i18n';
-import { EASE, finePointer, gsap, parallax, pointerDrift, prefersReducedMotion, revealOnScroll, useMotion } from './motion';
+import { EASE, finePointer, gsap, parallax, prefersReducedMotion, useMotion } from './motion';
 import { Link, type Nav, type Router } from './router';
-import { useTemplate, type HeroStyle } from './themes';
+import { useTemplate, type CtaStyle, type HeroStyle } from './themes';
 import type { Catalog, Product } from './types';
 import { Price, ProductGrid, ProductPhoto } from './ui';
 
@@ -25,7 +24,8 @@ let introPlayedFor: string | null = null;
 
 /**
  * The home page. Its imagery is the shop's own product photos, staged differently for each kind of shop (the template
- * decides the hero, the category style and the ribbon); everything links through to the products it shows.
+ * decides the hero and the category style); everything links through to the products it shows. Motion is one entrance
+ * for the hero and a slow parallax on its photos; everything below the hero is simply there.
  */
 export function Home({ catalog, router }: { catalog: Catalog; router: Router }) {
     const t = useT();
@@ -46,11 +46,10 @@ export function Home({ catalog, router }: { catalog: Catalog; router: Router }) 
         };
     }, [products]);
 
-    const photos = useMemo(() => withPhotos(products), [products]);
     const plan = HERO_PHOTOS[template.hero];
-    const hero: HeroStyle = plan && photos.length < plan.needs ? plan.fallback : template.hero;
-    const heroPhotos = photos.slice(0, plan?.uses ?? 0);
-    const used = new Set(heroPhotos.map((product) => product.id));
+    const heroPhotos = useMemo(() => heroPicks(catalog, withPhotos(products), plan?.uses ?? 0), [catalog, products, plan]);
+    const hero: HeroStyle = plan && heroPhotos.length < plan.needs ? plan.fallback : template.hero;
+    const used = new Set(heroPhotos.flatMap((pick) => (pick.product ? [pick.product.id] : [])));
     const justIn = sections.newest.find((product) => product.image && product.available && !used.has(product.id)) ?? null;
     const small = products.length <= SMALL_CATALOG;
 
@@ -63,15 +62,8 @@ export function Home({ catalog, router }: { catalog: Catalog; router: Router }) 
             }
 
             parallax(element);
-            const stopDrift = pointerDrift(element.querySelector('[data-hero]') ?? element);
-            const stopReveal = revealOnScroll(element);
-
-            return () => {
-                stopDrift();
-                stopReveal();
-            };
         },
-        [hero, template.categories, template.ribbon, small, router.key],
+        [hero, template.categories, small, router.key],
     );
 
     const heroProps = { catalog, nav, photos: heroPhotos, saleCount: sections.sale.length };
@@ -92,14 +84,12 @@ export function Home({ catalog, router }: { catalog: Catalog; router: Router }) 
                 <TypeHero {...heroProps} style={hero} />
             )}
 
-            {template.ribbon && catalog.categories.length >= 2 && <Ribbon items={catalog.categories.map((category) => category.name)} />}
-
             {catalog.categories.length >= 2 && (template.categories === 'index' ? <CategoryIndex catalog={catalog} nav={nav} /> : <CategoryTiles catalog={catalog} nav={nav} />)}
 
             {small ? (
                 <Section>
                     <Heading title={t('All products')} nav={nav} to="shop" linkLabel={t('Sort and filter')} />
-                    <div data-reveal-items="ul">
+                    <div>
                         <ProductGrid products={sections.all} nav={nav} historyKey={router.key} list="home-all" />
                     </div>
                 </Section>
@@ -107,8 +97,8 @@ export function Home({ catalog, router }: { catalog: Catalog; router: Router }) 
                 <>
                     {sections.sale.length > 0 && (
                         <Section>
-                            <Heading eyebrow={t('Sale')} title={t('On sale')} nav={nav} to="shop?sale=1" linkLabel={t('See all :count', { count: sections.sale.length })} />
-                            <div data-reveal-items="ul">
+                            <Heading title={t('On sale')} nav={nav} to="shop?sale=1" linkLabel={t('See all :count', { count: sections.sale.length })} />
+                            <div>
                                 <ProductGrid products={sections.sale} nav={nav} historyKey={router.key} list="home-sale" limit={perRow} />
                             </div>
                         </Section>
@@ -116,7 +106,7 @@ export function Home({ catalog, router }: { catalog: Catalog; router: Router }) 
                     {sections.popular.length > 0 && (
                         <Section>
                             <Heading title={t('Bestsellers')} nav={nav} to="shop" linkLabel={t('See all')} />
-                            <div data-reveal-items="ul">
+                            <div>
                                 <ProductGrid products={sections.popular} nav={nav} historyKey={router.key} list="home-popular" limit={perRow * 2} />
                             </div>
                         </Section>
@@ -124,14 +114,13 @@ export function Home({ catalog, router }: { catalog: Catalog; router: Router }) 
                     {justIn && <JustIn product={justIn} nav={nav} />}
                     <Section>
                         <Heading title={t('New in')} nav={nav} to="shop?sort=new" linkLabel={t('See all')} />
-                        <div data-reveal-items="ul">
+                        <div>
                             <ProductGrid products={sections.newest} nav={nav} historyKey={router.key} list="home-new" limit={perRow * 2} />
                         </div>
                     </Section>
-                    <div className="mx-auto flex max-w-7xl justify-center px-4 pt-16 sm:px-6 lg:px-8" data-reveal>
+                    <div className="mx-auto flex max-w-7xl justify-center px-4 pt-16 sm:px-6 lg:px-8" >
                         <Link nav={nav} to="shop" className="press focus-ring rounded-button flex h-14 max-w-full items-center gap-2 bg-accent px-7 text-[0.95rem] font-semibold text-accent-ink">
                             <span className="truncate">{t('See all :count products', { count: products.length })}</span>
-                            <ArrowRight className="size-4 shrink-0" />
                         </Link>
                     </div>
                 </>
@@ -168,6 +157,40 @@ function withPhotos(products: Product[]): Product[] {
         .sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER) || b.addedAt.localeCompare(a.addedAt));
 }
 
+/** One photo of the hero: the picture it shows, and the product it leads to (null: the owner's own photo, leading to all products). */
+type HeroPick = { key: string; photo: Product; product: Product | null };
+
+/**
+ * The hero's photos: the ones the owner chose and framed first (in their order), then product photos for any places
+ * left, so a hero never stands half empty.
+ */
+function heroPicks(catalog: Catalog, photos: Product[], uses: number): HeroPick[] {
+    if (uses === 0) {
+        return [];
+    }
+
+    const byId = new Map(catalog.products.map((product) => [product.id, product]));
+    const chosen = (catalog.heroPhotos ?? []).map((hero): HeroPick => {
+        const product = hero.product !== null ? (byId.get(hero.product) ?? null) : null;
+
+        return { key: hero.id, photo: { ...(product ?? blankPhoto(catalog.shop.name)), image: hero.image, srcset: hero.srcset }, product };
+    });
+    const taken = new Set(chosen.flatMap((pick) => (pick.product ? [pick.product.id] : [])));
+    const rest = photos.filter((product) => !taken.has(product.id)).map((product): HeroPick => ({ key: String(product.id), photo: product, product }));
+
+    return [...chosen, ...rest].slice(0, uses);
+}
+
+/** What a photo of the owner's own needs to be drawn like a product photo (its name is the shop's, for screen readers). */
+function blankPhoto(name: string): Product {
+    return { id: 0, slug: '', name, category: null, price: 0, regularPrice: null, sale: null, image: null, srcset: null, sizes: [], colors: [], variants: [], available: true, fewLeft: false, addedAt: '', rank: null };
+}
+
+/** Where a hero photo leads. */
+function pickLink(pick: HeroPick): string {
+    return pick.product ? `p/${pick.product.slug}` : 'shop';
+}
+
 /**
  * A title whose words rise one after another. Screen readers read the plain text; the split copy is decoration.
  */
@@ -198,20 +221,40 @@ function titleSize(name: string, sizes: [string, string, string]): string {
     return longest > 11 || name.length > 24 ? sizes[2] : longest > 7 || name.length > 14 ? sizes[1] : sizes[0];
 }
 
-function Eyebrow({ children, className = '' }: { children: ReactNode; className?: string }) {
-    return <p className={`flex items-center gap-3 text-xs font-semibold tracking-[0.14em] text-muted uppercase ${className}`}>{children}</p>;
+/** Where each choice of the main button leads (Look → ctaTarget). */
+const CTA_TARGETS = { shop: 'shop', new: 'shop?sort=new', sale: 'shop?sale=1' } as const;
+
+/** The main button in the owner's style (Look → ctaStyle): filled, outlined, or an underlined link. */
+export function ctaClasses(style: CtaStyle = 'solid', inverted = false): string {
+    const base = 'press focus-ring flex h-12 w-fit items-center text-[0.95rem] font-semibold transition-colors duration-150';
+
+    if (style === 'underline') {
+        return `${base} underline decoration-2 underline-offset-[6px] ${inverted ? 'text-accent-ink decoration-accent-ink/50 hover:decoration-accent-ink' : 'text-ink decoration-accent hover:decoration-ink'}`;
+    }
+
+    if (style === 'outline') {
+        return `${base} rounded-button border-2 px-6 ${inverted ? 'border-accent-ink text-accent-ink hover:bg-accent-ink hover:text-accent' : 'border-accent text-ink hover:bg-accent hover:text-accent-ink'}`;
+    }
+
+    return `${base} rounded-button px-6 ${inverted ? 'bg-accent-ink text-accent' : 'bg-accent text-accent-ink'}`;
 }
 
+/**
+ * The hero's buttons: the main one with the owner's words, style and destination, and "On sale" beside it while
+ * something is on sale (unless the owner turned it off, or the main one already leads there).
+ */
 function Actions({ nav, saleCount, inverted = false, className = '' }: { nav: Nav; saleCount: number; inverted?: boolean; className?: string }) {
     const t = useT();
+    const { ctaLabel, ctaStyle, ctaTarget = 'shop', ctaSecond = 'sale' } = useTemplate();
+    const target = ctaTarget === 'sale' && saleCount === 0 ? 'shop' : ctaTarget;
+    const showSale = ctaSecond === 'sale' && saleCount > 0 && target !== 'sale';
 
     return (
-        <div className={`flex flex-wrap gap-3 ${className}`} data-hero-fade>
-            <Link nav={nav} to="shop" className={`press focus-ring rounded-button group flex h-12 items-center gap-2 px-6 text-[0.95rem] font-semibold ${inverted ? 'bg-accent-ink text-accent' : 'bg-accent text-accent-ink'}`}>
-                {t('Shop now')}
-                <ArrowRight className="arrow-nudge size-4" aria-hidden="true" />
+        <div className={`flex flex-wrap items-center gap-3 ${className}`} data-hero-fade>
+            <Link nav={nav} to={CTA_TARGETS[target]} className={ctaClasses(ctaStyle, inverted)}>
+                <span className="wrap-any">{ctaLabel || t('Shop now')}</span>
             </Link>
-            {saleCount > 0 && (
+            {showSale && (
                 <Link
                     nav={nav}
                     to="shop?sale=1"
@@ -224,28 +267,25 @@ function Actions({ nav, saleCount, inverted = false, className = '' }: { nav: Na
     );
 }
 
-/** A hero photo: links to its product, unveils on entry, drifts with scroll ([data-parallax]) and the mouse. */
-function HeroPhoto({ product, nav, className = '', sizes, eager = false, depth = 1, drift = 10, style }: { product: Product; nav: Nav; className?: string; sizes: string; eager?: boolean; depth?: number; drift?: number; style?: CSSProperties }) {
+/** A hero photo: links to its product, unveils on entry and drifts slowly with scroll ([data-parallax]). */
+function HeroPhoto({ pick, nav, className = '', sizes, eager = false, drift = 10, style }: { pick: HeroPick; nav: Nav; className?: string; sizes: string; eager?: boolean; drift?: number; style?: CSSProperties }) {
     return (
-        <div className={className} data-drift={depth}>
-            <Link nav={nav} to={`p/${product.slug}`} className="card focus-ring absolute inset-0 block overflow-hidden bg-tint" style={{ borderRadius: 'var(--radius)', ...style }} data-hero-media>
+        <div className={className}>
+            <Link nav={nav} to={pickLink(pick)} className="card focus-ring absolute inset-0 block overflow-hidden bg-tint" style={{ borderRadius: 'var(--radius)', ...style }} data-hero-media>
                 <span className="absolute inset-x-0 -inset-y-[8%] block" data-parallax={drift}>
-                    <ProductPhoto product={product} sizes={sizes} eager={eager} />
+                    <ProductPhoto product={pick.photo} sizes={sizes} eager={eager} />
                 </span>
             </Link>
         </div>
     );
 }
 
+/** The pictured product, quietly: its name and price, so the photo is never a mystery. */
 function Caption({ product, className = '' }: { product: Product; className?: string }) {
-    const t = useT();
-
     return (
-        <p className={`flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted ${className}`} data-hero-fade>
-            <span className="shrink-0 tracking-[0.14em] uppercase">{t('Pictured')}</span>
-            <span className="h-px w-6 shrink-0 translate-y-[-0.2em] bg-line" aria-hidden="true" />
-            <span className="text-pretty text-ink">{product.name}</span>
-            <span className="shrink-0 tabular-nums">{money(product.price)}</span>
+        <p className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm ${className}`} data-hero-fade>
+            <span className="text-pretty">{product.name}</span>
+            <span className="shrink-0 text-muted tabular-nums">{money(product.price)}</span>
         </p>
     );
 }
@@ -254,41 +294,31 @@ function Section({ children }: { children: ReactNode }) {
     return <section className="mx-auto max-w-7xl px-4 pt-20 sm:px-6 sm:pt-28 lg:px-8">{children}</section>;
 }
 
-function Heading({ eyebrow, title, nav, to, linkLabel }: { eyebrow?: string; title: string; nav: Nav; to?: string; linkLabel?: string }) {
+function Heading({ title, nav, to, linkLabel }: { title: string; nav: Nav; to?: string; linkLabel?: string }) {
     return (
         <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-line pb-5">
-            <div className="flex max-w-full flex-col gap-2">
-                {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-                <h2 className="display text-[clamp(1.75rem,min(4.5vw,8.5svh),3.25rem)] leading-[1.02] [overflow-wrap:break-word]" data-reveal data-split>
-                    <SplitWords text={title} />
-                </h2>
-            </div>
+            <h2 className="display min-w-0 text-[clamp(1.75rem,min(4.5vw,8.5svh),3.25rem)] leading-[1.02] [overflow-wrap:break-word]">{title}</h2>
             {to !== undefined && linkLabel && (
-                <Link nav={nav} to={to} className="press focus-ring rounded-button group flex shrink-0 items-center gap-1.5 py-1 text-sm font-semibold">
+                <Link nav={nav} to={to} className="press focus-ring rounded-button group shrink-0 py-1 text-sm font-semibold">
                     <span className="link-line">{linkLabel}</span>
-                    <ArrowUpRight className="arrow-nudge size-4" aria-hidden="true" />
                 </Link>
             )}
         </div>
     );
 }
 
-type HeroProps = { catalog: Catalog; nav: Nav; photos: Product[]; saleCount: number };
+type HeroProps = { catalog: Catalog; nav: Nav; photos: HeroPick[]; saleCount: number };
 
 /* Heroes -------------------------------------------------------------------------------------------------------- */
 
 /** Fashion, home: the name set large beside two overlapping tall photos, like a magazine opener. */
 function EditorialHero({ catalog, nav, photos, saleCount }: HeroProps) {
-    const t = useT();
     const { shop } = catalog;
     const [main, second] = photos;
 
     return (
         <section data-hero className="mx-auto grid max-w-7xl gap-12 px-4 pt-10 sm:px-6 sm:pt-14 md:grid-cols-12 md:items-center md:gap-8 lg:px-8 lg:pt-16">
             <div className="flex min-w-0 flex-col justify-end gap-7 md:col-span-6 lg:pb-20">
-                <Eyebrow>
-                    <span data-hero-fade>{t(':count items', { count: catalog.products.length })}</span>
-                </Eyebrow>
                 <h1 className={`display leading-[0.92] ${titleSize(shop.name, ['text-[clamp(3.25rem,min(10vw,19.0svh),8.5rem)]', 'text-[clamp(2.75rem,min(8vw,15.2svh),6.5rem)]', 'text-[clamp(2.25rem,min(6vw,11.4svh),4.75rem)]'])}`}>
                     <SplitWords text={shop.name} />
                 </h1>
@@ -301,20 +331,19 @@ function EditorialHero({ catalog, nav, photos, saleCount }: HeroProps) {
             </div>
             <div className="min-w-0 md:col-span-6 md:col-start-7">
                 <div className="relative">
-                    <HeroPhoto product={main} nav={nav} eager className="relative ml-auto aspect-[3/4] w-[80%] sm:w-[72%]" sizes="(min-width: 768px) 36vw, 75vw" depth={1} drift={12} />
+                    <HeroPhoto pick={main} nav={nav} eager className="relative ml-auto aspect-[3/4] w-[80%] sm:w-[72%]" sizes="(min-width: 768px) 36vw, 75vw" drift={12} />
                     {second && (
                         <HeroPhoto
-                            product={second}
+                            pick={second}
                             nav={nav}
                             eager
                             className="absolute bottom-[8%] left-0 aspect-[4/5] w-[44%] sm:w-[40%] [&>a]:ring-[10px] [&>a]:ring-bg"
                             sizes="(min-width: 768px) 20vw, 42vw"
-                            depth={2.4}
                             drift={22}
                         />
                     )}
                 </div>
-                <Caption product={main} className="mt-4 ml-auto w-[80%] sm:w-[72%]" />
+                {main.product && <Caption product={main.product} className="mt-4 ml-auto w-[80%] sm:w-[72%]" />}
             </div>
         </section>
     );
@@ -322,7 +351,6 @@ function EditorialHero({ catalog, nav, photos, saleCount }: HeroProps) {
 
 /** Shoes, sport: a huge name across the screen, a strip of staggered photos under it. */
 function KineticHero({ catalog, nav, photos, saleCount }: HeroProps) {
-    const t = useT();
     const { shop } = catalog;
 
     return (
@@ -332,29 +360,22 @@ function KineticHero({ catalog, nav, photos, saleCount }: HeroProps) {
             </h1>
             <div className="mt-10 grid gap-10 lg:mt-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)] lg:items-start lg:gap-12">
                 <div className="flex min-w-0 flex-col gap-6 lg:pb-14">
-                    <span className="h-1.5 w-16 rounded-full bg-accent" data-hero-fade aria-hidden="true" />
                     {shop.tagline && (
                         <p className="max-w-sm text-lg text-pretty sm:text-xl" data-hero-fade>
                             {shop.tagline}
                         </p>
                     )}
                     <Actions nav={nav} saleCount={saleCount} />
-                    <Eyebrow>
-                        <span data-hero-fade>
-                            {t(':count items', { count: catalog.products.length })} · {t(':count categories', { count: catalog.categories.length })}
-                        </span>
-                    </Eyebrow>
                 </div>
                 <div className={`grid gap-3 sm:gap-4 ${photos.length >= 3 ? 'grid-cols-3' : photos.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                    {photos.map((product, index) => (
+                    {photos.map((pick, index) => (
                         <HeroPhoto
-                            key={product.id}
-                            product={product}
+                            key={pick.key}
+                            pick={pick}
                             nav={nav}
                             eager
                             className={`relative aspect-[3/4] ${index === 0 ? 'lg:translate-y-8' : ''} ${index === 2 ? 'lg:translate-y-16' : ''}`}
                             sizes={photos.length >= 3 ? '(min-width: 1024px) 20vw, 32vw' : '(min-width: 1024px) 40vw, 90vw'}
-                            depth={1 + index * 0.8}
                             drift={10 + index * 6}
                         />
                     ))}
@@ -366,7 +387,6 @@ function KineticHero({ catalog, nav, photos, saleCount }: HeroProps) {
 
 /** Cosmetics, jewelry: a quiet centred name and one framed photo between two smaller ones. */
 function SpotlightHero({ catalog, nav, photos, saleCount }: HeroProps) {
-    const t = useT();
     const template = useTemplate();
     const { shop } = catalog;
     const [main, left, right] = photos;
@@ -378,11 +398,6 @@ function SpotlightHero({ catalog, nav, photos, saleCount }: HeroProps) {
     return (
         <section data-hero className="mx-auto max-w-7xl overflow-x-clip px-4 pt-14 text-center sm:px-6 sm:pt-20 lg:px-8">
             <div className="mx-auto flex max-w-4xl flex-col items-center gap-6">
-                <Eyebrow>
-                    <span className="h-px w-8 bg-accent" aria-hidden="true" />
-                    <span data-hero-fade>{t(':count items', { count: catalog.products.length })}</span>
-                    <span className="h-px w-8 bg-accent" aria-hidden="true" />
-                </Eyebrow>
                 <h1 className={`display max-w-full ${titleSize(shop.name, ['text-[clamp(3rem,min(9vw,17.1svh),7.5rem)]', 'text-[clamp(2.5rem,min(7vw,13.3svh),5.75rem)]', 'text-[clamp(2.1rem,min(5.5vw,10.4svh),4.25rem)]'])}`}>
                     <SplitWords text={shop.name} />
                 </h1>
@@ -394,11 +409,11 @@ function SpotlightHero({ catalog, nav, photos, saleCount }: HeroProps) {
                 <Actions nav={nav} saleCount={saleCount} className="justify-center" />
             </div>
             <div className={`mx-auto mt-14 grid max-w-5xl items-end gap-3 sm:mt-16 sm:gap-8 ${sides ? 'grid-cols-[1fr_1.55fr_1fr]' : 'max-w-md grid-cols-1'}`}>
-                {left && right && <HeroPhoto product={left} nav={nav} className="relative mb-[18%] aspect-[3/4]" sizes="(min-width: 1024px) 22vw, 28vw" depth={2.2} drift={20} />}
-                <HeroPhoto product={main} nav={nav} eager className="relative aspect-[4/5]" style={frame} sizes="(min-width: 1024px) 34vw, 44vw" depth={1} drift={10} />
-                {left && right && <HeroPhoto product={right} nav={nav} className="relative mb-[30%] aspect-[3/4]" sizes="(min-width: 1024px) 22vw, 28vw" depth={2.2} drift={26} />}
+                {left && right && <HeroPhoto pick={left} nav={nav} className="relative mb-[18%] aspect-[3/4]" sizes="(min-width: 1024px) 22vw, 28vw" drift={20} />}
+                <HeroPhoto pick={main} nav={nav} eager className="relative aspect-[4/5]" style={frame} sizes="(min-width: 1024px) 34vw, 44vw" drift={10} />
+                {left && right && <HeroPhoto pick={right} nav={nav} className="relative mb-[30%] aspect-[3/4]" sizes="(min-width: 1024px) 22vw, 28vw" drift={26} />}
             </div>
-            <Caption product={main} className="mx-auto mt-6 max-w-md justify-center" />
+            {main.product && <Caption product={main.product} className="mx-auto mt-6 max-w-md justify-center" />}
         </section>
     );
 }
@@ -408,24 +423,25 @@ function MosaicHero({ catalog, nav, photos, saleCount }: HeroProps) {
     const { shop } = catalog;
     const [tall, top, bottom] = photos;
 
-    const tile = (product: Product, className: string, sizes: string, depth: number) => (
+    const tile = (pick: HeroPick, className: string, sizes: string) => (
         <div className={`relative min-h-0 ${className}`}>
-            <HeroPhoto product={product} nav={nav} eager className="absolute inset-0" sizes={sizes} depth={depth} drift={8} />
-            <span className="pointer-events-none absolute bottom-3 left-3 right-3 flex" data-hero-fade>
-                <span className="rounded-button flex max-w-full flex-wrap items-baseline gap-x-2 bg-surface/92 px-3 py-1.5 text-xs font-medium text-ink shadow-sm backdrop-blur">
-                    <span className="text-pretty">{product.name}</span>
-                    <span className="shrink-0 text-muted tabular-nums">{money(product.price)}</span>
+            <HeroPhoto pick={pick} nav={nav} eager className="absolute inset-0" sizes={sizes} drift={8} />
+            {pick.product && (
+                <span className="pointer-events-none absolute bottom-3 left-3 right-3 flex" data-hero-fade>
+                    <span className="rounded-button flex max-w-full flex-wrap items-baseline gap-x-2 bg-surface/92 px-3 py-1.5 text-xs font-medium text-ink shadow-sm backdrop-blur">
+                        <span className="text-pretty">{pick.product.name}</span>
+                        <span className="shrink-0 text-muted tabular-nums">{money(pick.product.price)}</span>
+                    </span>
                 </span>
-            </span>
+            )}
         </div>
     );
 
     return (
         <section data-hero className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:h-[min(80vh,46rem)] lg:grid-cols-4 lg:grid-rows-2">
-                <div className="rounded-theme col-span-2 flex min-w-0 flex-col justify-between gap-10 bg-tint p-6 sm:p-10 lg:row-span-2">
-                    <span className="h-1.5 w-14 rounded-full bg-accent" data-hero-fade aria-hidden="true" />
-                    <div className="flex flex-col gap-5">
+                <div className="rounded-theme col-span-2 flex min-w-0 flex-col gap-10 bg-tint p-6 sm:p-10 lg:row-span-2">
+                    <div className="mt-auto flex flex-col gap-5">
                         <h1 className={`display leading-[0.95] ${titleSize(shop.name, ['text-[clamp(3rem,min(8vw,15.2svh),6.75rem)]', 'text-[clamp(2.5rem,min(6.5vw,12.3svh),5rem)]', 'text-[clamp(2.1rem,min(5vw,9.5svh),3.75rem)]'])}`}>
                             <SplitWords text={shop.name} />
                         </h1>
@@ -437,10 +453,10 @@ function MosaicHero({ catalog, nav, photos, saleCount }: HeroProps) {
                         <Actions nav={nav} saleCount={saleCount} className="mt-1" />
                     </div>
                 </div>
-                {tile(tall, 'aspect-[3/4] lg:row-span-2 lg:aspect-auto', '(min-width: 1024px) 24vw, 48vw', 1.2)}
+                {tile(tall, 'aspect-[3/4] lg:row-span-2 lg:aspect-auto', '(min-width: 1024px) 24vw, 48vw')}
                 <div className="grid min-h-0 gap-3 sm:gap-4 lg:row-span-2 lg:grid-rows-2">
-                    {tile(top, 'aspect-[4/5] lg:aspect-auto', '(min-width: 1024px) 24vw, 48vw', 2)}
-                    {tile(bottom, 'hidden lg:block', '24vw', 2.6)}
+                    {tile(top, 'aspect-[4/5] lg:aspect-auto', '(min-width: 1024px) 24vw, 48vw')}
+                    {tile(bottom, 'hidden lg:block', '24vw')}
                 </div>
             </div>
         </section>
@@ -466,10 +482,6 @@ function ShowcaseHero({ catalog, nav, photos, saleCount }: HeroProps) {
             <div className="rounded-theme grid overflow-hidden border border-line bg-surface md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                 <div className="flex min-w-0 flex-col justify-between gap-10 p-6 sm:p-8 lg:p-14">
                     <div className="flex flex-col gap-6">
-                        <Eyebrow>
-                            <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
-                            <span data-hero-fade>{t(':count items', { count: catalog.products.length })} · {t(':count categories', { count: catalog.categories.length })}</span>
-                        </Eyebrow>
                         <h1 className={`display leading-[0.95] ${titleSize(shop.name, ['text-[clamp(3rem,min(8vw,15.2svh),6.5rem)]', 'text-[clamp(2.5rem,min(6.5vw,12.3svh),5rem)]', 'text-[clamp(2.1rem,min(5vw,9.5svh),3.75rem)]'])}`}>
                             <SplitWords text={shop.name} />
                         </h1>
@@ -490,43 +502,43 @@ function ShowcaseHero({ catalog, nav, photos, saleCount }: HeroProps) {
                     </dl>
                 </div>
                 <div className="relative flex min-h-[22rem] flex-col bg-tint sm:min-h-[28rem] md:min-h-0" data-hero-media>
-                    <div className="relative flex-1" data-drift="1.2">
-                        {photos.map((product, index) => (
+                    <div className="relative flex-1">
+                        {photos.map((pick, index) => (
                             <Link
-                                key={product.id}
+                                key={pick.key}
                                 nav={nav}
-                                to={`p/${product.slug}`}
+                                to={pickLink(pick)}
                                 tabIndex={index === selected ? 0 : -1}
                                 aria-hidden={index !== selected}
                                 className="stage-photo card focus-ring absolute inset-0 overflow-hidden"
                                 data-on={index === selected || undefined}
                             >
-                                <ProductPhoto product={product} eager={index === 0} sizes="(min-width: 1024px) 50vw, 100vw" />
+                                <ProductPhoto product={pick.photo} eager={index === 0} sizes="(min-width: 1024px) 50vw, 100vw" />
                             </Link>
                         ))}
                         <span className="pointer-events-none absolute top-4 left-4 flex flex-wrap gap-2">
-                            {current.rank === 1 && <span className="badge bg-accent text-accent-ink">{t('Bestseller')}</span>}
+                            {current.product?.rank === 1 && <span className="badge bg-accent text-accent-ink">{t('Bestseller')}</span>}
                         </span>
                     </div>
                     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-t border-line bg-surface/80 p-4 backdrop-blur sm:p-5">
                         <div className="flex min-w-[9rem] flex-1 flex-col gap-1" aria-live="polite">
-                            <Link nav={nav} to={`p/${current.slug}`} className="focus-ring rounded font-semibold text-pretty hover:underline">
-                                {current.name}
+                            <Link nav={nav} to={pickLink(current)} className="focus-ring rounded font-semibold text-pretty hover:underline">
+                                {current.product?.name ?? t('All products')}
                             </Link>
-                            <Price product={current} />
+                            {current.product && <Price product={current.product} />}
                         </div>
                         {photos.length > 1 && (
                             <div className="flex shrink-0 gap-2" role="group" aria-label={t('Featured')}>
-                                {photos.map((product, index) => (
+                                {photos.map((pick, index) => (
                                     <button
-                                        key={product.id}
+                                        key={pick.key}
                                         type="button"
                                         onClick={() => setSelected(index)}
                                         aria-pressed={index === selected}
-                                        aria-label={t('Show :name', { name: product.name })}
+                                        aria-label={t('Show :name', { name: pick.photo.name })}
                                         className={`press focus-ring size-12 overflow-hidden rounded-[calc(var(--radius)*0.6)] bg-tint ring-2 ring-offset-2 ring-offset-surface sm:size-14 ${index === selected ? 'ring-accent' : 'ring-transparent opacity-70 hover:opacity-100'}`}
                                     >
-                                        <ProductPhoto product={product} sizes="56px" plain />
+                                        <ProductPhoto product={pick.photo} sizes="56px" plain />
                                     </button>
                                 ))}
                             </div>
@@ -563,7 +575,6 @@ function TypeHero({ catalog, nav, saleCount, style }: HeroProps & { style: HeroS
     if (style === 'centered') {
         return (
             <section data-hero className="mx-auto flex max-w-3xl flex-col items-center gap-6 px-6 pt-20 pb-4 text-center sm:pt-28">
-                <span className="h-px w-12 bg-accent" aria-hidden="true" data-hero-fade />
                 <h1 className="display max-w-full text-[clamp(2.6rem,min(7.5vw,14.2svh),5.5rem)]">
                     <SplitWords text={shop.name} />
                 </h1>
@@ -598,47 +609,6 @@ function TypeHero({ catalog, nav, saleCount, style }: HeroProps & { style: HeroS
 
 /* Sections ------------------------------------------------------------------------------------------------------ */
 
-/**
- * The shop's categories running slowly sideways. Decorative (the category section right after lists them as links),
- * so screen readers skip it; it holds still while off screen, under the mouse, and when the buyer wants less motion.
- */
-function Ribbon({ items }: { items: string[] }) {
-    const ref = useRef<HTMLDivElement>(null);
-    const [running, setRunning] = useState(false);
-
-    useEffect(() => {
-        const element = ref.current;
-
-        if (!element) {
-            return;
-        }
-
-        const observer = new IntersectionObserver(([entry]) => setRunning(entry.isIntersecting));
-        observer.observe(element);
-
-        return () => observer.disconnect();
-    }, []);
-
-    const run = Array.from({ length: Math.max(2, Math.ceil(8 / items.length)) }, () => items).flat();
-
-    return (
-        <div ref={ref} className="ribbon mt-16 overflow-hidden border-y border-line py-5 sm:mt-24 sm:py-7" aria-hidden="true" data-running={running || undefined}>
-            <div className="ribbon-track flex w-max">
-                {[0, 1].map((copy) => (
-                    <div key={copy} className="flex shrink-0">
-                        {run.map((item, index) => (
-                            <span key={index} className="display flex items-center gap-8 pr-8 text-[clamp(1.75rem,min(4vw,7.6svh),3rem)] whitespace-nowrap sm:gap-12 sm:pr-12">
-                                {item}
-                                <span className="size-2 shrink-0 rounded-full bg-accent sm:size-2.5" />
-                            </span>
-                        ))}
-                    </div>
-                ))}
-            </div>
-        </div>
-    );
-}
-
 /** For each category: its best-selling product with a photo (its cover), and how many items it holds. */
 function useCategoryCovers(catalog: Catalog): { name: string; count: number; cover: Product | null }[] {
     return useMemo(() => {
@@ -660,15 +630,12 @@ function CategoryTiles({ catalog, nav }: { catalog: Catalog; nav: Nav }) {
     return (
         <Section>
             <Heading title={t('Shop by category')} nav={nav} to="shop" linkLabel={t('All products')} />
-            <ul className={`grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 ${columns}`} data-reveal-items="">
+            <ul className={`grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 ${columns}`}>
                 {covers.map(({ name, count, cover }) => (
                     <li key={name} className="min-w-0">
                         <Link nav={nav} to={`shop?c=${encodeURIComponent(name)}`} className="card focus-ring rounded-theme group relative block aspect-[4/5] overflow-hidden bg-tint">
                             {cover && <ProductPhoto product={cover} sizes="(min-width: 1024px) 24vw, 48vw" plain />}
                             {cover?.image && <span className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" aria-hidden="true" />}
-                            <span className="tile-arrow absolute top-3 right-3 flex size-9 items-center justify-center rounded-full bg-white/90 text-black">
-                                <ArrowUpRight className="size-4" aria-hidden="true" />
-                            </span>
                             <span className={`absolute inset-x-0 bottom-0 flex min-w-0 flex-col gap-1 p-3 sm:p-5 ${cover?.image ? 'text-white' : 'text-ink'}`}>
                                 <span className="display text-[0.9rem] leading-tight text-pretty [overflow-wrap:break-word] min-[400px]:text-base sm:text-[clamp(1rem,1.5vw,1.375rem)]">{name}</span>
                                 <span className="text-xs opacity-80 sm:text-sm">{t(':count items', { count })}</span>
@@ -725,7 +692,7 @@ function CategoryIndex({ catalog, nav }: { catalog: Catalog; nav: Nav }) {
     return (
         <Section>
             <Heading title={t('Shop by category')} nav={nav} to="shop" linkLabel={t('All products')} />
-            <ul ref={list} className="border-b border-line" data-reveal-items="">
+            <ul ref={list} className="border-b border-line">
                 {covers.map(({ name, count, cover }, index) => (
                     <li key={name} className="border-t border-line first:border-t-0">
                         <Link
@@ -736,7 +703,6 @@ function CategoryIndex({ catalog, nav }: { catalog: Catalog; nav: Nav }) {
                             className="index-row focus-ring group flex items-center gap-3 py-4 sm:gap-6 sm:py-7"
                             data-dim={hovered !== null && hovered !== index ? '' : undefined}
                         >
-                            <span className="hidden w-12 shrink-0 text-xs text-muted tabular-nums sm:block">{String(index + 1).padStart(2, '0')}</span>
                             {!follows && cover && (
                                 <span className="photo size-12 shrink-0 overflow-hidden bg-tint sm:size-16" style={{ aspectRatio: '1 / 1' }}>
                                     <ProductPhoto product={cover} sizes="64px" plain />
@@ -744,7 +710,6 @@ function CategoryIndex({ catalog, nav }: { catalog: Catalog; nav: Nav }) {
                             )}
                             <span className="index-name display min-w-0 flex-1 text-[clamp(1.2rem,5.5vw,4.25rem)] leading-[1.08] text-pretty [overflow-wrap:break-word]">{name}</span>
                             <span className="shrink-0 text-sm text-muted tabular-nums">{count}</span>
-                            <ArrowUpRight className="arrow-nudge hidden size-5 shrink-0 text-muted group-hover:text-accent sm:block" aria-hidden="true" />
                         </Link>
                     </li>
                 ))}
@@ -769,26 +734,23 @@ function CategoryIndex({ catalog, nav }: { catalog: Catalog; nav: Nav }) {
 /** The newest arrival, given the room of a magazine spread. */
 function JustIn({ product, nav }: { product: Product; nav: Nav }) {
     const t = useT();
+    const template = useTemplate();
 
     return (
         <section className="mx-auto max-w-7xl px-4 pt-20 sm:px-6 sm:pt-28 lg:px-8">
             <div className="grid items-center gap-8 md:grid-cols-2 md:gap-14">
-                <Link nav={nav} to={`p/${product.slug}`} className="card focus-ring rounded-theme relative block aspect-[4/5] overflow-hidden bg-tint" data-reveal>
+                <Link nav={nav} to={`p/${product.slug}`} className="card focus-ring rounded-theme relative block aspect-[4/5] overflow-hidden bg-tint">
                     <span className="absolute inset-x-0 -inset-y-[10%] block" data-parallax="16">
                         <ProductPhoto product={product} sizes="(min-width: 768px) 46vw, 92vw" />
                     </span>
                 </Link>
-                <div className="flex min-w-0 flex-col gap-6" data-reveal>
-                    <Eyebrow>
-                        <span className="h-px w-8 bg-accent" aria-hidden="true" />
-                        {t('Just in')}
-                    </Eyebrow>
+                <div className="flex min-w-0 flex-col gap-6">
+                    <p className="text-sm text-muted">{t('Just in')}</p>
                     <h2 className="display wrap-any text-[clamp(2rem,min(5vw,9.5svh),4rem)] leading-[1.02]">{product.name}</h2>
                     <Price product={product} large />
-                    {(product.sizes.length > 0 || product.colors.length > 0) && <p className="text-pretty text-muted">{[...product.sizes.slice(0, 6), ...product.colors.slice(0, 4)].join(' · ')}</p>}
-                    <Link nav={nav} to={`p/${product.slug}`} className="press focus-ring rounded-button group flex h-12 w-fit items-center gap-2 bg-accent px-6 text-[0.95rem] font-semibold text-accent-ink">
+                    {(product.sizes.length > 0 || product.colors.length > 0) && <p className="text-pretty text-muted">{[...product.sizes.slice(0, 6), ...product.colors.slice(0, 4)].join(', ')}</p>}
+                    <Link nav={nav} to={`p/${product.slug}`} className={ctaClasses(template.ctaStyle)}>
                         {t('View product')}
-                        <ArrowRight className="arrow-nudge size-4" aria-hidden="true" />
                     </Link>
                 </div>
             </div>
@@ -804,10 +766,10 @@ function About({ text }: { text: string }) {
     return (
         <section className="mx-auto max-w-7xl px-4 pt-24 sm:px-6 sm:pt-32 lg:px-8" aria-labelledby="about-title">
             <div className="grid gap-6 border-t border-line pt-10 md:grid-cols-[1fr_3fr] md:gap-12">
-                <Eyebrow>
-                    <span id="about-title">{t('About us')}</span>
-                </Eyebrow>
-                <p className={`wrap-any text-pretty whitespace-pre-line ${short ? 'display text-[clamp(1.6rem,min(3.4vw,6.5svh),2.75rem)] leading-[1.18]' : 'max-w-3xl text-[1.15rem] leading-relaxed text-muted'}`} data-reveal>
+                <h2 id="about-title" className="text-sm text-muted">
+                    {t('About us')}
+                </h2>
+                <p className={`wrap-any text-pretty whitespace-pre-line ${short ? 'display text-[clamp(1.6rem,min(3.4vw,6.5svh),2.75rem)] leading-[1.18]' : 'max-w-3xl text-[1.15rem] leading-relaxed text-muted'}`}>
                     {text}
                 </p>
             </div>

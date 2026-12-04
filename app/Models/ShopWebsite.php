@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int $shop_id
  * @property string $subdomain
  * @property WebsiteTemplate $template
- * @property array{tagline?: string|null, about?: string|null, show_sold_out?: bool, contacts?: array{instagram?: bool, messenger?: bool, whatsapp?: bool}, follow_name?: bool, look?: array<string, mixed>}|null $settings
+ * @property array{tagline?: string|null, about?: string|null, show_sold_out?: bool, contacts?: array{instagram?: bool, messenger?: bool, whatsapp?: bool}, follow_name?: bool, look?: array<string, mixed>, hero_photos?: list<array{id: string, product: int|null}>, draft?: array<string, mixed>}|null $settings
  * @property string $status
  * @property string $host
  * @property string|null $host_site_id
@@ -69,7 +69,20 @@ class ShopWebsite extends Model
         'hero' => ['editorial', 'kinetic', 'spotlight', 'mosaic', 'showcase', 'statement', 'banner', 'centered'],
         'columns' => [3, 4],
         'theme' => ['auto', 'light', 'dark'],
+        // The menu: products in a panel from the top, or the name centred with a menu button.
+        'nav' => ['mega', 'centered'],
+        // Where the menu slides in from (on phones, and on every screen with the centred bar).
+        'menu' => ['left', 'right', 'top'],
+        'ctaLabel' => null, // the main button's own words, at most CTA_LABEL_MAX characters
+        'ctaStyle' => ['solid', 'outline', 'underline'],
+        // Where the main button leads: all products, the newest first, or the items on sale.
+        'ctaTarget' => ['shop', 'new', 'sale'],
+        // The second button beside it ("On sale"), or none.
+        'ctaSecond' => ['sale', 'none'],
     ];
+
+    /** The longest the main button's words may be. */
+    public const CTA_LABEL_MAX = 24;
 
     /** Names that would look official or collide with our own pages. */
     public const RESERVED = ['www', 'app', 'api', 'admin', 'mail', 'shop', 'store', 'businessos', 'netlify', 'support', 'help', 'login', 'test'];
@@ -121,7 +134,7 @@ class ShopWebsite extends Model
      * The owner's touches on top of the template: only the ones set, and only valid values (anything else follows the
      * template).
      *
-     * @return array{accent?: string, titleFont?: string, titleWeight?: int, titleCase?: string, titleSpacing?: string, bodyFont?: string, textSize?: string, corners?: string, photo?: string, cards?: string, hero?: string, columns?: int, theme?: string}
+     * @return array{accent?: string, titleFont?: string, titleWeight?: int, titleCase?: string, titleSpacing?: string, bodyFont?: string, textSize?: string, corners?: string, photo?: string, cards?: string, hero?: string, columns?: int, theme?: string, nav?: string, menu?: string, ctaLabel?: string, ctaStyle?: string, ctaTarget?: string, ctaSecond?: string}
      */
     public function look(): array
     {
@@ -143,6 +156,16 @@ class ShopWebsite extends Model
             if ($key === 'accent') {
                 if (is_string($value) && preg_match('/^#[0-9a-f]{6}$/i', $value) === 1) {
                     $clean[$key] = mb_strtolower($value);
+                }
+
+                continue;
+            }
+
+            if ($key === 'ctaLabel') {
+                $label = is_string($value) ? trim(preg_replace('/\s+/u', ' ', $value) ?? '') : '';
+
+                if ($label !== '') {
+                    $clean[$key] = mb_substr($label, 0, self::CTA_LABEL_MAX);
                 }
 
                 continue;
@@ -180,6 +203,43 @@ class ShopWebsite extends Model
     public function offersContact(string $channel): bool
     {
         return (bool) ($this->settings['contacts'][$channel] ?? true);
+    }
+
+    /**
+     * The photos the owner chose for the top of the home page, in order (none: the hero uses product photos).
+     *
+     * @return list<array{id: string, product: int|null}>
+     */
+    public function heroPhotos(): array
+    {
+        return array_values(array_filter(
+            is_array($this->settings['hero_photos'] ?? null) ? $this->settings['hero_photos'] : [],
+            fn (mixed $photo): bool => is_array($photo) && is_string($photo['id'] ?? null),
+        ));
+    }
+
+    /**
+     * The editor's unsaved changes, kept when the owner left without saving (null: none, or one for a template that no
+     * longer exists).
+     *
+     * @return array{template: string, look?: array<string, mixed>, tagline?: string|null, about?: string|null, show_sold_out?: bool, contacts?: array<string, bool>, saved_at: Carbon}|null
+     */
+    public function draft(): ?array
+    {
+        $draft = $this->settings['draft'] ?? null;
+
+        if (! is_array($draft) || WebsiteTemplate::tryFrom((string) ($draft['template'] ?? '')) === null) {
+            return null;
+        }
+
+        return [...$draft, 'saved_at' => Carbon::parse($draft['saved_at'] ?? $this->updated_at)];
+    }
+
+    public function forgetDraft(): void
+    {
+        if (array_key_exists('draft', $this->settings ?? [])) {
+            $this->update(['settings' => array_diff_key($this->settings, ['draft' => true])]);
+        }
     }
 
     private static function text(mixed $value): ?string

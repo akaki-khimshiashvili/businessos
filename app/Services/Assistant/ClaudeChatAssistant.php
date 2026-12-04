@@ -558,8 +558,9 @@ class ClaudeChatAssistant implements ChatAssistant
             return null;
         }
 
-        $this->activeProducts ??= Product::query()->where('is_active', true)->get(['id', 'name']);
-        $exact = $this->activeProducts->first(fn (Product $product): bool => self::comparable($product->name) === $wanted);
+        $this->activeProducts ??= Product::query()->where('is_active', true)->get(['id', 'name', 'name_en']);
+        // By its own name or its English one (buyers writing in English, and the AI answering them, use that).
+        $exact = $this->activeProducts->first(fn (Product $product): bool => self::comparable($product->name) === $wanted || (filled($product->name_en) && self::comparable($product->name_en) === $wanted));
 
         if ($exact !== null) {
             return $exact;
@@ -568,6 +569,17 @@ class ClaudeChatAssistant implements ChatAssistant
         $close = $this->activeProducts->filter(fn (Product $product): bool => str_contains(self::comparable($product->name), $wanted) || str_contains($wanted, self::comparable($product->name)));
 
         return $close->count() === 1 ? $close->first() : null;
+    }
+
+    /**
+     * A product as the catalog lists it: its name, and its English name beside it when it has one (for buyers who
+     * write in English; the name itself is still the one to use in "items" and "lookup").
+     */
+    private static function catalogName(Product $product): string
+    {
+        return filled($product->name_en) && self::comparable($product->name_en) !== self::comparable($product->name)
+            ? "{$product->name} (in English: {$product->name_en})"
+            : $product->name;
     }
 
     private static function comparable(string $name): string
@@ -798,17 +810,17 @@ class ClaudeChatAssistant implements ChatAssistant
     private function catalogSection(string $firstOption, string $secondOption, ?\Illuminate\Support\Collection $products = null): string
     {
         if ($products !== null || ! $this->catalogIsIndexed()) {
-            return "Catalog (only these products exist; \"sold out\" means it cannot be ordered now):\n".$this->catalog($firstOption, $secondOption, $products);
+            return "Catalog (only these products exist; \"sold out\" means it cannot be ordered now; \"in English: …\" is the product's English name, for buyers who write in English: name it that way to them, but in \"order\" and \"lookup\" always use the name before it):\n".$this->catalog($firstOption, $secondOption, $products);
         }
 
         $index = $this->catalogProducts()->sortBy('name')->map(function (Product $product): string {
             $soldOut = $product->variants->isNotEmpty() && $product->variants->every(fn ($variant): bool => $variant->stock_qty <= 0);
 
-            return "- {$product->name}: ".$this->priceText($product).($soldOut ? ' (sold out)' : '');
+            return '- '.self::catalogName($product).': '.$this->priceText($product).($soldOut ? ' (sold out)' : '');
         })->implode("\n");
 
         return <<<CATALOG
-            Catalog index (every product the shop sells, with its price; only these exist):
+            Catalog index (every product the shop sells, with its price; only these exist; "in English: …" is the product's English name, for buyers who write in English: name it that way to them, but in "order" and "lookup" always use the name before it):
             {$index}
 
             Each {$firstOption}, {$secondOption} and whether it is in stock is given only for some products, under "Details" after the chat. Never say anything about a product's {$firstOption}, {$secondOption} or stock unless it is under "Details". When the buyer asks about a product that is only in the index, put its name exactly as in the index in "lookup", leave "reply" empty and use "none": you will then get its details and answer. Otherwise "lookup" is empty.
@@ -868,7 +880,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 return $options === [] ? $availability : implode(', ', $options).": {$availability}";
             });
 
-            return "- {$product->name}: ".$this->priceText($product).' — '.$variants->implode('; ');
+            return '- '.self::catalogName($product).': '.$this->priceText($product).' — '.$variants->implode('; ');
         })->implode("\n");
     }
 

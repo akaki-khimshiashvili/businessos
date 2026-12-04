@@ -75,7 +75,7 @@ export function Search({ catalog, router }: { catalog: Catalog; router: Router }
 
                 <div className="mt-7 grid gap-8 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-12" aria-live="polite">
                     <div className="min-w-0">
-                        <p className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">{trimmed ? t('Categories') : t('Shop by category')}</p>
+                        <p className="mb-2 text-sm text-muted">{trimmed ? t('Categories') : t('Shop by category')}</p>
                         {shelves.length > 0 ? (
                             <ul className="flex flex-col">
                                 {shelves.slice(0, 10).map((category) => (
@@ -96,7 +96,7 @@ export function Search({ catalog, router }: { catalog: Catalog; router: Router }
 
                     <div className="min-w-0">
                         <div className="mb-3 flex items-baseline justify-between gap-4">
-                            <p className="text-xs font-semibold tracking-wide text-muted uppercase">
+                            <p className="text-sm text-muted">
                                 {trimmed ? t(':count items', { count: results.length }) : t('Popular right now')}
                             </p>
                             {trimmed && results.length > shown.length && (

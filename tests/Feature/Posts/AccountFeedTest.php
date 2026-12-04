@@ -3,6 +3,7 @@
 use App\Models\ChannelConnection;
 use App\Models\Post;
 use App\Models\PostTarget;
+use App\Models\Product;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -165,4 +166,99 @@ it('still shows a Page’s posts when its login may not read reaction and commen
     // It remembers, so the next page goes straight to what the login may read.
     $this->getJson("/posts/feed?account={$page->id}")->assertOk();
     expect(Http::recorded(fn (Request $request): bool => str_contains($request->url(), 'published_posts'))->count())->toBe(3);
+});
+
+it('loads an Instagram post’s numbers, asking metric by metric when one does not apply, with its product', function () {
+    [$owner, $shop] = ownerWithShop();
+    [$instagram, $product] = inShop($shop, function () use ($shop) {
+        $account = ChannelConnection::factory()->create(['shop_id' => $shop->id, 'external_id' => 'ig-1']);
+        $product = Product::factory()->create(['shop_id' => $shop->id, 'name' => 'შავი კაბა']);
+        PostTarget::factory()->create([
+            'post_id' => Post::factory()->create(['shop_id' => $shop->id, 'status' => Post::PUBLISHED, 'product_id' => $product->id]),
+            'channel_connection_id' => $account->id, 'status' => PostTarget::PUBLISHED, 'external_id' => 'm-1',
+        ]);
+
+        return [$account, $product];
+    });
+
+    Http::fake(['graph.facebook.com/*/m-1/insights*' => function (Request $request) {
+        $metric = $request['metric'];
+
+        if (str_contains($metric, ',') || $metric === 'ig_reels_avg_watch_time') {
+            return Http::response(['error' => ['code' => 100, 'message' => 'The Media Insights API does not support the ig_reels_avg_watch_time metric for this media product type.']], 400);
+        }
+
+        return Http::response(['data' => [['name' => $metric, 'period' => 'lifetime', 'values' => [['value' => ['reach' => 1200, 'views' => 1800, 'likes' => 64, 'saved' => 9][$metric] ?? 0]]]]]);
+    }]);
+
+    $this->actingAs($owner)->getJson("/posts/feed/stats?account={$instagram->id}&post=m-1")
+        ->assertOk()
+        ->assertJsonPath('stats.reach', 1200)
+        ->assertJsonPath('stats.views', 1800)
+        ->assertJsonPath('stats.likes', 64)
+        ->assertJsonPath('stats.saves', 9)
+        ->assertJsonPath('stats.avgWatchSeconds', null)
+        ->assertJsonPath('product.name', 'შავი კაბა')
+        ->assertJsonPath('product.url', route('products.edit', $product->id))
+        ->assertJsonPath('demo', false);
+});
+
+it('loads a Facebook post’s reach, clicks and reactions', function () {
+    [$owner, $shop] = ownerWithShop();
+    $page = inShop($shop, fn () => ChannelConnection::factory()->facebook()->create(['shop_id' => $shop->id, 'external_id' => 'page-1']));
+
+    Http::fake(['graph.facebook.com/*/page-1_9/insights*' => Http::response(['data' => [
+        ['name' => 'post_total_media_view_unique', 'values' => [['value' => 900]]],
+        ['name' => 'post_media_view', 'values' => [['value' => 1500]]],
+        ['name' => 'post_clicks', 'values' => [['value' => 40]]],
+        ['name' => 'post_clicks_by_type', 'values' => [['value' => ['photo view' => 30, 'link clicks' => 10]]]],
+        ['name' => 'post_reactions_by_type_total', 'values' => [['value' => ['like' => 12, 'love' => 5, 'wow' => 0]]]],
+    ]])]);
+
+    $this->actingAs($owner)->getJson("/posts/feed/stats?account={$page->id}&post=page-1_9")
+        ->assertOk()
+        ->assertJsonPath('stats.reach', 900)
+        ->assertJsonPath('stats.views', 1500)
+        ->assertJsonPath('stats.clicks', 40)
+        ->assertJsonPath('stats.likes', 17)
+        ->assertJsonPath('clicks', ['photo view' => 30, 'link clicks' => 10])
+        ->assertJsonPath('reactions', ['like' => 12, 'love' => 5])
+        ->assertJsonPath('product', null);
+});
+
+it('says to reconnect when Meta does not share a post’s numbers', function () {
+    [$owner, $shop] = ownerWithShop();
+    $page = inShop($shop, fn () => ChannelConnection::factory()->facebook()->create(['shop_id' => $shop->id, 'external_id' => 'page-1']));
+
+    Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['code' => 10, 'message' => '(#10) Application does not have permission for this action']], 403)]);
+
+    $this->actingAs($owner)->getJson("/posts/feed/stats?account={$page->id}&post=page-1_9")
+        ->assertStatus(502)
+        ->assertJsonPath('message', 'Meta does not share this post’s numbers yet. Reconnect the account in Connected accounts and allow access to insights.');
+});
+
+it('gives a demo account’s posts steady made-up numbers', function () {
+    [$owner, $shop] = ownerWithShop();
+    $demo = inShop($shop, fn () => ChannelConnection::factory()->create(['shop_id' => $shop->id, 'is_demo' => true]));
+    Http::fake();
+
+    $first = $this->actingAs($owner)->getJson("/posts/feed/stats?account={$demo->id}&post=12")->assertOk()->assertJsonPath('demo', true);
+
+    expect($first->json('stats.reach'))->toBeGreaterThan(0)
+        ->and($this->getJson("/posts/feed/stats?account={$demo->id}&post=12")->json('stats'))->toBe($first->json('stats'));
+    Http::assertNothingSent();
+});
+
+it('says to reconnect when a Facebook Page login has no access to insights and Meta answers with nothing', function () {
+    [$owner, $shop] = ownerWithShop();
+    $page = inShop($shop, fn () => ChannelConnection::factory()->facebook()->create(['shop_id' => $shop->id, 'external_id' => 'page-1']));
+
+    Http::fake([
+        'graph.facebook.com/*/page-1_9/insights*' => Http::response(['data' => []]),
+        'graph.facebook.com/*/debug_token*' => Http::response(['data' => ['scopes' => ['pages_show_list', 'pages_read_engagement']]]),
+    ]);
+
+    $this->actingAs($owner)->getJson("/posts/feed/stats?account={$page->id}&post=page-1_9")
+        ->assertStatus(502)
+        ->assertJsonPath('message', 'Meta does not share this post’s numbers yet. Reconnect the account in Connected accounts and allow access to insights.');
 });

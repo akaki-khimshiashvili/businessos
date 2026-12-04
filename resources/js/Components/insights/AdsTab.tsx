@@ -1,8 +1,11 @@
 import { Link, router } from "@inertiajs/react";
 import {
+    ArrowUpRight,
     BadgeDollarSign,
     Ban,
+    ChevronDown,
     CircleAlert,
+    CircleCheck,
     Coins,
     Flame,
     Lightbulb,
@@ -22,6 +25,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/Components/ui/Button";
 import {
     GlassPanel,
+    GlossIcon,
     PanelHeader,
     ToneDot,
     type GlossTone,
@@ -33,6 +37,19 @@ import { StatTile } from "@/Pages/Money/Index";
 import { ProductThumb } from "@/Pages/Products/Index";
 
 type AdviceKind = "ads" | "sell" | "stock" | "price" | "customers";
+
+interface AdviceItem {
+    kind: AdviceKind;
+    title: string;
+    /** Why: the product or ad and the numbers that show it. */
+    detail: string;
+    /** What to do, a few short actions (empty for advice from the rules). */
+    steps: string[];
+    /** What it should win or save, roughly. */
+    impact: string | null;
+    productId: number | null;
+    productUrl: string | null;
+}
 
 interface AdRow {
     id: number;
@@ -96,13 +113,11 @@ export interface AdsPageProps {
     days: number;
     choose: { external_id: string; name: string; currency: string }[] | null;
     advice: {
-        items: {
-            kind: AdviceKind;
-            title: string;
-            detail: string;
-            productId: number | null;
-            productUrl: string | null;
-        }[];
+        /** The main diagnosis: where the shop loses the most sales right now (AI only). */
+        summary: string | null;
+        /** The language the advice was written in. */
+        locale: string;
+        items: AdviceItem[];
         source: "ai" | "rules";
         generatedAt: string;
         canRefresh: boolean;
@@ -438,11 +453,16 @@ function AdReportView({ report }: { report: AdReport }) {
                         )}
                         detail={
                             <ul className="mt-1 flex flex-col gap-0.5">
-                                {account.missingPermissions.map((permission) => (
-                                    <li key={permission}>
-                                        {t(PERMISSION_NEEDS[permission] ?? permission)}
-                                    </li>
-                                ))}
+                                {account.missingPermissions.map(
+                                    (permission) => (
+                                        <li key={permission}>
+                                            {t(
+                                                PERMISSION_NEEDS[permission] ??
+                                                    permission,
+                                            )}
+                                        </li>
+                                    ),
+                                )}
                             </ul>
                         }
                     />
@@ -922,14 +942,34 @@ function AdvicePanel({
               },
           )
         : null;
+    const hasItems = advice !== null && advice.items.length > 0;
 
     return (
-        <GlassPanel className="gap-4">
-            <PanelHeader
-                tone="amber"
-                icon={<Lightbulb />}
-                title={t("What to do next")}
-                trailing={
+        <GlassPanel className="gap-5 sm:gap-6">
+            <header className="flex flex-wrap items-start gap-x-3 gap-y-3">
+                <GlossIcon tone="amber" size="sm" className="mt-0.5">
+                    <Lightbulb />
+                </GlossIcon>
+                <div className="min-w-[12rem] flex-1">
+                    <h2 className="text-headline text-pretty text-fg">
+                        {t("What to do next")}
+                    </h2>
+                    {advice && (
+                        <p className="mt-0.5 text-footnote text-pretty text-fg-3">
+                            {advice.source === "ai"
+                                ? t(
+                                      "Written by AI from the last 30 days · :time",
+                                      {
+                                          time: generated ?? "",
+                                      },
+                                  )
+                                : t("From the last 30 days · :time", {
+                                      time: generated ?? "",
+                                  })}
+                        </p>
+                    )}
+                </div>
+                <div className="flex flex-col items-end gap-1">
                     <Button
                         size="sm"
                         variant="secondary"
@@ -944,23 +984,29 @@ function AdvicePanel({
                     >
                         {advice ? t("New advice") : t("Get advice")}
                     </Button>
-                }
-            />
+                    {advice && (
+                        <span className="text-caption text-fg-3 tabular-nums">
+                            {advice.left > 0
+                                ? t(
+                                      ":left of :limit AI advice left this month",
+                                      {
+                                          left: advice.left,
+                                          limit: advice.limit,
+                                      },
+                                  )
+                                : t(
+                                      "All :limit AI advice used this month, more on the 1st",
+                                      { limit: advice.limit },
+                                  )}
+                        </span>
+                    )}
+                </div>
+            </header>
 
             {writing ? (
-                <div className="flex flex-col gap-2" aria-busy="true">
-                    {[0, 1, 2].map((index) => (
-                        <div
-                            key={index}
-                            className="glass-well h-16 animate-pulse rounded-2xl"
-                        />
-                    ))}
-                    <p className="text-footnote text-fg-3">
-                        {t("The AI is reading your ads, sales and stock…")}
-                    </p>
-                </div>
-            ) : !advice || advice.items.length === 0 ? (
-                <p className="text-callout text-pretty text-fg-3">
+                <AdviceSkeleton />
+            ) : !hasItems ? (
+                <p className="max-w-[68ch] text-callout text-pretty text-fg-3">
                     {advice
                         ? t(
                               "Nothing stands out right now. Ask again after a few more sales.",
@@ -971,79 +1017,184 @@ function AdvicePanel({
                 </p>
             ) : (
                 <>
-                    <ol className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                        {advice.items.map((item, index) => {
-                            const kind = KINDS[item.kind] ?? KINDS.sell;
-                            const body = (
-                                <>
-                                    <span className="flex items-center gap-2">
-                                        <ToneDot
-                                            tone={kind.tone}
-                                            className="size-2 shrink-0"
-                                        />
-                                        <span className="text-caption font-semibold tracking-wide text-fg-3 uppercase">
-                                            {t(kind.label)}
-                                        </span>
-                                    </span>
-                                    <span className="mt-1 block text-callout font-semibold text-pretty text-fg">
-                                        {item.title}
-                                    </span>
-                                    <span className="mt-0.5 block text-footnote text-pretty text-fg-2">
-                                        {item.detail}
-                                    </span>
-                                </>
-                            );
+                    {advice.locale !== locale && (
+                        <p className="flex gap-2 rounded-2xl glass-well px-4 py-3 text-footnote text-pretty text-fg-2">
+                            <CircleAlert className="mt-px size-4 shrink-0 text-fg-3" />
+                            {t(
+                                "This advice was written in another language. Ask for new advice to get it in yours.",
+                            )}
+                        </p>
+                    )}
 
-                            return (
-                                <li
-                                    key={index}
-                                    className={cn(
-                                        advice.items.length % 2 === 1 &&
-                                            index === 0 &&
-                                            "md:col-span-2",
-                                    )}
-                                >
-                                    {item.productUrl ? (
-                                        <Link
-                                            prefetch
-                                            href={item.productUrl}
-                                            className="glass-well pressable block h-full rounded-2xl px-4 py-3 transition-colors duration-150 hover:bg-surface-2"
-                                        >
-                                            {body}
-                                        </Link>
-                                    ) : (
-                                        <div className="glass-well h-full rounded-2xl px-4 py-3">
-                                            {body}
-                                        </div>
-                                    )}
-                                </li>
-                            );
-                        })}
+                    {advice.summary && (
+                        <div className="rounded-2xl glass-well px-4 py-4 sm:px-5">
+                            <p className="text-footnote font-semibold text-fg-3">
+                                {t("The main finding")}
+                            </p>
+                            <p className="mt-1.5 max-w-[68ch] text-body leading-relaxed text-pretty text-fg">
+                                {advice.summary}
+                            </p>
+                        </div>
+                    )}
+
+                    <ol
+                        key={advice.generatedAt}
+                        className="flex flex-col divide-y divide-separator"
+                    >
+                        {advice.items.map((item, index) => (
+                            <AdviceStep
+                                key={index}
+                                item={item}
+                                number={index + 1}
+                                first={index === 0}
+                            />
+                        ))}
                     </ol>
-                    <p className="text-footnote text-fg-3">
-                        {advice.source === "ai"
-                            ? t("Written by AI from the last 30 days · :time", {
-                                  time: generated ?? "",
-                              })
-                            : t("From the last 30 days · :time", {
-                                  time: generated ?? "",
-                              })}
-                        {" · "}
-                        {advice.left > 0
-                            ? t(":left of :limit AI advice left this month", {
-                                  left: advice.left,
-                                  limit: advice.limit,
-                              })
-                            : t(
-                                  "All :limit AI advice used this month, more on the 1st",
-                                  {
-                                      limit: advice.limit,
-                                  },
-                              )}
-                    </p>
                 </>
             )}
         </GlassPanel>
+    );
+}
+
+/**
+ * One step of the advice: what to do, why (with the numbers), what it should bring, and, on demand, how to do it.
+ * The first step opens with its how-to showing: it is the one to do first.
+ */
+function AdviceStep({
+    item,
+    number,
+    first,
+}: {
+    item: AdviceItem;
+    number: number;
+    first: boolean;
+}) {
+    const t = useT();
+    const kind = KINDS[item.kind] ?? KINDS.sell;
+    const [open, setOpen] = useState(first);
+    const stepsId = `advice-steps-${number}`;
+
+    return (
+        <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 py-5 first:pt-1 last:pb-1 sm:gap-x-5">
+            <span
+                className={cn(
+                    "mt-0.5 flex size-8 items-center justify-center rounded-full text-footnote font-semibold tabular-nums",
+                    first ? "text-white" : "glass-well text-fg-2",
+                )}
+                style={first ? { background: GLOSS_FIRST } : undefined}
+                aria-hidden="true"
+            >
+                {number}
+            </span>
+
+            <div className="flex min-w-0 flex-col">
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-footnote text-fg-3">
+                    <span className="inline-flex items-center gap-1.5">
+                        <ToneDot tone={kind.tone} />
+                        {t(kind.label)}
+                    </span>
+                    {first && (
+                        <span className="font-semibold text-fg-2">
+                            {t("Do this first")}
+                        </span>
+                    )}
+                </p>
+
+                <h3 className="mt-1 text-headline text-pretty text-fg">
+                    {item.title}
+                </h3>
+
+                <p className="mt-1.5 max-w-[68ch] text-callout leading-relaxed text-pretty text-fg-2">
+                    {item.detail}
+                </p>
+
+                {item.impact && (
+                    <p className="mt-3 inline-flex items-start gap-1.5 self-start rounded-full bg-[color-mix(in_oklab,#16a36b_14%,transparent)] px-3 py-1 text-footnote font-medium text-pretty text-[#0f8a59] dark:text-[#4fd39b]">
+                        <TrendingUp className="mt-px size-4 shrink-0" />
+                        {item.impact}
+                    </p>
+                )}
+
+                {(item.steps.length > 0 || item.productUrl) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1">
+                        {item.steps.length > 0 && (
+                            <button
+                                type="button"
+                                aria-expanded={open}
+                                aria-controls={stepsId}
+                                onClick={() => setOpen((value) => !value)}
+                                className="pressable -ml-2 inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-footnote font-semibold text-accent transition-colors duration-150 hover:bg-surface-2"
+                            >
+                                <ChevronDown
+                                    className={cn(
+                                        "size-4 transition-transform duration-200 ease-(--ease-out)",
+                                        open ? "rotate-0" : "-rotate-90",
+                                    )}
+                                />
+                                {t("How to do it")}
+                                <span className="font-normal text-fg-3 tabular-nums">
+                                    {item.steps.length}
+                                </span>
+                            </button>
+                        )}
+                        {item.productUrl && (
+                            <Link
+                                prefetch
+                                href={item.productUrl}
+                                className="pressable inline-flex items-center gap-1 rounded-full px-2 py-1.5 text-footnote font-medium text-fg-2 transition-colors duration-150 hover:bg-surface-2 hover:text-fg"
+                            >
+                                {t("Open product")}
+                                <ArrowUpRight className="size-4" />
+                            </Link>
+                        )}
+                    </div>
+                )}
+
+                {open && item.steps.length > 0 && (
+                    <ol
+                        id={stepsId}
+                        className="enter-fade mt-2 flex max-w-[68ch] flex-col gap-2.5"
+                    >
+                        {item.steps.map((step, index) => (
+                            <li
+                                key={index}
+                                className="flex gap-2.5 text-callout leading-relaxed text-pretty text-fg"
+                            >
+                                <CircleCheck className="mt-[0.2em] size-4 shrink-0 text-fg-3" />
+                                {step}
+                            </li>
+                        ))}
+                    </ol>
+                )}
+            </div>
+        </li>
+    );
+}
+
+/** The amber of "do this first", the same as the panel's light bulb. */
+const GLOSS_FIRST = "#b45309";
+
+/** While new advice is written: the shape of the steps, pulsing. */
+function AdviceSkeleton() {
+    const t = useT();
+
+    return (
+        <div className="flex flex-col gap-5" aria-busy="true">
+            <div className="h-20 animate-pulse rounded-2xl glass-well" />
+            {[0, 1, 2].map((index) => (
+                <div key={index} className="flex gap-3.5 sm:gap-5">
+                    <div className="size-8 shrink-0 animate-pulse rounded-full glass-well" />
+                    <div className="flex flex-1 flex-col gap-2">
+                        <div className="h-3 w-20 animate-pulse rounded-full glass-well" />
+                        <div className="h-4 w-2/3 animate-pulse rounded-full glass-well" />
+                        <div className="h-3 w-full max-w-[68ch] animate-pulse rounded-full glass-well" />
+                    </div>
+                </div>
+            ))}
+            <p className="text-footnote text-fg-3">
+                {t("The AI is reading your ads, sales and stock…")}
+            </p>
+        </div>
     );
 }
 

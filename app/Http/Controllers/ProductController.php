@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Enums\ShopType;
 use App\Http\Requests\Products\SaveProductRequest;
+use App\Jobs\TranslateCatalog;
 use App\Models\Product;
 use App\Models\ProductImport;
 use App\Models\ProductVariant;
 use App\Models\StockRequest;
+use App\Services\Catalog\CatalogTranslator;
 use App\Services\Catalog\ProductCategories;
 use App\Services\Catalog\ProductService;
 use App\Services\Catalog\StockRequests;
@@ -63,6 +65,9 @@ class ProductController extends Controller
             // No categories yet: the page offers to make them (the owner decides when).
             'hasCategories' => Product::query()->whereNotNull('category')->where('category', '!=', '')->exists(),
             'canManageCategories' => $request->user()?->can('create', Product::class) ?? false,
+            // Products without an English name (the website's English version), and whether AI can fill them in.
+            'missingEnglish' => Product::query()->where(fn (Builder $query) => $query->whereNull('name_en')->orWhere('name_en', ''))->count(),
+            'canTranslate' => app(CatalogTranslator::class)->available() && ($request->user()?->can('create', Product::class) ?? false),
             // Buyers still waiting for a sold-out size, or back in stock and not told yet: the "Waiting for restock" list.
             'waitingCount' => StockRequest::query()->whereNull('told_at')
                 ->where(fn (Builder $query) => $query->whereNull('wants_reminder')->orWhere('wants_reminder', true))
@@ -98,6 +103,7 @@ class ProductController extends Controller
             'product' => null,
             'showCost' => $this->canSeeCost($request),
             'categories' => $this->categorySuggestions(),
+            'canTranslate' => app(CatalogTranslator::class)->available(),
         ]);
     }
 
@@ -110,6 +116,7 @@ class ProductController extends Controller
             $request->uploadedImage(),
         );
 
+        $this->translateIfMissing($product);
         Inertia::flash('success', __(':name added.', ['name' => $product->name]));
 
         return redirect()->route('products.index');
@@ -126,6 +133,7 @@ class ProductController extends Controller
             'product' => [
                 'id' => $product->id,
                 'name' => $product->name,
+                'nameEn' => $product->name_en,
                 'category' => $product->category,
                 'sku' => $product->sku,
                 'sellPrice' => Money::toInput($product->sell_price),
@@ -142,6 +150,7 @@ class ProductController extends Controller
             ],
             'showCost' => $showCost,
             'categories' => $this->categorySuggestions(),
+            'canTranslate' => app(CatalogTranslator::class)->available(),
             'canDelete' => $request->user()?->can('delete', $product) ?? false,
             // Buyers who asked for a sold-out size of it, from still waiting to told it is back (see StockRequests::present).
             'waiting' => $stockRequests->present(StockRequest::query()
@@ -161,10 +170,21 @@ class ProductController extends Controller
             $request->uploadedImage(),
             $request->boolean('remove_image'),
         );
+        $this->translateIfMissing($product);
 
         Inertia::flash('success', __('Saved.'));
 
         return redirect()->route('products.index');
+    }
+
+    /**
+     * A product saved without an English name gets one in the background (when translation is set up).
+     */
+    private function translateIfMissing(Product $product): void
+    {
+        if (blank($product->name_en) && app(CatalogTranslator::class)->available()) {
+            TranslateCatalog::dispatch($product->shop_id);
+        }
     }
 
     public function destroy(Product $product, ProductService $products): RedirectResponse

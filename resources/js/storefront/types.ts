@@ -27,9 +27,20 @@ export interface Catalog {
         messenger: Contact | null;
         whatsapp: (Contact & { phone: string }) | null;
     };
-    categories: { name: string; count: number }[];
+    /** nameEn: the category's English name, for the English version (null: the name as it is). */
+    categories: { name: string; count: number; nameEn?: string | null }[];
     products: Product[];
+    /** The photos the owner chose for the top of the home page (none or missing: product photos are used). */
+    heroPhotos?: HeroPhoto[] | null;
     updatedAt: string;
+}
+
+/** A photo the owner chose (and framed) for the hero, linked to one of the products or to none. */
+export interface HeroPhoto {
+    id: string;
+    image: string;
+    srcset: string | null;
+    product: number | null;
 }
 
 export interface Contact {
@@ -43,6 +54,11 @@ export interface Product {
     id: number;
     slug: string;
     name: string;
+    /** The English name and category, for the English version (null or missing: as they are). */
+    nameEn?: string | null;
+    categoryEn?: string | null;
+    /** On the English version: the name it has in the shop's own language, so search still finds it by that. */
+    otherName?: string;
     category: string | null;
     price: number;
     regularPrice: number | null;
@@ -82,4 +98,5 @@ export interface PreviewPatch {
     showSoldOut?: boolean;
     contacts?: Partial<Record<Channel, boolean>>;
     look?: Look;
+    heroPhotos?: HeroPhoto[];
 }

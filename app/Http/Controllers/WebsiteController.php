@@ -6,10 +6,13 @@ use App\Enums\ChannelProvider;
 use App\Enums\WebsiteTemplate;
 use App\Http\Requests\Website\ChooseWebsiteAddressRequest;
 use App\Http\Requests\Website\SaveWebsiteRequest;
+use App\Http\Requests\Website\UploadHeroPhotoRequest;
 use App\Jobs\PublishWebsite;
 use App\Models\ChannelConnection;
 use App\Models\Product;
 use App\Models\ShopWebsite;
+use App\Services\Catalog\ProductService;
+use App\Services\Website\HeroPhotos;
 use App\Services\Website\Hosts\SiteHostException;
 use App\Services\Website\StorefrontBundle;
 use App\Services\Website\StorefrontCatalog;
@@ -21,8 +24,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The shop's own website: choosing its address, its look, and putting it online. The products on it come from the
@@ -43,12 +49,45 @@ class WebsiteController extends Controller
             return $canManage ? redirect()->route('website.address') : Inertia::render('Website/Index', ['website' => null, 'canManage' => false]);
         }
 
+        return Inertia::render('Website/Index', $this->pageProps($website, $canManage));
+    }
+
+    /**
+     * The website editor, opened in its own tab: the website fills the screen, and the owner goes through the choices
+     * step by step (template, colors, type, layout, words, order buttons, publish). Owners only.
+     */
+    public function studio(): Response|RedirectResponse
+    {
+        Gate::authorize('manage', ShopWebsite::class);
+
+        $website = ShopWebsite::query()->first();
+
+        if ($website === null) {
+            return redirect()->route('website.address');
+        }
+
+        return Inertia::render('Website/Studio', [
+            ...$this->pageProps($website, true),
+            // Products with a photo, for "Use a product photo" in the Photos step.
+            'heroProducts' => Product::query()->where('is_active', true)->whereNotNull('image_path')->latest()->limit(300)->get(['id', 'name', 'image_path'])
+                ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name, 'imageUrl' => ProductService::imageUrl($product)])->all(),
+        ]);
+    }
+
+    /**
+     * What the overview page and the editor show: the website, where it lives, the templates and fonts, the channels
+     * the order buttons can lead to, and the shelves.
+     *
+     * @return array<string, mixed>
+     */
+    private function pageProps(ShopWebsite $website, bool $canManage): array
+    {
         $shop = $this->currentShop->get();
         $connections = ChannelConnection::query()->where('is_demo', false)->get();
         $instagram = $connections->first(fn (ChannelConnection $connection): bool => $connection->provider === ChannelProvider::Instagram && filled($connection->username));
         $facebook = $connections->first(fn (ChannelConnection $connection): bool => $connection->provider === ChannelProvider::Facebook);
 
-        return Inertia::render('Website/Index', [
+        return [
             'website' => [
                 'subdomain' => $website->subdomain,
                 'url' => $website->url,
@@ -58,6 +97,7 @@ class WebsiteController extends Controller
                 'publishedAt' => $website->published_at?->locale(app()->getLocale())->translatedFormat('j F, H:i'),
                 'template' => $website->template->value,
                 'look' => (object) $website->look(),
+                'heroPhotos' => $this->heroPhotoProps($website->heroPhotos()),
                 'tagline' => $website->tagline() ?? '',
                 'about' => $website->about() ?? '',
                 'showSoldOut' => $website->showsSoldOut(),
@@ -85,17 +125,139 @@ class WebsiteController extends Controller
                 'uncategorized' => Product::query()->where('is_active', true)->whereNull('category')->count(),
                 'products' => Product::query()->where('is_active', true)->count(),
             ],
+            // Changes the owner made in the editor and left without saving, to pick up where they stopped.
+            'draft' => $this->draftProps($website),
             'canManage' => $canManage,
-        ]);
+        ];
+    }
+
+    /**
+     * @return array{template: string, look: object, hero_photos: list<array{id: string, product: int|null, image: string}>, tagline: string, about: string, show_sold_out: bool, contacts: array<string, bool>, savedAt: string}|null
+     */
+    private function draftProps(ShopWebsite $website): ?array
+    {
+        $draft = $website->draft();
+
+        if ($draft === null) {
+            return null;
+        }
+
+        return [
+            'template' => $draft['template'],
+            'look' => (object) ShopWebsite::cleanLook($draft['look'] ?? []),
+            'hero_photos' => $this->heroPhotoProps(app(HeroPhotos::class)->clean($website->shop_id, $draft['hero_photos'] ?? [])),
+            'tagline' => (string) ($draft['tagline'] ?? ''),
+            'about' => (string) ($draft['about'] ?? ''),
+            'show_sold_out' => (bool) ($draft['show_sold_out'] ?? true),
+            'contacts' => [
+                'instagram' => (bool) ($draft['contacts']['instagram'] ?? true),
+                'messenger' => (bool) ($draft['contacts']['messenger'] ?? true),
+                'whatsapp' => (bool) ($draft['contacts']['whatsapp'] ?? true),
+            ],
+            'savedAt' => $draft['saved_at']->locale(app()->getLocale())->translatedFormat('j F, H:i'),
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function draftPhotoIds(ShopWebsite $website): array
+    {
+        $photos = $website->draft()['hero_photos'] ?? [];
+
+        return array_values(array_filter(array_map(fn (mixed $photo): mixed => is_array($photo) ? ($photo['id'] ?? null) : null, is_array($photos) ? $photos : []), 'is_string'));
+    }
+
+    /**
+     * @param  list<array{id: string, product: int|null}>  $photos
+     * @return list<array{id: string, product: int|null, image: string}>
+     */
+    private function heroPhotoProps(array $photos): array
+    {
+        return array_map(fn (array $photo): array => [...$photo, 'image' => route('website.hero.image', ['photo' => $photo['id']])], $photos);
+    }
+
+    /**
+     * Makes a photo for the top of the home page from an upload or a product's photo, cut to the part the owner
+     * framed. It shows on the website once the owner saves.
+     */
+    public function uploadHeroPhoto(UploadHeroPhotoRequest $request, HeroPhotos $photos): JsonResponse
+    {
+        $product = $request->product();
+
+        try {
+            $bytes = $product !== null
+                ? (string) Storage::disk(config('filesystems.default'))->get((string) $product->image_path)
+                : (string) $request->file('photo')?->get();
+            $id = $photos->store((int) $this->currentShop->id(), $bytes, $request->crop());
+        } catch (RuntimeException) {
+            return response()->json(['message' => __('This file is not a photo the website can show. Try a JPG or PNG.')], 422);
+        }
+
+        return response()->json(['id' => $id, 'product' => $product?->id, 'image' => route('website.hero.image', ['photo' => $id])]);
+    }
+
+    /**
+     * A hero photo for the team's own pages (the editor and the preview), before and after it is saved.
+     */
+    public function heroImage(string $photo): StreamedResponse
+    {
+        Gate::authorize('view', ShopWebsite::class);
+
+        $path = HeroPhotos::path((int) $this->currentShop->id(), $photo);
+        abort_unless(Storage::disk(config('filesystems.default'))->exists($path), 404);
+
+        return Storage::disk(config('filesystems.default'))->response($path, null, ['Cache-Control' => 'private, max-age=86400']);
+    }
+
+    /**
+     * Keeps the editor's unsaved changes as a draft (sent a moment after each change, and as the tab closes), so
+     * leaving by accident loses nothing. The website itself does not change until "Save".
+     */
+    public function saveDraft(SaveWebsiteRequest $request): JsonResponse
+    {
+        $website = ShopWebsite::query()->firstOrFail();
+        $website->update(['settings' => [
+            ...($website->settings ?? []),
+            'draft' => [
+                'template' => $request->validated('template'),
+                ...$request->websiteSettings(),
+                'saved_at' => now()->toIso8601String(),
+            ],
+        ]]);
+
+        return response()->json(['saved' => true]);
+    }
+
+    /**
+     * Throws the draft away: the editor goes back to the saved website.
+     */
+    public function discardDraft(): JsonResponse
+    {
+        Gate::authorize('manage', ShopWebsite::class);
+
+        $website = ShopWebsite::query()->firstOrFail();
+        // Photos made only for the draft go with it.
+        $unused = array_values(array_diff($this->draftPhotoIds($website), array_column($website->heroPhotos(), 'id')));
+        $website->forgetDraft();
+        app(HeroPhotos::class)->forget($website->shop_id, $unused);
+
+        return response()->json(['saved' => false]);
     }
 
     public function update(SaveWebsiteRequest $request): RedirectResponse
     {
         $website = ShopWebsite::query()->firstOrFail();
+        // Saved for real: the draft it may have come from is done with, and hero photos taken out are removed.
+        $before = [...array_column($website->heroPhotos(), 'id'), ...$this->draftPhotoIds($website)];
         $website->update([
             'template' => $request->validated('template'),
-            'settings' => [...($website->settings ?? []), ...$request->websiteSettings()],
+            'settings' => [...array_diff_key($website->settings ?? [], ['draft' => true]), ...$request->websiteSettings()],
         ]);
+
+        if ($request->has('hero_photos')) {
+            app(HeroPhotos::class)->forget($website->shop_id, array_values(array_diff($before, array_column($website->heroPhotos(), 'id'))));
+        }
 
         // A site on an outside host carries its look in its own pages (so the first paint is already right); without a
         // fresh upload it would draw the old look, then switch to the new one once the live catalog arrives.

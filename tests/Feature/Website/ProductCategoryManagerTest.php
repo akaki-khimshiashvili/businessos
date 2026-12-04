@@ -29,7 +29,7 @@ it('offers the categories button on the products page, and the page itself', fun
 
     $this->actingAs($owner)->get('/products/categories')->assertInertia(fn ($page) => $page
         ->component('Products/Categories')
-        ->where('categories', [['name' => 'ზაფხული', 'count' => 1]])
+        ->where('categories', [['name' => 'ზაფხული', 'count' => 1, 'nameEn' => null]])
         ->has('products', 4)
         ->where('canAutoSort', true));
 });

@@ -15,6 +15,7 @@ import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { Button } from "@/Components/ui/Button";
 import { Sheet } from "@/Components/ui/Sheet";
+import { EnglishNameField } from "@/Components/products/EnglishNameField";
 import { TextField } from "@/Components/ui/TextField";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
@@ -23,6 +24,8 @@ import { ProductThumb } from "./Index";
 interface Category {
     name: string;
     count: number;
+    /** Its name on the English version of the website (null: none yet). */
+    nameEn: string | null;
 }
 
 interface ProductOption {
@@ -41,6 +44,8 @@ interface Props {
     canAutoSort: boolean;
     /** Usual categories for this kind of shop, offered as names in one tap. */
     suggestions: string[];
+    /** Whether AI can translate names into English. */
+    canTranslate: boolean;
 }
 
 /** Which category the sheet edits: a new one, or an existing one by name. */
@@ -55,6 +60,7 @@ export default function ProductCategories({
     products,
     canAutoSort,
     suggestions,
+    canTranslate,
 }: Props) {
     const t = useT();
     const [editing, setEditing] = useState<Editing>(null);
@@ -224,8 +230,17 @@ export default function ProductCategories({
                                             <span className="w-6 shrink-0 text-footnote text-fg-3 tabular-nums">
                                                 {index + 1}
                                             </span>
-                                            <span className="min-w-0 flex-1 text-callout font-semibold text-pretty break-words text-fg">
-                                                {category.name}
+                                            <span className="flex min-w-0 flex-1 flex-col">
+                                                <span className="text-callout font-semibold text-pretty break-words text-fg">
+                                                    {category.name}
+                                                </span>
+                                                <span
+                                                    className="text-footnote text-pretty break-words text-fg-3"
+                                                    lang="en"
+                                                >
+                                                    {category.nameEn ??
+                                                        t("No English name yet")}
+                                                </span>
                                             </span>
                                             <span className="shrink-0 text-footnote text-fg-3 tabular-nums">
                                                 {t(":count products", {
@@ -256,6 +271,7 @@ export default function ProductCategories({
                 categories={categories}
                 products={products}
                 suggestions={suggestions}
+                canTranslate={canTranslate}
             />
         </div>
     );
@@ -267,12 +283,14 @@ function CategorySheet({
     categories,
     products,
     suggestions,
+    canTranslate,
 }: {
     editing: Editing;
     onClose: () => void;
     categories: Category[];
     products: ProductOption[];
     suggestions: string[];
+    canTranslate: boolean;
 }) {
     const t = useT();
     const original = editing?.mode === "edit" ? editing.name : null;
@@ -291,6 +309,7 @@ function CategorySheet({
                     categories={categories}
                     products={products}
                     suggestions={suggestions}
+                    canTranslate={canTranslate}
                 />
             )}
         </Sheet>
@@ -303,18 +322,23 @@ function CategoryForm({
     categories,
     products,
     suggestions,
+    canTranslate,
 }: {
     original: string | null;
     onDone: () => void;
     categories: Category[];
     products: ProductOption[];
     suggestions: string[];
+    canTranslate: boolean;
 }) {
     const t = useT();
     const [query, setQuery] = useState("");
     const form = useForm({
         original: original ?? "",
         name: original ?? "",
+        name_en:
+            categories.find((category) => category.name === original)
+                ?.nameEn ?? "",
         product_ids: products
             .filter(
                 (product) => original !== null && product.category === original,
@@ -397,6 +421,15 @@ function CategoryForm({
                 maxLength={60}
                 autoFocus={original === null}
                 placeholder={t("e.g. Dresses")}
+            />
+            <EnglishNameField
+                source={form.data.name}
+                value={form.data.name_en}
+                onChange={(value) => form.setData("name_en", value)}
+                error={form.errors.name_en}
+                canTranslate={canTranslate}
+                maxLength={60}
+                placeholder="e.g. Dresses"
             />
 
             {original === null && unused.length > 0 && (

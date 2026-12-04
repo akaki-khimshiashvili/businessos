@@ -220,3 +220,101 @@ it('keeps the owner’s style on top of the template, and only values the websit
     $this->actingAs($owner)->put('/website', ['template' => 'atelier', 'look' => ['accent' => 'red', 'corners' => 'wavy']])
         ->assertSessionHasErrors(['look.accent', 'look.corners']);
 });
+
+it('opens the website editor in its own page for the owner, with everything the steps need', function () {
+    [$owner, $shop] = ownerWithShop();
+    clothingShop($shop);
+    inShop($shop, fn () => ShopWebsite::factory()->create(['shop_id' => $shop->id, 'subdomain' => 'ninos-butiki', 'template' => WebsiteTemplate::Atelier]));
+
+    $this->actingAs($owner)->get('/website/studio')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('Website/Studio')
+            ->where('website.subdomain', 'ninos-butiki')
+            ->where('website.template', 'atelier')
+            ->where('recommendedTemplate', 'atelier')
+            ->has('templates', count(WebsiteTemplate::cases()))
+            ->has('fonts')
+            ->has('channels'));
+});
+
+it('keeps staff out of the website editor, and sends the owner to choose an address first', function () {
+    [$owner, $shop] = ownerWithShop();
+
+    $this->actingAs($owner)->get('/website/studio')->assertRedirect('/website/address');
+
+    inShop($shop, fn () => ShopWebsite::factory()->create(['shop_id' => $shop->id]));
+    $this->actingAs(staffOf($shop))->get('/website/studio')->assertForbidden();
+});
+
+it('keeps the owner’s menu and main button, and refuses values the website does not know', function () {
+    [$owner, $shop] = ownerWithShop();
+    $website = ShopWebsite::factory()->live()->create(['shop_id' => $shop->id]);
+
+    $this->actingAs($owner)->put('/website', [
+        'template' => 'atelier',
+        'look' => ['nav' => 'centered', 'menu' => 'right', 'ctaLabel' => '  ნახე   კოლექცია ', 'ctaStyle' => 'outline', 'ctaTarget' => 'new', 'ctaSecond' => 'none'],
+    ])->assertSessionHasNoErrors();
+
+    expect($website->refresh()->look())->toBe(['nav' => 'centered', 'menu' => 'right', 'ctaLabel' => 'ნახე კოლექცია', 'ctaStyle' => 'outline', 'ctaTarget' => 'new', 'ctaSecond' => 'none']);
+    $this->getJson("/storefront/{$website->subdomain}/catalog.json")->assertJsonPath('look.ctaLabel', 'ნახე კოლექცია')->assertJsonPath('look.nav', 'centered');
+
+    $this->actingAs($owner)->put('/website', [
+        'template' => 'atelier',
+        'look' => ['nav' => 'sidebar', 'menu' => 'bottom', 'ctaLabel' => str_repeat('a', ShopWebsite::CTA_LABEL_MAX + 1), 'ctaStyle' => 'glow', 'ctaTarget' => 'home', 'ctaSecond' => 'new'],
+    ])->assertSessionHasErrors(['look.nav', 'look.menu', 'look.ctaLabel', 'look.ctaStyle', 'look.ctaTarget', 'look.ctaSecond']);
+});
+
+it('keeps the editor’s unsaved changes as a draft without changing the website, and opens the editor with them', function () {
+    [$owner, $shop] = ownerWithShop();
+    $website = inShop($shop, fn () => ShopWebsite::factory()->live()->create(['shop_id' => $shop->id, 'template' => WebsiteTemplate::Atelier, 'settings' => ['tagline' => 'Saved line']]));
+    Queue::fake();
+
+    $this->actingAs($owner)->postJson('/website/draft', [
+        'template' => 'lustre',
+        'look' => ['accent' => '#112233', 'ctaLabel' => 'Shop the drop'],
+        'tagline' => 'Draft line',
+        'about' => '',
+        'show_sold_out' => true,
+        'contacts' => ['instagram' => true, 'messenger' => true, 'whatsapp' => false],
+    ])->assertOk();
+
+    $website->refresh();
+    expect($website->template)->toBe(WebsiteTemplate::Atelier)
+        ->and($website->tagline())->toBe('Saved line')
+        ->and($website->look())->toBe([]);
+    Queue::assertNothingPushed();
+
+    $this->actingAs($owner)->get('/website/studio')
+        ->assertInertia(fn ($page) => $page->component('Website/Studio')
+            ->where('website.tagline', 'Saved line')
+            ->where('draft.template', 'lustre')
+            ->where('draft.tagline', 'Draft line')
+            ->where('draft.look.ctaLabel', 'Shop the drop')
+            ->where('draft.contacts.whatsapp', false)
+            ->has('draft.savedAt'));
+    $this->actingAs($owner)->get('/website')->assertInertia(fn ($page) => $page->has('draft.savedAt'));
+});
+
+it('clears the draft once the changes are saved, or when the owner discards it', function () {
+    [$owner, $shop] = ownerWithShop();
+    $website = inShop($shop, fn () => ShopWebsite::factory()->create(['shop_id' => $shop->id]));
+    $draft = ['template' => 'lustre', 'tagline' => 'Draft line', 'about' => '', 'show_sold_out' => true, 'contacts' => ['instagram' => true, 'messenger' => true, 'whatsapp' => true]];
+
+    $this->actingAs($owner)->postJson('/website/draft', $draft)->assertOk();
+    $this->actingAs($owner)->put('/website', $draft)->assertSessionHasNoErrors();
+    expect($website->refresh()->draft())->toBeNull()
+        ->and($website->tagline())->toBe('Draft line');
+
+    $this->actingAs($owner)->postJson('/website/draft', $draft)->assertOk();
+    $this->actingAs($owner)->deleteJson('/website/draft')->assertOk();
+    expect($website->refresh()->draft())->toBeNull();
+    $this->actingAs($owner)->get('/website/studio')->assertInertia(fn ($page) => $page->where('draft', null));
+});
+
+it('keeps staff from saving a draft', function () {
+    [, $shop] = ownerWithShop();
+    inShop($shop, fn () => ShopWebsite::factory()->create(['shop_id' => $shop->id]));
+
+    $this->actingAs(staffOf($shop))->postJson('/website/draft', ['template' => 'lustre'])->assertForbidden();
+    $this->actingAs(staffOf($shop))->deleteJson('/website/draft')->assertForbidden();
+});

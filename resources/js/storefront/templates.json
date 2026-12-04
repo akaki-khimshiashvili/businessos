@@ -10,7 +10,6 @@
         "buttonRadius": "999px",
         "hero": "editorial",
         "categories": "index",
-        "ribbon": false,
         "card": "bare",
         "columns": 4,
         "light": {
@@ -47,7 +46,6 @@
         "buttonRadius": "14px",
         "hero": "kinetic",
         "categories": "tiles",
-        "ribbon": true,
         "card": "raised",
         "columns": 4,
         "light": {
@@ -84,7 +82,6 @@
         "buttonRadius": "999px",
         "hero": "spotlight",
         "categories": "tiles",
-        "ribbon": false,
         "card": "raised",
         "columns": 3,
         "light": {
@@ -121,7 +118,6 @@
         "buttonRadius": "0px",
         "hero": "spotlight",
         "categories": "index",
-        "ribbon": false,
         "card": "bare",
         "columns": 3,
         "light": {
@@ -158,7 +154,6 @@
         "buttonRadius": "10px",
         "hero": "showcase",
         "categories": "tiles",
-        "ribbon": true,
         "card": "raised",
         "columns": 4,
         "light": {
@@ -195,7 +190,6 @@
         "buttonRadius": "999px",
         "hero": "mosaic",
         "categories": "tiles",
-        "ribbon": true,
         "card": "raised",
         "columns": 3,
         "light": {
@@ -232,7 +226,6 @@
         "buttonRadius": "12px",
         "hero": "editorial",
         "categories": "tiles",
-        "ribbon": false,
         "card": "bare",
         "columns": 3,
         "light": {
@@ -269,7 +262,6 @@
         "buttonRadius": "12px",
         "hero": "mosaic",
         "categories": "tiles",
-        "ribbon": false,
         "card": "raised",
         "columns": 4,
         "light": {

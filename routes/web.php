@@ -18,6 +18,7 @@ use App\Http\Controllers\Auth\LoginCodeController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\CatalogTranslationController;
 use App\Http\Controllers\ChannelConnectionController;
 use App\Http\Controllers\ChatImportController;
 use App\Http\Controllers\ChatInboxController;
@@ -183,6 +184,8 @@ Route::middleware('auth')->group(function (): void {
             Route::put('/products/import/{import}', [ProductImportController::class, 'update'])->middleware('throttle:10,1')->name('products.import.update');
             Route::delete('/products/import/{import}', [ProductImportController::class, 'destroy'])->name('products.import.destroy');
             Route::get('/products/{product}/image', [ProductController::class, 'image'])->middleware('signed')->name('products.image');
+            Route::post('/products/translate', [CatalogTranslationController::class, 'translate'])->middleware('throttle:30,1')->name('products.translate');
+            Route::post('/products/translate-missing', [CatalogTranslationController::class, 'fillMissing'])->middleware('throttle:5,1')->name('products.translate-missing');
             Route::get('/products/categories', [ProductCategoryController::class, 'index'])->name('products.categories.index');
             Route::post('/products/categories', [ProductCategoryController::class, 'store'])->name('products.categories.store');
             Route::put('/products/categories', [ProductCategoryController::class, 'update'])->name('products.categories.update');
@@ -192,6 +195,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/posts', [PostController::class, 'index'])->name('posts.index');
             Route::get('/posts/new', [PostController::class, 'create'])->name('posts.create');
             Route::get('/posts/feed', [PostController::class, 'feed'])->middleware('throttle:60,1')->name('posts.feed');
+            Route::get('/posts/feed/stats', [PostController::class, 'stats'])->middleware('throttle:60,1')->name('posts.stats');
             Route::post('/posts', [PostController::class, 'store'])->middleware('throttle:20,1')->name('posts.store');
             Route::post('/posts/caption', [PostController::class, 'caption'])->middleware('throttle:20,1')->name('posts.caption');
             Route::post('/posts/{post}/retry', [PostController::class, 'retry'])->middleware('throttle:20,1')->name('posts.retry');
@@ -203,6 +207,11 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/website', [WebsiteController::class, 'index'])->name('website.index');
             Route::put('/website', [WebsiteController::class, 'update'])->name('website.update');
+            Route::get('/website/studio', [WebsiteController::class, 'studio'])->name('website.studio');
+            Route::post('/website/draft', [WebsiteController::class, 'saveDraft'])->middleware('throttle:120,1')->name('website.draft.save');
+            Route::post('/website/hero-photos', [WebsiteController::class, 'uploadHeroPhoto'])->middleware('throttle:30,1')->name('website.hero.store');
+            Route::get('/website/hero-photos/{photo}', [WebsiteController::class, 'heroImage'])->whereUuid('photo')->name('website.hero.image');
+            Route::delete('/website/draft', [WebsiteController::class, 'discardDraft'])->name('website.draft.discard');
             Route::post('/website/publish', [WebsiteController::class, 'publish'])->middleware('throttle:10,1')->name('website.publish');
             Route::post('/website/offline', [WebsiteController::class, 'takeOffline'])->name('website.offline');
             Route::get('/website/address', [WebsiteController::class, 'address'])->name('website.address');

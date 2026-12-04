@@ -12,7 +12,8 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $shop_id
- * @property list<array{kind: string, title: string, detail: string, productId?: int|null}> $items
+ * @property list<array{kind: string, title: string, detail: string, steps?: list<string>, impact?: string|null, productId?: int|null}> $items
+ * @property string|null $summary Where the shop loses the most sales right now (AI only)
  * @property string $source ai | rules
  * @property string $locale
  * @property Carbon $generated_at
@@ -21,7 +22,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
-#[Fillable(['shop_id', 'items', 'source', 'locale', 'generated_at', 'ai_month', 'ai_used'])]
+#[Fillable(['shop_id', 'items', 'summary', 'source', 'locale', 'generated_at', 'ai_month', 'ai_used'])]
 class ShopAdvice extends Model
 {
     use BelongsToShop;
