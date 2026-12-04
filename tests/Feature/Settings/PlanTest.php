@@ -29,7 +29,7 @@ it('shows the owner the plans with prices, AI chats and the current plan', funct
         ->where('plans.1.aiAdvice', 4)
         ->where('plans.1.popular', true)
         ->where('plans.2.id', 'pro')
-        ->where('plans.2.monthly', 44900)
+        ->where('plans.2.monthly', 49900)
         ->where('plans.2.aiChats', 2800)
         ->where('plans.2.teamSeats', null)
         ->where('plans.2.aiAdvice', 8)

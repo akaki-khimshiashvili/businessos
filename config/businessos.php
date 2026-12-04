@@ -81,7 +81,7 @@ return [
     'plans' => [
         'start' => ['price' => 12900, 'regular' => null, 'ai_chats' => 400, 'team' => 2, 'ai_advice' => 1],
         'business' => ['price' => 24900, 'regular' => null, 'ai_chats' => 1200, 'team' => 5, 'ai_advice' => 4],
-        'pro' => ['price' => 44900, 'regular' => null, 'ai_chats' => 2800, 'team' => null, 'ai_advice' => 8],
+        'pro' => ['price' => 49900, 'regular' => null, 'ai_chats' => 2800, 'team' => null, 'ai_advice' => 8],
     ],
 
     'billing' => [

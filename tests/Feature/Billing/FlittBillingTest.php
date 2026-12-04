@@ -140,7 +140,7 @@ it('credits unused days of the old plan when upgrading', function () {
 
     $this->postJson('/webhooks/flitt', approvedFields($payment))->assertOk();
 
-    // Half a month of Starter (12900) is worth ~6450 tetri, ~4.3 days of Pro (44900/month).
+    // Half a month of Starter (12900) is worth ~6450 tetri, ~3.9 days of Pro (49900/month).
     $endsAt = Subscription::query()->sole()->current_period_ends_at;
     expect($endsAt->greaterThan(now()->addMonthNoOverflow()->addDays(3)))->toBeTrue()
         ->and($endsAt->lessThan(now()->addMonthNoOverflow()->addDays(5)))->toBeTrue();
