@@ -72,14 +72,16 @@ return [
 
     /*
      * Subscription plans (see App\Enums\Plan). Prices in tetri per month; "ai_chats" is how many chat sessions the AI
-     * assistant may take on each calendar month. Every plan has the whole app.
+     * assistant may take on each calendar month. Every plan has the whole app; bigger plans also allow more people on
+     * the team ("team": besides the owner, null = no limit) and more AI ads advice each month ("ai_advice").
+     * Starter is sized to be outgrown by a shop that sells every day, so Business is the plan most shops settle on.
      * "regular" is the price without the current sale (shown crossed out); null or equal to "price" means no sale. Only
      * show a regular price the shop will really pay once the sale ends.
      */
     'plans' => [
-        'start' => ['price' => 9900, 'regular' => null, 'ai_chats' => 300],
-        'business' => ['price' => 19900, 'regular' => null, 'ai_chats' => 700],
-        'pro' => ['price' => 34900, 'regular' => null, 'ai_chats' => 1600],
+        'start' => ['price' => 12900, 'regular' => null, 'ai_chats' => 400, 'team' => 2, 'ai_advice' => 1],
+        'business' => ['price' => 24900, 'regular' => null, 'ai_chats' => 1200, 'team' => 5, 'ai_advice' => 4],
+        'pro' => ['price' => 44900, 'regular' => null, 'ai_chats' => 2800, 'team' => null, 'ai_advice' => 8],
     ],
 
     'billing' => [
@@ -171,13 +173,12 @@ return [
     /*
      * "What to do next" advice in Analytics (ShopAdvisor): Claude reads the shop's ads, sales, stock and buyers and
      * writes a few concrete steps. Without ANTHROPIC_API_KEY, or when Claude fails, simple rules write them. The AI
-     * writes a shop's advice at most monthly_limit times per calendar month (Tbilisi time): when the owner asks, and
-     * once by itself when ads are first added. Advice written by the rules does not count.
+     * writes a shop's advice at most as many times per calendar month (Tbilisi time) as the plan's "ai_advice": when the
+     * owner asks, and once by itself when ads are first added. Advice written by the rules does not count.
      */
     'advisor' => [
         'model' => env('ADVISOR_MODEL', 'claude-opus-5-5'),
         'effort' => env('ADVISOR_EFFORT', 'medium'),
-        'monthly_limit' => (int) env('ADVISOR_MONTHLY_LIMIT', 4),
     ],
 
     /*

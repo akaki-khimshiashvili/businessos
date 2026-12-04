@@ -203,7 +203,7 @@ class AdAccountController extends Controller
         $this->authorizeOwner();
 
         if (! $advisor->canRefresh($advisor->latest(), CarbonImmutable::now())) {
-            Inertia::flash('error', __('This month’s :count AI advice are used up. New ones on the 1st.', ['count' => config('businessos.advisor.monthly_limit')]));
+            Inertia::flash('error', __('This month’s :count AI advice are used up. New ones on the 1st.', ['count' => $advisor->aiLimit()]));
 
             return back();
         }

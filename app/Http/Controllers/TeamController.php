@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\AuthEventType;
 use App\Http\Requests\Team\StoreInviteRequest;
 use App\Models\Invite;
+use App\Models\Shop;
 use App\Models\ShopMember;
 use App\Services\Auth\AuthEventLogger;
 use App\Services\Auth\InviteService;
@@ -56,6 +57,7 @@ class TeamController extends Controller
             'members' => $members,
             'invites' => $invites,
             'inviteTtlDays' => config('businessos.auth.invite_ttl_days'),
+            'seats' => $this->seats($shop),
         ]);
     }
 
@@ -99,5 +101,22 @@ class TeamController extends Controller
         Inertia::flash('success', __('Removed from the team.'));
 
         return back();
+    }
+
+    /**
+     * The plan's team seats: how many, how many are taken, and the next plan up to suggest once they are all taken.
+     *
+     * @return array{limit: int|null, taken: int, plan: string, next: array{name: string, limit: int|null}|null}
+     */
+    private function seats(Shop $shop): array
+    {
+        $next = $shop->hasCustomPlan() ? null : $shop->plan()->next();
+
+        return [
+            'limit' => $shop->teamSeats(),
+            'taken' => $shop->teamSeatsTaken(),
+            'plan' => $shop->hasCustomPlan() ? __('Custom') : __($shop->plan()->label()),
+            'next' => $next !== null ? ['name' => __($next->label()), 'limit' => $next->teamSeats()] : null,
+        ];
     }
 }

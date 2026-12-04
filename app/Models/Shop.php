@@ -179,6 +179,51 @@ class Shop extends Model
     }
 
     /**
+     * Whether the shop is on a custom plan (bigger shops): its own number of AI chats, and the biggest plan's limits.
+     */
+    public function hasCustomPlan(): bool
+    {
+        return isset($this->settings['ai_chats_per_month']);
+    }
+
+    /**
+     * How many people besides the owner the plan lets on the team (members plus open invites); null means no limit.
+     */
+    public function teamSeats(): ?int
+    {
+        return $this->hasCustomPlan() ? null : $this->plan()->teamSeats();
+    }
+
+    /**
+     * Team seats in use: everyone besides the owners, plus invites not yet accepted (each one will take a seat).
+     */
+    public function teamSeatsTaken(): int
+    {
+        $staff = $this->members()->where('role', '!=', ShopRole::Owner->value)->count();
+        $invites = Invite::query()->withoutGlobalScopes()->where('shop_id', $this->id)->pending()->count();
+
+        return $staff + $invites;
+    }
+
+    /**
+     * Whether one more person may be invited on the current plan.
+     */
+    public function hasFreeTeamSeat(): bool
+    {
+        $seats = $this->teamSeats();
+
+        return $seats === null || $this->teamSeatsTaken() < $seats;
+    }
+
+    /**
+     * How many times a month the AI may write this shop's ads advice. A custom plan gets the biggest plan's.
+     */
+    public function aiAdvicePerMonth(): int
+    {
+        return $this->hasCustomPlan() ? Plan::Pro->aiAdvicePerMonth() : $this->plan()->aiAdvicePerMonth();
+    }
+
+    /**
      * How buyers may pay, as the owner set it (the AI assistant offers exactly these). Shops that never chose get cash on
      * delivery, plus bank transfer when they gave bank details.
      *

@@ -62,6 +62,9 @@ class PlanController extends Controller
                 'regular' => $sale !== null ? $plan->regularPrice() : null,
                 'yearly' => $plan->yearlyPrice(),
                 'aiChats' => $plan->aiChats(),
+                // People besides the owner (null: no limit) and AI ads advice a month: they grow with the plan.
+                'teamSeats' => $plan->teamSeats(),
+                'aiAdvice' => $plan->aiAdvicePerMonth(),
                 'answersChats' => $plan->answersChats(),
                 // How it can be bought now while a paid plan runs (see SubscriptionBilling::changeRule).
                 'change' => $this->changeProps($shop, $plan),

@@ -11,7 +11,10 @@ class AssistantAllowanceNotification extends ShopNotification
     /** The day the plan's chats start again (the 1st of next month). */
     private string $resetsOn;
 
-    public function __construct(int $shopId, private int $used, private int $allowance, private int $credits, private string $stage)
+    /**
+     * @param  string|null  $plan  The shop's plan (null on a custom plan): the alert suggests the next plan up.
+     */
+    public function __construct(int $shopId, private int $used, private int $allowance, private int $credits, private string $stage, private ?string $plan = null)
     {
         parent::__construct($shopId);
 
@@ -19,7 +22,7 @@ class AssistantAllowanceNotification extends ShopNotification
     }
 
     /**
-     * @return array{kind: string, stage: string, used: int, allowance: int, credits: int, resetsOn: string}
+     * @return array{kind: string, stage: string, used: int, allowance: int, credits: int, resetsOn: string, plan: string|null}
      */
     public function toArray(object $notifiable): array
     {
@@ -30,6 +33,7 @@ class AssistantAllowanceNotification extends ShopNotification
             'allowance' => $this->allowance,
             'credits' => $this->credits,
             'resetsOn' => $this->resetsOn,
+            'plan' => $this->plan,
         ];
     }
 }

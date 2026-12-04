@@ -266,8 +266,9 @@ it('has the AI write a diagnosis and steps with how-to and impact, in the owner�
             ->where('ads.advice.items.1.steps', []));
 });
 
-it('lets the AI write a shop’s advice only 4 times a month, with Opus', function () {
+it('lets the AI write a Business shop’s advice only 4 times a month, with Opus', function () {
     [$owner, $shop] = ownerWithShop();
+    $shop->update(['settings' => ['plan' => 'business']]);
     config(['services.anthropic.api_key' => 'test-key']);
     $advice = inShop($shop, fn () => ShopAdvice::query()->create([
         'shop_id' => $shop->id, 'items' => [], 'source' => 'ai', 'locale' => 'ka',
@@ -441,4 +442,21 @@ it('remembers the ad a buyer wrote from, and lets the shop answer that chat for 
     Carbon::setTestNow(now()->addDays(5));
 
     expect($chat->dmWindowOpen())->toBeFalse();
+});
+
+it('gives Starter one AI advice a month and Pro eight', function () {
+    [$owner, $shop] = ownerWithShop();
+    config(['services.anthropic.api_key' => 'test-key']);
+    inShop($shop, fn () => ShopAdvice::query()->create([
+        'shop_id' => $shop->id, 'items' => [], 'source' => 'ai', 'locale' => 'ka',
+        'generated_at' => now()->subDay(), 'ai_month' => now()->format('Y-m'), 'ai_used' => 1,
+    ]));
+
+    $this->actingAs($owner)->get(route('marketing.ads'))
+        ->assertInertia(fn (Assert $page) => $page->where('ads.advice.limit', 1)->where('ads.advice.left', 0)->where('ads.advice.canRefresh', false));
+
+    $shop->update(['settings' => ['plan' => 'pro']]);
+
+    $this->actingAs($owner)->get(route('marketing.ads'))
+        ->assertInertia(fn (Assert $page) => $page->where('ads.advice.limit', 8)->where('ads.advice.left', 7));
 });

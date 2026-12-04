@@ -77,7 +77,7 @@ class InsightsController extends Controller
                     'generatedAt' => $advice->generated_at->toIso8601String(),
                     'canRefresh' => $advisor->canRefresh($advice, $now),
                     'left' => $advisor->aiLeft($advice, $now),
-                    'limit' => (int) config('businessos.advisor.monthly_limit'),
+                    'limit' => $advisor->aiLimit(),
                 ] : null,
             ],
         ]);

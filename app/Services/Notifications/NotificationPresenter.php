@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Enums\ChatIntent;
 use App\Enums\HandoffReason;
+use App\Enums\Plan;
 use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\MorningSummaryNotification;
@@ -169,6 +170,18 @@ class NotificationPresenter
                 : [__('AI chats for this month are used up'), __('New chats come to you until :date. You can buy more chats any time.', ['date' => $resetsOn])],
             default => [__(':used of :allowance AI chats used this month', ['used' => $used, 'allowance' => $allowance]), __('When they run out, new chats come to you until :date.', ['date' => $resetsOn])],
         };
+
+        // Running out on a plan with a bigger one above it: say what the next plan gives, the step most shops take.
+        // Not while extra chats are still answering.
+        $next = $stage === 'plan_used' && $credits > 0 ? null : Plan::tryFrom((string) ($data['plan'] ?? ''))?->next();
+
+        if ($next !== null) {
+            $body .= ' '.__(':plan gives :count AI chats a month for :price ₾.', [
+                'plan' => __($next->label()),
+                'count' => number_format($next->aiChats(), 0, '.', ' '),
+                'price' => intdiv($next->monthlyPrice(), 100),
+            ]);
+        }
 
         return [$title, $body, route('settings.plan')];
     }

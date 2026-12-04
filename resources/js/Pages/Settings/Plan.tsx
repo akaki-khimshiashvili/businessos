@@ -25,6 +25,10 @@ interface PlanOffer {
     /** Tetri for a year paid at once. */
     yearly: number;
     aiChats: number;
+    /** People besides the owner who may join the team; null: no limit. */
+    teamSeats: number | null;
+    /** AI ads advice a month. */
+    aiAdvice: number;
     /** False on Lite: no AI replies to buyers (the AI sorts chats and drafts sales). */
     answersChats: boolean;
     popular: boolean;
@@ -155,7 +159,7 @@ export default function PlanSettings({ current, plans, usage, topUp, customFrom,
             <section className="flex flex-col gap-5" aria-label={t("Choose a plan")}>
                 <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between">
                     <div className="flex min-w-0 flex-col gap-1">
-                        <p className="text-callout text-pretty text-fg-2">{t("Every plan has the whole app and AI that sorts your chats. They differ in how much the AI answers your buyers.")}</p>
+                        <p className="text-callout text-pretty text-fg-2">{t("Every plan has the whole app and AI that sorts your chats. Bigger plans answer more buyers, fit a bigger team and get more ads advice.")}</p>
                     </div>
                     <SegmentedControl<Period>
                         label={t("Billing period")}
@@ -343,12 +347,20 @@ function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: stri
         };
     }
 
-    const features: Feature[] = [{ text: t(":count AI chats a month", { count: chats(plan.aiChats) }), lead: true }];
+    const features: Feature[] = [
+        { text: t(":count AI chats a month", { count: chats(plan.aiChats) }), lead: true },
+    ];
 
     // The first plan with AI replies says what they are; bigger plans only add chats.
     if (previous === null || !previous.answersChats) {
         features.push({ text: t("AI answers buyers in seconds, day and night") }, { text: t("AI reply suggestions in every chat") });
     }
+
+    // The team and the ads advice grow with the plan: each card says its own numbers.
+    features.push(
+        { text: plan.teamSeats === null ? t("Unlimited team members") : t("Up to :count team members", { count: plan.teamSeats }), lead: previous !== null },
+        { text: plan.aiAdvice === 1 ? t("1 AI ads advice a month") : t(":count AI ads advice a month", { count: plan.aiAdvice }), lead: previous !== null },
+    );
 
     return { intro: previous ? t("Everything in :plan, plus:", { plan: previous.name }) : null, features };
 }

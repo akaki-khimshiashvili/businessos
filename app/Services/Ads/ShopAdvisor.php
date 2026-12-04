@@ -11,6 +11,7 @@ use App\Models\ShopAdvice;
 use App\Services\Reports\AdInsights;
 use App\Services\Reports\CustomerInsights;
 use App\Services\Reports\ProductInsights;
+use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 
@@ -37,6 +38,7 @@ class ShopAdvisor
         private AdInsights $adInsights,
         private ProductInsights $productInsights,
         private CustomerInsights $customerInsights,
+        private CurrentShop $currentShop,
     ) {}
 
     public function latest(): ?ShopAdvice
@@ -51,7 +53,15 @@ class ShopAdvisor
     {
         $used = $advice !== null && $advice->ai_month === $now->format('Y-m') ? $advice->ai_used : 0;
 
-        return max(0, (int) config('businessos.advisor.monthly_limit') - $used);
+        return max(0, $this->aiLimit() - $used);
+    }
+
+    /**
+     * How many times a month the AI may write advice for the current shop: it grows with the plan.
+     */
+    public function aiLimit(): int
+    {
+        return $this->currentShop->get()->aiAdvicePerMonth();
     }
 
     /**

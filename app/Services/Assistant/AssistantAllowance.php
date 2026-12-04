@@ -174,7 +174,7 @@ class AssistantAllowance
         };
 
         if ($stage !== null) {
-            Notification::send($shop->recipients(), new AssistantAllowanceNotification($shop->id, $taken['used'], $allowance, $taken['credits'], $stage));
+            Notification::send($shop->recipients(), new AssistantAllowanceNotification($shop->id, $taken['used'], $allowance, $taken['credits'], $stage, $shop->hasCustomPlan() ? null : $shop->plan()->value));
         }
     }
 }

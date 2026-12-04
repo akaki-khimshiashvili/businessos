@@ -3,9 +3,9 @@
 namespace App\Enums;
 
 /**
- * The shop's subscription plan. Every plan has the whole app (orders, products, chats, finances, team) and the AI that
- * sorts chats and drafts sales; they differ in how many chats the AI assistant may answer each month.
- * Prices and chats live in config('businessos.plans').
+ * The shop's subscription plan. Every plan has the whole app (orders, products, chats, finances, team, website) and the
+ * AI that sorts chats and drafts sales; they differ in how many chats the AI assistant may answer each month, how many
+ * people may join the team and how much AI ads advice the shop gets. Prices and limits live in config('businessos.plans').
  */
 enum Plan: string
 {
@@ -52,6 +52,35 @@ enum Plan: string
     }
 
     /**
+     * How many people besides the owner may be on the team (members plus open invites); null means no limit.
+     */
+    public function teamSeats(): ?int
+    {
+        $seats = config("businessos.plans.{$this->value}.team");
+
+        return $seats === null ? null : (int) $seats;
+    }
+
+    /**
+     * How many times a month the AI may write the shop's ads advice.
+     */
+    public function aiAdvicePerMonth(): int
+    {
+        return (int) config("businessos.plans.{$this->value}.ai_advice");
+    }
+
+    /**
+     * The next plan up, the one to suggest when this one runs out; null for the biggest.
+     */
+    public function next(): ?self
+    {
+        $cases = self::cases();
+        $index = array_search($this, $cases, true);
+
+        return $cases[$index + 1] ?? null;
+    }
+
+    /**
      * Whether the AI may write to buyers on this plan: answer chats on its own, or suggest replies to the team. Every
      * plan does today; a plan without AI replies would return false here.
      */
@@ -83,9 +112,9 @@ enum Plan: string
     public function pitch(): string
     {
         return match ($this) {
-            self::Start => 'A few orders a day.',
-            self::Business => 'Sales every day.',
-            self::Pro => 'For busy, heavily loaded businesses.',
+            self::Start => 'For a shop that is just starting.',
+            self::Business => 'For a shop that sells every day.',
+            self::Pro => 'For busy shops with a big team.',
         };
     }
 }

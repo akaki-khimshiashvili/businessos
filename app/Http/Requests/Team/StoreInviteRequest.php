@@ -53,6 +53,18 @@ class StoreInviteRequest extends FormRequest
 
                 if ($existing !== null && $existing->memberships()->where('shop_id', app(CurrentShop::class)->id())->exists()) {
                     $validator->errors()->add($field, __('This person is already on your team.'));
+
+                    return;
+                }
+
+                // The plan sets how many people may join besides the owner; open invites count, as each takes a seat.
+                $shop = app(CurrentShop::class)->get();
+
+                if (! $shop->hasFreeTeamSeat()) {
+                    $validator->errors()->add($field, __(':plan allows :count people besides you. Choose a bigger plan to invite more.', [
+                        'plan' => __($shop->plan()->label()),
+                        'count' => (int) $shop->teamSeats(),
+                    ]));
                 }
             },
         ];

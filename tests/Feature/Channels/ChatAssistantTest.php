@@ -473,8 +473,9 @@ it('tells the owner at 80% of the month’s AI chats and when they are used up',
 
     expect($sent)->toHaveCount(2)
         ->and($sent[0]['title'])->toBe('4 of 5 AI chats used this month')
-        ->and($sent[0]['body'])->toBe('When they run out, new chats come to you until 1 December.')
+        ->and($sent[0]['body'])->toBe('When they run out, new chats come to you until 1 December. Business gives 1 200 AI chats a month for 249 ₾.')
         ->and($sent[1]['title'])->toBe('AI chats for this month are used up')
+        ->and($sent[1]['body'])->toEndWith('Business gives 1 200 AI chats a month for 249 ₾.')
         ->and($sent[1]['url'])->toBe(route('settings.plan'));
 });
 

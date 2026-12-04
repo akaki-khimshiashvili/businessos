@@ -157,3 +157,29 @@ it('lets the owner remove staff but not themselves', function () {
 
     expect($staff->memberships()->count())->toBe(0);
 });
+
+it('lets Starter invite two people, counting open invites, then points to a bigger plan', function () {
+    [$owner, $shop] = ownerWithShop();
+    staffOf($shop);
+
+    $this->actingAs($owner)->post('/team/invites', ['channel' => 'email', 'email' => 'second@example.com'])->assertSessionHasNoErrors();
+    $this->actingAs($owner)->post('/team/invites', ['channel' => 'email', 'email' => 'third@example.com'])
+        ->assertSessionHasErrors(['email' => 'Starter allows 2 people besides you. Choose a bigger plan to invite more.']);
+
+    expect(Invite::withoutGlobalScope(ShopScope::class)->count())->toBe(1);
+
+    $this->actingAs($owner)->get('/team')->assertInertia(fn (Assert $page) => $page
+        ->where('seats', ['limit' => 2, 'taken' => 2, 'plan' => 'Starter', 'next' => ['name' => 'Business', 'limit' => 5]]));
+});
+
+it('lets Pro invite without a limit', function () {
+    [$owner, $shop] = ownerWithShop();
+    $shop->update(['settings' => ['plan' => 'pro']]);
+
+    foreach (range(1, 6) as $person) {
+        $this->actingAs($owner)->post('/team/invites', ['channel' => 'email', 'email' => "person{$person}@example.com"])->assertSessionHasNoErrors();
+    }
+
+    expect(Invite::withoutGlobalScope(ShopScope::class)->count())->toBe(6);
+    $this->actingAs($owner)->get('/team')->assertInertia(fn (Assert $page) => $page->where('seats.limit', null)->where('seats.next', null));
+});
