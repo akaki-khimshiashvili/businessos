@@ -180,7 +180,7 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
 
                 <div className="contents xl:flex xl:flex-col xl:gap-4">
                     {conversation.customer?.isRisky && (
-                        <div role="note" className="order-1 flex items-start gap-3 rounded-3xl bg-warning-soft p-4 text-warning xl:order-0">
+                        <div role="note" className="order-1 flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-warning xl:order-0">
                             <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                             <div>
                                 <p className="text-callout font-semibold">{t('Refused :count deliveries', { count: conversation.customer.refusedCount })}</p>
@@ -238,7 +238,7 @@ function Thread({ conversation, aiDrafts, savedReplies, done, onStatus }: { conv
     return (
         <section
             aria-label={t('Conversation')}
-            className="order-2 flex w-full min-w-0 flex-col overflow-hidden rounded-3xl bg-surface shadow-card xl:sticky xl:top-6 xl:order-0 xl:row-span-2 xl:h-[max(34rem,calc(100dvh-13rem))] min-[112.5rem]:row-span-1"
+            className="order-2 flex w-full min-w-0 flex-col overflow-hidden rounded-xl bg-surface shadow-card xl:sticky xl:top-6 xl:order-0 xl:row-span-2 xl:h-[max(34rem,calc(100dvh-13rem))] min-[112.5rem]:row-span-1"
         >
             <HandlerBar conversation={conversation} />
 
@@ -346,7 +346,7 @@ function MessageGroup({ messages }: { messages: Message[] }) {
                                 <p
                                     className={cn(
                                         // Georgian letters run tall above and below the line: 1.45 line height keeps lines from touching.
-                                        'max-w-full rounded-[18px] px-3.5 py-2 text-[0.9375rem] leading-[1.45] wrap-break-word whitespace-pre-line transition-opacity duration-200',
+                                        'max-w-full rounded-xl px-3.5 py-2 text-[0.9375rem] leading-[1.45] wrap-break-word whitespace-pre-line transition-opacity duration-200',
                                         message.pending && 'opacity-60',
                                         mine ? 'sheen bg-accent text-accent-fg' : 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]',
                                         // The corner nearest the speaker tightens through a run of bubbles, like a messenger.
@@ -516,13 +516,13 @@ function ContextCard({ context }: { context: NonNullable<Message['context']> }) 
     const text = context.title ?? context.caption;
 
     return (
-        <div className="flex w-[min(18rem,100%)] items-center gap-3 rounded-2xl bg-surface p-2 shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="flex w-[min(18rem,100%)] items-center gap-3 rounded-xl bg-surface p-2 shadow-[inset_0_0_0_1px_var(--line)]">
             {context.imageUrl ? (
                 <a href={context.imageUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
-                    <img src={context.imageUrl} alt="" loading="lazy" decoding="async" className="size-14 rounded-xl object-cover" />
+                    <img src={context.imageUrl} alt="" loading="lazy" decoding="async" className="size-14 rounded-lg object-cover" />
                 </a>
             ) : (
-                <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg-3" aria-hidden="true">
+                <span className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-3" aria-hidden="true">
                     <ImageIcon className="size-5" />
                 </span>
             )}
@@ -553,14 +553,14 @@ function MediaStrip({ media }: { media: NonNullable<Message['media']> }) {
 
                 if (item.type === 'image' || item.type === 'sticker') {
                     return (
-                        <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="pressable block overflow-hidden rounded-2xl shadow-[inset_0_0_0_1px_var(--line)]">
+                        <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="pressable block overflow-hidden rounded-xl shadow-[inset_0_0_0_1px_var(--line)]">
                             <img src={item.url} alt={t('Photo')} loading="lazy" decoding="async" className={cn('object-cover', item.type === 'sticker' ? 'size-28 object-contain' : 'max-h-72 w-[min(16rem,62vw)]')} />
                         </a>
                     );
                 }
 
                 if (item.type === 'video') {
-                    return <video key={item.id} src={item.url} controls preload="metadata" className="max-h-80 w-[min(16rem,62vw)] rounded-2xl bg-black" />;
+                    return <video key={item.id} src={item.url} controls preload="metadata" className="max-h-80 w-[min(16rem,62vw)] rounded-xl bg-black" />;
                 }
 
                 if (item.type === 'audio') {
@@ -568,7 +568,7 @@ function MediaStrip({ media }: { media: NonNullable<Message['media']> }) {
                 }
 
                 return (
-                    <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-2xl bg-surface-2 px-3.5 py-2.5 text-footnote font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3">
+                    <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl bg-surface-2 px-3.5 py-2.5 text-footnote font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3">
                         <Paperclip className="size-4" aria-hidden="true" />
                         {t('File')}
                     </a>
@@ -580,7 +580,7 @@ function MediaStrip({ media }: { media: NonNullable<Message['media']> }) {
 
 function Card({ title, aside, children, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
     return (
-        <section className={cn('flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-card', className)}>
+        <section className={cn('flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card', className)}>
             {(title || aside) && (
                 <div className="flex items-center justify-between gap-3">
                     {title && <h2 className="text-callout font-semibold text-fg">{title}</h2>}
@@ -597,7 +597,7 @@ function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMo
     const sorted = conversation.confidence === 100;
 
     return (
-        <section className="glass order-first flex flex-col gap-3.5 rounded-3xl p-4 xl:order-0">
+        <section className="glass order-first flex flex-col gap-3.5 rounded-xl p-4 xl:order-0">
             <div className="flex items-start justify-between gap-3">
                 <IntentBadge intent={conversation.intent} />
                 <Badge tone="accent" className="shrink-0">
@@ -785,7 +785,7 @@ ${text}`))}
 
             {/* Writing to buyers is what AI chats pay for. Sorting chats and creating sales with AI keep working. */}
             {!aiDrafts.allowed && (
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-surface px-3 py-2.5 text-footnote text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-surface px-3 py-2.5 text-footnote text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]">
                     <Sparkles className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
                     <span className="min-w-0 flex-[1_1_14rem]">
                         {aiDrafts.reason === 'plan'
@@ -801,7 +801,7 @@ ${text}`))}
             )}
 
             {conversation.missing.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-warning-soft px-3 py-2">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-warning-soft px-3 py-2">
                     <span className="mr-1 text-footnote font-semibold text-pretty text-warning">{t('Still needed for the order')}</span>
                     {conversation.missing.map((field) => (
                         <Badge key={field} tone="warning" className="bg-surface/70">
@@ -826,7 +826,7 @@ ${text}`))}
                         send();
                     }
                 }}
-                className="scroll-area max-h-60 resize-none rounded-2xl border border-transparent bg-surface py-2.5 pr-11 pl-3.5 text-[max(16px,0.9375rem)] leading-[1.45] text-fg shadow-[inset_0_0_0_1px_var(--line)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] placeholder:text-fg-3"
+                className="scroll-area max-h-60 resize-none rounded-xl border border-transparent bg-surface py-2.5 pr-11 pl-3.5 text-[max(16px,0.9375rem)] leading-[1.45] text-fg shadow-[inset_0_0_0_1px_var(--line)] outline-none transition-[border-color,box-shadow] duration-150 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] placeholder:text-fg-3"
             />
             {/* Copy: a small icon in the box's corner, for pasting into Instagram, WhatsApp or anywhere else. */}
             <button
@@ -859,7 +859,7 @@ ${text}`))}
                 </p>
             )}
             {sendError && (
-                <p role="alert" className="flex items-start gap-2 rounded-2xl bg-danger-soft px-3.5 py-2.5 text-footnote text-danger">
+                <p role="alert" className="flex items-start gap-2 rounded-xl bg-danger-soft px-3.5 py-2.5 text-footnote text-danger">
                     <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     {sendError}
                 </p>
@@ -908,29 +908,29 @@ ${text}`))}
                     disabled={!reach.canSend || reply.trim() === ''}
                     title={reach.canSend ? undefined : t('Sending from here is not possible for this chat')}
                     icon={<Send className="size-4" />}
-                    className="h-10 w-full rounded-xl @lg:w-auto @lg:flex-[1.6_1_0%]"
+                    className="h-10 w-full rounded-lg @lg:w-auto @lg:flex-[1.6_1_0%]"
                 >
                     {reach.isDemo ? t('Send (demo)') : t('Send to :network', { network: conversation.channel === 'instagram' ? 'Instagram' : 'Messenger' })}
                 </Button>
                 {whatsapp && (
-                    <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25d366]/15 px-3 text-footnote font-semibold text-[#128c4a] hover:bg-[#25d366]/25 dark:text-[#4ade80]">
+                    <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#25d366]/15 px-3 text-footnote font-semibold text-[#128c4a] hover:bg-[#25d366]/25 dark:text-[#4ade80]">
                         WhatsApp
                         <ExternalLink className="size-3.5" aria-hidden="true" />
                     </a>
                 )}
                 {instagram && !reach.canSend && (
-                    <a href={instagram} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-surface-2 px-3 text-footnote font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3">
+                    <a href={instagram} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-surface-2 px-3 text-footnote font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3">
                         Instagram
                         <ExternalLink className="size-3.5" aria-hidden="true" />
                     </a>
                 )}
                 {/* Last step after answering: close the chat (or bring a finished one back). */}
                 {done ? (
-                    <Button size="sm" variant="secondary" onClick={() => onStatus('open')} icon={<RotateCcw className="size-4" />} className="h-10 flex-1 rounded-xl">
+                    <Button size="sm" variant="secondary" onClick={() => onStatus('open')} icon={<RotateCcw className="size-4" />} className="h-10 flex-1 rounded-lg">
                         {t('Reopen')}
                     </Button>
                 ) : (
-                    <Button size="sm" variant="secondary" onClick={() => onStatus('done')} icon={<CircleCheck className="size-4" />} className="h-10 flex-1 rounded-xl">
+                    <Button size="sm" variant="secondary" onClick={() => onStatus('done')} icon={<CircleCheck className="size-4" />} className="h-10 flex-1 rounded-lg">
                         {t('Finished')}
                     </Button>
                 )}
@@ -1048,9 +1048,9 @@ function OrderLink({ conversation }: { conversation: ChatDetail }) {
         return (
             <Link prefetch
                 href={route('orders.show', conversation.order.id)}
-                className="pressable order-1 flex items-center gap-3 rounded-3xl bg-surface p-4 shadow-card hover:bg-surface-2/60 xl:order-0"
+                className="pressable order-1 flex items-center gap-3 rounded-xl bg-surface p-4 shadow-card hover:bg-surface-2/60 xl:order-0"
             >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success">
                     <ShoppingBag className="size-5" aria-hidden="true" />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-1">

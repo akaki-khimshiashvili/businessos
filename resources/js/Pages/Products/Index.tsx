@@ -218,9 +218,9 @@ export default function ProductsIndex({
                 <Link
                     prefetch
                     href={route("customers.waiting")}
-                    className="mb-6 flex items-center gap-3 rounded-3xl bg-surface p-4 shadow-card transition-colors duration-100 hover:bg-surface-2 sm:p-5"
+                    className="mb-6 flex items-center gap-3 rounded-xl bg-surface p-4 shadow-card transition-colors duration-100 hover:bg-surface-2 sm:p-5"
                 >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
                         <BellRing className="size-5" />
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -245,9 +245,9 @@ export default function ProductsIndex({
             )}
 
             {canManageCategories && !hasCategories && (
-                <div className="mb-6 flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                <div className="mb-6 flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
                     <span className="flex min-w-0 items-start gap-3">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
                             <Tags className="size-5" />
                         </span>
                         <span className="flex min-w-0 flex-col gap-0.5">
@@ -272,9 +272,9 @@ export default function ProductsIndex({
             )}
 
             {canTranslate && missingEnglish > 0 && (
-                <div className="mb-6 flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                <div className="mb-6 flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
                     <span className="flex min-w-0 items-start gap-3">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
                             <Languages className="size-5" />
                         </span>
                         <span className="flex min-w-0 flex-col gap-0.5">
@@ -331,7 +331,7 @@ export default function ProductsIndex({
                     }
                 />
             ) : (
-                <div className="overflow-hidden rounded-3xl bg-surface shadow-card">
+                <div className="overflow-hidden rounded-xl bg-surface shadow-card">
                     <div
                         aria-hidden="true"
                         className={cn("table-head hidden px-5 py-3", COLUMNS)}
@@ -407,13 +407,13 @@ function StockTile({
             aria-pressed={selected}
             style={{ "--tone": GLOSS[tone] } as CSSProperties}
             className={cn(
-                "pressable flex min-w-0 flex-col gap-2 rounded-3xl bg-surface p-3 text-left shadow-card ring-inset transition-shadow duration-150 sm:flex-row sm:items-center sm:gap-3 sm:p-4",
+                "pressable flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-3 text-left shadow-card ring-inset transition-shadow duration-150 sm:flex-row sm:items-center sm:gap-3 sm:p-4",
                 selected
                     ? "ring-2 ring-(--tone)"
                     : "hover:ring-1 hover:ring-separator",
             )}
         >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
                 <Icon
                     className="size-4.5"
                     strokeWidth={2.2}
@@ -611,7 +611,7 @@ export function ProductThumb({
     return (
         <span
             className={cn(
-                "flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-fg-3",
+                "flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2 text-fg-3",
                 className,
             )}
         >

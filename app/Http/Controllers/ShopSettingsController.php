@@ -53,6 +53,10 @@ class ShopSettingsController extends Controller
                 'acceptsReturns' => $shop->acceptsReturns(),
                 'returnPolicy' => $shop->returnPolicy(),
                 'morningSummary' => $shop->wantsMorningSummary(),
+                'deliveryZones' => array_map(fn (array $zone): array => ['name' => $zone['name'], 'fee' => Money::toInput($zone['fee'])], $shop->deliveryZones()),
+                'deliverySlots' => $shop->deliverySlots(),
+                'sameDayUntil' => $shop->sameDayUntil(),
+                'faq' => $shop->faq(),
             ],
             // Each type's own names for the two options, shown as placeholders when the owner leaves them blank.
             'presets' => collect(ShopType::cases())->mapWithKeys(fn (ShopType $type): array => [

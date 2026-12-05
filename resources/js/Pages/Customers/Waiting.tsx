@@ -86,13 +86,13 @@ export default function Waiting({ filter, groups, counts }: Props) {
                     {groups.map((group) => (
                         <section
                             key={group.id}
-                            className="flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-card sm:p-5"
+                            className="flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card sm:p-5"
                         >
                             <Link
                                 href={group.editUrl}
-                                className="flex items-center gap-3 rounded-2xl"
+                                className="flex items-center gap-3 rounded-xl"
                             >
-                                <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-fg-3">
+                                <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2 text-fg-3">
                                     {group.imageUrl ? (
                                         <img
                                             src={group.imageUrl}

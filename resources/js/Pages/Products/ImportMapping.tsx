@@ -111,7 +111,7 @@ function MappingStep({ data, fields }: { data: ImportData; fields: Field[] }) {
 
     return (
         <form onSubmit={submit} className="flex flex-col gap-7" noValidate>
-            <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+            <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
                 <div>
                     <h2 className="text-headline text-fg">
                         {t("Match the columns")}
@@ -153,7 +153,7 @@ function MappingStep({ data, fields }: { data: ImportData; fields: Field[] }) {
                 <h2 className="px-4 text-footnote font-semibold text-fg-2">
                     {t("Preview of the first rows")}
                 </h2>
-                <div className="scroll-area overflow-x-auto rounded-3xl bg-surface shadow-card">
+                <div className="scroll-area overflow-x-auto rounded-xl bg-surface shadow-card">
                     <table className="w-full min-w-max text-left text-footnote">
                         <thead className="table-head">
                             <tr>
@@ -203,7 +203,7 @@ function MappingStep({ data, fields }: { data: ImportData; fields: Field[] }) {
                 </p>
             </section>
 
-            <p className="flex items-start gap-2.5 rounded-2xl bg-accent-soft p-4 text-footnote text-fg-2">
+            <p className="flex items-start gap-2.5 rounded-xl bg-accent-soft p-4 text-footnote text-fg-2">
                 <ShieldCheck className="mt-px size-4.5 shrink-0 text-accent" aria-hidden="true" />
                 {t("New products will be added and existing ones updated (found by SKU, or by name). Stock is set to the numbers in the file, empty cells change nothing, and nothing is deleted.")}
             </p>
@@ -246,7 +246,7 @@ function ProgressStep({ data }: { data: ImportData }) {
     if (running) {
         return (
             <div
-                className="enter-fade flex flex-col items-center rounded-3xl bg-surface px-6 py-14 text-center shadow-card"
+                className="enter-fade flex flex-col items-center rounded-xl bg-surface px-6 py-14 text-center shadow-card"
                 aria-live="polite"
             >
                 <Spinner className="size-7 text-accent" />
@@ -264,10 +264,10 @@ function ProgressStep({ data }: { data: ImportData }) {
 
     return (
         <div className="enter-fade flex flex-col gap-7" aria-live="polite">
-            <div className="flex flex-col items-center rounded-3xl bg-surface px-6 py-10 text-center shadow-card">
+            <div className="flex flex-col items-center rounded-xl bg-surface px-6 py-10 text-center shadow-card">
                 <div
                     className={cn(
-                        "mb-4 flex size-16 items-center justify-center rounded-[20px]",
+                        "mb-4 flex size-16 items-center justify-center rounded-xl",
                         failed
                             ? "bg-danger-soft text-danger"
                             : "bg-success-soft text-success",
@@ -357,7 +357,7 @@ function Stat({
     tone: string;
 }) {
     return (
-        <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-2.5 text-left sm:block sm:px-2 sm:py-3 sm:text-center">
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-4 py-2.5 text-left sm:block sm:px-2 sm:py-3 sm:text-center">
             <dt className="text-footnote text-fg-2">{label}</dt>
             <dd className={cn("text-title tabular-nums", tone)}>{value}</dd>
         </div>

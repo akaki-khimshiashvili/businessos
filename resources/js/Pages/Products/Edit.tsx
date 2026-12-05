@@ -13,6 +13,7 @@ import { EnglishNameField } from "@/Components/products/EnglishNameField";
 import { PostThisProduct, WaitingBuyers, type WaitingBuyer } from "@/Components/products/ProductExtras";
 import { Button } from "@/Components/ui/Button";
 import { Stepper } from "@/Components/ui/Stepper";
+import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
@@ -24,6 +25,7 @@ interface EditableProduct {
     id: number;
     name: string;
     nameEn: string | null;
+    description: string | null;
     category: string | null;
     sku: string | null;
     sellPrice: string;
@@ -32,6 +34,8 @@ interface EditableProduct {
     imageUrl: string | null;
     /** The same photo, saved as a file (post kit). */
     imageDownloadUrl: string | null;
+    /** More photos after the main one. */
+    photos: { id: number; url: string }[];
     variants: { id: number; size: string; color: string; stockQty: number }[];
 }
 
@@ -58,6 +62,7 @@ interface VariantRow {
 type FormData = {
     name: string;
     name_en: string;
+    description: string;
     category: string;
     sku: string;
     sell_price: string;
@@ -65,6 +70,8 @@ type FormData = {
     is_active: boolean;
     image: File | null;
     remove_image: boolean;
+    photos: File[];
+    remove_photos: number[];
     variants: VariantRow[];
 };
 
@@ -90,6 +97,7 @@ export default function ProductEdit({
     const form = useForm<FormData>({
         name: product?.name ?? "",
         name_en: product?.nameEn ?? "",
+        description: product?.description ?? "",
         category: product?.category ?? "",
         sku: product?.sku ?? "",
         sell_price: product?.sellPrice ?? "",
@@ -97,6 +105,8 @@ export default function ProductEdit({
         is_active: product?.isActive ?? true,
         image: null,
         remove_image: false,
+        photos: [],
+        remove_photos: [],
         variants: product?.variants.length
             ? product.variants.map((variant) => ({
                   key: `v-${variant.id}`,
@@ -362,6 +372,24 @@ export default function ProductEdit({
                                 />
                             </div>
                         </div>
+                        <MorePhotos
+                            existing={(product?.photos ?? []).filter((photo) => !form.data.remove_photos.includes(photo.id))}
+                            files={form.data.photos}
+                            onAdd={(files) => form.setData("photos", [...form.data.photos, ...files])}
+                            onRemoveFile={(index) => form.setData("photos", form.data.photos.filter((_, i) => i !== index))}
+                            onRemoveExisting={(id) => form.setData("remove_photos", [...form.data.remove_photos, id])}
+                            error={errors.photos ?? Object.entries(errors).find(([key]) => key.startsWith("photos."))?.[1]}
+                        />
+                        <TextArea
+                            label={t("Description (optional)")}
+                            value={form.data.description}
+                            onChange={(e) => form.setData("description", e.target.value)}
+                            error={errors.description}
+                            rows={4}
+                            maxLength={3000}
+                            placeholder={t("e.g. 100% cotton, true to size, machine wash at 30°")}
+                            hint={t("Shown on your website. The assistant also uses it to answer buyers' questions.")}
+                        />
                         <CategoryField
                             value={form.data.category}
                             onChange={(value) => form.setData("category", value)}
@@ -435,7 +463,7 @@ export default function ProductEdit({
                         {margin && (
                             <p
                                 className={cn(
-                                    "rounded-xl px-4 py-3 text-callout",
+                                    "rounded-lg px-4 py-3 text-callout",
                                     margin.profit >= 0
                                         ? "bg-success-soft text-success"
                                         : "bg-danger-soft text-danger",
@@ -511,7 +539,7 @@ function Card({
     return (
         <section
             className={cn(
-                "flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6",
+                "flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6",
                 className,
             )}
         >
@@ -620,7 +648,7 @@ function PhotoPicker({
                 type="button"
                 onClick={() => input.current?.click()}
                 className={cn(
-                    "pressable relative flex size-24 items-center justify-center overflow-hidden rounded-2xl bg-surface-2 text-fg-3 hover:text-fg-2",
+                    "pressable relative flex size-24 items-center justify-center overflow-hidden rounded-xl bg-surface-2 text-fg-3 hover:text-fg-2",
                     error && "ring-2 ring-danger",
                 )}
                 aria-label={shown ? t("Change photo") : t("Add photo")}
@@ -666,6 +694,101 @@ function PhotoPicker({
                 <span className="max-w-24 text-center text-caption text-danger">
                     {error}
                 </span>
+            )}
+        </div>
+    );
+}
+
+/** The most extra photos a product can have (ProductPhoto::MAX). */
+const MAX_PHOTOS = 8;
+
+/** More photos after the main one: other angles, details, the product worn. */
+function MorePhotos({
+    existing,
+    files,
+    onAdd,
+    onRemoveFile,
+    onRemoveExisting,
+    error,
+}: {
+    existing: { id: number; url: string }[];
+    files: File[];
+    onAdd: (files: File[]) => void;
+    onRemoveFile: (index: number) => void;
+    onRemoveExisting: (id: number) => void;
+    error?: string;
+}) {
+    const t = useT();
+    const input = useRef<HTMLInputElement>(null);
+    const previews = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
+    const room = MAX_PHOTOS - existing.length - files.length;
+
+    useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
+
+    const tiles = [
+        ...existing.map((photo) => ({ key: `p-${photo.id}`, url: photo.url, remove: () => onRemoveExisting(photo.id) })),
+        ...previews.map((url, index) => ({ key: url, url, remove: () => onRemoveFile(index) })),
+    ];
+
+    return (
+        <div className="flex flex-col gap-2">
+            <div className="flex items-baseline justify-between gap-3 px-1">
+                <span className="text-footnote font-medium text-fg-2">{t("More photos")}</span>
+                <span className="text-caption text-fg-3 tabular-nums">
+                    {existing.length + files.length}/{MAX_PHOTOS}
+                </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                {tiles.map((tile) => (
+                    <div key={tile.key} className="relative size-16 overflow-hidden rounded-lg bg-surface-2">
+                        <img src={tile.url} alt="" className="size-full object-cover" />
+                        <button
+                            type="button"
+                            onClick={tile.remove}
+                            aria-label={t("Remove photo")}
+                            className="pressable absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"
+                        >
+                            <X className="size-3.5" />
+                        </button>
+                    </div>
+                ))}
+                {room > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => input.current?.click()}
+                        aria-label={t("Add photos")}
+                        className={cn(
+                            "pressable flex size-16 items-center justify-center rounded-lg border border-dashed border-separator text-fg-3 hover:text-fg-2",
+                            error && "border-danger",
+                        )}
+                    >
+                        <Plus className="size-5" />
+                    </button>
+                )}
+            </div>
+            <input
+                ref={input}
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                tabIndex={-1}
+                onChange={(event) => {
+                    const picked = Array.from(event.target.files ?? []).slice(0, Math.max(0, room));
+
+                    if (picked.length > 0) {
+                        onAdd(picked);
+                    }
+
+                    event.target.value = "";
+                }}
+            />
+            {error ? (
+                <p role="alert" className="px-1 text-footnote text-danger">
+                    {error}
+                </p>
+            ) : (
+                tiles.length === 0 && <p className="px-1 text-footnote text-fg-3">{t("Other angles, details, the item worn. Buyers see them on your website.")}</p>
             )}
         </div>
     );

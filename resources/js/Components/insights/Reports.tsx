@@ -140,7 +140,7 @@ export function PeriodSwitch({
     const t = useT();
 
     return (
-        <div className="glass w-full rounded-2xl p-1 sm:w-96">
+        <div className="glass w-full rounded-xl p-1 sm:w-96">
             <SegmentedControl<string>
                 label={t("Period")}
                 value={String(days)}
@@ -179,7 +179,7 @@ export function ProductAnalytics({ report }: { report: ProductReport }) {
         <div className="flex flex-col gap-4 sm:gap-5">
             <div
                 className={cn(
-                    "grid grid-cols-2 gap-4 sm:gap-5",
+                    "stat-strip grid-cols-2",
                     withMoney ? "lg:grid-cols-4" : "lg:grid-cols-3",
                 )}
             >
@@ -650,7 +650,7 @@ export function CustomerAnalytics({ report }: { report: CustomerReport }) {
 
     return (
         <div className="flex flex-col gap-4 sm:gap-5">
-            <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
+            <div className="stat-strip grid-cols-2 lg:grid-cols-4">
                 <StatTile
                     tone="blue"
                     icon={<Users />}
@@ -716,7 +716,7 @@ export function CustomerAnalytics({ report }: { report: CustomerReport }) {
                                     href={route("customers.index", {
                                         segment: row.segment,
                                     })}
-                                    className="glass-well pressable group flex items-center gap-3 rounded-2xl px-3.5 py-3 transition-colors duration-150 hover:bg-surface-2"
+                                    className="glass-well pressable group flex items-center gap-3 rounded-xl px-3.5 py-3 transition-colors duration-150 hover:bg-surface-2"
                                 >
                                     <ToneDot
                                         tone={SEGMENTS[row.segment].tone}

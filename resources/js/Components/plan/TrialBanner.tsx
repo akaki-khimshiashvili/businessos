@@ -36,7 +36,7 @@ export function TrialBanner() {
         <Link
             href={route("settings.plan")}
             className={cn(
-                "group mt-4 flex items-center gap-3 rounded-2xl px-4 py-3 text-callout transition-colors duration-150 lg:mt-6",
+                "group mt-4 flex items-center gap-3 rounded-xl px-4 py-3 text-callout transition-colors duration-150 lg:mt-6",
                 paused
                     ? "bg-warning-soft text-warning hover:bg-warning/20"
                     : "bg-accent-soft text-accent hover:bg-accent/15",

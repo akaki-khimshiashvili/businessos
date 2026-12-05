@@ -33,7 +33,7 @@ export default function AdminPayments({ payments, filters, totals }: Props) {
                 <p className="text-callout text-fg-2">Plans, renewals and AI chat top-ups paid through Flitt.</p>
             </header>
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+            <div className="stat-strip grid-cols-2 lg:grid-cols-3">
                 <StatTile label="Collected, all time" value={gel(totals.approved, true)} detail={`${totals.approvedCount} payments`} />
                 <StatTile label="Failed" value={totals.failedCount} tone={totals.failedCount > 0 ? "warning" : undefined} detail="Declined or abandoned" />
             </div>

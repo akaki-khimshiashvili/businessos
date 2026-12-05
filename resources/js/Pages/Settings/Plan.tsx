@@ -256,7 +256,7 @@ export default function PlanSettings({ current, trial, plans, usage, topUp, cust
                         </p>
                     )}
                     {billing.testMode && (
-                        <p className="rounded-2xl bg-warning-soft px-4 py-3 text-footnote text-warning">
+                        <p className="rounded-xl bg-warning-soft px-4 py-3 text-footnote text-warning">
                             {t("Test mode: no real money moves. Pay with card 4444 5555 1111 6666, any date and CVV.")}
                         </p>
                     )}
@@ -265,7 +265,7 @@ export default function PlanSettings({ current, trial, plans, usage, topUp, cust
 
             {/* Below the plans: where the shop stands now, extra chats and payments. */}
             <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-x-10">
-                <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+                <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
                     <div className="flex flex-col gap-0.5">
                         <span className="text-footnote font-semibold text-fg-2">{t("Your plan")}</span>
                         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -417,7 +417,7 @@ function PlanCard({
             aria-label={plan.name}
             className={cn(
                 // Hover: the card rises 2px and its shadow deepens, easing in and out both ways (Tailwind moves it with the `translate` property, so that is what transitions).
-                "group relative flex flex-col gap-4 rounded-[28px] bg-surface p-5 shadow-card sm:p-6",
+                "group relative flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6",
                 "transition-[translate,box-shadow] duration-500 ease-[cubic-bezier(0.37,0,0.63,1)] hover:-translate-y-0.5 hover:shadow-raised motion-reduce:hover:translate-y-0",
                 plan.popular && "shadow-raised ring-2 ring-accent",
                 isCurrent && !plan.popular && "ring-2 ring-success/60",
@@ -427,7 +427,7 @@ function PlanCard({
             <div className="flex items-start gap-3.5">
                 <span
                     className={cn(
-                        "flex size-11 shrink-0 items-center justify-center rounded-2xl",
+                        "flex size-11 shrink-0 items-center justify-center rounded-xl",
                         "transition-[rotate,scale] duration-500 ease-[cubic-bezier(0.37,0,0.63,1)] group-hover:-rotate-2 group-hover:scale-[1.04] motion-reduce:group-hover:rotate-0 motion-reduce:group-hover:scale-100",
                         plan.popular ? "sheen bg-accent text-accent-fg" : "bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)]",
                     )}
@@ -773,7 +773,7 @@ function Notice({ tone, icon, children, className }: { tone: "success" | "warnin
     };
 
     return (
-        <div role="status" className={cn("flex items-start gap-3 rounded-2xl px-4 py-3 text-callout [&_svg]:mt-0.5 [&_svg]:size-5 [&_svg]:shrink-0", tones[tone], className)}>
+        <div role="status" className={cn("flex items-start gap-3 rounded-xl px-4 py-3 text-callout [&_svg]:mt-0.5 [&_svg]:size-5 [&_svg]:shrink-0", tones[tone], className)}>
             {icon}
             <span>{children}</span>
         </div>

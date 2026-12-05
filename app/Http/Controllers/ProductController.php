@@ -7,6 +7,7 @@ use App\Http\Requests\Products\SaveProductRequest;
 use App\Jobs\TranslateCatalog;
 use App\Models\Product;
 use App\Models\ProductImport;
+use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
 use App\Models\StockRequest;
 use App\Services\Catalog\CatalogTranslator;
@@ -115,6 +116,7 @@ class ProductController extends Controller
             $request->variants(),
             $request->uploadedImage(),
         );
+        $products->syncPhotos($product, $request->uploadedPhotos());
 
         $this->translateIfMissing($product);
         Inertia::flash('success', __(':name added.', ['name' => $product->name]));
@@ -126,7 +128,7 @@ class ProductController extends Controller
     {
         Gate::authorize('update', $product);
 
-        $product->load('variants');
+        $product->load('variants', 'photos');
         $showCost = $this->canSeeCost($request);
 
         return Inertia::render('Products/Edit', [
@@ -134,6 +136,7 @@ class ProductController extends Controller
                 'id' => $product->id,
                 'name' => $product->name,
                 'nameEn' => $product->name_en,
+                'description' => $product->description,
                 'category' => $product->category,
                 'sku' => $product->sku,
                 'sellPrice' => Money::toInput($product->sell_price),
@@ -141,6 +144,7 @@ class ProductController extends Controller
                 'isActive' => $product->is_active,
                 'imageUrl' => ProductService::imageUrl($product),
                 'imageDownloadUrl' => ProductService::imageUrl($product, download: true),
+                'photos' => $product->photos->map(fn (ProductPhoto $photo): array => ['id' => $photo->id, 'url' => ProductService::photoUrl($photo)])->all(),
                 'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
                     'id' => $variant->id,
                     'size' => $variant->size ?? '',
@@ -170,6 +174,7 @@ class ProductController extends Controller
             $request->uploadedImage(),
             $request->boolean('remove_image'),
         );
+        $products->syncPhotos($product, $request->uploadedPhotos(), $request->removedPhotoIds());
         $this->translateIfMissing($product);
 
         Inertia::flash('success', __('Saved.'));
@@ -214,6 +219,18 @@ class ProductController extends Controller
         return Storage::disk(config('filesystems.default'))->response($product->image_path, $name, [
             'Cache-Control' => 'private, max-age=1800',
         ], $download ? 'attachment' : 'inline');
+    }
+
+    /**
+     * Streams one of the product's extra photos. Reached only through a short-lived signed link.
+     */
+    public function photo(Product $product, ProductPhoto $photo): StreamedResponse
+    {
+        Gate::authorize('view', $product);
+
+        abort_unless($photo->product_id === $product->id, 404);
+
+        return Storage::disk(config('filesystems.default'))->response($photo->path, null, ['Cache-Control' => 'private, max-age=1800']);
     }
 
     /**

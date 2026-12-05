@@ -49,7 +49,7 @@ export interface Paginated<T> {
 /** A bento tile: a label, one big number, and a quiet line under it. */
 export function StatTile({ label, value, detail, tone, className }: { label: string; value: ReactNode; detail?: ReactNode; tone?: "danger" | "warning" | "success"; className?: string }) {
     return (
-        <div className={cn("flex flex-col gap-1 rounded-xl border border-separator bg-surface p-4", className)}>
+        <div className={cn("flex flex-col gap-1 rounded-lg border border-separator bg-surface p-4", className)}>
             <span className="text-caption font-semibold tracking-wide text-fg-3 uppercase">{label}</span>
             <span
                 className={cn(
@@ -67,7 +67,7 @@ export function StatTile({ label, value, detail, tone, className }: { label: str
 /** A panel with a heading, for lists and charts. */
 export function Panel({ title, trailing, children, className }: { title: string; trailing?: ReactNode; children: ReactNode; className?: string }) {
     return (
-        <section className={cn("flex flex-col gap-4 rounded-xl border border-separator bg-surface p-4 sm:p-5", className)}>
+        <section className={cn("flex flex-col gap-4 rounded-lg border border-separator bg-surface p-4 sm:p-5", className)}>
             <div className="flex items-center justify-between gap-3">
                 <h2 className="text-callout font-semibold text-fg">{title}</h2>
                 {trailing}

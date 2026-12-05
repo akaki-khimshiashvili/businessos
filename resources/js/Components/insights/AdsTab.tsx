@@ -270,7 +270,7 @@ function ChooseAccount({
                                     { onFinish: () => setBusy(null) },
                                 );
                             }}
-                            className="glass-well pressable flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition-colors duration-150 hover:bg-surface-2 disabled:opacity-60"
+                            className="glass-well pressable flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left transition-colors duration-150 hover:bg-surface-2 disabled:opacity-60"
                         >
                             <span className="min-w-0 flex-1 truncate text-callout font-semibold text-fg">
                                 {account.name}
@@ -313,7 +313,7 @@ function Notice({ message, detail }: { message: string; detail?: ReactNode }) {
     return (
         <div
             role="status"
-            className="flex flex-col gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-callout text-pretty text-fg sm:flex-row sm:items-center"
+            className="flex flex-col gap-3 rounded-xl bg-warning-soft px-4 py-3 text-callout text-pretty text-fg sm:flex-row sm:items-center"
         >
             <span className="flex flex-1 gap-3">
                 <CircleAlert
@@ -471,7 +471,7 @@ function AdReportView({ report }: { report: AdReport }) {
                 )
             )}
 
-            <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
+            <div className="stat-strip grid-cols-2 lg:grid-cols-4">
                 <StatTile
                     tone="steel"
                     icon={<Coins />}
@@ -623,7 +623,7 @@ function AdLists({ report }: { report: AdReport }) {
                                         <ProductThumb
                                             url={item.ad.imageUrl}
                                             name={item.ad.name}
-                                            className="size-12 rounded-xl"
+                                            className="size-12 rounded-lg"
                                         />
                                         <span className="min-w-0 flex-1">
                                             <span className="line-clamp-2 text-callout font-semibold text-fg">
@@ -1020,7 +1020,7 @@ function AdvicePanel({
             ) : (
                 <>
                     {advice.locale !== locale && (
-                        <p className="flex gap-2 rounded-2xl glass-well px-4 py-3 text-footnote text-pretty text-fg-2">
+                        <p className="flex gap-2 rounded-xl glass-well px-4 py-3 text-footnote text-pretty text-fg-2">
                             <CircleAlert className="mt-px size-4 shrink-0 text-fg-3" />
                             {t(
                                 "This advice was written in another language. Ask for new advice to get it in yours.",
@@ -1029,7 +1029,7 @@ function AdvicePanel({
                     )}
 
                     {advice.summary && (
-                        <div className="rounded-2xl glass-well px-4 py-4 sm:px-5">
+                        <div className="rounded-xl glass-well px-4 py-4 sm:px-5">
                             <p className="text-footnote font-semibold text-fg-3">
                                 {t("The main finding")}
                             </p>
@@ -1182,7 +1182,7 @@ function AdviceSkeleton() {
 
     return (
         <div className="flex flex-col gap-5" aria-busy="true">
-            <div className="h-20 animate-pulse rounded-2xl glass-well" />
+            <div className="h-20 animate-pulse rounded-xl glass-well" />
             {[0, 1, 2].map((index) => (
                 <div key={index} className="flex gap-3.5 sm:gap-5">
                     <div className="size-8 shrink-0 animate-pulse rounded-full glass-well" />

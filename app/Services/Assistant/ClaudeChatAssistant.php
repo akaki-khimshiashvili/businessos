@@ -19,6 +19,7 @@ use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * The assistant answered by Claude: it reads the chat with the shop's live catalog and decides what to write.
@@ -47,6 +48,12 @@ class ClaudeChatAssistant implements ChatAssistant
     /** Longest message Claude reads; the rest is cut so one huge message cannot run up the cost of every reply. */
     private const MAX_MESSAGE_CHARS = 1000;
 
+    /** How much of a product's description goes into the catalog (enough for material, fit and care). */
+    private const MAX_DESCRIPTION_CHARS = 280;
+
+    /** How much of the shop's answers to common questions goes into the instructions. */
+    private const MAX_FAQ_CHARS = 1500;
+
     /** How many of the latest messages Claude reads; older details reach it through the order summary. */
     private const RECENT_MESSAGES = 12;
 
@@ -63,9 +70,21 @@ class ClaudeChatAssistant implements ChatAssistant
         private CurrentShop $currentShop,
         private OrderCheck $check,
         private PromotionPricer $pricer,
+        private AiUsageMeter $meter,
     ) {}
 
     public function decide(ChatConversation $conversation): AssistantDecision
+    {
+        // The products are looked up once per reply: one assistant answering chats of several shops (or the same shop
+        // after its catalog changed) must not reuse another reply's catalog.
+        $this->activeProducts = null;
+        $this->catalogProducts = null;
+
+        // What the calls for this chat cost is recorded against it.
+        return $this->meter->forConversation($conversation->id, fn (): AssistantDecision => $this->answer($conversation));
+    }
+
+    private function answer(ChatConversation $conversation): AssistantDecision
     {
         $messages = $this->transcript($conversation);
         $shop = $this->currentShop->get();
@@ -670,7 +689,7 @@ class ClaudeChatAssistant implements ChatAssistant
             You answer direct messages for "{$shop->name}", a small online shop in Georgia that sells on Instagram and Facebook ({$shop->type()->value}). Buyers write to the shop and you reply on its behalf.
 
             What you do:
-            - Answer questions about the products, prices, availability, {$firstOption} and {$secondOption}, and delivery, using only the shop facts and the catalog below.
+            - Answer questions about the products, prices, availability, {$firstOption} and {$secondOption}, and delivery, using only the shop facts and the catalog below (a product's "about it" is what the owner wrote about it: material, fit, care and the like).
             - Help buyers order: find out the item (with its {$firstOption} and {$secondOption} when the item has them), how many, their phone number, how they get it (courier delivery, or collecting it themselves when the shop offers that below), the delivery address with the city (courier delivery only), and how they want to pay. Ask only for what is still missing.
             - Buyers name products in their own words or in other languages ("кроссовки", "sneakers" and "კეტები" are the same thing; "pants" are trousers): match them to the catalog by meaning, and only say the shop does not have something after checking the whole catalog.
             - Sold out: when the {$firstOption} or {$secondOption} the buyer wants is sold out, say so and offer what is in stock instead. The app itself then asks whether they want a reminder when it is back, so never promise one yourself. When the buyer answers that question ("yes", a phone number, or "no thanks"), thank them in one short line (for "yes": the shop will let them know when it is back) and keep the sold-out item out of anything you hand over as ready to order.
@@ -693,12 +712,14 @@ class ClaudeChatAssistant implements ChatAssistant
             - In the language of the buyer's latest message (English, Russian, Georgian…), in Georgian letters when they write Georgian, even in Latin letters. Short and friendly, like a shop assistant in DMs: one to three short sentences, plain text, no markdown, at most one emoji.
             - Do not introduce yourself and do not greet again once the shop has already written in the chat.
             - Call products by their names. In a reply that is not in Georgian, translate the name naturally (never spell Georgian words in other letters).
+            - Never write the name of anything that is not in the catalog (a brand, a model, another shop's product), not even to say the shop does not have it: a misspelled brand looks careless. Say "this brand" or "that model" instead (in Georgian: "ეს ბრენდი", "ეს მოდელი") and go straight to what the shop does have.
             - Messages in square brackets describe what the buyer sent (photos, screenshots, shared posts, story replies) and which product the app recognised in them. A "recognised product" is that catalog product: answer about it (price, {$firstOption}, {$secondOption}, stock) without asking which item they mean. When a picture or video shows several different items and the buyer has not said which one they want, do not answer about all of them: ask which one they want, naming each briefly (the catalog name for the shop's own), and use "none". When a picture shows something but no product was recognised, use what it shows (the kind of item, color, any name or price written in it) to find it in the catalog; when the shop has nothing like it, say so and offer the closest products it does have; ask which item they mean only when it could be several.
 
             Shop facts:
             - Prices are in Georgian lari (₾).
             {$this->deliveryLines($shop, $deliveryFee)}
             {$this->returnLine($shop)}
+            {$this->faqLine($shop)}
 
             Payment (the only ways this shop accepts; "payment" value in brackets):
             {$this->paymentLines($shop)}
@@ -756,9 +777,26 @@ class ClaudeChatAssistant implements ChatAssistant
      */
     private function deliveryLines(Shop $shop, ?string $fee): string
     {
-        $lines = [$fee !== null
-            ? "- Courier delivery [courier]: all over Georgia; the delivery fee is {$fee} and is added to every courier order. The team confirms the delivery day."
-            : '- Courier delivery [courier]: all over Georgia; the team tells the buyer the delivery fee and day.'];
+        $zones = collect($shop->deliveryZones())->map(fn (array $zone): string => $zone['name'].' '.Money::format($zone['fee'], 'en'))->implode(', ');
+        $elsewhere = $fee !== null ? "anywhere else {$fee}" : 'anywhere else the team tells the buyer the fee';
+
+        $lines = [match (true) {
+            $zones !== '' => "- Courier delivery [courier]: the fee depends on where it goes: {$zones}; {$elsewhere}. Use the fee for the buyer's city or district, and add it to every courier order.",
+            $fee !== null => "- Courier delivery [courier]: all over Georgia; the delivery fee is {$fee} and is added to every courier order.",
+            default => '- Courier delivery [courier]: all over Georgia; the team tells the buyer the delivery fee and day.',
+        }];
+
+        $slots = $shop->deliverySlots();
+        $sameDay = $shop->sameDayUntil();
+
+        if ($slots !== []) {
+            $lines[] = '- Delivery day and time: the buyer picks the day and one of these time windows: '.implode(', ', $slots).'. Ask for both before handing the order over, and repeat them in the order summary.'
+                .($sameDay !== null ? " Same-day delivery only for orders placed before {$sameDay}; later ones go the next day at the earliest." : ' The earliest day is tomorrow.');
+        } elseif ($sameDay !== null) {
+            $lines[] = "- Same-day delivery for orders placed before {$sameDay}; later ones go the next day. The team confirms the exact time.";
+        } elseif ($fee !== null || $zones !== '') {
+            $lines[] = '- The team confirms the delivery day.';
+        }
 
         if ($this->offersPickup($shop)) {
             $place = $shop->address !== null ? ' at '.$shop->address.($shop->city !== null ? ", {$shop->city}" : '') : '';
@@ -768,6 +806,20 @@ class ClaudeChatAssistant implements ChatAssistant
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * The owner's answers to common questions, in their words (shortened to keep every reply cheap).
+     */
+    private function faqLine(Shop $shop): string
+    {
+        $faq = $shop->faq();
+
+        if ($faq === null) {
+            return '';
+        }
+
+        return "- The shop's answers to common questions (the owner's words; answer from them, in the buyer's language): \"".Str::limit(preg_replace('/\s+/u', ' ', $faq), self::MAX_FAQ_CHARS).'"';
     }
 
     /**
@@ -887,7 +939,9 @@ class ClaudeChatAssistant implements ChatAssistant
                 return $options === [] ? $availability : implode(', ', $options).": {$availability}";
             });
 
-            return '- '.self::catalogName($product).': '.$this->priceText($product).' — '.$variants->implode('; ');
+            $about = filled($product->description) ? ' — about it: "'.Str::limit(preg_replace('/\s+/u', ' ', (string) $product->description), self::MAX_DESCRIPTION_CHARS).'"' : '';
+
+            return '- '.self::catalogName($product).': '.$this->priceText($product).' — '.$variants->implode('; ').$about;
         })->implode("\n");
     }
 

@@ -71,7 +71,7 @@ export default function AdminRequests({ requests, filters, categories, counts }:
                 ))}
             </nav>
 
-            <div className="flex flex-col gap-3 rounded-xl border border-separator bg-surface p-3 lg:flex-row lg:items-center">
+            <div className="flex flex-col gap-3 rounded-lg border border-separator bg-surface p-3 lg:flex-row lg:items-center">
                 <div role="radiogroup" aria-label="State" className="flex h-9 shrink-0 overflow-x-auto rounded-lg bg-surface-2 p-0.5">
                     {STATUSES.map((status) => (
                         <button

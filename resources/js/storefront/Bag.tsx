@@ -1,11 +1,11 @@
 import { ArrowLeft, Check, Copy, Trash2 } from 'lucide-react';
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { LangContext, money, usePaymentName, useT } from './i18n';
-import { bagMessage, copy, openChat, productLink, type OrderLine } from './order';
+import { LangContext, money, usePaymentName, useT, type Lang } from './i18n';
+import { bagMessage, copy, deliveryFeeFor, openChat, productLink, type OrderLine } from './order';
 import { Link, type Router } from './router';
 import { bag, buyer as buyerStore, notify, removeFromBag, setQty, useStore, type BagLine, type Buyer } from './store';
 import type { Catalog, Channel, Product } from './types';
-import { ChannelIcon, ProductPhoto, QuantityStepper, Sheet } from './ui';
+import { ChannelIcon, Chip, ProductPhoto, QuantityStepper, Sheet } from './ui';
 
 const CHANNELS: Channel[] = ['instagram', 'messenger', 'whatsapp'];
 const SEND_LABELS: Record<Channel, string> = { instagram: 'Send on Instagram', messenger: 'Send on Messenger', whatsapp: 'Send on WhatsApp' };
@@ -61,13 +61,22 @@ export function Bag({ catalog, router }: { catalog: Catalog; router: Router }) {
         .filter((item): item is Resolved & { product: Product } => item.orderable && item.product !== undefined)
         .map(({ line, product }) => ({ product, size: line.size, color: line.color, qty: line.qty, link: productLink(router.nav.href, product) }));
     const subtotal = orderLines.reduce((sum, line) => sum + line.product.price * line.qty, 0);
-    const delivery = catalog.shop.deliveryFee;
+    const delivery = deliveryFeeFor(catalog.shop, details.city);
+    // With prices by city and no city yet, the bag says the price depends on it.
+    const deliveryPending = (catalog.shop.deliveryZones ?? []).length > 0 && details.city.trim() === '';
+    // The delivery day and time window, when the shop lets buyers choose them (only for this order, never kept).
+    const slots = catalog.shop.deliverySlots ?? [];
+    const days = useMemo(() => deliveryDays(catalog.shop.sameDayUntil ?? null), [catalog.shop.sameDayUntil]);
+    const [day, setDay] = useState<string | null>(null);
+    const [slot, setSlot] = useState<string | null>(null);
+    const dayLabel = (iso: string) => dayName(iso, days, lang, t);
+    const when = slots.length > 0 && day && slot ? `${dayLabel(day)}, ${slot}` : null;
     const count = orderLines.reduce((sum, line) => sum + line.qty, 0);
     // The shop's payment methods as the owner set them; with only one there is nothing to pick.
     const methods = catalog.shop.paymentMethods;
     const payment = methods.length === 1 ? methods[0] : methods.includes(details.payment) ? details.payment : '';
     const paymentLabel = usePaymentName(catalog.shop.paymentLabels);
-    const errors = validate(details, methods.length > 0 ? payment : 'none');
+    const errors = validate(details, methods.length > 0 ? payment : 'none', slots.length > 0 ? when : 'none');
     const valid = Object.keys(errors).length === 0;
 
     const send = async (channel: Channel | null) => {
@@ -79,7 +88,7 @@ export function Bag({ catalog, router }: { catalog: Catalog; router: Router }) {
             return;
         }
 
-        const message = bagMessage(catalog, orderLines, { ...details, payment }, lang);
+        const message = bagMessage(catalog, orderLines, { ...details, payment }, lang, when);
 
         if (channel) {
             openChat(catalog, channel, message, `bag-${orderLines.map((line) => line.product.id).join('-')}`.slice(0, 120));
@@ -103,7 +112,7 @@ export function Bag({ catalog, router }: { catalog: Catalog; router: Router }) {
     const footer =
         step === 'bag' && resolved.length > 0 ? (
             <div className="flex flex-col gap-3">
-                <Totals subtotal={subtotal} delivery={delivery} />
+                <Totals subtotal={subtotal} delivery={deliveryPending ? null : delivery} pending={deliveryPending} />
                 <button
                     type="button"
                     disabled={orderLines.length === 0}
@@ -198,6 +207,30 @@ export function Bag({ catalog, router }: { catalog: Catalog; router: Router }) {
                             <textarea {...props} rows={2} value={details.address} onChange={(event) => buyerStore.set({ ...details, address: event.target.value })} autoComplete="street-address" maxLength={200} placeholder={t('Street, building, apartment')} />
                         )}
                     </Field>
+                    {slots.length > 0 && (
+                        <fieldset aria-describedby={checked && errors.when ? 'buyer-when-error' : undefined}>
+                            <legend className="mb-2 text-sm font-semibold">{t('Delivery day and time')}</legend>
+                            <div className="flex flex-wrap gap-2" role="group" aria-label={t('Day')}>
+                                {days.map((iso) => (
+                                    <Chip key={iso} selected={day === iso} onClick={() => setDay(iso)}>
+                                        {dayLabel(iso)}
+                                    </Chip>
+                                ))}
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={t('Time')}>
+                                {slots.map((item) => (
+                                    <Chip key={item} selected={slot === item} onClick={() => setSlot(item)}>
+                                        {item}
+                                    </Chip>
+                                ))}
+                            </div>
+                            {checked && errors.when && (
+                                <p id="buyer-when-error" className="mt-1.5 text-sm font-medium text-sale">
+                                    {t(errors.when)}
+                                </p>
+                            )}
+                        </fieldset>
+                    )}
                     {methods.length > 0 && (
                         <fieldset aria-describedby={checked && errors.payment ? 'buyer-payment-error' : undefined}>
                             <legend className="mb-2 text-sm font-semibold">{t('Payment method')}</legend>
@@ -331,7 +364,7 @@ function BagItem({ item, catalog, router }: { item: Resolved; catalog: Catalog; 
     );
 }
 
-function Totals({ subtotal, delivery }: { subtotal: number; delivery: number | null }) {
+function Totals({ subtotal, delivery, pending = false }: { subtotal: number; delivery: number | null; pending?: boolean }) {
     const t = useT();
 
     return (
@@ -342,7 +375,7 @@ function Totals({ subtotal, delivery }: { subtotal: number; delivery: number | n
             </div>
             <div className="flex justify-between gap-4">
                 <dt className="text-muted">{t('Delivery')}</dt>
-                <dd className="text-right tabular-nums">{delivery !== null ? money(delivery) : t('Agreed in the chat')}</dd>
+                <dd className="text-right tabular-nums">{pending ? t('Depends on the city') : delivery !== null ? money(delivery) : t('Agreed in the chat')}</dd>
             </div>
             <div className="flex justify-between gap-4 pt-1 text-base font-semibold">
                 <dt>{t('Total')}</dt>
@@ -382,10 +415,13 @@ function Field({ name, label, error, children }: { name: string; label: string; 
     );
 }
 
-type BuyerField = 'name' | 'phone' | 'city' | 'address' | 'payment';
+type BuyerField = 'name' | 'phone' | 'city' | 'address' | 'payment' | 'when';
 
-/** @param payment The method picked ('' none yet; 'none' when the shop lists no methods, so there is nothing to pick) */
-function validate(details: Buyer, payment: string): Partial<Record<BuyerField, string>> {
+/**
+ * @param payment The method picked ('' none yet; 'none' when the shop lists no methods, so there is nothing to pick)
+ * @param when The delivery day and time picked (null: not both yet; 'none' when the shop does not offer a choice)
+ */
+function validate(details: Buyer, payment: string, when: string | null): Partial<Record<BuyerField, string>> {
     const errors: Partial<Record<BuyerField, string>> = {};
     // Translated where shown (the keys are the website's own words).
     if (details.name.trim().length < 2) errors.name = 'Write your name';
@@ -393,8 +429,40 @@ function validate(details: Buyer, payment: string): Partial<Record<BuyerField, s
     if (details.city.trim().length < 2) errors.city = 'Write your city';
     if (details.address.trim().length < 4) errors.address = 'Write where to deliver';
     if (payment === '') errors.payment = 'Choose how to pay';
+    if (when === null) errors.when = 'Choose the delivery day and time';
 
     return errors;
+}
+
+/** The next week's days a buyer can pick (ISO dates), from today when it is still before the same-day time. */
+function deliveryDays(sameDayUntil: string | null): string[] {
+    const now = new Date();
+    const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const first = sameDayUntil !== null && time < sameDayUntil ? 0 : 1;
+
+    return Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + first + index);
+
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    });
+}
+
+/** "Today", "Tomorrow", or the weekday with the date ("Wed, 9 Dec"). */
+function dayName(iso: string, days: string[], lang: Lang, t: (key: string) => string): string {
+    const [year, month, date] = iso.split('-').map(Number);
+    const day = new Date(year, month - 1, date);
+    const today = new Date();
+    const offset = Math.round((day.getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000);
+
+    if (offset === 0) {
+        return t('Today');
+    }
+
+    if (offset === 1) {
+        return t('Tomorrow');
+    }
+
+    return new Intl.DateTimeFormat(lang === 'ka' ? 'ka-GE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(day) || days[0];
 }
 
 /** Cities for the city field's suggestions (any other can be typed): Georgian, English. */

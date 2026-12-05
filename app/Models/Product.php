@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property int $shop_id
  * @property string $name
  * @property string|null $name_en The name in English (the website's English version, buyers writing in English)
+ * @property string|null $description What buyers should know (material, fit, care); shown on the website, used by the assistant
  * @property string|null $category The shelf it sits on, e.g. "Dresses" (see ProductCategories)
  * @property string|null $sku
  * @property int $cost_price Tetri
@@ -27,7 +28,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  * @property-read int|null $variants_sum_stock_qty
  */
-#[Fillable(['shop_id', 'name', 'name_en', 'category', 'sku', 'cost_price', 'sell_price', 'image_path', 'is_active'])]
+#[Fillable(['shop_id', 'name', 'name_en', 'description', 'category', 'sku', 'cost_price', 'sell_price', 'image_path', 'is_active'])]
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
@@ -51,6 +52,16 @@ class Product extends Model
     public function variants(): HasMany
     {
         return $this->hasMany(ProductVariant::class)->orderBy('id');
+    }
+
+    /**
+     * More photos after the main one, in their order.
+     *
+     * @return HasMany<ProductPhoto, $this>
+     */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(ProductPhoto::class)->orderBy('position')->orderBy('id');
     }
 
     /**

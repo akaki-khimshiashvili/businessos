@@ -305,7 +305,7 @@ function NotificationPanel({
             <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-4 scroll-area overflow-y-auto px-5 pb-2">
                 {shown.length === 0 ? (
                     <div className="my-auto flex flex-col items-center gap-2 px-6 py-10 text-center">
-                        <span className="flex size-12 items-center justify-center rounded-2xl bg-surface-2 text-fg-3">
+                        <span className="flex size-12 items-center justify-center rounded-xl bg-surface-2 text-fg-3">
                             <BellOff className="size-6" aria-hidden="true" />
                         </span>
                         <p className="text-headline text-fg">
@@ -410,11 +410,11 @@ function Entry({
         <Link
             href={route("notifications.open", item.id)}
             onClick={onNavigate}
-            className="flex items-start gap-3 rounded-2xl px-2 py-2.5 transition-colors duration-100 hover:bg-fg/4.5"
+            className="flex items-start gap-3 rounded-xl px-2 py-2.5 transition-colors duration-100 hover:bg-fg/4.5"
             style={{ "--tone": GLOSS[look.tone] } as CSSProperties}
         >
             <span
-                className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)"
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)"
                 aria-hidden="true"
             >
                 <look.icon className="size-4.5" strokeWidth={2.2} />

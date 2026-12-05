@@ -29,7 +29,7 @@ export default function ForgotPassword() {
             {flash.success && (
                 <div
                     role="status"
-                    className="enter-fade mb-5 flex gap-3 rounded-2xl bg-success-soft p-4 text-callout text-fg"
+                    className="enter-fade mb-5 flex gap-3 rounded-xl bg-success-soft p-4 text-callout text-fg"
                 >
                     <MailCheck className="mt-0.5 size-5 shrink-0 text-success" />
                     <p>{flash.success}</p>

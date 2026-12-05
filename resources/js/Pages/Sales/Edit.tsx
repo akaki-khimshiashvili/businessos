@@ -141,7 +141,7 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
                                         aria-checked={active}
                                         onClick={() => setData('type', kind.value)}
                                         className={cn(
-                                            'pressable flex items-center gap-3 rounded-2xl p-3 text-left transition-[background-color,box-shadow] duration-150',
+                                            'pressable flex items-center gap-3 rounded-xl p-3 text-left transition-[background-color,box-shadow] duration-150',
                                             active ? 'bg-accent-soft shadow-[inset_0_0_0_2px_var(--accent)]' : 'bg-surface-2 hover:bg-surface-3',
                                         )}
                                     >
@@ -178,7 +178,7 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
                                         value={query}
                                         onChange={(event) => setQuery(event.target.value)}
                                         placeholder={t('Search products')}
-                                        className="h-12 w-full rounded-xl bg-surface-2 pr-4 pl-11 text-body text-fg outline-none placeholder:text-fg-3 focus:shadow-[inset_0_0_0_2px_var(--accent)]"
+                                        className="h-12 w-full rounded-lg bg-surface-2 pr-4 pl-11 text-body text-fg outline-none placeholder:text-fg-3 focus:shadow-[inset_0_0_0_2px_var(--accent)]"
                                     />
                                 </label>
                                 <ul className="flex max-h-[26rem] flex-col gap-1 overflow-y-auto pr-1">
@@ -190,15 +190,15 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
                                             <li key={product.id}>
                                                 <label
                                                     className={cn(
-                                                        'flex cursor-pointer items-center gap-3 rounded-2xl p-2 transition-colors duration-150',
+                                                        'flex cursor-pointer items-center gap-3 rounded-xl p-2 transition-colors duration-150',
                                                         checked ? 'bg-accent-soft' : 'hover:bg-fg/4',
                                                     )}
                                                 >
                                                     <input type="checkbox" checked={checked} onChange={() => toggleProduct(product.id)} className="size-5 shrink-0 accent-[var(--accent)]" />
                                                     {product.imageUrl ? (
-                                                        <img src={product.imageUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded-xl object-cover" />
+                                                        <img src={product.imageUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg object-cover" />
                                                     ) : (
-                                                        <span className="size-10 shrink-0 rounded-xl bg-surface-2" aria-hidden="true" />
+                                                        <span className="size-10 shrink-0 rounded-lg bg-surface-2" aria-hidden="true" />
                                                     )}
                                                     <span className="min-w-0 flex-1">
                                                         <span className="block text-callout text-pretty text-fg">{product.name}</span>
@@ -417,7 +417,7 @@ function DealFields({
                         ]}
                     />
 
-                    <p className="rounded-xl bg-surface-2 px-4 py-3 text-footnote text-fg-2">
+                    <p className="rounded-lg bg-surface-2 px-4 py-3 text-footnote text-fg-2">
                         {priciest
                             ? t('In each group of :size items, the :get most expensive are discounted. Buyers can mix products.', { size: buy + get, get })
                             : t('In each group of :size items, the buyer pays for the most expensive and the :get cheapest are discounted. Buyers can mix products.', { size: buy + get, get })}{' '}
@@ -474,7 +474,7 @@ function AiResult({ ai }: { ai: NonNullable<Props['ai']> }) {
 
     if (!ai.understood) {
         return (
-            <p className="flex items-start gap-2 rounded-2xl bg-warning-soft px-4 py-3 text-callout text-fg">
+            <p className="flex items-start gap-2 rounded-xl bg-warning-soft px-4 py-3 text-callout text-fg">
                 <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
                 {t('The AI could not find a sale in that. Try saying the deal and the products, e.g. “−20% on jeans until Sunday”.')}
             </p>
@@ -482,7 +482,7 @@ function AiResult({ ai }: { ai: NonNullable<Props['ai']> }) {
     }
 
     return (
-        <div className="flex flex-col gap-1.5 rounded-2xl bg-success-soft px-4 py-3 text-callout text-fg">
+        <div className="flex flex-col gap-1.5 rounded-xl bg-success-soft px-4 py-3 text-callout text-fg">
             <p className="flex items-start gap-2">
                 <Sparkles className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
                 <span>
@@ -513,7 +513,7 @@ function QuickDate({ children, onClick, active = false }: { children: ReactNode;
 
 function Card({ title, aside, children }: { title?: string; aside?: ReactNode; children: ReactNode }) {
     return (
-        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+        <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             {title && (
                 <div className="flex items-baseline justify-between gap-3">
                     <h2 className="text-headline text-fg">{title}</h2>

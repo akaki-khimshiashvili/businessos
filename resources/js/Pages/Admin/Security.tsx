@@ -40,13 +40,13 @@ export default function AdminSecurity({ events, filters, types, last24h }: Props
                 <p className="text-callout text-fg-2">Who signed in, and every failed or blocked attempt.</p>
             </header>
 
-            <div className="grid grid-cols-3 gap-3 sm:gap-4">
+            <div className="stat-strip grid-cols-3">
                 <StatTile label="Sign-ins, 24 h" value={last24h.signIns} />
                 <StatTile label="Failed attempts, 24 h" value={last24h.failed} tone={last24h.failed > 20 ? "warning" : undefined} />
                 <StatTile label="Locked accounts, 24 h" value={last24h.locked} tone={last24h.locked > 0 ? "warning" : undefined} />
             </div>
 
-            <div className="flex flex-col gap-3 rounded-xl border border-separator bg-surface p-3 lg:flex-row lg:items-center">
+            <div className="flex flex-col gap-3 rounded-lg border border-separator bg-surface p-3 lg:flex-row lg:items-center">
                 <button
                     type="button"
                     aria-pressed={filters.problems}

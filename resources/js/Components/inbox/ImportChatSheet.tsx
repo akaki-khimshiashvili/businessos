@@ -96,7 +96,7 @@ export function ImportChatSheet({ open, onOpenChange, forOrder = false }: { open
         >
             <div className="flex flex-col gap-3 pt-2">
                 {errors.conversation_id && (
-                    <p role="alert" className="flex items-start gap-2 rounded-xl bg-danger-soft px-3.5 py-3 text-footnote font-medium text-danger">
+                    <p role="alert" className="flex items-start gap-2 rounded-lg bg-danger-soft px-3.5 py-3 text-footnote font-medium text-danger">
                         <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                         {errors.conversation_id}
                     </p>
@@ -112,7 +112,7 @@ export function ImportChatSheet({ open, onOpenChange, forOrder = false }: { open
                 ) : list === null ? (
                     <ul className="flex flex-col gap-1" aria-busy="true" aria-label={t('Loading chats')}>
                         {Array.from({ length: 6 }, (_, index) => (
-                            <li key={index} className="flex items-center gap-3 rounded-2xl px-2 py-2.5">
+                            <li key={index} className="flex items-center gap-3 rounded-xl px-2 py-2.5">
                                 <span className="size-11 shrink-0 animate-pulse rounded-full bg-surface-2" />
                                 <span className="flex flex-1 flex-col gap-2">
                                     <span className="h-3.5 w-2/5 animate-pulse rounded-full bg-surface-2" />
@@ -123,7 +123,7 @@ export function ImportChatSheet({ open, onOpenChange, forOrder = false }: { open
                     </ul>
                 ) : !list.hasConnections ? (
                     <div className="flex flex-col items-center gap-3 py-8 text-center">
-                        <span className="flex size-12 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)] text-white" aria-hidden="true">
+                        <span className="flex size-12 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)] text-white" aria-hidden="true">
                             <Plug className="size-5" />
                         </span>
                         <p className="max-w-xs text-callout text-fg-2">{t('Connect Instagram or Facebook first, then pick any chat to import it.')}</p>
@@ -135,7 +135,7 @@ export function ImportChatSheet({ open, onOpenChange, forOrder = false }: { open
                     </div>
                 ) : (
                     <>
-                        <label className="glass-well flex h-11 items-center gap-2 rounded-xl px-3">
+                        <label className="glass-well flex h-11 items-center gap-2 rounded-lg px-3">
                             <Search className="size-4.5 shrink-0 text-fg-3" aria-hidden="true" />
                             <span className="sr-only">{t('Search chats')}</span>
                             <input
@@ -148,7 +148,7 @@ export function ImportChatSheet({ open, onOpenChange, forOrder = false }: { open
                         </label>
 
                         {list.failed.length > 0 && (
-                            <p className="flex items-start gap-2 rounded-xl bg-warning-soft px-3.5 py-2.5 text-footnote text-warning">
+                            <p className="flex items-start gap-2 rounded-lg bg-warning-soft px-3.5 py-2.5 text-footnote text-warning">
                                 <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                                 {t('Could not load chats from :accounts.', { accounts: list.failed.join(', ') })}
                             </p>
@@ -165,7 +165,7 @@ export function ImportChatSheet({ open, onOpenChange, forOrder = false }: { open
                                             onClick={() => importChat(chat)}
                                             disabled={importing !== null}
                                             className={cn(
-                                                'pressable group flex w-full items-center gap-3 rounded-2xl px-2 py-2.5 text-left transition-colors hover:bg-surface-2 disabled:opacity-60',
+                                                'pressable group flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors hover:bg-surface-2 disabled:opacity-60',
                                                 importing === chat.key && 'bg-surface-2 disabled:opacity-100',
                                             )}
                                         >

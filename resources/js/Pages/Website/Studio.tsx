@@ -408,7 +408,7 @@ export default function WebsiteStudio({
                         href={address}
                         target="_blank"
                         rel="noopener"
-                        className="pressable hidden h-10 items-center gap-1.5 rounded-xl px-3 text-footnote font-semibold text-fg-2 hover:bg-surface-2 hover:text-fg md:inline-flex"
+                        className="pressable hidden h-10 items-center gap-1.5 rounded-lg px-3 text-footnote font-semibold text-fg-2 hover:bg-surface-2 hover:text-fg md:inline-flex"
                     >
                         <ExternalLink className="size-4" />
                         {t("Open the website")}
@@ -799,7 +799,7 @@ function TemplateStep({
                     />
                 ))}
             </div>
-            <div className="rounded-2xl bg-surface-2 px-4 py-3">
+            <div className="rounded-xl bg-surface-2 px-4 py-3">
                 <p className="text-callout font-semibold">
                     {t(TEMPLATES[value].name)}
                 </p>
@@ -849,7 +849,7 @@ function ResettableLook({
                             ) as Look,
                         )
                     }
-                    className="pressable flex h-10 items-center gap-1.5 self-start rounded-xl px-3 text-footnote font-semibold text-fg-2 hover:bg-surface-2 hover:text-fg"
+                    className="pressable flex h-10 items-center gap-1.5 self-start rounded-lg px-3 text-footnote font-semibold text-fg-2 hover:bg-surface-2 hover:text-fg"
                 >
                     <RotateCcw className="size-4" />
                     {t("Back to the template")}
@@ -887,7 +887,7 @@ function PublishStep({
 
     return (
         <div className="flex flex-col gap-5">
-            <dl className="flex flex-col divide-y divide-separator rounded-2xl bg-surface-2">
+            <dl className="flex flex-col divide-y divide-separator rounded-xl bg-surface-2">
                 <Fact label={t("Address")}>
                     <span className="break-all">
                         {address.replace(/^https?:\/\//, "")}
@@ -907,7 +907,7 @@ function PublishStep({
             </dl>
 
             {website.status === "failed" && website.error && (
-                <p className="rounded-2xl bg-danger-soft px-4 py-3 text-footnote text-pretty text-danger">
+                <p className="rounded-xl bg-danger-soft px-4 py-3 text-footnote text-pretty text-danger">
                     {website.error}
                 </p>
             )}
@@ -930,7 +930,7 @@ function PublishStep({
                     href={address}
                     target="_blank"
                     rel="noopener"
-                    className="pressable flex h-11 items-center justify-center gap-2 rounded-2xl bg-surface-2 text-footnote font-semibold hover:bg-surface-3"
+                    className="pressable flex h-11 items-center justify-center gap-2 rounded-xl bg-surface-2 text-footnote font-semibold hover:bg-surface-3"
                 >
                     <ExternalLink className="size-4" />
                     {t("Open the website")}

@@ -47,7 +47,7 @@ export default function Accept({
             <Head title={t("Join :shop", { shop: shopName })} />
 
             <div className="mb-7 flex flex-col items-center gap-3 text-center">
-                <div className="flex size-14 items-center justify-center rounded-[18px] bg-accent-soft text-accent">
+                <div className="flex size-14 items-center justify-center rounded-xl bg-accent-soft text-accent">
                     <Store className="size-7" />
                 </div>
                 <h1 className="text-title text-fg">
@@ -64,7 +64,7 @@ export default function Accept({
             {errors.invite && (
                 <p
                     role="alert"
-                    className="mb-4 rounded-xl bg-danger-soft p-3 text-callout text-danger"
+                    className="mb-4 rounded-lg bg-danger-soft p-3 text-callout text-danger"
                 >
                     {errors.invite}
                 </p>

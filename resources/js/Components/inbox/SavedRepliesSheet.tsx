@@ -107,7 +107,7 @@ export function SavedRepliesSheet({ open, onOpenChange, replies, draft, onPick }
             ) : (
                 <div className="flex flex-col gap-3">
                     {replies.items.length === 0 ? (
-                        <div className="flex flex-col items-center gap-2 rounded-2xl bg-surface-2/60 px-5 py-6 text-center">
+                        <div className="flex flex-col items-center gap-2 rounded-xl bg-surface-2/60 px-5 py-6 text-center">
                             <MessageSquareQuote className="size-7 text-fg-3" aria-hidden="true" />
                             <p className="text-callout font-semibold text-fg">{t('No saved replies yet')}</p>
                             <p className="text-footnote text-pretty text-fg-2">{t('Save the answers you type again and again: opening hours, delivery times, how to measure a size.')}</p>
@@ -115,14 +115,14 @@ export function SavedRepliesSheet({ open, onOpenChange, replies, draft, onPick }
                     ) : (
                         <ul className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
                             {replies.items.map((reply) => (
-                                <li key={reply.id} className="flex items-stretch gap-1 rounded-2xl bg-surface-2/60">
+                                <li key={reply.id} className="flex items-stretch gap-1 rounded-xl bg-surface-2/60">
                                     <button
                                         type="button"
                                         onClick={() => {
                                             onPick(reply.body);
                                             close(false);
                                         }}
-                                        className="pressable flex min-w-0 flex-1 flex-col gap-0.5 rounded-2xl px-4 py-3 text-left hover:bg-surface-2"
+                                        className="pressable flex min-w-0 flex-1 flex-col gap-0.5 rounded-xl px-4 py-3 text-left hover:bg-surface-2"
                                     >
                                         <span className="truncate text-callout font-semibold text-fg">{reply.title}</span>
                                         <span className="line-clamp-2 text-footnote text-fg-2">{reply.body}</span>
@@ -131,7 +131,7 @@ export function SavedRepliesSheet({ open, onOpenChange, replies, draft, onPick }
                                         type="button"
                                         onClick={() => setEditing({ ...reply })}
                                         aria-label={t('Edit “:name”', { name: reply.title })}
-                                        className="hit-area flex w-10 shrink-0 items-center justify-center rounded-xl text-fg-3 hover:bg-surface-2 hover:text-fg"
+                                        className="hit-area flex w-10 shrink-0 items-center justify-center rounded-lg text-fg-3 hover:bg-surface-2 hover:text-fg"
                                     >
                                         <Pencil className="size-4" aria-hidden="true" />
                                     </button>
@@ -140,7 +140,7 @@ export function SavedRepliesSheet({ open, onOpenChange, replies, draft, onPick }
                                             type="button"
                                             onClick={() => remove(reply)}
                                             aria-label={t('Delete “:name”', { name: reply.title })}
-                                            className="hit-area mr-1 flex w-10 shrink-0 items-center justify-center rounded-xl text-fg-3 hover:bg-danger-soft hover:text-danger"
+                                            className="hit-area mr-1 flex w-10 shrink-0 items-center justify-center rounded-lg text-fg-3 hover:bg-danger-soft hover:text-danger"
                                         >
                                             <Trash2 className="size-4" aria-hidden="true" />
                                         </button>

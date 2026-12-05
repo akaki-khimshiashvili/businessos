@@ -13,6 +13,7 @@ use App\Models\Promotion;
 use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\ChatHandoffNotification;
+use App\Services\Assistant\ChatAssistant;
 use App\Services\Assistant\OrderCheck;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\MockHandler;
@@ -132,6 +133,7 @@ it('sends Claude’s answer to the buyer, with the shop’s live catalog and the
         ->toContain('[cod]: courier delivery only')
         ->toContain('the delivery fee is 5 ₾ and is added to every courier order')
         ->toContain('Collecting in person is not offered')
+        ->toContain('Never write the name of anything that is not in the catalog')
         ->not->toContain('[prepaid_link]')
         ->and($request['output_config']['format']['schema']['properties']['order']['properties']['payment']['anyOf'][0]['enum'])->toBe(['bank_transfer', 'cod'])
         ->and($request['messages'])->toBe([
@@ -687,4 +689,40 @@ it('tells Claude the shop takes no returns, so it answers that itself and passes
         ->toContain('- "return": a complaint, or a wrong or damaged item. This shop does not accept returns or exchanges')
         ->and(repliesSent()[0])->toContain('დაბრუნება და გადაცვლა არ ხდება')
         ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
+});
+
+it('tells Claude the delivery prices by place, the delivery times, the shop’s answers and what the owner wrote about products', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings,
+        'delivery_zones' => [['name' => 'თბილისი', 'fee' => 500], ['name' => 'რუსთავი', 'fee' => 800]],
+        'delivery_slots' => ['10:00–13:00', '16:00–19:00'],
+        'same_day_until' => '14:00',
+        'faq' => "Gift wrapping?\nFree on every order.",
+    ]]);
+    inShop($shop, fn () => Product::query()->where('name', 'შავი საღამოს კაბა')->update(['description' => "100% silk,\nruns small"]));
+    $requests = claudeAnswers([['reply' => 'კი', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'რა ღირს მიტანა რუსთავში?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('the fee depends on where it goes: თბილისი 5 ₾, რუსთავი 8 ₾; anywhere else 5 ₾')
+        ->toContain('one of these time windows: 10:00–13:00, 16:00–19:00')
+        ->toContain('Same-day delivery only for orders placed before 14:00')
+        ->toContain('"Gift wrapping? Free on every order."')
+        ->toContain('— about it: "100% silk, runs small"');
+});
+
+it('gives Claude each shop’s own catalog when one assistant answers chats of several shops', function () {
+    [$shop] = shopForClaude();
+    [, $otherShop] = ownerWithShop();
+    inShop($otherShop, fn () => Product::factory()->create(['shop_id' => $otherShop->id, 'name' => 'ვერცხლის ბეჭედი']));
+    $requests = claudeAnswers([['reply' => 'კი', 'handoff' => 'none'], ['reply' => 'კი', 'handoff' => 'none']]);
+    $assistant = app(ChatAssistant::class);
+
+    inShop($shop, fn () => $assistant->decide(ChatConversation::factory()->create(['shop_id' => $shop->id])));
+    inShop($otherShop, fn () => $assistant->decide(ChatConversation::factory()->create(['shop_id' => $otherShop->id])));
+
+    $otherInstructions = claudeRequest($requests, 1)['system'][0]['text'];
+    expect($otherInstructions)->toContain('ვერცხლის ბეჭედი')
+        ->and($otherInstructions)->not->toContain('შავი საღამოს კაბა');
 });

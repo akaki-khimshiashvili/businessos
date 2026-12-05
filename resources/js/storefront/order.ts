@@ -10,6 +10,39 @@ export function orderMessage(catalog: Catalog, product: Product, choice: { size:
     return [translate(lang, 'Hello! I would like to order:'), `${product.name}${optionText(catalog, choice)}`, link].join('\n');
 }
 
+/**
+ * The delivery price to a city or district in tetri: the zone it matches ("Tbilisi, Vake" matches "Tbilisi"), else the
+ * usual price (null: agreed in the chat). The same rule as the app's Shop::deliveryFeeFor.
+ */
+export function deliveryFeeFor(shop: Catalog['shop'], city: string): number | null {
+    const place = city.trim().toLocaleLowerCase();
+
+    if (place !== '') {
+        const zone = (shop.deliveryZones ?? []).find(({ name }) => {
+            const zoneName = name.toLocaleLowerCase();
+
+            return zoneName === place || place.includes(zoneName) || zoneName.includes(place);
+        });
+
+        if (zone) {
+            return zone.fee;
+        }
+    }
+
+    return shop.deliveryFee;
+}
+
+/** One line about delivery prices: "Delivery 5 ₾", or each zone's price ("Tbilisi 5 ₾ · Rustavi 8 ₾ · elsewhere 10 ₾"). */
+export function deliveryText(shop: Catalog['shop'], t: (key: string, replacements?: Record<string, string | number>) => string): string {
+    const zones = shop.deliveryZones ?? [];
+
+    if (zones.length === 0) {
+        return shop.deliveryFee !== null ? t('Delivery :amount', { amount: money(shop.deliveryFee) }) : t('Delivery across Georgia');
+    }
+
+    return [...zones.map((zone) => `${zone.name} ${money(zone.fee)}`), shop.deliveryFee !== null ? t('elsewhere :amount', { amount: money(shop.deliveryFee) }) : null].filter(Boolean).join(' · ');
+}
+
 export interface OrderLine {
     product: Product;
     size: string | null;
@@ -22,10 +55,10 @@ export interface OrderLine {
  * The whole bag as one message: every item with its options, quantity, price and link, the total with delivery, and
  * where to deliver. The shop reads it in the chat and confirms; payment is agreed there.
  */
-export function bagMessage(catalog: Catalog, lines: OrderLine[], buyer: Buyer, lang: Lang): string {
+export function bagMessage(catalog: Catalog, lines: OrderLine[], buyer: Buyer, lang: Lang, when: string | null = null): string {
     const t = (key: string, replacements?: Record<string, string | number>) => translate(lang, key, replacements);
     const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.qty, 0);
-    const delivery = catalog.shop.deliveryFee;
+    const delivery = deliveryFeeFor(catalog.shop, buyer.city);
 
     const items = lines.map((line, index) =>
         [`${index + 1}. ${line.product.name}${optionText(catalog, line)} × ${line.qty} — ${money(line.product.price * line.qty)}`, `   ${line.link}`].join('\n'),
@@ -42,6 +75,7 @@ export function bagMessage(catalog: Catalog, lines: OrderLine[], buyer: Buyer, l
         `${t('Phone')}: ${buyer.phone.trim()}`,
         `${t('City')}: ${buyer.city.trim()}`,
         `${t('Address')}: ${buyer.address.trim()}`,
+        when ? `${t('Delivery time')}: ${when}` : null,
         buyer.payment ? `${t('Payment')}: ${paymentName(catalog.shop.paymentLabels, buyer.payment, lang)}` : null,
         buyer.note.trim() ? `${t('Note')}: ${buyer.note.trim()}` : null,
     ].filter(Boolean);

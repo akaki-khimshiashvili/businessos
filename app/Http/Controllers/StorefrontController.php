@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\ProductPhoto;
 use App\Models\Scopes\ShopScope;
 use App\Models\ShopWebsite;
 use App\Services\Website\HeroPhotos;
@@ -93,6 +94,29 @@ class StorefrontController extends Controller
 
         // The link carries a version of the photo, so it can be cached for long; a new photo gets a new link.
         return Storage::disk(config('filesystems.default'))->response((string) $path, null, [
+            'Cache-Control' => 'public, max-age=604800, immutable',
+            'Access-Control-Allow-Origin' => '*',
+        ]);
+    }
+
+    /**
+     * One of a product's photos after the main one, at the width asked for.
+     */
+    public function photo(Request $request, string $subdomain, int $product, int $photo, ProductPhotos $photos): StreamedResponse
+    {
+        $website = ShopWebsite::findPublic($subdomain);
+        abort_if($website === null || ! $website->isPublic(), 404);
+
+        $item = ProductPhoto::withoutGlobalScope(ShopScope::class)
+            ->where('shop_id', $website->shop_id)->where('product_id', $product)
+            ->whereHas('product', fn ($query) => $query->withoutGlobalScope(ShopScope::class)->where('is_active', true))
+            ->find($photo);
+        abort_if($item === null, 404);
+
+        $width = $request->integer('w');
+        $path = in_array($width, ProductPhotos::WIDTHS, true) ? ($photos->resized($item->path, $width) ?? $item->path) : $item->path;
+
+        return Storage::disk(config('filesystems.default'))->response($path, null, [
             'Cache-Control' => 'public, max-age=604800, immutable',
             'Access-Control-Allow-Origin' => '*',
         ]);

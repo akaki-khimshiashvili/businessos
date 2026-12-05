@@ -8,6 +8,7 @@ use App\Enums\PaymentType;
 use App\Models\ChannelConnection;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
@@ -58,7 +59,7 @@ class StorefrontCatalog
 
         $products = Product::query()
             ->where('is_active', true)
-            ->with('variants')
+            ->with('variants', 'photos')
             ->orderByDesc('id')
             ->get()
             ->map(fn (Product $product): array => [...$this->product($website, $product, $lowThreshold, $preview), 'rank' => $ranks[$product->id] ?? null])
@@ -73,7 +74,7 @@ class StorefrontCatalog
         $categories = array_map(fn (array $category): array => [...$category, 'nameEn' => $english[$category['name']] ?? null], $categories);
         $products = $products->map(fn (array $product): array => [...$product, 'categoryEn' => $product['category'] !== null ? ($english[$product['category']] ?? null) : null]);
 
-        $deliveryFee = isset($shop->settings['delivery_fee']) ? (int) $shop->settings['delivery_fee'] : null;
+        $deliveryFee = $shop->defaultDeliveryFee();
 
         return [
             'shop' => [
@@ -83,6 +84,12 @@ class StorefrontCatalog
                 'city' => $shop->city,
                 'type' => $shop->type()->value,
                 'deliveryFee' => $deliveryFee,
+                // Prices by city or district (tetri), the time windows buyers pick from and the last time for same-day delivery.
+                'deliveryZones' => $shop->deliveryZones(),
+                'deliverySlots' => $shop->deliverySlots(),
+                'sameDayUntil' => $shop->sameDayUntil(),
+                // The owner's answers to what buyers often ask.
+                'faq' => $shop->faq(),
                 // How buyers may pay, as the owner set it in Settings, with the platform's own names for each in both languages.
                 'paymentMethods' => array_map(fn (PaymentType $type): string => $type->value, $shop->paymentMethods()),
                 'paymentLabels' => collect($shop->paymentMethods())->mapWithKeys(fn (PaymentType $type): array => [
@@ -116,11 +123,13 @@ class StorefrontCatalog
             'slug' => $product->id.'-'.self::slug($product->name),
             'name' => $product->name,
             'nameEn' => filled($product->name_en) ? $product->name_en : null,
+            'description' => filled($product->description) ? $product->description : null,
             'category' => $product->category,
             'price' => $sale['price'] ?? $product->sell_price,
             'regularPrice' => $sale !== null ? $product->sell_price : null,
             'sale' => $sale['promotion']->name ?? null,
             ...$this->photo($website, $product, $preview),
+            'gallery' => $product->photos->map(fn (ProductPhoto $photo): array => $this->extraPhoto($website, $photo, $preview))->all(),
             'sizes' => $product->variants->pluck('size')->filter()->unique()->values()->all(),
             'colors' => $product->variants->pluck('color')->filter()->unique()->values()->all(),
             'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
@@ -154,6 +163,31 @@ class StorefrontCatalog
             'subdomain' => $website->subdomain,
             'product' => $product->id,
             'v' => substr(md5($product->image_path), 0, 8),
+            'w' => $width,
+        ]);
+
+        return [
+            'image' => $url(1200),
+            'srcset' => implode(', ', array_map(fn (int $width): string => $url($width).' '.$width.'w', ProductPhotos::WIDTHS)),
+        ];
+    }
+
+    /**
+     * One of the product's photos after the main one, the same way as the main one.
+     *
+     * @return array{image: string, srcset: string|null}
+     */
+    private function extraPhoto(ShopWebsite $website, ProductPhoto $photo, bool $preview): array
+    {
+        if ($preview) {
+            return ['image' => ProductService::photoUrl($photo), 'srcset' => null];
+        }
+
+        $url = fn (int $width): string => URL::route('storefront.photo', [
+            'subdomain' => $website->subdomain,
+            'product' => $photo->product_id,
+            'photo' => $photo->id,
+            'v' => substr(md5($photo->path), 0, 8),
             'w' => $width,
         ]);
 

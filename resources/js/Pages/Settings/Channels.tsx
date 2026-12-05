@@ -58,7 +58,7 @@ export default function ChannelSettings({ connections, configured, aiReplies, ai
             {/* First time? The guide shows every screen and what to press. */}
             <Link
                 href={route("guide")}
-                className="mb-6 flex items-center gap-3 rounded-2xl bg-accent-soft px-4 py-3 text-callout text-fg transition-colors duration-150 hover:bg-accent-soft/70"
+                className="mb-6 flex items-center gap-3 rounded-xl bg-accent-soft px-4 py-3 text-callout text-fg transition-colors duration-150 hover:bg-accent-soft/70"
             >
                 <BookOpen className="size-5 shrink-0 text-accent" aria-hidden="true" />
                 <span className="min-w-0 flex-1 text-pretty">{t("Not sure how? Follow the step-by-step guide with pictures.")}</span>
@@ -97,7 +97,7 @@ export default function ChannelSettings({ connections, configured, aiReplies, ai
                     <AssistantNotInPlan />
                 )}
 
-                <section className="grid grid-cols-1 gap-3 rounded-3xl bg-surface p-5 shadow-card sm:grid-cols-3 sm:gap-5 sm:p-6">
+                <section className="grid grid-cols-1 gap-3 rounded-xl bg-surface p-5 shadow-card sm:grid-cols-3 sm:gap-5 sm:p-6">
                     <Fact icon={<MessagesSquare />} title={t("One chat per person")}>
                         {t("When someone writes again, their chat moves back to the top and is sorted by what they want now.")}
                     </Fact>
@@ -122,11 +122,11 @@ function AssistantCard({ enabled, hasConnections, intro, introDefault, usage }: 
     const toggle = (next: boolean) => router.put(route("settings.channels.assistant"), { enabled: next }, { preserveScroll: true });
 
     return (
-        <section className="flex flex-col gap-5 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+        <section className="flex flex-col gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-start gap-3.5">
                 <span
                     className={cn(
-                        "flex size-11 shrink-0 items-center justify-center rounded-2xl transition-colors duration-200",
+                        "flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-200",
                         enabled ? "sheen bg-accent text-accent-fg" : "bg-surface-2 text-fg-3",
                     )}
                     aria-hidden="true"
@@ -167,8 +167,8 @@ function AssistantNotInPlan() {
     const t = useT();
 
     return (
-        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-fg-3" aria-hidden="true">
+        <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg-3" aria-hidden="true">
                 <Bot className="size-5.5" />
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -283,7 +283,7 @@ function ProviderCard({
               : t("Needs a Facebook Page that you manage.");
 
     return (
-        <section className="flex flex-col gap-5 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+        <section className="flex flex-col gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
                 <div className="flex min-w-0 flex-1 items-start gap-4">
                     <BrandTile provider={provider} />
@@ -332,7 +332,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
     };
 
     return (
-        <li className="flex flex-col gap-2 rounded-2xl bg-surface-2/60 px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line)]">
+        <li className="flex flex-col gap-2 rounded-xl bg-surface-2/60 px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line)]">
             <div className="flex items-center gap-3">
                 <span className={cn("size-2 shrink-0 rounded-full", needsLogin ? "bg-warning" : "bg-success shadow-[0_0_0_3px_var(--success-soft)]")} aria-hidden="true" />
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -376,18 +376,18 @@ function ConnectionRow({ connection }: { connection: Connection }) {
 function BrandTile({ provider }: { provider: Provider }) {
     if (provider === "whatsapp") {
         return (
-            <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#25d366] text-white" aria-hidden="true">
+            <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#25d366] text-white" aria-hidden="true">
                 <Phone className="size-5" strokeWidth={2.2} />
             </span>
         );
     }
 
     return provider === "instagram" ? (
-        <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)] text-white" aria-hidden="true">
+        <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)] text-white" aria-hidden="true">
             <Camera className="size-5.5" strokeWidth={2.2} />
         </span>
     ) : (
-        <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#1877f2] text-[1.375rem] leading-none font-bold text-white" aria-hidden="true">
+        <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#1877f2] text-[1.375rem] leading-none font-bold text-white" aria-hidden="true">
             f
         </span>
     );
@@ -396,7 +396,7 @@ function BrandTile({ provider }: { provider: Provider }) {
 function Fact({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
     return (
         <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent [&>svg]:size-4.5" aria-hidden="true">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent [&>svg]:size-4.5" aria-hidden="true">
                 {icon}
             </span>
             <div className="min-w-0">

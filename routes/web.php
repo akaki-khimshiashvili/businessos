@@ -40,6 +40,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImportController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\SavedReplyController;
+use App\Http\Controllers\SetupGuideController;
 use App\Http\Controllers\ShopSettingsController;
 use App\Http\Controllers\StockRequestController;
 use App\Http\Controllers\StockRequestListController;
@@ -185,6 +186,7 @@ Route::middleware('auth')->group(function (): void {
             Route::put('/products/import/{import}', [ProductImportController::class, 'update'])->middleware('throttle:10,1')->name('products.import.update');
             Route::delete('/products/import/{import}', [ProductImportController::class, 'destroy'])->name('products.import.destroy');
             Route::get('/products/{product}/image', [ProductController::class, 'image'])->middleware('signed')->name('products.image');
+            Route::get('/products/{product}/photos/{photo}', [ProductController::class, 'photo'])->middleware('signed')->name('products.photo');
             Route::post('/products/translate', [CatalogTranslationController::class, 'translate'])->middleware('throttle:30,1')->name('products.translate');
             Route::post('/products/translate-missing', [CatalogTranslationController::class, 'fillMissing'])->middleware('throttle:5,1')->name('products.translate-missing');
             Route::get('/products/categories', [ProductCategoryController::class, 'index'])->name('products.categories.index');
@@ -272,6 +274,9 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/more', [AppPagesController::class, 'more'])->name('more');
             Route::get('/guide', [AppPagesController::class, 'guide'])->name('guide');
+            Route::get('/start', [SetupGuideController::class, 'show'])->name('start');
+            Route::post('/start/hide', [SetupGuideController::class, 'hide'])->name('start.hide');
+            Route::post('/start/restart', [SetupGuideController::class, 'restart'])->name('start.restart');
             Route::get('/support', [SupportRequestController::class, 'index'])->name('support.index');
             Route::post('/support', [SupportRequestController::class, 'store'])->middleware('throttle:10,60')->name('support.store');
             Route::get('/account', [AppPagesController::class, 'account'])->name('account');

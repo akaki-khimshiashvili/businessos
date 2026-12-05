@@ -45,7 +45,7 @@ export function DescribeSale({ initialText = '', compact = false, className }: {
     };
 
     return (
-        <form onSubmit={submit} className={cn('flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6', className)}>
+        <form onSubmit={submit} className={cn('flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6', className)}>
             <div className="flex items-start gap-3">
                 <GlossIcon tone="blue" size="md">
                     <Wand2 />
@@ -56,7 +56,7 @@ export function DescribeSale({ initialText = '', compact = false, className }: {
                 </div>
             </div>
 
-            <div className="relative rounded-2xl bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)] transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_2px_var(--accent)]">
+            <div className="relative rounded-xl bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)] transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_2px_var(--accent)]">
                 <label className="sr-only" htmlFor="describe-sale">
                     {t('Describe the sale')}
                 </label>

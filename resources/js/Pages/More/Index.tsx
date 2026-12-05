@@ -4,6 +4,7 @@ import {
     FileText,
     Gauge,
     LifeBuoy,
+    ListChecks,
     LogOut,
     Megaphone,
     MessagesSquare,
@@ -36,7 +37,7 @@ export default function MoreIndex() {
 
             {/* One column at a readable width, aligned left: rows this short look lost stretched across a wide screen. */}
             <div className="flex w-full max-w-2xl flex-col gap-8">
-                <div className="flex items-center gap-4 rounded-2xl bg-surface p-4 shadow-card lg:p-5">
+                <div className="flex items-center gap-4 rounded-xl bg-surface p-4 shadow-card lg:p-5">
                     <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-headline text-accent">
                         {initials}
                     </span>
@@ -84,6 +85,16 @@ export default function MoreIndex() {
 
                 {(can.manageShop || can.manageTeam) && (
                     <Group title={t("Shop")}>
+                        {can.manageShop && (
+                            <Row
+                                icon={<ListChecks />}
+                                iconTint="bg-[#34c759]"
+                                label={t("First steps")}
+                                detail={t("Show the setup checklist again")}
+                                href={route("start.restart")}
+                                method="post"
+                            />
+                        )}
                         {can.manageShop && (
                             <Row
                                 icon={<Store />}

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Products;
 
 use App\Models\Product;
+use App\Models\ProductPhoto;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -64,6 +65,7 @@ class SaveProductRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:160'],
             'name_en' => ['nullable', 'string', 'max:160'],
+            'description' => ['nullable', 'string', 'max:3000'],
             'category' => ['nullable', 'string', 'max:60'],
             'sku' => [
                 'nullable', 'string', 'max:64',
@@ -76,6 +78,10 @@ class SaveProductRequest extends FormRequest
             'is_active' => ['boolean'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
             'remove_image' => ['boolean'],
+            'photos' => ['nullable', 'array', 'max:'.ProductPhoto::MAX],
+            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'remove_photos' => ['nullable', 'array'],
+            'remove_photos.*' => ['integer'],
             'variants' => ['required', 'array', 'min:1', 'max:100'],
             'variants.*.id' => ['nullable', 'integer'],
             'variants.*.size' => ['nullable', 'string', 'max:32'],
@@ -94,6 +100,10 @@ class SaveProductRequest extends FormRequest
             'cost_price.integer' => __('Enter a price like 25 or 25.50.'),
             'variants.*.stock_qty.integer' => __('Enter a whole number.'),
             'variants.*.stock_qty.required' => __('Enter a whole number.'),
+            'photos.max' => __('A product can have up to :count more photos.', ['count' => ProductPhoto::MAX]),
+            'photos.*.image' => __('Choose a photo (JPG, PNG or WebP, up to 4 MB).'),
+            'photos.*.mimes' => __('Choose a photo (JPG, PNG or WebP, up to 4 MB).'),
+            'photos.*.max' => __('Choose a photo (JPG, PNG or WebP, up to 4 MB).'),
         ];
     }
 
@@ -115,18 +125,26 @@ class SaveProductRequest extends FormRequest
 
                     $seen[$key] = true;
                 }
+
+                $product = $this->route('product');
+                $kept = $product instanceof Product ? $product->photos()->whereNotIn('id', $this->removedPhotoIds())->count() : 0;
+
+                if ($kept + count($this->uploadedPhotos()) > ProductPhoto::MAX) {
+                    $validator->errors()->add('photos', __('A product can have up to :count more photos.', ['count' => ProductPhoto::MAX]));
+                }
             },
         ];
     }
 
     /**
-     * @return array{name: string, name_en: string|null, category: string|null, sku: string|null, sell_price: int, is_active: bool, cost_price?: int}
+     * @return array{name: string, name_en: string|null, description: string|null, category: string|null, sku: string|null, sell_price: int, is_active: bool, cost_price?: int}
      */
     public function productAttributes(bool $canSetCost): array
     {
         $attributes = [
             'name' => trim($this->string('name')->toString()),
             'name_en' => self::blankToNull($this->input('name_en')),
+            'description' => self::blankToNull($this->input('description')),
             'category' => self::blankToNull($this->input('category')),
             'sku' => $this->input('sku'),
             'sell_price' => (int) $this->input('sell_price'),
@@ -158,6 +176,22 @@ class SaveProductRequest extends FormRequest
         $file = $this->file('image');
 
         return $file instanceof UploadedFile ? $file : null;
+    }
+
+    /**
+     * @return list<UploadedFile>
+     */
+    public function uploadedPhotos(): array
+    {
+        return array_values(array_filter((array) $this->file('photos', []), fn (mixed $file): bool => $file instanceof UploadedFile));
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function removedPhotoIds(): array
+    {
+        return array_values(array_map('intval', array_filter((array) $this->input('remove_photos', []), 'is_numeric')));
     }
 
     private static function blankToNull(mixed $value): ?string

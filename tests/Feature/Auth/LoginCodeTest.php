@@ -2,6 +2,7 @@
 
 use App\Enums\AuthCodePurpose;
 use App\Mail\AuthCodeMail;
+use App\Models\Product;
 use App\Models\TrustedDevice;
 use App\Models\User;
 use App\Services\Auth\AuthCodeService;
@@ -10,9 +11,13 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(fn () => Mail::fake());
 
+/**
+ * An owner whose shop already sells (a brand-new, empty shop lands on the first steps instead of the orders).
+ */
 function codeUser(array $attributes = []): User
 {
-    [$owner] = ownerWithShop(['email' => 'owner@example.com', ...$attributes]);
+    [$owner, $shop] = ownerWithShop(['email' => 'owner@example.com', ...$attributes]);
+    inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id]));
 
     return $owner;
 }

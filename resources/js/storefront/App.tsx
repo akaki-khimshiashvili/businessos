@@ -5,10 +5,11 @@ import { loadFonts } from './fonts';
 import { Header } from './Header';
 import { readFilters, writeFilters, type Filters } from './filters';
 import { Home } from './Home';
-import { LangContext, money, translate, usePaymentName, useT, type Lang } from './i18n';
+import { LangContext, translate, usePaymentName, useT, type Lang } from './i18n';
 import { Listing } from './Listing';
 import { holdScroll, startSmoothScroll } from './motion';
 import { ProductPage } from './ProductPage';
+import { deliveryText } from './order';
 import { Link, useRouter, type Router } from './router';
 import { Saved } from './Saved';
 import { Search } from './Search';
@@ -265,6 +266,7 @@ function Footer({ catalog, router, lang, onLang }: { catalog: Catalog; router: R
     return (
         <footer className="mt-24 border-t border-line bg-surface">
             <ShopPromises catalog={catalog} />
+            {catalog.shop.faq && <ShopFaq faq={catalog.shop.faq} />}
             <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-3 lg:grid-cols-[1.6fr_1fr_1fr] lg:px-8">
                 <div className="flex min-w-0 flex-col gap-3">
                     <p className="display wrap-any text-2xl">{shop.name}</p>
@@ -331,7 +333,7 @@ function ShopPromises({ catalog }: { catalog: Catalog }) {
     const payment = usePaymentName(catalog.shop.paymentLabels);
     const { shop } = catalog;
     const items: { icon: LucideIcon; title: string; text: string }[] = [
-        { icon: Truck, title: t('Delivery'), text: shop.deliveryFee !== null ? t('Delivery :amount', { amount: money(shop.deliveryFee) }) : t('Delivery across Georgia') },
+        { icon: Truck, title: t('Delivery'), text: deliveryText(shop, t) },
         ...(shop.paymentMethods.length > 0 ? [{ icon: Wallet, title: t('Payment'), text: shop.paymentMethods.map(payment).join(', ') }] : []),
         { icon: RotateCcw, title: t('Returns'), text: shop.acceptsReturns ? (shop.returnPolicy ?? t('Returns accepted')) : t('No returns') },
         { icon: MessageCircle, title: t('Easy ordering'), text: t('Add to bag and send the order in a chat') },
@@ -353,6 +355,51 @@ function ShopPromises({ catalog }: { catalog: Catalog }) {
                 ))}
             </ul>
         </div>
+    );
+}
+
+/**
+ * The owner's answers to common questions. Written as "question?" lines each followed by its answer, they open one by
+ * one; any other text shows as it is.
+ */
+function ShopFaq({ faq }: { faq: string }) {
+    const t = useT();
+    const blocks = faq
+        .split(/\n\s*\n/)
+        .map((block) => block.trim())
+        .filter(Boolean);
+    const pairs = blocks.map((block) => {
+        const [first, ...rest] = block.split('\n');
+
+        return first.trim().endsWith('?') && rest.join('').trim() !== '' ? { question: first.trim(), answer: rest.join('\n').trim() } : null;
+    });
+    const asQuestions = pairs.every((pair) => pair !== null);
+
+    return (
+        <section className="border-b border-line" aria-labelledby="shop-faq">
+            <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
+                <h2 id="shop-faq" className="display text-2xl">
+                    {t('Questions and answers')}
+                </h2>
+                {asQuestions ? (
+                    <div className="mt-5 divide-y divide-line border-y border-line">
+                        {pairs.map((pair) => (
+                            <details key={pair!.question} className="group">
+                                <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 py-3 text-[0.95rem] font-medium">
+                                    {pair!.question}
+                                    <span className="shrink-0 text-muted transition-transform duration-200 group-open:rotate-45" aria-hidden="true">
+                                        +
+                                    </span>
+                                </summary>
+                                <p className="pb-4 text-[0.95rem] text-pretty whitespace-pre-line text-muted wrap-any">{pair!.answer}</p>
+                            </details>
+                        ))}
+                    </div>
+                ) : (
+                    <p className="mt-4 text-[0.95rem] leading-relaxed text-pretty whitespace-pre-line text-muted wrap-any">{faq}</p>
+                )}
+            </div>
+        </section>
     );
 }
 

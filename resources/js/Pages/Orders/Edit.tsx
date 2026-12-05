@@ -65,6 +65,8 @@ interface Props {
     /** The shop's products on sale, searched right on the phone. */
     products: CatalogProduct[];
     defaultDeliveryFee: string;
+    /** Delivery prices by city or district: typing a matching city sets the fee. */
+    deliveryZones?: { name: string; fee: string }[];
 }
 
 interface ItemRow extends DraftItem {
@@ -108,7 +110,24 @@ const newKey = () => `item-${++keySeed}`;
 
 const variantLabel = (variant: CatalogProduct['variants'][number]) => [variant.size, variant.color].filter(Boolean).join(' · ');
 
-export default function OrderEdit({ order, draft, fromChat, products: productList }: Props) {
+/** The zone price for a city ("Tbilisi, Vake" matches "Tbilisi"), like Shop::deliveryFeeFor; null: no zone matches. */
+function zoneFee(zones: { name: string; fee: string }[], city: string): string | null {
+    const place = city.trim().toLocaleLowerCase();
+
+    if (place === '') {
+        return null;
+    }
+
+    const zone = zones.find(({ name }) => {
+        const zoneName = name.toLocaleLowerCase();
+
+        return zoneName === place || place.includes(zoneName) || zoneName.includes(place);
+    });
+
+    return zone?.fee ?? null;
+}
+
+export default function OrderEdit({ order, draft, fromChat, products: productList, defaultDeliveryFee, deliveryZones = [] }: Props) {
     const t = useT();
     const locale = useLocale();
     const isNew = order === null;
@@ -227,9 +246,9 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                         <button
                             type="button"
                             onClick={() => setImportOpen(true)}
-                            className="glass pressable group flex items-center gap-4 rounded-[28px] p-5 text-left"
+                            className="glass pressable group flex items-center gap-4 rounded-xl p-5 text-left"
                         >
-                            <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-fg">
+                            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg">
                                 <MessageSquareText className="size-6" aria-hidden="true" />
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col">
@@ -241,7 +260,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                     )}
 
                     {fromChat && (
-                        <div className="flex items-start gap-3 rounded-2xl bg-accent-soft p-4">
+                        <div className="flex items-start gap-3 rounded-xl bg-accent-soft p-4">
                             <Sparkles className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden="true" />
                             <p className="text-footnote text-fg-2">
                                 {t('Filled in from :name’s chat. Check everything before saving.', { name: fromChat.buyerName ?? t('the buyer') })}{' '}
@@ -257,7 +276,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                     <Section title={t('Buyer')}>
                         {selectedCustomer ? (
                             <div className="flex flex-col gap-3">
-                                <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3.5">
+                                <div className="flex items-center gap-3 rounded-xl bg-surface-2 p-3.5">
                                     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
                                         <UserRound className="size-5" aria-hidden="true" />
                                     </span>
@@ -272,7 +291,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                     </Button>
                                 </div>
                                 {selectedCustomer.isBlacklisted && (
-                                    <p className="flex items-start gap-2 rounded-2xl bg-danger-soft p-3.5 text-footnote text-danger">
+                                    <p className="flex items-start gap-2 rounded-xl bg-danger-soft p-3.5 text-footnote text-danger">
                                         <Ban className="mt-px size-4 shrink-0" aria-hidden="true" />
                                         <span>
                                             <span className="font-semibold">{t('On the blacklist')}</span>
@@ -281,7 +300,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                     </p>
                                 )}
                                 {selectedCustomer.isRisky && (
-                                    <p className="flex items-start gap-2 rounded-2xl bg-warning-soft p-3.5 text-footnote text-warning">
+                                    <p className="flex items-start gap-2 rounded-xl bg-warning-soft p-3.5 text-footnote text-warning">
                                         <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
                                         {t('Refused :count deliveries. Consider asking for prepayment.', { count: selectedCustomer.refusedCount })}
                                     </p>
@@ -315,7 +334,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                             <button
                                 type="button"
                                 onClick={() => setPickerOpen(true)}
-                                className="pressable flex flex-col items-center gap-2 rounded-2xl border border-dashed border-separator px-4 py-8 text-center hover:bg-surface-2/60"
+                                className="pressable flex flex-col items-center gap-2 rounded-xl border border-dashed border-separator px-4 py-8 text-center hover:bg-surface-2/60"
                             >
                                 <PackagePlus className="size-7 text-fg-3" aria-hidden="true" />
                                 <span className="text-callout font-semibold text-fg">{t('Add an item')}</span>
@@ -343,7 +362,13 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
 
                     <Section title={t('Delivery')}>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <TextField label={t('City')} autoComplete="address-level2" value={form.data.city} onChange={(event) => form.setData('city', event.target.value)} error={errors.city} />
+                            <TextField label={t('City')} autoComplete="address-level2" value={form.data.city} onChange={(event) => {
+                                    const city = event.target.value;
+                                    // A zone price follows the city while the fee is still one the app set (never the owner's own number).
+                                    const automatic = [defaultDeliveryFee, ...deliveryZones.map((zone) => zone.fee)].includes(form.data.delivery_fee);
+                                    const fee = deliveryZones.length > 0 && automatic ? (zoneFee(deliveryZones, city) ?? defaultDeliveryFee) : form.data.delivery_fee;
+                                    form.setData((data) => ({ ...data, city, delivery_fee: fee }));
+                                }} error={errors.city} />
                             <MenuSelect<Courier | ''>
                                 label={t('Courier')}
                                 value={form.data.courier}
@@ -384,7 +409,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                     aria-checked={form.data.payment_type === type}
                                     onClick={() => form.setData('payment_type', type)}
                                     className={cn(
-                                        'pressable flex min-h-12 items-center justify-center gap-1.5 rounded-xl px-3 text-center text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset',
+                                        'pressable flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-3 text-center text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset',
                                         form.data.payment_type === type ? 'bg-fg text-canvas ring-transparent' : 'text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg',
                                     )}
                                 >
@@ -409,7 +434,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                 </div>
 
                 {/* The total and the save button: beside the form on desktop, at its end on phones. */}
-                <aside className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card lg:sticky lg:top-6">
+                <aside className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card lg:sticky lg:top-6">
                     <h2 className="text-headline text-fg">{t('Summary')}</h2>
                     <dl className="flex flex-col gap-1.5 text-callout">
                         <SummaryRow label={t('Items')} value={formatGel(subtotal, locale)} />
@@ -424,7 +449,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                     {errors.stock && <ErrorNote>{errors.stock}</ErrorNote>}
 
                     {shortages.length > 0 && (
-                        <p className="flex items-start gap-2 rounded-2xl bg-warning-soft p-3.5 text-footnote text-warning">
+                        <p className="flex items-start gap-2 rounded-xl bg-warning-soft p-3.5 text-footnote text-warning">
                             <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
                             {t('Some items have less in stock than ordered. Update the stock before confirming.')}
                         </p>
@@ -454,7 +479,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
 
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
     return (
-        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+        <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex min-h-9 items-center justify-between gap-3">
                 <h2 className="text-headline text-fg">{title}</h2>
                 {aside}
@@ -475,7 +500,7 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 
 function ErrorNote({ children }: { children: ReactNode }) {
     return (
-        <p role="alert" className="flex items-start gap-2 rounded-2xl bg-danger-soft p-3.5 text-footnote font-medium text-danger">
+        <p role="alert" className="flex items-start gap-2 rounded-xl bg-danger-soft p-3.5 text-footnote font-medium text-danger">
             <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
             {children}
         </p>
@@ -556,7 +581,7 @@ function BuyerFields({ form, onChoose, errors }: { form: ReturnType<typeof useFo
             {suggestions.length > 0 && (
                 <div className="enter-fade flex flex-col gap-1.5">
                     <span className="px-1 text-footnote font-medium text-fg-2">{t('Saved customers')}</span>
-                    <ul className="overflow-hidden rounded-2xl bg-surface-2 [&>*+*]:border-t [&>*+*]:border-separator">
+                    <ul className="overflow-hidden rounded-xl bg-surface-2 [&>*+*]:border-t [&>*+*]:border-separator">
                         {suggestions.map((customer) => (
                             <li key={customer.id}>
                                 <button
@@ -614,7 +639,7 @@ function ItemEditor({
     const hasChoices = product !== undefined && product.variants.length > 1;
 
     return (
-        <li className="enter-fade flex flex-col gap-3 rounded-2xl bg-surface-2/70 p-4">
+        <li className="enter-fade flex flex-col gap-3 rounded-xl bg-surface-2/70 p-4">
             <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                     {product ? (
@@ -726,7 +751,7 @@ function ProductPicker({
             <div className="flex flex-col gap-3 pb-2">
                 {/* Pinned above the list, with room on top so the focus ring is not clipped by the scroll area. */}
                 <div className="sticky top-0 z-10 -mx-5 -mb-1 bg-surface px-5 pt-1.5 pb-2">
-                    <div className="flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 focus-within:bg-surface focus-within:shadow-[0_0_0_4px_var(--accent-soft),0_0_0_1px_var(--accent)]">
+                    <div className="flex h-11 items-center gap-2 rounded-lg bg-surface-2 px-3 focus-within:bg-surface focus-within:shadow-[0_0_0_4px_var(--accent-soft),0_0_0_1px_var(--accent)]">
                         <Search className="size-4.5 shrink-0 text-fg-3" aria-hidden="true" />
                         <input
                             type="search"
@@ -743,7 +768,7 @@ function ProductPicker({
                 <button
                     type="button"
                     onClick={() => onCustom(search.trim())}
-                    className="pressable flex min-h-12 items-center gap-3 rounded-xl px-3 text-left text-callout font-semibold text-accent hover:bg-accent-soft"
+                    className="pressable flex min-h-12 items-center gap-3 rounded-lg px-3 text-left text-callout font-semibold text-accent hover:bg-accent-soft"
                 >
                     <PenLine className="size-5 shrink-0" aria-hidden="true" />
                     {search.trim() ? t('Add “:name” (not in the catalog)', { name: search.trim() }) : t('Item not in the catalog')}
@@ -758,7 +783,7 @@ function ProductPicker({
 
                             return (
                                 <li key={product.id}>
-                                    <button type="button" onClick={() => onPick(product)} className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-surface-2">
+                                    <button type="button" onClick={() => onPick(product)} className="flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-surface-2">
                                         <span className="flex min-w-0 flex-1 flex-col">
                                             <span className="truncate text-callout font-medium text-fg">{product.name}</span>
                                             <span className={cn('truncate text-footnote tabular-nums', stock === 0 ? 'text-danger' : 'text-fg-3')}>

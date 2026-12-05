@@ -52,14 +52,15 @@
     --chart-grid: rgb(16 20 28 / 0.08);
 
     /* Matte panels: an opaque top-lit gradient rather than tinted glass. */
-    --glass-fill: linear-gradient(180deg, rgb(255 255 255 / 0.94) 0%, rgb(248 249 251 / 0.9) 100%);
-    --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 0 0 1px rgb(16 20 28 / 0.06), 0 1px 2px rgb(16 20 28 / 0.04), 0 18px 40px -20px rgb(16 20 28 / 0.18);
+    --glass-fill: #ffffff;
+    --glass-shadow: 0 0 0 1px rgb(16 20 28 / 0.07), 0 1px 2px rgb(16 20 28 / 0.04);
     --glass-well: rgb(16 20 28 / 0.04);
     --glass-well-edge: rgb(16 20 28 / 0.06);
     /* Glossy glass: mostly white, a little see-through. */
-    --gloss-fill: linear-gradient(165deg, rgb(255 255 255 / 0.78) 0%, rgb(255 255 255 / 0.58) 100%);
-    --gloss-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.7) 0%, rgb(255 255 255 / 0) 42%);
-    --gloss-shadow: inset 0 1px 0 rgb(255 255 255 / 1), inset 0 0 0 1px rgb(255 255 255 / 0.55), 0 0 0 1px rgb(16 20 28 / 0.07), 0 1px 2px rgb(16 20 28 / 0.04), 0 22px 44px -24px rgb(30 40 70 / 0.28);
+    /* Dashboard tiles: a flat solid surface with a hairline edge (user, 2026-12-05: the glossy tiles looked cheap). */
+    --gloss-fill: #ffffff;
+    --gloss-sheen: none;
+    --gloss-shadow: 0 0 0 1px rgb(16 20 28 / 0.07), 0 1px 2px rgb(16 20 28 / 0.04);
     /* Dot grid behind every page. */
     --dots: rgb(16 20 28 / 0.1);
     /* No background glow: plain canvas (user, 2026-12-03). */
@@ -123,13 +124,13 @@
     --chart-profit: #2fae78;
     --chart-grid: rgb(255 255 255 / 0.08);
 
-    --glass-fill: linear-gradient(180deg, rgb(33 35 40 / 0.94) 0%, rgb(22 24 28 / 0.94) 100%);
-    --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.05), 0 24px 48px -24px rgb(0 0 0 / 0.75);
+    --glass-fill: #17191d;
+    --glass-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3);
     --glass-well: rgb(0 0 0 / 0.22);
     --glass-well-edge: rgb(255 255 255 / 0.05);
-    --gloss-fill: linear-gradient(165deg, rgb(48 52 62 / 0.62) 0%, rgb(24 26 32 / 0.55) 100%);
-    --gloss-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.07) 0%, rgb(255 255 255 / 0) 40%);
-    --gloss-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 0 0 1px rgb(0 0 0 / 0.35), 0 24px 48px -24px rgb(0 0 0 / 0.8);
+    --gloss-fill: #17191d;
+    --gloss-sheen: none;
+    --gloss-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3);
     --dots: rgb(200 212 235 / 0.07);
     --ambient: none;
     --grain-opacity: 0.03;
@@ -610,17 +611,12 @@
     }
 }
 
-/*
- * Glossy glass (the Money dashboard): a slightly see-through pane with a real backdrop blur, a bright top edge
- * and a soft specular sheen across its upper half. Only a few panels use it, so the blur stays cheap.
- */
+/* Dashboard tile: a flat, solid surface with a hairline edge. */
 @utility glass-gloss {
     position: relative;
     isolation: isolate;
     background: var(--gloss-fill);
     box-shadow: var(--gloss-shadow);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    backdrop-filter: blur(20px) saturate(160%);
 
     &::before {
         content: '';
@@ -630,6 +626,26 @@
         border-radius: inherit;
         background: var(--gloss-sheen);
         pointer-events: none;
+    }
+}
+
+/*
+ * A row of figures in one panel, split by hairlines instead of separate boxes. Each child is a cell: any panel
+ * styling it brings (radius, shadow, its own fill) is flattened so the strip reads as one surface.
+ */
+@utility stat-strip {
+    display: grid;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--gloss-fill);
+    box-shadow: var(--gloss-shadow);
+
+    /* Each cell draws a hairline on its right and bottom; the ones on the outer edge are clipped away. */
+    & > * {
+        border-radius: 0 !important;
+        background: transparent !important;
+        box-shadow: 1px 0 0 var(--separator), 0 1px 0 var(--separator) !important;
+        backdrop-filter: none !important;
     }
 }
 
@@ -768,15 +784,30 @@ body:has(#app > *) .boot-splash {
     pointer-events: none;
 }
 
-.boot-splash__name {
-    /* The wordmark: Sora (geometric, rounded), the user's pick, declared in app.blade.php so it is ready before the app loads. */
-    font-family: 'Sora Wordmark', var(--font-sans);
-    font-size: 1.1875rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
+.boot-splash__mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 28%;
+    background: var(--fg);
+    color: var(--canvas);
 }
 
-/* The logo's tiles light up one after another (opacity only: cheap, and calm enough to watch for a while). */
+.boot-splash__name {
+    /* The wordmark as in the brand file: the app's sans, heavy and tight, "OS" a step lighter. */
+    font-family: var(--font-sans);
+    font-size: 1.3125rem;
+    font-weight: 750;
+    letter-spacing: -0.042em;
+}
+
+.boot-splash__name span {
+    color: var(--fg-3);
+}
+
+/* The logo's motion accents light up one after another (opacity only: cheap, and calm enough to watch for a while). */
 .loader-mark .loader-tile {
     animation: bos-tile 1.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
     /* Each tile sets its own --delay, so they light up in turn. */

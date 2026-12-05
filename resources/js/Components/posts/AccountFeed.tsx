@@ -195,7 +195,7 @@ export function AccountFeed({
                     <PostSkeleton />
                 </ul>
             ) : feed.items.length === 0 && feed.error === null ? (
-                <div className="rounded-3xl bg-surface px-6 py-12 text-center shadow-card">
+                <div className="rounded-xl bg-surface px-6 py-12 text-center shadow-card">
                     <p className="text-headline text-fg">
                         {t("Nothing posted here yet")}
                     </p>
@@ -227,7 +227,7 @@ export function AccountFeed({
             {feed.error !== null && (
                 <div
                     role="alert"
-                    className="flex flex-col items-center gap-3 rounded-3xl bg-surface px-6 py-6 text-center shadow-card"
+                    className="flex flex-col items-center gap-3 rounded-xl bg-surface px-6 py-6 text-center shadow-card"
                 >
                     <p className="flex items-center gap-2 text-callout text-fg-2">
                         <CircleAlert
@@ -309,7 +309,7 @@ function SocialPost({
         (post.likes ?? 0) + (post.comments ?? 0) + (post.shares ?? 0) > 0;
 
     return (
-        <article className="@container/post enter-fade flex h-full flex-col overflow-hidden rounded-2xl bg-surface shadow-card @lg:rounded-3xl">
+        <article className="@container/post enter-fade flex h-full flex-col overflow-hidden rounded-xl bg-surface shadow-card @lg:rounded-xl">
             <header className="flex items-center gap-2 px-2.5 py-2.5 @[15rem]/post:gap-2.5 @[15rem]/post:px-3.5">
                 <Avatar
                     account={account}
@@ -742,7 +742,7 @@ export function BrandMark({
 /** A placeholder post while the first page loads. */
 function PostSkeleton() {
     return (
-        <li className="overflow-hidden rounded-2xl bg-surface shadow-card @lg:rounded-3xl">
+        <li className="overflow-hidden rounded-xl bg-surface shadow-card @lg:rounded-xl">
             <div className="flex items-center gap-2.5 px-3 py-2.5">
                 <div className="size-8 shrink-0 animate-pulse rounded-full bg-surface-2" />
                 <div className="flex flex-1 flex-col gap-1.5">

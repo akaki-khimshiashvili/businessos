@@ -93,7 +93,7 @@ export function SectionTabs({
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <nav
                 aria-label={t("Sections")}
-                className="glass -mx-1 overflow-x-auto rounded-2xl p-1 sm:mx-0 [scrollbar-width:none]"
+                className="glass -mx-1 overflow-x-auto rounded-xl p-1 sm:mx-0 [scrollbar-width:none]"
             >
                 <ul className="flex min-w-max gap-0.5">
                     {tabs.map((tab) => {
@@ -108,7 +108,7 @@ export function SectionTabs({
                                     prefetch="hover"
                                     aria-current={active ? "page" : undefined}
                                     className={cn(
-                                        "flex h-10 items-center justify-center rounded-xl px-4 text-footnote font-semibold whitespace-nowrap transition-colors duration-150",
+                                        "flex h-10 items-center justify-center rounded-lg px-4 text-footnote font-semibold whitespace-nowrap transition-colors duration-150",
                                         active
                                             ? "bg-surface text-fg shadow-[0_1px_2px_rgb(0_0_0/0.08),inset_0_0_0_1px_var(--glass-well-edge)] dark:bg-white/10"
                                             : "text-fg-2 hover:text-fg",

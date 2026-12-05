@@ -85,7 +85,7 @@ export default function AdminLogs({ logs, filters, counts, channels }: Props) {
                 </p>
             </header>
 
-            <div className="flex flex-col gap-3 rounded-xl border border-separator bg-surface p-3 lg:flex-row lg:items-center">
+            <div className="flex flex-col gap-3 rounded-lg border border-separator bg-surface p-3 lg:flex-row lg:items-center">
                 <Segments label="Level" options={LEVELS} value={filters.level} onChange={(level) => visit({ level })} suffix="+" />
                 <Segments label="Time" options={PERIODS} value={filters.period} onChange={(period) => visit({ period })} />
                 {channels.length > 1 && (

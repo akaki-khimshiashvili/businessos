@@ -9,22 +9,24 @@ interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'si
     hint?: ReactNode;
     prefix?: ReactNode;
     trailing?: ReactNode;
+    /** Keeps the label for screen readers only (rows of fields under one heading). */
+    hideLabel?: boolean;
     ref?: Ref<HTMLInputElement>;
 }
 
-export function TextField({ label, error, hint, prefix, trailing, className, id, ref, ...props }: TextFieldProps) {
+export function TextField({ label, error, hint, prefix, trailing, hideLabel = false, className, id, ref, ...props }: TextFieldProps) {
     const generatedId = useId();
     const inputId = id ?? generatedId;
     const describedBy = error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined;
 
     return (
         <div className={cn('flex flex-col gap-1.5', className)}>
-            <label htmlFor={inputId} className="px-1 text-footnote font-medium text-fg-2">
+            <label htmlFor={inputId} className={cn('px-1 text-footnote font-medium text-fg-2', hideLabel && 'sr-only')}>
                 {label}
             </label>
             <div
                 className={cn(
-                    'flex h-12 items-center rounded-xl border bg-surface-2 transition-[border-color,background-color,box-shadow] duration-150 ease-out',
+                    'flex h-12 items-center rounded-lg border bg-surface-2 transition-[border-color,background-color,box-shadow] duration-150 ease-out',
                     'focus-within:border-accent focus-within:bg-surface focus-within:shadow-[0_0_0_4px_var(--accent-soft)]',
                     error ? 'border-danger' : 'border-transparent',
                 )}

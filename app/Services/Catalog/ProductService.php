@@ -3,6 +3,7 @@
 namespace App\Services\Catalog;
 
 use App\Models\Product;
+use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
 use App\Services\Website\ProductPhotos;
 use App\Support\Tenancy\CurrentShop;
@@ -72,17 +73,72 @@ class ProductService
         return $product;
     }
 
+    /**
+     * Adds photos after the main one and removes the ones asked for (ids of this product's photos only).
+     *
+     * @param  list<UploadedFile>  $uploads
+     * @param  list<int>  $removeIds
+     */
+    public function syncPhotos(Product $product, array $uploads, array $removeIds = []): void
+    {
+        $removed = $product->photos()->whereIn('id', $removeIds)->get();
+
+        foreach ($removed as $photo) {
+            $photo->delete();
+            $this->forgetFile($photo->path);
+        }
+
+        $position = (int) $product->photos()->max('position');
+        $count = $product->photos()->count();
+
+        foreach ($uploads as $upload) {
+            if ($count >= ProductPhoto::MAX) {
+                break;
+            }
+
+            $path = $upload->storeAs(
+                'products/'.$product->shop_id,
+                Str::uuid()->toString().'.'.$upload->extension(),
+                ['disk' => config('filesystems.default'), 'visibility' => 'private'],
+            );
+
+            if ($path === false) {
+                continue;
+            }
+
+            $product->photos()->create(['shop_id' => $product->shop_id, 'path' => $path, 'position' => ++$position]);
+            $count++;
+            defer(fn () => app(ProductPhotos::class)->prepare($path));
+        }
+    }
+
     public function delete(Product $product): void
     {
-        $image = $product->image_path;
+        $files = [$product->image_path, ...$product->photos()->pluck('path')->all()];
         $shop = $product->shop;
         $product->delete();
         $this->shopType->refresh($shop);
 
-        if ($image !== null) {
-            Storage::disk(config('filesystems.default'))->delete($image);
-            app(ProductPhotos::class)->forget($image);
+        foreach (array_filter($files) as $file) {
+            $this->forgetFile($file);
         }
+    }
+
+    /**
+     * Short-lived signed link to one of the product's extra photos.
+     */
+    public static function photoUrl(ProductPhoto $photo): string
+    {
+        return URL::temporarySignedRoute('products.photo', now()->addMinutes(30), [
+            'product' => $photo->product_id,
+            'photo' => $photo->id,
+        ]);
+    }
+
+    private function forgetFile(string $path): void
+    {
+        Storage::disk(config('filesystems.default'))->delete($path);
+        app(ProductPhotos::class)->forget($path);
     }
 
     /**

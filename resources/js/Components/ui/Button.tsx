@@ -19,9 +19,9 @@ const variants: Record<Variant, string> = {
 
 /* Heights keep tap targets at 44px+ on phones. */
 const sizes: Record<Size, string> = {
-    sm: 'h-9 px-3.5 text-footnote font-semibold rounded-[10px] gap-1.5',
-    md: 'h-12 px-5 text-callout font-semibold rounded-xl gap-2',
-    lg: 'h-14 px-6 text-headline rounded-2xl gap-2',
+    sm: 'h-9 px-3.5 text-footnote font-semibold rounded-lg gap-1.5',
+    md: 'h-12 px-5 text-callout font-semibold rounded-lg gap-2',
+    lg: 'h-14 px-6 text-headline rounded-xl gap-2',
 };
 
 export function buttonClasses(variant: Variant = 'primary', size: Size = 'md', fullWidth = false, className?: string) {

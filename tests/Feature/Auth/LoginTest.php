@@ -3,15 +3,20 @@
 use App\Enums\AuthCodePurpose;
 use App\Enums\AuthEventType;
 use App\Models\AuthEvent;
+use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 
 beforeEach(fn () => Mail::fake());
 
+/**
+ * An owner whose shop already sells (a brand-new, empty shop lands on the first steps instead of the orders).
+ */
 function loginUser(): User
 {
-    [$owner] = ownerWithShop(['email' => 'owner@example.com', 'phone' => '+995599112233']);
+    [$owner, $shop] = ownerWithShop(['email' => 'owner@example.com', 'phone' => '+995599112233']);
+    inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id]));
 
     return $owner;
 }

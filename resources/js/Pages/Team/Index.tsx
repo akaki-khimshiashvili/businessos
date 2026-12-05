@@ -310,7 +310,7 @@ function TeamFull({ seats, onDone }: { seats: Seats; onDone: () => void }) {
 
     return (
         <div className="flex flex-col gap-5 pt-2">
-            <div className="flex items-start gap-3 rounded-2xl bg-surface-2 px-4 py-3.5">
+            <div className="flex items-start gap-3 rounded-xl bg-surface-2 px-4 py-3.5">
                 <Users className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden="true" />
                 <p className="text-callout leading-relaxed text-pretty text-fg-2">
                     {seats.next
@@ -370,7 +370,7 @@ function ShareInvite({ url, onDone }: { url: string; onDone: () => void }) {
 
     return (
         <div className="flex flex-col gap-4 pt-2">
-            <div className="rounded-xl bg-surface-2 p-3 font-mono text-footnote break-all text-fg-2 select-all">
+            <div className="rounded-lg bg-surface-2 p-3 font-mono text-footnote break-all text-fg-2 select-all">
                 {url}
             </div>
             <div className="grid grid-cols-2 gap-3">

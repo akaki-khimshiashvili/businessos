@@ -11,11 +11,9 @@ import {
     Landmark,
     PieChart,
     Receipt,
-    ShoppingBag,
     Trophy,
     TrendingUp,
     Truck,
-    Undo2,
     Wallet,
     Zap,
     type LucideIcon,
@@ -33,7 +31,6 @@ import {
     Ambient,
     GLOSS,
     GlassPanel,
-    GlossIcon,
     PanelHeader,
     type GlossTone,
 } from "@/Components/ui/Glass";
@@ -173,7 +170,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
             {/* Period controls: one row, above everything they filter. */}
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="glass rounded-2xl p-1 sm:w-80">
+                <div className="glass rounded-xl p-1 sm:w-80">
                     <SegmentedControl<Range>
                         label={t("Period")}
                         value={report.range}
@@ -186,7 +183,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                         className="h-10"
                     />
                 </div>
-                <div className="glass flex items-center justify-between gap-1 rounded-2xl p-1 sm:min-w-72">
+                <div className="glass flex items-center justify-between gap-1 rounded-xl p-1 sm:min-w-72">
                     <PeriodButton
                         label={t("Previous period")}
                         onClick={() => go(report.range, report.offset + 1)}
@@ -212,63 +209,46 @@ export default function MoneyIndex({ report }: { report: Report }) {
             <div className="flex flex-col gap-10">
                 {/* 1. Overview: is the shop making money, and how. */}
                 <Section id="overview">
-                    <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
                         <GlassPanel gloss className="lg:row-span-2">
-                            <div className="flex items-center gap-3">
-                                <GlossIcon tone="green" size="lg">
-                                    <Wallet />
-                                </GlossIcon>
-                                <div className="min-w-0">
-                                    <p className="text-callout font-semibold text-fg-2">{t("Profit")}</p>
-                                    <Delta current={summary.profit} previous={previous.profit} caption={previousLabel} />
-                                </div>
-                            </div>
+                            <p className="text-footnote font-semibold text-fg-2">{t("Profit")}</p>
                             <p
                                 className={cn(
-                                    "mt-5 text-[clamp(2.125rem,9vw,2.75rem)] leading-none font-bold tracking-[-0.03em] whitespace-nowrap tabular-nums xl:text-5xl",
+                                    "mt-2 text-[clamp(2.25rem,9vw,3rem)] leading-none font-semibold tracking-[-0.035em] whitespace-nowrap tabular-nums",
                                     summary.profit < 0 ? "text-danger" : "text-fg",
                                 )}
                             >
                                 {gel(summary.profit)}
                             </p>
+                            <div className="mt-3">
+                                <Delta current={summary.profit} previous={previous.profit} caption={previousLabel} />
+                            </div>
 
-                            {margin !== null && <MarginRing percent={margin} className="mt-6" />}
+                            {margin !== null && <MarginBar percent={margin} className="mt-7" />}
 
-                            {/* Pushes the breakdown to the bottom on tall layouts, but never closer than 1.25rem. */}
-                            <div className="min-h-5 flex-1" aria-hidden="true" />
+                            {/* Pushes the breakdown to the bottom on tall layouts, but never closer than 1.75rem. */}
+                            <div className="min-h-7 flex-1" aria-hidden="true" />
                             <RevenueSplit summary={summary} />
                         </GlassPanel>
 
-                        <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:col-span-2 xl:grid-cols-4">
-                            <StatTile
-                                gloss
-                                tone="steel"
-                                icon={<TrendingUp />}
+                        {/* Four figures in one panel, split by hairlines: one surface instead of four boxes. */}
+                        <div className="stat-strip grid-cols-2 lg:col-span-2 xl:grid-cols-4">
+                            <Metric
                                 label={t("Revenue")}
                                 value={formatGel(summary.revenue, locale, { whole: true })}
-                                spark={report.series.filter((point) => !point.isFuture).map((point) => point.revenue)}
                                 footer={<Delta current={summary.revenue} previous={previous.revenue} compact />}
                             />
-                            <StatTile
-                                gloss
-                                tone="blue"
-                                icon={<ShoppingBag />}
+                            <Metric
                                 label={t("Orders")}
                                 value={String(summary.orders)}
                                 footer={<Delta current={summary.orders} previous={previous.orders} compact />}
                             />
-                            <StatTile
-                                gloss
-                                tone="amber"
-                                icon={<Receipt />}
+                            <Metric
                                 label={t("Average order")}
                                 value={formatGel(summary.averageOrder, locale, { whole: true })}
                                 footer={<p className="text-footnote text-fg-3">{t(":count delivered", { count: summary.delivered })}</p>}
                             />
-                            <StatTile
-                                gloss
-                                tone="rose"
-                                icon={<Undo2 />}
+                            <Metric
                                 label={t("Returns")}
                                 value={`${summary.returnRate.toLocaleString(locale === "ka" ? "ka-GE" : "en-US")}%`}
                                 valueTone={summary.returnRate >= 15 ? "text-warning" : undefined}
@@ -291,7 +271,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
                 {/* 2. Cash and orders: what is happening right now and where the cash is. */}
                 <Section id="cash">
-                    <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 [&>*]:min-w-0">
+                    <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 [&>*]:min-w-0">
                         <GlassPanel gloss>
                             <PanelHeader tone="blue" icon={<Zap />} title={t("Right now")} />
                             {report.isCurrent && (
@@ -316,7 +296,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                             <p className="mt-4 text-footnote text-fg-3">{t("Still with couriers")}</p>
                             <p className="text-title text-fg tabular-nums">{gel(report.cod.withCouriers)}</p>
                             <p className="text-footnote text-fg-2">{t("from :count delivered orders", { count: report.cod.withCouriersOrders })}</p>
-                            <div className="glass-well mt-4 grid grid-cols-2 gap-3 rounded-2xl p-3">
+                            <div className="glass-well mt-4 grid grid-cols-2 gap-3 rounded-lg p-3">
                                 <div>
                                     <p className="text-footnote text-fg-3">{t("In parcels on the way")}</p>
                                     <p className="text-callout font-semibold text-fg tabular-nums">{gel(report.cod.inTransit)}</p>
@@ -341,7 +321,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
                 {/* 3. Sales: where orders come from and what sells. */}
                 <Section id="sales">
-                    <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
                         <GlassPanel gloss>
                             <PanelHeader tone="blue" icon={<PieChart />} title={t("Orders by channel")} />
                             <HBars
@@ -365,7 +345,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                                 <ol className="mt-3 flex flex-col">
                                     {report.topProducts.map((product, index) => (
                                         <li key={product.name} className="flex items-center gap-3 border-t border-separator py-2.5 first:border-t-0">
-                                            <span className="glass-well flex size-7 shrink-0 items-center justify-center rounded-lg text-footnote font-semibold text-fg-2 tabular-nums">
+                                            <span className="glass-well flex size-7 shrink-0 items-center justify-center rounded-md text-footnote font-semibold text-fg-2 tabular-nums">
                                                 {index + 1}
                                             </span>
                                             <span className="min-w-0 flex-1">
@@ -385,7 +365,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
                 {/* 4. Costs: what goes out every month and what was spent. */}
                 <Section id="costs">
-                    <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
                         <GlassPanel gloss>
                             <PanelHeader
                                 tone="amber"
@@ -460,19 +440,19 @@ export function StatTile({
     gloss?: boolean;
 }) {
     return (
-        <GlassPanel gloss={gloss} compact className="gap-4">
+        <GlassPanel gloss={gloss} compact className="gap-3">
             <div className="flex items-start justify-between gap-2">
-                <GlossIcon tone={tone} size="md">
-                    {icon}
-                </GlossIcon>
+                {/* Wraps only between words: a Georgian word is never cut in two. */}
+                <h2 className="flex min-w-0 items-start gap-1.5 text-footnote leading-snug font-semibold text-pretty break-normal text-fg-2 [overflow-wrap:normal]">
+                    <span className="mt-px flex shrink-0 text-fg-3 [&_svg]:size-4" aria-hidden="true">
+                        {icon}
+                    </span>
+                    {label}
+                </h2>
                 {spark && spark.length > 1 && <Sparkline values={spark} tone={tone} />}
             </div>
             <div className="min-w-0">
-                {/* Its own line under the icon, wrapping only between words: a Georgian word is never cut in two. */}
-                <h2 className="text-footnote leading-snug font-semibold text-pretty break-normal text-fg-2 [overflow-wrap:normal]">
-                    {label}
-                </h2>
-                <p className={cn("mt-1 text-title leading-tight whitespace-nowrap text-fg tabular-nums xl:text-[1.625rem]", valueTone)}>
+                <p className={cn("text-title leading-tight whitespace-nowrap text-fg tabular-nums xl:text-[1.625rem]", valueTone)}>
                     {value}
                 </p>
                 <div className="mt-1.5">{footer}</div>
@@ -505,31 +485,37 @@ function Sparkline({ values, tone }: { values: number[]; tone: GlossTone }) {
     );
 }
 
-/** Profit margin as a ring: the share of revenue that is left as profit. */
-function MarginRing({ percent, className }: { percent: number; className?: string }) {
+/** One figure in the metrics strip: label, number, one line of context. */
+function Metric({ label, value, footer, valueTone }: { label: string; value: string; footer?: ReactNode; valueTone?: string }) {
+    return (
+        <div className="flex min-w-0 flex-col p-4 sm:p-5">
+            <h3 className="text-footnote leading-snug font-semibold text-pretty break-normal text-fg-2 [overflow-wrap:normal]">{label}</h3>
+            <p className={cn("mt-2 text-title leading-tight font-semibold tracking-[-0.02em] whitespace-nowrap text-fg tabular-nums", valueTone)}>{value}</p>
+            <div className="mt-auto pt-2">{footer}</div>
+        </div>
+    );
+}
+
+/** Profit margin as a thin meter: the share of revenue that is left as profit. */
+function MarginBar({ percent, className }: { percent: number; className?: string }) {
     const t = useT();
-    const radius = 26;
-    const circumference = 2 * Math.PI * radius;
     const shown = Math.min(100, Math.max(0, percent));
 
     return (
-        <div className={cn("glass-well flex items-center gap-4 rounded-2xl p-3 pr-4", className)}>
-            <svg viewBox="0 0 64 64" className="size-16 shrink-0 -rotate-90" role="img" aria-label={`${t("Profit margin")}: ${percent}%`}>
-                <circle cx="32" cy="32" r={radius} fill="none" stroke="currentColor" strokeWidth="7" className="text-fg/10" />
-                <circle
-                    cx="32"
-                    cy="32"
-                    r={radius}
-                    fill="none"
-                    stroke={percent < 0 ? "var(--danger)" : "var(--chart-profit)"}
-                    strokeWidth="7"
-                    strokeLinecap="round"
-                    strokeDasharray={`${(shown / 100) * circumference} ${circumference}`}
-                />
-            </svg>
-            <div className="min-w-0">
-                <p className={cn("text-title leading-none font-bold tabular-nums", percent < 0 ? "text-danger" : "text-fg")}>{percent}%</p>
-                <p className="mt-1 text-footnote text-fg-2">{t("Profit margin")}</p>
+        <div className={className}>
+            <div className="flex items-baseline justify-between gap-3 text-footnote">
+                <span className="text-fg-2">{t("Profit margin")}</span>
+                <span className={cn("font-semibold tabular-nums", percent < 0 ? "text-danger" : "text-fg")}>{percent}%</span>
+            </div>
+            <div
+                className="mt-2 h-1.5 overflow-hidden rounded-full bg-fg/10"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={shown}
+                aria-label={t("Profit margin")}
+            >
+                <div className="h-full rounded-full" style={{ width: `${shown}%`, background: percent < 0 ? "var(--danger)" : "var(--chart-profit)" }} />
             </div>
         </div>
     );
@@ -552,16 +538,16 @@ function RevenueSplit({ summary }: { summary: Summary }) {
     const total = Math.max(summary.revenue, parts.reduce((sum, part) => sum + part.amount, 0), 1);
 
     return (
-        <div className="glass-well rounded-2xl p-4">
+        <div className="border-t border-separator pt-5">
             <div className="flex items-baseline justify-between gap-3">
                 <p className="text-footnote font-semibold text-fg-2">{t("Where the revenue went")}</p>
                 <p className="text-callout font-semibold whitespace-nowrap text-fg tabular-nums">{gel(summary.revenue)}</p>
             </div>
-            <div className="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+            <div className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
                 {parts
                     .filter((part) => part.amount > 0)
                     .map((part) => (
-                        <span key={part.key} className="h-full first:rounded-l-full last:rounded-r-full" style={{ width: `${(part.amount / total) * 100}%`, background: part.color }} />
+                        <span key={part.key} className="h-full" style={{ width: `${(part.amount / total) * 100}%`, background: part.color }} />
                     ))}
             </div>
             <dl className="mt-4 flex flex-col gap-2.5 text-callout">
@@ -624,8 +610,8 @@ function Delta({
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-footnote">
             <span
                 className={cn(
-                    "inline-flex items-center gap-0.5 rounded-full py-0.5 pr-2 pl-1 font-semibold tabular-nums",
-                    up ? "bg-success-soft text-success" : "bg-danger-soft text-danger",
+                    "inline-flex items-center gap-0.5 font-semibold tabular-nums",
+                    up ? "text-success" : "text-danger",
                 )}
             >
                 <Icon className="size-3.5" aria-hidden="true" />
@@ -651,7 +637,7 @@ function BreakdownRow({
     return (
         <div className="flex items-baseline justify-between gap-4">
             <dt className={cn("flex min-w-0 items-baseline gap-2", muted ? "text-fg-2" : "text-fg")}>
-                {swatch && <span className="size-2.5 shrink-0 translate-y-[-1px] rounded-[3px]" style={{ background: swatch }} aria-hidden="true" />}
+                {swatch && <span className="size-2.5 shrink-0 translate-y-[-1px] rounded-[2px]" style={{ background: swatch }} aria-hidden="true" />}
                 <span className="min-w-0">{label}</span>
             </dt>
             <dd className={cn("whitespace-nowrap tabular-nums", muted ? "text-fg-2" : "text-fg")}>{value}</dd>
@@ -665,7 +651,7 @@ function PipelineChip({ status, label, value }: { status: "new" | "confirmed" | 
         <li className="min-w-0">
             <Link prefetch
                 href={route("orders.index", { status })}
-                className="glass-well pressable flex flex-col rounded-xl px-3 py-2 transition-colors hover:bg-surface-2"
+                className="glass-well pressable flex flex-col rounded-lg px-3 py-2 transition-colors hover:bg-surface-2"
             >
                 <span className="flex items-center gap-1.5">
                     <StatusDot status={status} />
@@ -690,23 +676,18 @@ const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon; 
     { id: "tax", label: "Tax", hint: "Yearly turnover against the 1% limit", icon: Landmark, tone: "steel" },
 ];
 
-/** A chapter of the page: a colored heading, then its panels. */
+/** A chapter of the page: a plain heading, then its panels. */
 function Section({ id, children }: { id: SectionId; children: ReactNode }) {
     const t = useT();
     const meta = SECTIONS.find((section) => section.id === id) ?? SECTIONS[0];
 
     return (
         <section id={`money-${id}`} aria-labelledby={`money-${id}-title`} className="scroll-mt-36 lg:scroll-mt-24">
-            <div className="mb-3 flex items-center gap-3 px-1" style={{ "--tone": GLOSS[meta.tone] } as CSSProperties}>
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)">
-                    <meta.icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                    <h2 id={`money-${id}-title`} className="text-headline text-fg">
-                        {t(meta.label)}
-                    </h2>
-                    <p className="text-footnote text-fg-3">{t(meta.hint)}</p>
-                </div>
+            <div className="mb-3 px-1">
+                <h2 id={`money-${id}-title`} className="text-headline text-fg">
+                    {t(meta.label)}
+                </h2>
+                <p className="text-footnote text-fg-3">{t(meta.hint)}</p>
             </div>
             {children}
         </section>
@@ -765,7 +746,7 @@ function SectionNav() {
     return (
         <nav aria-label={t("Sections")} className="sticky top-[calc(var(--safe-top,0px)+3rem)] z-20 mb-6 lg:top-4">
             {/* Phones: one scrollable row with full labels (five columns would cut Georgian words). Wider: five equal columns. */}
-            <div ref={strip} className="material no-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-line p-1 shadow-card sm:grid sm:grid-cols-5 sm:overflow-visible">
+            <div ref={strip} className="material no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-line p-1 shadow-card sm:grid sm:grid-cols-5 sm:overflow-visible">
                 {SECTIONS.map((section) => {
                     const active = section.id === current;
 
@@ -778,7 +759,7 @@ function SectionNav() {
                             aria-current={active ? "true" : undefined}
                             style={{ "--tone": GLOSS[section.tone] } as CSSProperties}
                             className={cn(
-                                "pressable flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-footnote font-semibold whitespace-nowrap transition-colors duration-150 sm:min-w-0 sm:shrink sm:gap-2 sm:px-1",
+                                "pressable flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-footnote font-semibold whitespace-nowrap transition-colors duration-150 sm:min-w-0 sm:shrink sm:gap-2 sm:px-1",
                                 active ? "bg-surface text-fg shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-surface-3" : "text-fg-2 hover:bg-surface-2/70 hover:text-fg",
                             )}
                         >
@@ -809,7 +790,7 @@ function PeriodButton({
             onClick={onClick}
             disabled={disabled}
             aria-label={label}
-            className="pressable flex size-10 items-center justify-center rounded-xl text-fg-2 hover:bg-surface-2 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent"
+            className="pressable flex size-10 items-center justify-center rounded-lg text-fg-2 hover:bg-surface-2 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent"
         >
             {children}
         </button>
@@ -857,7 +838,7 @@ export function HBars({
                     </div>
                     <div className="glass-well h-2 overflow-hidden rounded-full">
                         <div
-                            className="h-full rounded-full bg-chart-revenue bg-[linear-gradient(180deg,rgb(255_255_255/0.35),transparent_60%)] shadow-[inset_0_-1px_0_rgb(0_0_0/0.08)]"
+                            className="h-full rounded-full bg-chart-revenue"
                             style={{
                                 width: `${Math.max(2, (row.value / max) * 100)}%`,
                             }}
@@ -953,7 +934,7 @@ function NextPayment({
     return (
         <div
             className={cn(
-                "mt-4 flex items-center justify-between gap-3 rounded-2xl p-3",
+                "mt-4 flex items-center justify-between gap-3 rounded-lg p-3",
                 overdue ? "bg-danger-soft" : "glass-well",
             )}
         >

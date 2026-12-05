@@ -190,6 +190,18 @@ return [
     ],
 
     /*
+     * What Claude charges, in US dollars per million tokens (Anthropic's list prices), so every call's cost is recorded
+     * (AiUsageMeter, see `php artisan ai:usage`). "cache_write" is for 5-minute cache entries; output includes thinking.
+     * A model missing here is recorded with its tokens and a cost of 0.
+     */
+    'ai_prices' => [
+        'claude-haiku-5-5' => ['input' => 0.10, 'cache_write' => 0.125, 'cache_read' => 0.01, 'output' => 0.50],
+        'claude-sonnet-5-5' => ['input' => 2.00, 'cache_write' => 2.50, 'cache_read' => 0.10, 'output' => 10.00],
+        'claude-sonnet-5' => ['input' => 2.00, 'cache_write' => 2.50, 'cache_read' => 0.20, 'output' => 10.00],
+        'claude-opus-5-5' => ['input' => 4.00, 'cache_write' => 5.00, 'cache_read' => 0.20, 'output' => 20.00],
+    ],
+
+    /*
      * "What to do next" advice in Analytics (ShopAdvisor): Claude reads the shop's ads, sales, stock and buyers and
      * writes a few concrete steps. Without ANTHROPIC_API_KEY, or when Claude fails, simple rules write them. The AI
      * writes a shop's advice at most as many times per calendar month (Tbilisi time) as the plan's "ai_advice": when the

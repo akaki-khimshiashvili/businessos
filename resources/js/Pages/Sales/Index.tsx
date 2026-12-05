@@ -142,7 +142,7 @@ function AtAGlance({ counts }: { counts: Record<SaleState, number> }) {
     ];
 
     return (
-        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+        <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-baseline justify-between gap-3">
                 <h2 className="text-headline text-fg">{t("At a glance")}</h2>
                 <span className="text-large-title leading-none text-fg tabular-nums">
@@ -169,7 +169,7 @@ function AtAGlance({ counts }: { counts: Record<SaleState, number> }) {
                     </li>
                 ))}
             </ul>
-            <p className="mt-auto rounded-2xl bg-surface-2 px-4 py-3 text-footnote text-fg-2">
+            <p className="mt-auto rounded-xl bg-surface-2 px-4 py-3 text-footnote text-fg-2">
                 {counts.running > 0
                     ? t(
                           "The AI assistant quotes the sale prices in chats and counts them in every total.",
@@ -283,14 +283,14 @@ function SaleCard({ sale, canManage }: { sale: Sale; canManage: boolean }) {
     return (
         <div
             className={cn(
-                "flex h-full flex-col gap-3 rounded-3xl bg-surface p-5 shadow-card",
+                "flex h-full flex-col gap-3 rounded-xl bg-surface p-5 shadow-card",
                 inactive && "opacity-80",
             )}
         >
             {canManage ? (
                 <Link
                     href={route("sales.edit", sale.id)}
-                    className="pressable flex flex-col gap-3 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="pressable flex flex-col gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                     {body}
                 </Link>
@@ -313,7 +313,7 @@ function SaleCard({ sale, canManage }: { sale: Sale; canManage: boolean }) {
                                 },
                             )
                         }
-                        className="pressable inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-footnote font-semibold text-fg-2 hover:bg-fg/5 disabled:opacity-50"
+                        className="pressable inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-footnote font-semibold text-fg-2 hover:bg-fg/5 disabled:opacity-50"
                     >
                         {sale.state === "paused" ? (
                             <Play className="size-4" aria-hidden="true" />

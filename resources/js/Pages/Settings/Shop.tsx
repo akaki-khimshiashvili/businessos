@@ -1,5 +1,5 @@
 import { useForm } from "@inertiajs/react";
-import { Apple, Download, Gem, Lamp, LayoutGrid, Footprints, Shirt, Smartphone, SprayCan, Sparkles, Check, Trash2, type LucideIcon } from "lucide-react";
+import { Apple, Download, Gem, Lamp, LayoutGrid, Footprints, Plus, Shirt, Smartphone, SprayCan, Sparkles, Check, Trash2, X, type LucideIcon } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { PaymentType } from "@/Components/orders/shared";
 import { ConfirmDeletionSheet } from "@/Components/legal/ConfirmDeletionSheet";
@@ -42,10 +42,21 @@ interface Props {
         returnPolicy: string | null;
         /** The owner's morning summary (bell and email). */
         morningSummary: boolean;
+        /** Delivery prices by city or district (fee in GEL, as typed). */
+        deliveryZones: { name: string; fee: string }[];
+        /** Time windows buyers pick from; none: no chosen delivery time. */
+        deliverySlots: string[];
+        /** Orders before this time ("14:00") come the same day; null: from the next day. */
+        sameDayUntil: string | null;
+        /** The owner's answers to what buyers often ask. */
+        faq: string | null;
     };
     /** Each type's names for the two options, in the reader's language. */
     presets: Record<ShopType, [string, string]>;
 }
+
+/** Time windows a shop starts with when it turns on chosen delivery times (each can be removed). */
+const DEFAULT_SLOTS = ["10:00–13:00", "13:00–16:00", "16:00–19:00", "19:00–22:00"];
 
 /** The ways a shop can be paid, in the words buyers understand. */
 const PAYMENT_CHOICES: { value: PaymentType; label: string }[] = [
@@ -84,7 +95,22 @@ export default function ShopSettings({ details, presets }: Props) {
         accepts_returns: details.acceptsReturns,
         return_policy: details.returnPolicy ?? "",
         morning_summary: details.morningSummary,
+        delivery_zones: details.deliveryZones,
+        delivery_slots: details.deliverySlots,
+        same_day_until: details.sameDayUntil ?? "",
+        faq: details.faq ?? "",
     });
+    const errors = form.errors as Record<string, string | undefined>;
+    const [newSlot, setNewSlot] = useState("");
+    const addSlot = (slot: string) => {
+        const value = slot.trim();
+
+        if (value !== "" && !form.data.delivery_slots.includes(value) && form.data.delivery_slots.length < 8) {
+            form.setData("delivery_slots", [...form.data.delivery_slots, value]);
+        }
+
+        setNewSlot("");
+    };
 
     const automatic = form.data.type === "auto";
     const effectiveType: ShopType = automatic ? (detectedType ?? "other") : (form.data.type as ShopType);
@@ -109,8 +135,8 @@ export default function ShopSettings({ details, presets }: Props) {
             <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
                 <Card title={t("What do you sell?")} description={t("Worked out from your products, so products, orders and replies use the right words.")}>
                     {/* The result in one line. Picking by hand is tucked away: most shops never need it. */}
-                    <div className="glass-well flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-3.5">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent shadow-card">
+                    <div className="glass-well flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-4 py-3.5">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface text-accent shadow-card">
                             {automatic ? <Sparkles className="size-4.5" aria-hidden="true" /> : <EffectiveIcon className="size-4.5" aria-hidden="true" />}
                         </span>
                         <span className="flex min-w-[10rem] flex-1 flex-col">
@@ -227,7 +253,7 @@ export default function ShopSettings({ details, presets }: Props) {
                                                 )
                                             }
                                             className={cn(
-                                                "pressable flex min-h-12 items-center justify-center gap-1.5 rounded-xl px-3 text-center text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset",
+                                                "pressable flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-3 text-center text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset",
                                                 selected ? "bg-fg text-canvas ring-transparent" : "text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg",
                                             )}
                                         >
@@ -277,6 +303,133 @@ export default function ShopSettings({ details, presets }: Props) {
                             hint={t("Filled in on new orders. You can change it per order.")}
                         />
                     </div>
+                </Card>
+
+                <Card id="delivery" title={t("Delivery")} description={t("Buyers see these prices on your website, and the AI assistant uses them in chats.")}>
+                    <div className="flex flex-col gap-2">
+                        <span className="px-1 text-footnote font-medium text-fg-2">{t("Prices by city or district")}</span>
+                        {form.data.delivery_zones.map((zone, index) => (
+                            <div key={index} className="flex items-start gap-2">
+                                <TextField
+                                    label={t("City or district")}
+                                    hideLabel
+                                    className="min-w-0 flex-1"
+                                    value={zone.name}
+                                    onChange={(e) => form.setData("delivery_zones", form.data.delivery_zones.map((item, i) => (i === index ? { ...item, name: e.target.value } : item)))}
+                                    error={errors[`delivery_zones.${index}.name`]}
+                                    placeholder={t("e.g. Tbilisi")}
+                                    maxLength={60}
+                                />
+                                <TextField
+                                    label={t("Price")}
+                                    hideLabel
+                                    className="w-28 shrink-0"
+                                    inputMode="decimal"
+                                    value={zone.fee}
+                                    onChange={(e) => form.setData("delivery_zones", form.data.delivery_zones.map((item, i) => (i === index ? { ...item, fee: e.target.value } : item)))}
+                                    error={errors[`delivery_zones.${index}.fee`]}
+                                    trailing={<span className="pr-3 text-body text-fg-3">₾</span>}
+                                    placeholder="5"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => form.setData("delivery_zones", form.data.delivery_zones.filter((_, i) => i !== index))}
+                                    aria-label={t("Remove")}
+                                    className="pressable mt-1.5 flex size-9 shrink-0 items-center justify-center rounded-lg text-fg-3 hover:bg-surface-2 hover:text-danger"
+                                >
+                                    <X className="size-4" />
+                                </button>
+                            </div>
+                        ))}
+                        {form.data.delivery_zones.length < 20 && (
+                            <button
+                                type="button"
+                                onClick={() => form.setData("delivery_zones", [...form.data.delivery_zones, { name: "", fee: "" }])}
+                                className="pressable flex h-10 w-fit items-center gap-1.5 rounded-lg px-2 text-callout font-medium text-accent hover:bg-surface-2"
+                            >
+                                <Plus className="size-4" />
+                                {t("Add a city or district")}
+                            </button>
+                        )}
+                        <p className="px-1 text-footnote text-pretty text-fg-3">
+                            {form.data.delivery_zones.length > 0
+                                ? t("Anywhere else costs the usual delivery price above.")
+                                : t("Optional. Add places where delivery costs differently, e.g. Tbilisi 5 ₾, Rustavi 8 ₾.")}
+                        </p>
+                    </div>
+
+                    <div className="flex flex-col gap-3 border-t border-separator pt-4">
+                        <Toggle
+                            checked={form.data.delivery_slots.length > 0}
+                            onChange={(checked) => form.setData("delivery_slots", checked ? DEFAULT_SLOTS : [])}
+                            label={t("Buyers choose the delivery day and time")}
+                            description={t("Good for flowers, cakes and food. The website and the assistant ask for both.")}
+                        />
+                        {form.data.delivery_slots.length > 0 && (
+                            <>
+                                <div className="flex flex-wrap gap-2">
+                                    {form.data.delivery_slots.map((slot) => (
+                                        <span key={slot} className="glass-well flex h-9 items-center gap-1 rounded-lg pr-1 pl-3 text-callout tabular-nums">
+                                            {slot}
+                                            <button
+                                                type="button"
+                                                onClick={() => form.setData("delivery_slots", form.data.delivery_slots.filter((item) => item !== slot))}
+                                                aria-label={t("Remove")}
+                                                className="pressable flex size-7 items-center justify-center rounded-md text-fg-3 hover:text-danger"
+                                            >
+                                                <X className="size-3.5" />
+                                            </button>
+                                        </span>
+                                    ))}
+                                </div>
+                                {form.data.delivery_slots.length < 8 && (
+                                    <div className="flex items-start gap-2">
+                                        <TextField
+                                            label={t("Time window")}
+                                            hideLabel
+                                            className="min-w-0 flex-1 sm:max-w-60"
+                                            value={newSlot}
+                                            onChange={(e) => setNewSlot(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                    e.preventDefault();
+                                                    addSlot(newSlot);
+                                                }
+                                            }}
+                                            placeholder="10:00–13:00"
+                                            maxLength={40}
+                                        />
+                                        <Button type="button" variant="secondary" onClick={() => addSlot(newSlot)} disabled={newSlot.trim() === ""}>
+                                            {t("Add")}
+                                        </Button>
+                                    </div>
+                                )}
+                                {errors.delivery_slots && <p className="px-1 text-footnote text-danger">{errors.delivery_slots}</p>}
+                            </>
+                        )}
+                        <TextField
+                            label={t("Same-day delivery for orders until")}
+                            type="time"
+                            className="sm:max-w-60"
+                            value={form.data.same_day_until}
+                            onChange={(e) => form.setData("same_day_until", e.target.value)}
+                            error={form.errors.same_day_until}
+                            hint={t("Optional. Leave empty when orders go out the next day.")}
+                        />
+                    </div>
+                </Card>
+
+                <Card id="answers" title={t("Questions buyers often ask")} description={t("Shown on your website, and the AI assistant answers from it.")}>
+                    <TextArea
+                        label={t("Questions and answers")}
+                        rows={6}
+                        maxLength={3000}
+                        value={form.data.faq}
+                        onChange={(e) => form.setData("faq", e.target.value)}
+                        error={form.errors.faq}
+                        placeholder={t("How long does delivery take?\nIn Tbilisi the next day, elsewhere in 2–3 days.\n\nCan I pay by card?\nYes, by bank transfer or online.")}
+                        hint={t("Write each question on its own line ending with “?”, its answer under it, and leave an empty line before the next one.")}
+                    />
                 </Card>
 
                 <Card title={t("Returns and exchanges")} description={t("The AI assistant tells buyers exactly this when they ask.")}>
@@ -349,9 +502,9 @@ export default function ShopSettings({ details, presets }: Props) {
     );
 }
 
-function Card({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function Card({ id, title, description, children }: { id?: string; title: string; description?: string; children: ReactNode }) {
     return (
-        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+        <section id={id} className="flex scroll-mt-20 flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div>
                 <h2 className="text-headline text-fg">{title}</h2>
                 {description && <p className="mt-0.5 text-footnote text-fg-2">{description}</p>}
@@ -370,7 +523,7 @@ function TypeTile({ icon: Icon, label, detail, selected, onSelect }: { icon: Luc
             aria-checked={selected}
             onClick={onSelect}
             className={cn(
-                "pressable flex min-h-14 items-center gap-3 rounded-2xl px-3.5 py-3 text-left transition-[background-color,box-shadow] duration-150 ring-inset",
+                "pressable flex min-h-14 items-center gap-3 rounded-xl px-3.5 py-3 text-left transition-[background-color,box-shadow] duration-150 ring-inset",
                 selected ? "bg-accent-soft ring-2 ring-accent" : "bg-surface-2/60 ring-1 ring-transparent hover:bg-surface-2",
             )}
         >

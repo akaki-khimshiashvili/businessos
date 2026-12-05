@@ -1,13 +1,5 @@
 import { InfiniteScroll, router, useForm } from "@inertiajs/react";
-import {
-    BellRing,
-    CalendarClock,
-    Check,
-    Plus,
-    Receipt,
-    Repeat,
-    Wallet,
-} from "lucide-react";
+import { Check, Plus, Receipt, Repeat } from "lucide-react";
 import {
     Fragment,
     useMemo,
@@ -18,12 +10,6 @@ import {
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
-import {
-    Ambient,
-    GlassPanel,
-    GlossIcon,
-    type GlossTone,
-} from "@/Components/ui/Glass";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Select } from "@/Components/ui/Select";
 import { Sheet } from "@/Components/ui/Sheet";
@@ -149,8 +135,7 @@ export default function Expenses({
 
     return (
         <>
-            <Ambient />
-            <PageHeader
+                    <PageHeader
                 back={{ href: route("money.index"), label: t("Money") }}
                 title={t("Expenses")}
                 actions={
@@ -182,10 +167,9 @@ export default function Expenses({
                 />
             ) : (
                 <div className="flex flex-col gap-7">
-                    <div className="grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:gap-5 lg:grid-cols-4">
+                    {/* Four figures in one panel, split by hairlines: one surface instead of four boxes. */}
+                    <div className="stat-strip grid-cols-2 max-[359px]:grid-cols-1 lg:grid-cols-4">
                         <SummaryTile
-                            tone="steel"
-                            icon={<Wallet />}
                             label={t("Spent in :month", {
                                 month: summary.monthName,
                             })}
@@ -202,8 +186,6 @@ export default function Expenses({
                             }
                         />
                         <SummaryTile
-                            tone="blue"
-                            icon={<Repeat />}
                             label={t("Fixed costs a month")}
                             value={formatGel(summary.monthlyFixed, locale, {
                                 whole: true,
@@ -213,8 +195,6 @@ export default function Expenses({
                             })}
                         />
                         <SummaryTile
-                            tone="amber"
-                            icon={<CalendarClock />}
                             label={t("Due in the next 30 days")}
                             value={formatGel(summary.dueNext30Days, locale, {
                                 whole: true,
@@ -233,49 +213,15 @@ export default function Expenses({
                             }
                         />
                         {next ? (
-                            <GlassPanel
-                                className={cn(
-                                    "justify-between gap-4 max-sm:gap-3 max-sm:p-4",
-                                    next.daysLeft < 0 &&
-                                        "ring-2 ring-danger/50",
-                                )}
-                            >
-                                <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2.5">
-                                    <GlossIcon
-                                        tone={
-                                            next.daysLeft < 0 ? "rose" : "green"
-                                        }
-                                        size="sm"
-                                    >
-                                        <BellRing />
-                                    </GlossIcon>
-                                    <h2 className="text-footnote font-semibold text-fg-2">
-                                        {t("Next payment")}
-                                    </h2>
-                                </div>
-                                <div>
-                                    <p className="line-clamp-2 text-callout font-medium text-fg">
-                                        {next.name}
-                                    </p>
-                                    <p className="text-title leading-tight text-fg tabular-nums">
-                                        {gel(next.amount)}
-                                    </p>
-                                    <p
-                                        className={cn(
-                                            "text-footnote",
-                                            next.daysLeft < 0
-                                                ? "font-semibold text-danger"
-                                                : "text-fg-2",
-                                        )}
-                                    >
-                                        {dueText(t, next.daysLeft, next.date)}
-                                    </p>
-                                </div>
-                            </GlassPanel>
+                            <SummaryTile
+                                label={t("Next payment")}
+                                value={gel(next.amount)}
+                                detail={next.name}
+                                hint={dueText(t, next.daysLeft, next.date)}
+                                hintTone={next.daysLeft < 0 ? "text-danger font-semibold" : undefined}
+                            />
                         ) : (
                             <SummaryTile
-                                tone="green"
-                                icon={<BellRing />}
                                 label={t("Next payment")}
                                 value="—"
                                 hint={t("No repeating costs yet")}
@@ -501,14 +447,14 @@ export default function Expenses({
                             </Section>
 
                             <section className="flex flex-col gap-2">
-                                <h2 className="px-4 text-footnote font-semibold text-fg-2">
+                                <h2 className="px-1 text-footnote font-semibold text-fg-2">
                                     {t("History")}
                                 </h2>
                                 <InfiniteScroll
                                     data="history"
                                     buffer={400}
                                     itemsElement="#expense-rows"
-                                    className="glass overflow-hidden rounded-3xl"
+                                    className="glass-gloss overflow-hidden rounded-xl"
                                     loading={() => (
                                         <div className="flex justify-center border-t border-separator py-4 text-fg-3">
                                             <Spinner />
@@ -601,59 +547,39 @@ function Section({
 }) {
     return (
         <section className="flex flex-col gap-2">
-            <h2 className="px-4 text-footnote font-semibold text-fg-2">
+            <h2 className="px-1 text-footnote font-semibold text-fg-2">
                 {title}
             </h2>
-            <div className="glass overflow-hidden rounded-3xl [&>*+*]:border-t [&>*+*]:border-separator">
+            <div className="glass-gloss overflow-hidden rounded-xl [&>*+*]:border-t [&>*+*]:border-separator">
                 {children}
             </div>
-            {footer && <p className="px-4 text-footnote text-fg-3">{footer}</p>}
+            {footer && <p className="px-1 text-footnote text-fg-3">{footer}</p>}
         </section>
     );
 }
 
+/** One figure in the summary strip: label, number, one line of context. */
 function SummaryTile({
-    tone,
-    icon,
     label,
     value,
+    detail,
     hint,
     hintTone,
 }: {
-    tone: GlossTone;
-    icon: ReactNode;
     label: string;
     value: string;
+    /** A line above the number, such as the name of the next payment. */
+    detail?: string;
     hint?: string;
     hintTone?: string;
 }) {
     return (
-        <GlassPanel className="justify-between gap-4 max-sm:gap-3 max-sm:p-3.5">
-            {/* Phones: icon above the label so long Georgian labels get the full tile width. */}
-            <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2.5">
-                <GlossIcon tone={tone} size="sm">
-                    {icon}
-                </GlossIcon>
-                <h2 className="min-w-0 text-footnote font-semibold text-fg-2">
-                    {label}
-                </h2>
-            </div>
-            <div>
-                <p className="text-title leading-tight text-fg tabular-nums xl:text-[1.625rem]">
-                    {value}
-                </p>
-                {hint && (
-                    <p
-                        className={cn(
-                            "mt-0.5 text-footnote text-fg-3 max-sm:text-caption",
-                            hintTone,
-                        )}
-                    >
-                        {hint}
-                    </p>
-                )}
-            </div>
-        </GlassPanel>
+        <div className="flex min-w-0 flex-col p-4 sm:p-5">
+            <h2 className="text-footnote leading-snug font-semibold text-pretty text-fg-2">{label}</h2>
+            {detail && <p className="mt-1 line-clamp-1 text-footnote text-fg-3">{detail}</p>}
+            <p className="mt-2 text-title leading-tight font-semibold tracking-[-0.02em] whitespace-nowrap text-fg tabular-nums">{value}</p>
+            {hint && <p className={cn("mt-auto pt-2 text-footnote text-fg-3", hintTone)}>{hint}</p>}
+        </div>
     );
 }
 
@@ -664,8 +590,7 @@ function CategoryIcon({ category }: { category: ExpenseCategory }) {
     return (
         <span
             className={cn(
-                "flex size-9 shrink-0 items-center justify-center rounded-[10px] text-white",
-                meta.tint,
+                "glass-well flex size-9 shrink-0 items-center justify-center rounded-lg text-fg-2",
             )}
             aria-hidden="true"
         >
@@ -997,7 +922,7 @@ function ExpenseForm({
                                     form.setData("category", category)
                                 }
                                 className={cn(
-                                    "pressable flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-caption font-medium",
+                                    "pressable flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-caption font-medium",
                                     selected
                                         ? "border-accent bg-accent-soft text-accent"
                                         : "border-transparent bg-surface-2 text-fg-2 hover:text-fg",
@@ -1070,7 +995,7 @@ function ExpenseForm({
 
                     {preview && (
                         <div
-                            className="enter-fade grid grid-cols-3 gap-2 rounded-2xl bg-accent-soft p-3 text-center"
+                            className="enter-fade grid grid-cols-3 gap-2 rounded-lg bg-accent-soft p-3 text-center"
                             aria-live="polite"
                         >
                             <PreviewCell

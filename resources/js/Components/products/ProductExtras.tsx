@@ -33,9 +33,9 @@ export interface WaitingBuyer {
 
 function Card({ id, icon, title, description, children }: { id?: string; icon: ReactNode; title: string; description: string; children: ReactNode }) {
     return (
-        <section id={id} className="flex scroll-mt-24 flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+        <section id={id} className="flex scroll-mt-24 flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent [&_svg]:size-5" aria-hidden="true">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent [&_svg]:size-5" aria-hidden="true">
                     {icon}
                 </span>
                 <div className="min-w-0">
@@ -90,7 +90,7 @@ export function WaitingList({ waiting }: { waiting: WaitingBuyer[] }) {
     };
 
     return (
-        <ul className="flex flex-col divide-y divide-separator overflow-hidden rounded-2xl bg-surface-2/60">
+        <ul className="flex flex-col divide-y divide-separator overflow-hidden rounded-xl bg-surface-2/60">
             {waiting.map((entry) => (
                 <li key={entry.id} className="flex items-center gap-2 pr-2">
                     <Link href={entry.chatUrl} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-2">
@@ -189,7 +189,7 @@ export function PostThisProduct({ productId, imageDownloadUrl }: { productId: nu
                     <a
                         href={imageDownloadUrl}
                         download
-                        className="pressable inline-flex h-11 items-center gap-1.5 rounded-xl bg-surface-2 px-4 text-callout font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3"
+                        className="pressable inline-flex h-11 items-center gap-1.5 rounded-lg bg-surface-2 px-4 text-callout font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3"
                     >
                         <Download className="size-4" aria-hidden="true" />
                         {t("Download photo")}

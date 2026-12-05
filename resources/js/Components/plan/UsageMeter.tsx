@@ -37,7 +37,7 @@ export function UsageMeter({
     return (
         <div
             className={cn(
-                "glass-well flex flex-col gap-2.5 rounded-2xl p-4",
+                "glass-well flex flex-col gap-2.5 rounded-xl p-4",
                 className,
             )}
         >

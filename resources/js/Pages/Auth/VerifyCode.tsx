@@ -88,7 +88,7 @@ export default function VerifyCode({
             />
 
             <div className="mb-7 flex flex-col items-center gap-3 text-center">
-                <div className="flex size-14 items-center justify-center rounded-[18px] bg-accent-soft text-accent">
+                <div className="flex size-14 items-center justify-center rounded-xl bg-accent-soft text-accent">
                     <MailCheck className="size-7" />
                 </div>
                 <h1 className="text-title text-fg">

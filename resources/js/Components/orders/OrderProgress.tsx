@@ -77,7 +77,7 @@ export function OrderProgress({ order, reload, className }: { order: ProgressOrd
               : t(':count items', { count: order.itemsCount });
 
     return (
-        <section className={cn('glass flex flex-col gap-6 rounded-[28px] p-5 sm:p-6', className)}>
+        <section className={cn('glass flex flex-col gap-6 rounded-xl p-5 sm:p-6', className)}>
             <div className="flex items-start justify-between gap-3">
                 <div className="flex flex-col gap-1.5">
                     <StatusBadge status={order.status} className="self-start" />
@@ -89,7 +89,7 @@ export function OrderProgress({ order, reload, className }: { order: ProgressOrd
             <StatusSteps status={order.status} allowed={order.transitions} onPick={go} busy={moving} />
 
             {problem && (
-                <p role="alert" className="flex items-start gap-2 rounded-2xl bg-danger-soft p-3.5 text-footnote font-medium text-danger">
+                <p role="alert" className="flex items-start gap-2 rounded-xl bg-danger-soft p-3.5 text-footnote font-medium text-danger">
                     <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
                     {problem}
                 </p>

@@ -30,16 +30,16 @@ export function GlassPanel({
     compact?: boolean;
 }) {
     return (
-        <Tag className={cn(gloss ? 'glass-gloss' : 'glass', 'flex flex-col', compact ? 'rounded-3xl p-4 sm:p-5' : 'rounded-[28px] p-5 sm:p-7', className)}>
+        <Tag className={cn(gloss ? 'glass-gloss' : 'glass', 'flex flex-col', compact ? 'rounded-xl p-4 sm:p-5' : 'rounded-xl p-5 sm:p-6', className)}>
             {children}
         </Tag>
     );
 }
 
 /**
- * A plain line icon with a small colored dot: the color identifies the item without a filled tile.
+ * A plain line icon. In navigation a small colored dot identifies the item.
  *
- * - static (default): quiet icon, dot shows the color.
+ * - static (default): quiet monochrome icon, no dot (widgets stay calm; the data carries the color).
  * - interactive: sits in a `group` row; the icon brightens and the dot grows on hover.
  * - active: the icon takes the color and the dot gets a soft halo.
  */
@@ -74,6 +74,7 @@ export function GlossIcon({
             >
                 {children}
             </span>
+            {(active || interactive) && (
             <span
                 className={cn(
                     'absolute top-0.5 right-0.5 rounded-full bg-(--tone) transition-[transform,box-shadow] duration-200 ease-out',
@@ -81,6 +82,7 @@ export function GlossIcon({
                     active ? 'scale-125 shadow-[0_0_0_3px_color-mix(in_oklab,var(--tone)_22%,transparent)]' : interactive && 'group-hover:scale-125',
                 )}
             />
+            )}
         </span>
     );
 }
@@ -90,14 +92,17 @@ export function ToneDot({ tone, className }: { tone: GlossTone; className?: stri
     return <span className={cn('size-2 shrink-0 rounded-full', className)} style={{ background: GLOSS[tone] }} aria-hidden="true" />;
 }
 
-/** Panel heading: icon with its color dot + label (+ optional trailing action). */
-export function PanelHeader({ icon, tone, title, trailing }: { icon: ReactNode; tone: GlossTone; title: ReactNode; trailing?: ReactNode }) {
+/**
+ * Panel heading: a small quiet icon + label (+ optional trailing action).
+ * `tone` is kept for callers; the heading itself stays monochrome so the data carries the color.
+ */
+export function PanelHeader({ icon, title, trailing }: { icon: ReactNode; tone?: GlossTone; title: ReactNode; trailing?: ReactNode }) {
     return (
-        <div className="flex items-center gap-3">
-            <GlossIcon tone={tone} size="sm">
+        <div className="flex items-center gap-2">
+            <span className="flex shrink-0 text-fg-3 [&_svg]:size-4" aria-hidden="true">
                 {icon}
-            </GlossIcon>
-            <h2 className="line-clamp-2 min-w-0 flex-1 text-callout leading-snug font-semibold text-fg">{title}</h2>
+            </span>
+            <h2 className="line-clamp-2 min-w-0 flex-1 text-footnote leading-snug font-semibold text-fg-2">{title}</h2>
             {trailing}
         </div>
     );

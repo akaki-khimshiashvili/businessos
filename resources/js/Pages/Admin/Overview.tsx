@@ -73,7 +73,7 @@ export default function AdminOverview({ stats, planMix, daily, recentShops, rece
                 <p className="text-callout text-fg-2">BusinessOS across every shop.</p>
             </header>
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <div className="stat-strip grid-cols-2 lg:grid-cols-4">
                 <StatTile label="Monthly recurring revenue" value={gel(stats.mrr, true)} detail={plural(stats.paying, "paying shop")} />
                 <StatTile label="Revenue, last 30 days" value={gel(stats.revenue30d, true)} detail={`${gel(stats.revenueMonth, true)} this month`} />
                 <StatTile label="Shops" value={stats.shops} detail={`+${stats.newShops30d} in 30 days · ${stats.users} users`} />
@@ -81,7 +81,7 @@ export default function AdminOverview({ stats, planMix, daily, recentShops, rece
                 <StatTile label="Past due" value={stats.pastDue} tone={stats.pastDue > 0 ? "warning" : undefined} detail="Card declined, retried daily" />
                 <StatTile label="Expired" value={stats.expired} tone={stats.expired > 0 ? "danger" : undefined} detail={`${stats.cancelling} cancelling at period end`} />
                 <StatTile label="Failed payments, 30 days" value={stats.failedPayments30d} tone={stats.failedPayments30d > 0 ? "warning" : undefined} />
-                <Link href={route("admin.health")} className="pressable flex flex-col gap-1 rounded-xl border border-separator bg-surface p-4 transition-colors duration-150 hover:bg-surface-2">
+                <Link href={route("admin.health")} className="pressable flex flex-col gap-1 rounded-lg border border-separator bg-surface p-4 transition-colors duration-150 hover:bg-surface-2">
                     <span className="flex items-center justify-between text-caption font-semibold tracking-wide text-fg-3 uppercase">
                         Website health <HealthPill status={health.overall} />
                     </span>

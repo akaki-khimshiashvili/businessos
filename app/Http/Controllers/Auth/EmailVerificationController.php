@@ -7,6 +7,7 @@ use App\Enums\AuthEventType;
 use App\Enums\CodeVerification;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\VerifyCodeRequest;
+use App\Services\Account\SetupGuide;
 use App\Services\Auth\AuthCodeService;
 use App\Services\Auth\AuthEventLogger;
 use App\Services\Auth\TrustedDeviceService;
@@ -42,7 +43,7 @@ class EmailVerificationController extends Controller
         ]);
     }
 
-    public function store(VerifyCodeRequest $request, AuthCodeService $codes, TrustedDeviceService $devices, AuthEventLogger $events): RedirectResponse
+    public function store(VerifyCodeRequest $request, AuthCodeService $codes, TrustedDeviceService $devices, AuthEventLogger $events, SetupGuide $setupGuide): RedirectResponse
     {
         $user = $request->user();
 
@@ -67,7 +68,8 @@ class EmailVerificationController extends Controller
 
         Inertia::flash('success', __('Email confirmed. Welcome to BusinessOS!'));
 
-        return redirect()->route('orders.index');
+        // A new owner starts with the first steps of setting up the shop; invited staff go straight to work.
+        return redirect()->route($setupGuide->landingRoute($user));
     }
 
     public function resend(Request $request, AuthCodeService $codes, AuthEventLogger $events): RedirectResponse

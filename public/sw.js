@@ -4,7 +4,7 @@
  * - Pages and Inertia requests always go to the network (data must be fresh and per-user);
  *   if the network is down, a full page load gets the offline page.
  */
-const VERSION = 'bos-v1';
+const VERSION = 'bos-v2';
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = '/offline.html';
 

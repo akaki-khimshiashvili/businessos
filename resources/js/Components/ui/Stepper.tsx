@@ -17,12 +17,12 @@ export function Stepper({ value, onChange, label, min = 0, max = 1_000_000, inva
     const clamp = (next: number) => Math.min(max, Math.max(min, next));
 
     return (
-        <div className={cn('flex h-11 items-center rounded-xl border bg-surface-2', invalid ? 'border-danger' : 'border-transparent')}>
+        <div className={cn('flex h-11 items-center rounded-lg border bg-surface-2', invalid ? 'border-danger' : 'border-transparent')}>
             <button
                 type="button"
                 onClick={() => onChange(clamp(value - 1))}
                 disabled={value <= min}
-                className="pressable flex size-11 items-center justify-center rounded-l-xl text-fg-2 hover:text-fg disabled:opacity-30"
+                className="pressable flex size-11 items-center justify-center rounded-l-lg text-fg-2 hover:text-fg disabled:opacity-30"
                 aria-label={t('Decrease :label', { label })}
             >
                 <Minus className="size-4" />
@@ -43,7 +43,7 @@ export function Stepper({ value, onChange, label, min = 0, max = 1_000_000, inva
                 type="button"
                 onClick={() => onChange(clamp(value + 1))}
                 disabled={value >= max}
-                className="pressable flex size-11 items-center justify-center rounded-r-xl text-fg-2 hover:text-fg disabled:opacity-30"
+                className="pressable flex size-11 items-center justify-center rounded-r-lg text-fg-2 hover:text-fg disabled:opacity-30"
                 aria-label={t('Increase :label', { label })}
             >
                 <Plus className="size-4" />

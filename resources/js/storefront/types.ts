@@ -9,6 +9,14 @@ export interface Catalog {
         city: string | null;
         type: string;
         deliveryFee: number | null;
+        /** Prices by city or district in tetri ("Tbilisi" 500); missing on sites published before zones existed. */
+        deliveryZones?: { name: string; fee: number }[];
+        /** Time windows buyers pick from ("10:00–13:00"); none: no chosen delivery time. */
+        deliverySlots?: string[];
+        /** Orders before this time ("14:00") can come the same day; null: from tomorrow. */
+        sameDayUntil?: string | null;
+        /** The owner's answers to what buyers often ask (plain text, may have line breaks). */
+        faq?: string | null;
         /** How buyers may pay, as the owner set it in Settings: cod | bank_transfer | prepaid_link | cash. */
         paymentMethods: string[];
         /** The platform's name for each of them, per language (missing on sites published before it existed). */
@@ -66,6 +74,10 @@ export interface Product {
     /** The large photo (product page, link previews), and the sizes cards pick from ("…&w=400 400w, …"). */
     image: string | null;
     srcset: string | null;
+    /** More photos after the main one (missing on catalogs from before they existed). */
+    gallery?: { image: string; srcset: string | null }[];
+    /** What the owner tells buyers about it (material, fit, care); null when there is none. */
+    description?: string | null;
     sizes: string[];
     colors: string[];
     variants: { size: string | null; color: string | null; available: boolean }[];

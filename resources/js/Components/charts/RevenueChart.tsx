@@ -61,7 +61,7 @@ export function RevenueChart({ points, periodLabel }: Props) {
             </div>
 
             {asTable ? (
-                <div className="scroll-area max-h-72 overflow-auto rounded-xl border border-separator">
+                <div className="scroll-area max-h-72 overflow-auto rounded-lg border border-separator">
                     <table className="w-full text-left text-footnote">
                         <thead className="table-head sticky top-0">
                             <tr>

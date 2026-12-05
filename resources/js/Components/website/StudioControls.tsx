@@ -40,14 +40,14 @@ export function TemplateOption({
             disabled={disabled}
             aria-pressed={selected}
             className={cn(
-                "pressable flex flex-col gap-2 rounded-2xl p-1.5 text-left transition-shadow duration-150",
+                "pressable flex flex-col gap-2 rounded-xl p-1.5 text-left transition-shadow duration-150",
                 selected
                     ? "shadow-[0_0_0_2px_var(--accent)]"
                     : "shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_1px_var(--separator)]",
             )}
         >
             <span
-                className="relative flex aspect-4/3 w-full flex-col gap-1.5 overflow-hidden rounded-xl p-2.5"
+                className="relative flex aspect-4/3 w-full flex-col gap-1.5 overflow-hidden rounded-lg p-2.5"
                 style={{ background: palette.bg, color: palette.ink }}
                 aria-hidden="true"
             >
@@ -741,7 +741,7 @@ export function Choices<T extends string>({
                         disabled={disabled}
                         onClick={() => onChange(option.value)}
                         className={cn(
-                            "pressable flex min-h-10 max-w-full items-center justify-center rounded-xl px-3.5 py-1.5 text-footnote font-semibold transition-colors duration-150 disabled:opacity-50",
+                            "pressable flex min-h-10 max-w-full items-center justify-center rounded-lg px-3.5 py-1.5 text-footnote font-semibold transition-colors duration-150 disabled:opacity-50",
                             selected
                                 ? "bg-accent text-accent-fg"
                                 : "bg-surface-2 text-fg-2 hover:text-fg",
@@ -1000,7 +1000,7 @@ export function SitePreview({
                 />
             ) : (
                 <div
-                    className="overflow-hidden rounded-xl shadow-raised"
+                    className="overflow-hidden rounded-lg shadow-raised"
                     style={{
                         width: DESKTOP.width * scale,
                         height: (fill ? DESKTOP.height : 820) * scale,

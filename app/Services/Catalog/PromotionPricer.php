@@ -78,10 +78,11 @@ class PromotionPricer
      * @param  list<array{productId: int|null, quantity: int}>  $items
      * @param  \Illuminate\Support\Collection<int, Product>|null  $products  keyed by id (looked up when not given)
      * @param  string|null  $delivery  "courier" adds the shop's delivery fee (unless a sale makes it free)
+     * @param  string|null  $city  where it goes: a delivery zone of that place sets the fee (see Shop::deliveryFeeFor)
      * @return array{complete: bool, lines: list<array{productId: int, quantity: int, regular: int, unit: int}>, itemsTotal: int, discount: int, deliveryFee: int|null, total: int|null, deals: list<string>, gifts: list<Product>}
      *                                                                                                                                                                                                                              complete: every item is a known product; total is null when it cannot be known (unknown product, or courier without a set fee)
      */
-    public function quote(array $items, Shop $shop, ?\Illuminate\Support\Collection $products = null, ?string $delivery = null): array
+    public function quote(array $items, Shop $shop, ?\Illuminate\Support\Collection $products = null, ?string $delivery = null, ?string $city = null): array
     {
         $ids = array_values(array_filter(array_column($items, 'productId')));
         $products ??= Product::query()->whereKey($ids)->get()->keyBy('id');
@@ -126,13 +127,13 @@ class PromotionPricer
 
         if ($delivery === 'courier') {
             $free = $this->qualifying(PromotionType::FreeDelivery, $lines, $paid)->first();
-            $fee = $shop->settings['delivery_fee'] ?? null;
+            $fee = $shop->deliveryFeeFor($city);
 
             if ($free !== null) {
                 $deliveryFee = 0;
                 $deals[$free->id] = $free->name;
-            } elseif (is_numeric($fee)) {
-                $deliveryFee = (int) $fee;
+            } elseif ($fee !== null) {
+                $deliveryFee = $fee;
             }
         } elseif ($delivery === 'pickup') {
             $deliveryFee = 0;

@@ -106,7 +106,7 @@ export function Sheet({
                             className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center outline-none sm:items-center sm:p-4"
                         >
                             <motion.div
-                                className="pointer-events-auto flex max-h-[92dvh] w-full flex-col rounded-t-[28px] bg-surface pb-[max(1rem,var(--safe-bottom))] shadow-sheet sm:max-w-md sm:rounded-3xl sm:pb-6"
+                                className="pointer-events-auto flex max-h-[92dvh] w-full flex-col rounded-t-xl bg-surface pb-[max(1rem,var(--safe-bottom))] shadow-sheet sm:max-w-md sm:rounded-xl sm:pb-6"
                                 initial={hidden}
                                 animate={shown}
                                 exit={hidden}

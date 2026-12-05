@@ -165,7 +165,7 @@ export default function PostCreate({ accounts, products, product, limits }: Prop
                                     type="datetime-local"
                                     value={form.data.scheduled_at}
                                     onChange={(event) => form.setData("scheduled_at", event.target.value)}
-                                    className="h-12 rounded-xl border border-transparent bg-surface-2 px-4 text-body text-fg outline-none focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]"
+                                    className="h-12 rounded-lg border border-transparent bg-surface-2 px-4 text-body text-fg outline-none focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]"
                                 />
                             </label>
                         )}
@@ -185,7 +185,7 @@ export default function PostCreate({ accounts, products, product, limits }: Prop
 
 function Card({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
     return (
-        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+        <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-baseline justify-between gap-3">
                 <h2 className="text-headline text-fg">{title}</h2>
                 {aside}
@@ -203,7 +203,7 @@ function Choice({ selected, onSelect, icon, label }: { selected: boolean; onSele
             aria-checked={selected}
             onClick={onSelect}
             className={cn(
-                "pressable flex h-12 items-center justify-center gap-2 rounded-xl text-callout font-semibold ring-1 transition-colors duration-150 ring-inset [&_svg]:size-4.5",
+                "pressable flex h-12 items-center justify-center gap-2 rounded-lg text-callout font-semibold ring-1 transition-colors duration-150 ring-inset [&_svg]:size-4.5",
                 selected ? "bg-fg text-canvas ring-transparent" : "text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg",
             )}
         >
@@ -241,7 +241,7 @@ function PhotoGrid({
                 <button
                     type="button"
                     onClick={() => input.current?.click()}
-                    className="pressable flex aspect-[4/5] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-separator text-footnote font-semibold text-fg-2 hover:border-accent hover:text-accent"
+                    className="pressable flex aspect-[4/5] flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-separator text-footnote font-semibold text-fg-2 hover:border-accent hover:text-accent"
                 >
                     <ImagePlus className="size-6" aria-hidden="true" />
                     {t("Add photos")}
@@ -266,7 +266,7 @@ function Thumb({ src, label, onRemove, first }: { src: string; label: string; on
     const t = useT();
 
     return (
-        <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-surface-2">
+        <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-surface-2">
             <img src={src} alt={label} className="size-full object-cover" />
             {first && <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-caption font-semibold text-white">{t("Cover")}</span>}
             <button
@@ -334,7 +334,7 @@ function CaptionCard({ form, productId, maxLength }: { form: ReturnType<typeof u
                 aria-busy={writer.processing}
                 placeholder={t("What is it, the price, the sizes, and how to order…")}
                 className={cn(
-                    "w-full resize-y rounded-2xl border border-transparent bg-surface-2 px-4 py-3 text-callout leading-relaxed text-fg outline-none transition-[border-color,box-shadow,opacity] duration-150 placeholder:text-fg-3 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]",
+                    "w-full resize-y rounded-xl border border-transparent bg-surface-2 px-4 py-3 text-callout leading-relaxed text-fg outline-none transition-[border-color,box-shadow,opacity] duration-150 placeholder:text-fg-3 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]",
                     writer.processing && "opacity-50",
                     form.errors.caption && "border-danger",
                 )}
@@ -351,7 +351,7 @@ function AccountRow({ account, checked, onToggle }: { account: Account; checked:
 
     return (
         <li>
-            <label className={cn("flex items-start gap-3 rounded-2xl px-3.5 py-3 ring-1 ring-separator ring-inset", blocked ? "opacity-70" : "cursor-pointer hover:bg-surface-2/60")}>
+            <label className={cn("flex items-start gap-3 rounded-xl px-3.5 py-3 ring-1 ring-separator ring-inset", blocked ? "opacity-70" : "cursor-pointer hover:bg-surface-2/60")}>
                 <input type="checkbox" checked={checked && !blocked} disabled={blocked} onChange={(event) => onToggle(event.target.checked)} className="mt-1 size-4.5 accent-[var(--accent)]" />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex min-w-0 items-center gap-2">
@@ -389,7 +389,7 @@ function Preview({ photo, count, caption }: { photo: string | null; count: numbe
     const t = useT();
 
     return (
-        <section className="overflow-hidden rounded-3xl bg-surface shadow-card" aria-label={t("Preview")}>
+        <section className="overflow-hidden rounded-xl bg-surface shadow-card" aria-label={t("Preview")}>
             <div className="relative aspect-[4/5] bg-surface-2">
                 {photo ? (
                     <img src={photo} alt="" className="size-full object-cover" />

@@ -69,12 +69,12 @@ class OrderCheck
      * courier delivery unless a sale makes it free. Null when it cannot be known (an unknown product, or courier
      * delivery without a set fee).
      *
-     * @param  array{items: list<array{productId: int, quantity: int}>, delivery: string|null}  $order
+     * @param  array{items: list<array{productId: int, quantity: int}>, delivery: string|null, city?: string|null}  $order
      * @param  Collection<int, Product>|null  $products
      */
     public function total(array $order, Shop $shop, ?Collection $products = null): ?int
     {
-        return $this->pricer->quote($order['items'], $shop, $products ?? $this->products($order), $order['delivery'] === 'courier' ? 'courier' : null)['total'];
+        return $this->pricer->quote($order['items'], $shop, $products ?? $this->products($order), $order['delivery'] === 'courier' ? 'courier' : null, $order['city'] ?? null)['total'];
     }
 
     /**

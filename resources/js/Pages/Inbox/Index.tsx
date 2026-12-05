@@ -123,9 +123,9 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
     const connectNudge = !hasConnections && can.manageShop && (
         <Link prefetch
             href={route('settings.channels')}
-            className="pressable lift flex items-center gap-3.5 rounded-3xl bg-surface p-4 shadow-card hover:shadow-raised sm:p-5"
+            className="pressable lift flex items-center gap-3.5 rounded-xl bg-surface p-4 shadow-card hover:shadow-raised sm:p-5"
         >
-            <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)] text-white" aria-hidden="true">
+            <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)] text-white" aria-hidden="true">
                 <Plug className="size-5" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
@@ -276,7 +276,7 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
                                 )
                             }
                         >
-                            <ul id="chat-cards" className={cn('grid grid-cols-1 gap-3', filters.section === 'done' ? 'md:grid-cols-2 2xl:grid-cols-3' : 'xl:grid-cols-2')}>
+                            <ul id="chat-cards" className={cn('grid grid-cols-1 gap-2.5', filters.section === 'done' ? 'md:grid-cols-2 xl:grid-cols-3' : 'md:grid-cols-2 2xl:grid-cols-3')}>
                                 {conversations.data.map((conversation) => (
                                     <li key={conversation.id} className="enter-fade">
                                         {conversation.status === 'done' ? (
@@ -332,7 +332,7 @@ function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSe
     }, [counts, current]);
 
     return (
-        <nav aria-label={t('Sections')} className="lg:glass lg:sticky lg:top-6 lg:rounded-[28px] lg:p-2">
+        <nav aria-label={t('Sections')} className="lg:glass lg:sticky lg:top-6 lg:rounded-xl lg:p-2">
             <ul className={cn('grid auto-rows-fr grid-cols-2 gap-2.5 lg:flex lg:flex-col lg:gap-1.5', sections.length > 4 ? 'sm:grid-cols-3' : 'sm:grid-cols-4')}>
                 {sections.map((section) => {
                     const active = current === section.value;
@@ -348,8 +348,8 @@ function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSe
                                 onClick={() => onSelect(section.value)}
                                 aria-current={active ? 'page' : undefined}
                                 className={cn(
-                                    'group pressable flex min-h-11 w-full flex-1 items-center gap-1.5 rounded-[22px] px-3 py-1.5 text-left text-footnote leading-tight font-semibold transition-[background-color,color,box-shadow] duration-150',
-                                    'lg:h-auto lg:gap-2.5 lg:rounded-2xl lg:px-2 lg:py-2 lg:whitespace-normal',
+                                    'group pressable flex min-h-11 w-full flex-1 items-center gap-1.5 rounded-xl px-3 py-1.5 text-left text-footnote leading-tight font-semibold transition-[background-color,color,box-shadow] duration-150',
+                                    'lg:h-auto lg:gap-2.5 lg:rounded-xl lg:px-2 lg:py-2 lg:whitespace-normal',
                                     active
                                         ? 'bg-fg text-canvas lg:bg-surface/85 lg:text-fg lg:shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0_0_1px_var(--glass-well-edge)] lg:dark:bg-white/7'
                                         : 'bg-surface text-fg-2 shadow-card hover:text-fg lg:bg-transparent lg:shadow-none lg:hover:bg-fg/4.5',
@@ -458,31 +458,31 @@ function CardShell({ conversation, children, footer, headline, aside, quiet = fa
     const meta = intentMeta(conversation.intent);
 
     return (
-        <article className="flex h-full flex-col rounded-3xl bg-surface shadow-card" style={{ '--tone': GLOSS[meta.tone] } as CSSProperties}>
-            <Link prefetch href={route('inbox.show', conversation.id)} className={cn('group flex flex-1 flex-col rounded-t-3xl p-4 transition-colors duration-100 last:rounded-b-3xl hover:bg-surface-2/40 sm:p-5', quiet ? 'gap-2' : 'gap-3.5')}>
-                <div className="flex items-center gap-2.5">
+        <article className="flex h-full flex-col rounded-xl bg-surface shadow-card" style={{ '--tone': GLOSS[meta.tone] } as CSSProperties}>
+            <Link prefetch href={route('inbox.show', conversation.id)} className={cn('group flex flex-1 flex-col rounded-t-xl p-3.5 transition-colors duration-100 last:rounded-b-xl hover:bg-surface-2/40', quiet ? 'gap-1.5' : 'gap-2.5')}>
+                <div className="flex items-center gap-2">
                     <span
                         className={cn(
-                            'flex shrink-0 items-center justify-center rounded-[10px] bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)',
-                            quiet ? 'size-7 [&_svg]:size-4' : 'size-8 [&_svg]:size-4.5',
+                            'flex shrink-0 items-center justify-center rounded-md bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)',
+                            'size-6 [&_svg]:size-3.5',
                         )}
                         aria-hidden="true"
                     >
                         <meta.icon strokeWidth={2.2} />
                     </span>
-                    <span className="min-w-0 text-footnote leading-tight font-semibold text-pretty text-fg-2">{t(meta.label)}</span>
-                    <span className="ml-auto shrink-0 text-footnote text-fg-3 tabular-nums">{conversation.createdAt}</span>
-                    <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                    <span className="min-w-0 text-caption leading-tight font-semibold text-pretty text-fg-2">{t(meta.label)}</span>
+                    <span className="ml-auto shrink-0 text-caption text-fg-3 tabular-nums">{conversation.createdAt}</span>
+                    <ChevronRight className="size-3.5 shrink-0 text-fg-3 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
                 </div>
 
                 <div className="flex items-start gap-3">
-                    <h3 className={cn('min-w-0 flex-1 text-pretty', quiet ? 'line-clamp-2 text-callout font-medium text-fg-2' : 'text-headline text-fg')}>{headline ?? conversation.summary}</h3>
+                    <h3 className={cn('min-w-0 flex-1 text-pretty', quiet ? 'line-clamp-2 text-footnote font-medium text-fg-2' : 'text-callout font-semibold text-fg')}>{headline ?? conversation.summary}</h3>
                     {aside}
                 </div>
 
                 {children}
             </Link>
-            {footer && <div className="flex flex-wrap items-center gap-2 border-t border-separator px-4 py-3 sm:px-5">{footer}</div>}
+            {footer && <div className="flex flex-wrap items-center gap-2 border-t border-separator px-2 py-1.5">{footer}</div>}
         </article>
     );
 }
@@ -496,9 +496,12 @@ function BuyerMessage({ conversation }: { conversation: ChatCardData }) {
     }
 
     return (
-        <figure className="flex flex-col items-start gap-1.5">
-            <blockquote className="line-clamp-3 max-w-[92%] rounded-[18px] rounded-tl-md bg-surface-2 px-3.5 py-2.5 text-callout text-fg">{conversation.preview}</blockquote>
-            <figcaption className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 px-1 text-footnote text-fg-3">
+        <figure className="flex flex-col items-start gap-1">
+            <blockquote className="max-w-[92%] rounded-lg rounded-tl-sm bg-surface-2 px-3 py-2 text-footnote text-fg">
+                {/* Clamped inside the padding, so a fourth line never peeks out under the bubble. */}
+                <span className="line-clamp-3">{conversation.preview}</span>
+            </blockquote>
+            <figcaption className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 px-0.5 text-caption text-fg-3">
                 <span className="max-w-full truncate font-medium text-fg-2">{conversation.buyerName ?? t('Buyer')}</span>
                 <ChannelLabel channel={conversation.channel} className="shrink-0" />
                 {conversation.isRisky && <RiskNote />}
@@ -577,18 +580,18 @@ function OrderCard({ conversation }: { conversation: ChatCardData }) {
     return (
         <CardShell
             conversation={conversation}
-            aside={conversation.total !== null && <span className="shrink-0 text-title text-fg tabular-nums">{formatGel(conversation.total, locale)}</span>}
+            aside={conversation.total !== null && <span className="shrink-0 text-headline text-fg tabular-nums">{formatGel(conversation.total, locale)}</span>}
             footer={
                 missing.length === 0 ? (
-                    <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-success-soft px-3 text-footnote font-semibold text-success">
-                        <CircleCheck className="size-4" aria-hidden="true" />
+                    <span className="ml-1.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-success-soft px-2.5 text-caption font-semibold text-success">
+                        <CircleCheck className="size-3.5" aria-hidden="true" />
                         {t('Ready to send')}
                     </span>
                 ) : (
                     <>
-                        <span className="text-footnote font-semibold text-warning">{t('Still needed')}</span>
+                        <span className="ml-1.5 text-caption font-semibold text-warning">{t('Still needed')}</span>
                         {missing.map((field) => (
-                            <span key={field} className="inline-flex h-7 items-center rounded-full bg-warning-soft px-2.5 text-footnote font-medium text-fg">
+                            <span key={field} className="inline-flex h-6 items-center rounded-full bg-warning-soft px-2 text-caption font-medium text-fg">
                                 {missingLabel(field)}
                             </span>
                         ))}
@@ -609,7 +612,7 @@ function QuestionCard({ conversation }: { conversation: ChatCardData }) {
     return (
         <CardShell conversation={conversation} footer={<MarkDoneButton id={conversation.id} />}>
             {alsoAsks.length > 0 && (
-                <p className="-mt-1.5 text-footnote text-fg-2">
+                <p className="-mt-1 text-caption text-fg-2">
                     <span className="text-fg-3">{t('Also asks about')}:</span> {alsoAsks.map((tag) => t(intentMeta(tag).tab)).join(', ')}
                 </p>
             )}
@@ -627,7 +630,7 @@ function ReturnCard({ conversation }: { conversation: ChatCardData }) {
             conversation={conversation}
             footer={
                 <>
-                    <LinkButton href={route('inbox.show', conversation.id)} size="sm">
+                    <LinkButton href={route('inbox.show', conversation.id)} size="sm" className="h-8 px-3 text-caption">
                         {t('Open the chat')}
                     </LinkButton>
                     <MarkDoneButton id={conversation.id} />
@@ -656,7 +659,8 @@ function MarkDoneButton({ id }: { id: number }) {
                 setBusy(true);
                 router.patch(route('inbox.update', id), { status: 'done' }, { preserveScroll: true, only: INBOX_PROPS, reset: ['conversations'], onFinish: () => setBusy(false) });
             }}
-            icon={<CircleCheck className="size-4" />}
+            icon={<CircleCheck className="size-3.5" />}
+            className="h-8 px-2.5 text-caption"
         >
             {t('Mark as done')}
         </Button>

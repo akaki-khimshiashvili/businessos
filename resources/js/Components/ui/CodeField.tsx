@@ -66,7 +66,7 @@ export function CodeField({ value, onChange, onComplete, error, label, length = 
                             <div
                                 key={i}
                                 className={cn(
-                                    'flex aspect-[4/5] max-h-16 items-center justify-center rounded-xl border bg-surface-2 text-title font-semibold tabular-nums',
+                                    'flex aspect-[4/5] max-h-16 items-center justify-center rounded-lg border bg-surface-2 text-title font-semibold tabular-nums',
                                     'transition-[border-color,box-shadow,background-color] duration-150 ease-out',
                                     error ? 'border-danger' : 'border-transparent',
                                     isActive && focused && !error && 'border-accent bg-surface shadow-[0_0_0_4px_var(--accent-soft)]',

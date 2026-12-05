@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
+import { LogoMark } from '@/Components/Logo';
 import { cn } from '@/lib/cn';
 
 /** Waits before showing anything: most screens open instantly (prefetched), and a flash of a loader reads as slowness. */
@@ -14,21 +15,9 @@ function loadingLabel(): string {
     return document.documentElement.lang.startsWith('ka') ? 'იტვირთება…' : 'Loading…';
 }
 
-/** The BusinessOS mark with its tiles lighting up in turn (styles in app.css, shared with the first-open splash). */
+/** The BusinessOS mark with its motion accents lighting up in turn (styles in app.css, shared with the first-open splash). */
 export function LoaderMark({ className }: { className?: string }) {
-    return (
-        <svg viewBox="0 0 32 32" className={cn('loader-mark size-8', className)} aria-hidden="true">
-            <rect width="32" height="32" rx="9" className="fill-accent" />
-            {[
-                { x: 7, y: 7, width: 10, height: 10, rx: 3 },
-                { x: 19, y: 7, width: 6, height: 10, rx: 2.5 },
-                { x: 15, y: 19, width: 10, height: 6, rx: 2.5 },
-                { x: 7, y: 19, width: 6, height: 6, rx: 2.5 },
-            ].map((tile, index) => (
-                <rect key={index} {...tile} className="loader-tile fill-accent-fg" style={{ '--delay': `${index * 150}ms` } as React.CSSProperties} />
-            ))}
-        </svg>
-    );
+    return <LogoMark animated className={cn('size-8', className)} />;
 }
 
 /**

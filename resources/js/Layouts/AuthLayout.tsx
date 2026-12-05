@@ -22,7 +22,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                 </div>
             </header>
             <main className="flex flex-1 items-start justify-center px-4 pt-8 pb-12 sm:items-center sm:px-6 sm:pt-6">
-                <div className="enter-fade w-full max-w-[26rem] sm:rounded-[28px] sm:bg-surface sm:p-8 sm:shadow-raised">
+                <div className="enter-fade w-full max-w-[26rem] sm:rounded-xl sm:bg-surface sm:p-8 sm:shadow-raised">
                     {children}
                 </div>
             </main>

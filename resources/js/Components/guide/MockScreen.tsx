@@ -59,7 +59,7 @@ export function MockScreen({ brand, title, rows, className }: { brand: MockBrand
 /** The thing to press: an accent outline and a small pulsing dot (still under reduced motion). */
 function Tap({ on, children, className }: { on?: boolean; children: ReactNode; className?: string }) {
     return (
-        <div className={cn("relative rounded-xl", on && "ring-2 ring-accent ring-offset-2 ring-offset-canvas", className)}>
+        <div className={cn("relative rounded-lg", on && "ring-2 ring-accent ring-offset-2 ring-offset-canvas", className)}>
             {children}
             {on && (
                 <span className="absolute -top-1.5 -right-1.5 flex size-3.5">
@@ -101,7 +101,7 @@ function Line({ row, brand }: { row: MockRow; brand: MockBrand }) {
         case "button":
             return (
                 <Tap on={row.highlight} className="mt-1">
-                    <div className={cn(text, "flex h-9 items-center justify-center rounded-xl px-3 font-semibold", row.secondary ? "bg-surface-2 text-fg" : PRIMARY[brand])}>
+                    <div className={cn(text, "flex h-9 items-center justify-center rounded-lg px-3 font-semibold", row.secondary ? "bg-surface-2 text-fg" : PRIMARY[brand])}>
                         <span className="truncate">{row.label}</span>
                     </div>
                 </Tap>
@@ -110,7 +110,7 @@ function Line({ row, brand }: { row: MockRow; brand: MockBrand }) {
         case "toggle":
             return (
                 <Tap on={row.highlight}>
-                    <div className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2.5">
+                    <div className="flex items-center gap-2 rounded-lg bg-surface px-3 py-2.5">
                         <span className="flex min-w-0 flex-1 flex-col">
                             <span className={cn(text, "text-fg")}>{row.label}</span>
                             {row.detail && <span className={cn(text, "text-fg-3")}>{row.detail}</span>}
@@ -125,7 +125,7 @@ function Line({ row, brand }: { row: MockRow; brand: MockBrand }) {
         case "check":
             return (
                 <Tap on={row.highlight}>
-                    <div className="flex items-center gap-2.5 rounded-xl bg-surface px-3 py-2.5">
+                    <div className="flex items-center gap-2.5 rounded-lg bg-surface px-3 py-2.5">
                         <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[0.7rem] font-semibold text-fg-2">
                             {row.label.slice(0, 1).toUpperCase()}
                         </span>
@@ -143,7 +143,7 @@ function Line({ row, brand }: { row: MockRow; brand: MockBrand }) {
         default:
             return (
                 <Tap on={row.highlight}>
-                    <div className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2.5">
+                    <div className="flex items-center gap-2 rounded-lg bg-surface px-3 py-2.5">
                         <span className="flex min-w-0 flex-1 flex-col">
                             <span className={cn(text, "truncate text-fg")}>{row.label}</span>
                             {row.detail && <span className={cn(text, "truncate text-fg-3")}>{row.detail}</span>}

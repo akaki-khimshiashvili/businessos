@@ -67,7 +67,7 @@ export default function SupportIndex({ categories, requests }: Props) {
             <PageHeader back={{ href: route("more"), label: t("More") }} title={t("Help and ideas")} subtitle={t("Tell us what you need. We read every message and answer here.")} />
 
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start">
-                <form onSubmit={submit} className="flex flex-col gap-5 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+                <form onSubmit={submit} className="flex flex-col gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6">
                     <fieldset className="flex flex-col gap-2.5">
                         <legend className="mb-2.5 px-1 text-footnote font-medium text-fg-2">{t("What is it about?")}</legend>
                         <div role="radiogroup" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -83,7 +83,7 @@ export default function SupportIndex({ categories, requests }: Props) {
                                         aria-checked={selected}
                                         onClick={() => form.setData("category", category.id)}
                                         className={cn(
-                                            "pressable flex h-12 items-center gap-3 rounded-2xl px-4 text-left text-callout transition-colors duration-100",
+                                            "pressable flex h-12 items-center gap-3 rounded-xl px-4 text-left text-callout transition-colors duration-100",
                                             selected ? "bg-accent-soft font-semibold text-accent shadow-[inset_0_0_0_1.5px_var(--accent)]" : "bg-surface-2 text-fg hover:bg-surface-3",
                                         )}
                                     >
@@ -118,7 +118,7 @@ export default function SupportIndex({ categories, requests }: Props) {
                         {t("Your requests")}
                     </h2>
                     {requests.length === 0 ? (
-                        <div className="rounded-3xl bg-surface shadow-card">
+                        <div className="rounded-xl bg-surface shadow-card">
                             <EmptyState icon={<LifeBuoy />} title={t("No requests yet")} description={t("What you send appears here, with our answer.")} />
                         </div>
                     ) : (
@@ -127,7 +127,7 @@ export default function SupportIndex({ categories, requests }: Props) {
                                 const Icon = ICONS[request.category];
 
                                 return (
-                                    <li key={request.id} className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-card">
+                                    <li key={request.id} className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card">
                                         <div className="flex items-start gap-3">
                                             <Icon className="mt-0.5 size-5 shrink-0 text-fg-3" aria-hidden="true" />
                                             <div className="min-w-0 flex-1">
@@ -141,7 +141,7 @@ export default function SupportIndex({ categories, requests }: Props) {
                                         </div>
                                         <p className="line-clamp-4 text-footnote whitespace-pre-wrap text-fg-2">{request.message}</p>
                                         {request.reply && (
-                                            <div className="flex flex-col gap-1 rounded-2xl bg-accent-soft px-4 py-3">
+                                            <div className="flex flex-col gap-1 rounded-xl bg-accent-soft px-4 py-3">
                                                 <p className="text-footnote font-semibold text-accent">
                                                     {t("Answer from BusinessOS")}
                                                     {request.repliedOn && <span className="font-normal text-fg-3"> · {request.repliedOn}</span>}

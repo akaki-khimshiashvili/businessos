@@ -368,6 +368,84 @@ class Shop extends Model
     }
 
     /**
+     * The owner's answers to what buyers often ask (sizes, care, gift wrapping, pick-up hours…), if written: shown on the
+     * website and used by the chat assistant.
+     */
+    public function faq(): ?string
+    {
+        $faq = trim((string) ($this->settings['faq'] ?? ''));
+
+        return $faq !== '' ? $faq : null;
+    }
+
+    /**
+     * Delivery prices that differ by place ("Tbilisi" 5 GEL, "Rustavi" 8 GEL), in tetri, in the owner's order.
+     *
+     * @return list<array{name: string, fee: int}>
+     */
+    public function deliveryZones(): array
+    {
+        $zones = [];
+
+        foreach ((array) ($this->settings['delivery_zones'] ?? []) as $zone) {
+            if (is_array($zone) && filled($zone['name'] ?? null) && is_numeric($zone['fee'] ?? null)) {
+                $zones[] = ['name' => trim((string) $zone['name']), 'fee' => (int) $zone['fee']];
+            }
+        }
+
+        return $zones;
+    }
+
+    /**
+     * The usual delivery price in tetri (null: agreed in the chat).
+     */
+    public function defaultDeliveryFee(): ?int
+    {
+        return isset($this->settings['delivery_fee']) ? (int) $this->settings['delivery_fee'] : null;
+    }
+
+    /**
+     * The delivery price to a city or district: the zone whose name it matches, otherwise the usual price.
+     * "Tbilisi, Vake" matches the zone "Tbilisi"; the zone "Vake" matches "vake".
+     */
+    public function deliveryFeeFor(?string $place): ?int
+    {
+        $place = mb_strtolower(trim((string) $place));
+
+        if ($place !== '') {
+            foreach ($this->deliveryZones() as $zone) {
+                $name = mb_strtolower($zone['name']);
+
+                if ($name === $place || str_contains($place, $name) || str_contains($name, $place)) {
+                    return $zone['fee'];
+                }
+            }
+        }
+
+        return $this->defaultDeliveryFee();
+    }
+
+    /**
+     * Delivery time windows buyers pick from ("10:00–13:00"); none: the shop does not deliver at a chosen time.
+     *
+     * @return list<string>
+     */
+    public function deliverySlots(): array
+    {
+        return array_values(array_filter(array_map(fn (mixed $slot): string => trim((string) $slot), (array) ($this->settings['delivery_slots'] ?? []))));
+    }
+
+    /**
+     * Orders placed before this time ("14:00") can still be delivered the same day; null: no same-day delivery.
+     */
+    public function sameDayUntil(): ?string
+    {
+        $time = trim((string) ($this->settings['same_day_until'] ?? ''));
+
+        return preg_match('/^\d{2}:\d{2}$/', $time) === 1 ? $time : null;
+    }
+
+    /**
      * The assistant's first message to a buyer, as the owner wrote it; null uses the built-in introduction.
      */
     public function assistantIntro(): ?string

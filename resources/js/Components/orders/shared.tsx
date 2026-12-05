@@ -201,7 +201,7 @@ export function StatusSteps({
                                 onClick={() => onPick(step)}
                                 disabled={busy !== null}
                                 title={t('Move to “:status”', { status: t(meta.label) })}
-                                className="group/step pressable flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1.5 rounded-xl py-1 outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-wait"
+                                className="group/step pressable flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1.5 rounded-lg py-1 outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-wait"
                             >
                                 {content}
                             </button>
@@ -257,7 +257,7 @@ export function OrderRow({
             {/* Status icon (wide screens): the order's step at a glance, in its color. */}
             <span
                 style={toneStyle(order.status)}
-                className="hidden size-10 items-center justify-center rounded-xl bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone) md:flex"
+                className="hidden size-10 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone) md:flex"
                 aria-hidden="true"
             >
                 <meta.icon className="size-5" strokeWidth={2.2} />

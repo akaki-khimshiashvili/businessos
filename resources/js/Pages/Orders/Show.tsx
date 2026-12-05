@@ -121,7 +121,7 @@ export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails
                     <OrderProgress order={order} className="order-first lg:order-0" />
 
                     {order.customer?.isRisky && (
-                        <div role="note" className="order-1 flex items-start gap-3 rounded-2xl bg-warning-soft p-4 text-warning lg:order-0">
+                        <div role="note" className="order-1 flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-warning lg:order-0">
                             <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                             <div>
                                 <p className="text-callout font-semibold">{t('Refused :count deliveries', { count: order.customer.refusedCount })}</p>
@@ -160,7 +160,7 @@ export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails
 
 function Card({ title, aside, children, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
     return (
-        <section className={cn('flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card', className)}>
+        <section className={cn('flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card', className)}>
             {(title || aside) && (
                 <div className="flex items-center justify-between gap-3">
                     {title && <h2 className="text-headline text-fg">{title}</h2>}
@@ -223,7 +223,7 @@ function MessageCard({ order, hasPaymentDetails, canEditShop }: { order: OrderDe
         <Card
             title={t('Message to the buyer')}
             aside={
-                <div role="radiogroup" aria-label={t('Language')} className="flex rounded-[10px] bg-surface-2 p-0.5">
+                <div role="radiogroup" aria-label={t('Language')} className="flex rounded-lg bg-surface-2 p-0.5">
                     {(['ka', 'en'] as const).map((lang) => (
                         <button
                             key={lang}
@@ -260,7 +260,7 @@ function MessageCard({ order, hasPaymentDetails, canEditShop }: { order: OrderDe
             </div>
 
             {key === 'payment' && !hasPaymentDetails && (
-                <p className="rounded-2xl bg-warning-soft p-3.5 text-footnote text-warning">
+                <p className="rounded-xl bg-warning-soft p-3.5 text-footnote text-warning">
                     {t('Your bank details are not saved yet.')}{' '}
                     {canEditShop && (
                         <Link prefetch href={route('settings.shop')} className="font-semibold underline underline-offset-2">
@@ -278,7 +278,7 @@ function MessageCard({ order, hasPaymentDetails, canEditShop }: { order: OrderDe
                 rows={Math.min(12, Math.max(5, text.split('\n').length + 1))}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
-                className="resize-y rounded-xl border border-transparent bg-surface-2 px-4 py-3 text-callout text-fg outline-none transition-[border-color,background-color,box-shadow] duration-150 focus:border-accent focus:bg-surface focus:shadow-[0_0_0_4px_var(--accent-soft)]"
+                className="resize-y rounded-lg border border-transparent bg-surface-2 px-4 py-3 text-callout text-fg outline-none transition-[border-color,background-color,box-shadow] duration-150 focus:border-accent focus:bg-surface focus:shadow-[0_0_0_4px_var(--accent-soft)]"
             />
 
             <div className="flex flex-wrap gap-2">
@@ -290,14 +290,14 @@ function MessageCard({ order, hasPaymentDetails, canEditShop }: { order: OrderDe
                         href={whatsapp}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="pressable inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#25d366]/15 px-5 text-callout font-semibold text-[#128c4a] hover:bg-[#25d366]/25 dark:text-[#4ade80]"
+                        className="pressable inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[#25d366]/15 px-5 text-callout font-semibold text-[#128c4a] hover:bg-[#25d366]/25 dark:text-[#4ade80]"
                     >
                         WhatsApp
                         <ExternalLink className="size-4" aria-hidden="true" />
                     </a>
                 )}
                 {instagram && (
-                    <a href={instagram} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-surface-2 px-5 text-callout font-semibold text-fg hover:bg-surface-3">
+                    <a href={instagram} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-surface-2 px-5 text-callout font-semibold text-fg hover:bg-surface-3">
                         Instagram
                         <ExternalLink className="size-4" aria-hidden="true" />
                     </a>
@@ -316,7 +316,7 @@ function ItemsCard({ order }: { order: OrderDetail }) {
             <ul className="flex flex-col gap-3">
                 {order.items.map((item) => (
                     <li key={item.id} className="flex items-start gap-3">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-footnote font-semibold text-fg-2 tabular-nums">{item.qty}×</span>
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-footnote font-semibold text-fg-2 tabular-nums">{item.qty}×</span>
                         <div className="flex min-w-0 flex-1 flex-col">
                             <span className="text-callout font-medium text-fg">{item.name}</span>
                             <span className="text-footnote text-fg-3 tabular-nums">

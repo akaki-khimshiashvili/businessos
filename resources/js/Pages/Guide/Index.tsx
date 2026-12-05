@@ -449,10 +449,10 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
                     <h2 id="before-heading" className="px-1 text-headline text-fg">
                         {t("Before you start")}
                     </h2>
-                    <ul className="grid grid-cols-1 gap-x-2 rounded-3xl bg-surface p-2 shadow-card sm:grid-cols-2">
+                    <ul className="grid grid-cols-1 gap-x-2 rounded-xl bg-surface p-2 shadow-card sm:grid-cols-2">
                         {before[network].map((item) => (
-                            <li key={item.text} className="flex items-center gap-3 rounded-2xl px-3 py-3">
-                                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent [&_svg]:size-4.5" aria-hidden="true">
+                            <li key={item.text} className="flex items-center gap-3 rounded-xl px-3 py-3">
+                                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent [&_svg]:size-4.5" aria-hidden="true">
                                     {item.icon}
                                 </span>
                                 <span className="min-w-0 text-callout leading-snug text-pretty text-fg">{item.text}</span>
@@ -468,7 +468,7 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
                         const hasPhotos = (current.photos?.[photoKey(current, device)] ?? []).some(Boolean);
 
                         return (
-                        <li key={`${network}-${index}`} className={cn("grid grid-cols-1 items-start gap-5 rounded-[28px] bg-surface p-5 shadow-card sm:p-6 md:gap-8", !hasPhotos && "md:grid-cols-[minmax(0,1fr)_16.5rem]")}>
+                        <li key={`${network}-${index}`} className={cn("grid grid-cols-1 items-start gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6 md:gap-8", !hasPhotos && "md:grid-cols-[minmax(0,1fr)_16.5rem]")}>
                             <div className="flex min-w-0 flex-col gap-3">
                                 <div className="flex items-center gap-3">
                                     <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-callout font-semibold text-accent-fg tabular-nums">{index + 1}</span>
@@ -491,8 +491,8 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
                 </ol>
 
                 {/* The way to do it now, or who to ask. */}
-                <section className="flex flex-col items-start gap-4 rounded-[28px] bg-accent-soft p-5 sm:flex-row sm:items-center sm:p-6">
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-fg" aria-hidden="true">
+                <section className="flex flex-col items-start gap-4 rounded-xl bg-accent-soft p-5 sm:flex-row sm:items-center sm:p-6">
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg" aria-hidden="true">
                         <Plug className="size-5" />
                     </span>
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -512,7 +512,7 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
                     <h2 id="problems-heading" className="px-1 text-headline text-fg">
                         {t("If something does not work")}
                     </h2>
-                    <div className="overflow-hidden rounded-3xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
+                    <div className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
                         {problems.map((problem) => (
                             <details key={problem.question} className="group">
                                 <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 text-callout font-semibold text-fg transition-colors duration-150 ease-out hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
@@ -543,9 +543,9 @@ function DeviceSteps({ how, device }: { how: How; device: Device }) {
     const onPhone = "phoneOnly" in how || "instagramApp" in how || ("phone" in how && device === "phone");
 
     return (
-        <div className="flex flex-col gap-3 rounded-2xl bg-surface-2/70 p-4 shadow-[inset_0_0_0_1px_var(--line)]">
+        <div className="flex flex-col gap-3 rounded-xl bg-surface-2/70 p-4 shadow-[inset_0_0_0_1px_var(--line)]">
             {"phoneOnly" in how && device === "computer" && (
-                <p className="flex items-start gap-2 rounded-xl bg-warning-soft px-3 py-2.5 text-footnote leading-relaxed text-warning">
+                <p className="flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2.5 text-footnote leading-relaxed text-warning">
                     <Smartphone className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     {t("This setting is only in the Instagram app: instagram.com does not have it. Take your phone for this step.")}
                 </p>
@@ -585,7 +585,7 @@ function Screenshot({ src, alt }: { src: string; alt: string }) {
             rel="noopener noreferrer"
             // The frame takes the picture's size: a phone screen stays phone-wide, a desktop window up to the column.
             className={cn(
-                "block self-start overflow-hidden rounded-2xl shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(0_0_0/0.25)] transition-[translate] duration-500 ease-[cubic-bezier(0.37,0,0.63,1)] hover:-translate-y-0.5",
+                "block self-start overflow-hidden rounded-xl shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(0_0_0/0.25)] transition-[translate] duration-500 ease-[cubic-bezier(0.37,0,0.63,1)] hover:-translate-y-0.5",
                 isPhone ? "w-[min(100%,15rem)]" : "w-full max-w-xl",
             )}
         >

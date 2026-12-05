@@ -118,14 +118,14 @@ function ToastItem({ toast, onDismiss, reduceMotion }: { toast: Toast; onDismiss
             dragElastic={{ top: 0.8, bottom: 0.1 }}
             onDragEnd={(_, info) => (info.offset.y < -24 || info.velocity.y < -300) && onDismiss()}
             role={toast.kind === 'error' ? 'alert' : 'status'}
-            className="material pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-2xl px-4 py-3 shadow-raised"
+            className="material pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl px-4 py-3 shadow-raised"
         >
             {toast.kind === 'success' ? (
                 <CircleCheck className="size-5 shrink-0 text-success" />
             ) : toast.kind === 'error' ? (
                 <CircleAlert className="size-5 shrink-0 text-danger" />
             ) : (
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft text-accent">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
                     <Bell className="size-4.5" strokeWidth={2.2} />
                 </span>
             )}

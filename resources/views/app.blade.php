@@ -29,19 +29,6 @@
             })();
         </script>
 
-        {{-- The wordmark font, known before any script runs so the splash never flashes another font first. --}}
-        <link rel="preload" href="/fonts/sora-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-        <style>
-            @font-face {
-                font-family: 'Sora Wordmark';
-                src: url('/fonts/sora-latin-wght.woff2') format('woff2');
-                font-weight: 100 800;
-                font-style: normal;
-                /* Wait for it (it is preloaded and tiny) instead of drawing a fallback and swapping. */
-                font-display: block;
-            }
-        </style>
-
         @routes(nonce: Vite::cspNonce())
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx'])
@@ -52,14 +39,15 @@
     <body>
         {{-- First open: the logo while the app loads. Hidden by CSS as soon as the app has drawn the page. --}}
         <div class="boot-splash" role="status" aria-live="polite">
-            <svg viewBox="0 0 32 32" width="56" height="56" class="loader-mark" aria-hidden="true">
-                <rect width="32" height="32" rx="9" fill="var(--accent)" />
-                <rect class="loader-tile" style="--delay: 0ms" x="7" y="7" width="10" height="10" rx="3" fill="var(--accent-fg)" />
-                <rect class="loader-tile" style="--delay: 150ms" x="19" y="7" width="6" height="10" rx="2.5" fill="var(--accent-fg)" />
-                <rect class="loader-tile" style="--delay: 300ms" x="15" y="19" width="10" height="6" rx="2.5" fill="var(--accent-fg)" />
-                <rect class="loader-tile" style="--delay: 450ms" x="7" y="19" width="6" height="6" rx="2.5" fill="var(--accent-fg)" />
-            </svg>
-            <span class="boot-splash__name">BusinessOS</span>
+            <span class="boot-splash__mark">
+                <svg viewBox="-9 -16 366 366" width="38" height="38" class="loader-mark" aria-hidden="true">
+                    <path d="M125 115V79a58 58 0 0 1 116 0v36" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M78 115h210c15 0 27 10 30 25l34 150c4 18-9 35-28 35H112c-18 0-31-16-27-34l22-119H63c-9 0-16-7-16-16v-25c0-9 7-16 16-16h15z" fill="currentColor" />
+                    <path class="loader-tile" style="--delay: 0ms" d="M31 190h117l-27 27H18c-10 0-16-11-11-19l10-16c3-5 8-8 14-8z" fill="currentColor" />
+                    <path class="loader-tile" style="--delay: 200ms" d="M17 260h75l-26 27H7c-10 0-16-11-11-19l8-13c3-5 8-8 13-8z" fill="currentColor" />
+                </svg>
+            </span>
+            <span class="boot-splash__name">Business<span>OS</span></span>
             <span class="sr-only">{{ __('Loading…') }}</span>
         </div>
         <x-inertia::app />

@@ -64,7 +64,7 @@ function DeletionStatus({ lookup }: { lookup: NonNullable<Props["lookup"]> }) {
     };
 
     return (
-        <section className="mt-8 flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6" aria-labelledby="deletion-status">
+        <section className="mt-8 flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6" aria-labelledby="deletion-status">
             <h2 id="deletion-status" className="text-headline text-fg">
                 {t("Check a deletion request")}
             </h2>
@@ -85,12 +85,12 @@ function DeletionStatus({ lookup }: { lookup: NonNullable<Props["lookup"]> }) {
 
             {lookup.code !== null &&
                 (lookup.found ? (
-                    <p className="flex items-start gap-2.5 rounded-2xl bg-success-soft p-4 text-callout text-fg">
+                    <p className="flex items-start gap-2.5 rounded-xl bg-success-soft p-4 text-callout text-fg">
                         <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
                         {t("Done. The data for this request was deleted on :date.", { date: lookup.completedOn ?? "" })}
                     </p>
                 ) : (
-                    <p className="flex items-start gap-2.5 rounded-2xl bg-surface-2 p-4 text-callout text-fg-2">
+                    <p className="flex items-start gap-2.5 rounded-xl bg-surface-2 p-4 text-callout text-fg-2">
                         <CircleHelp className="mt-0.5 size-5 shrink-0 text-fg-3" aria-hidden="true" />
                         {t("We could not find this code. Check it, or write to us.")}
                     </p>

@@ -55,7 +55,7 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
     }
 
     return (
-        <div role="radiogroup" aria-label={label} className={cn('relative flex min-h-9 rounded-[10px] bg-surface-2 p-0.5', className)}>
+        <div role="radiogroup" aria-label={label} className={cn('relative flex min-h-9 rounded-lg bg-surface-2 p-0.5', className)}>
             {pill && (
                 <motion.span
                     aria-hidden="true"

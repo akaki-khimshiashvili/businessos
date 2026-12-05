@@ -8,6 +8,7 @@ use App\Enums\LoginOutcome;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\LogoutAllRequest;
+use App\Services\Account\SetupGuide;
 use App\Services\Auth\AuthCodeService;
 use App\Services\Auth\AuthEventLogger;
 use App\Services\Auth\LoginService;
@@ -38,6 +39,7 @@ class LoginController extends Controller
         PendingLogin $pending,
         AuthCodeService $codes,
         AuthEventLogger $events,
+        SetupGuide $setupGuide,
     ): RedirectResponse {
         $identifierKey = $request->throttleKey();
         $ipKey = 'login-ip:'.$request->ip();
@@ -80,7 +82,7 @@ class LoginController extends Controller
 
         $pending->complete($user, $remember, $request);
 
-        return redirect()->intended(route('orders.index'));
+        return redirect()->intended(route($setupGuide->landingRoute($user)));
     }
 
     public function destroy(Request $request, AuthEventLogger $events): RedirectResponse

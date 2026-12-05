@@ -5,6 +5,7 @@ namespace App\Providers;
 use Anthropic\Client;
 use App\Notifications\ShopDatabaseChannel;
 use App\Rules\NotCommonPassword;
+use App\Services\Assistant\AiUsageMeter;
 use App\Services\Assistant\ChatAssistant;
 use App\Services\Assistant\ClaudeChatAssistant;
 use App\Services\Assistant\RuleBasedChatAssistant;
@@ -41,7 +42,12 @@ class AppServiceProvider extends ServiceProvider
 
         // Answers buyers in imported chats when the owner turns it on: Claude when an API key is set, else the rule-based one.
         // A stuck request must not hold the queue (every chat, notification and broadcast waits behind it): give up after 30s.
-        $this->app->singleton(Client::class, fn (): Client => new Client(apiKey: (string) config('services.anthropic.api_key'), requestOptions: ['timeout' => 30, 'maxRetries' => 2]));
+        // Every call's tokens and cost are recorded (AiUsageMeter).
+        $this->app->singleton(AiUsageMeter::class);
+        $this->app->singleton(Client::class, fn (Application $app): Client => new Client(
+            apiKey: (string) config('services.anthropic.api_key'),
+            requestOptions: ['timeout' => 30, 'maxRetries' => 2, 'middleware' => [$app->make(AiUsageMeter::class)]],
+        ));
         $this->app->bind(ChatAssistant::class, fn (Application $app): ChatAssistant => filled(config('services.anthropic.api_key'))
             ? $app->make(ClaudeChatAssistant::class)
             : $app->make(RuleBasedChatAssistant::class));

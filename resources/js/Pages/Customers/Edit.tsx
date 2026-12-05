@@ -64,7 +64,7 @@ export default function CustomerEdit({
                 className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8"
                 noValidate
             >
-                <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+                <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
                     <TextField
                         label={t("Name")}
                         autoComplete="off"
@@ -97,7 +97,7 @@ export default function CustomerEdit({
                     />
                 </section>
 
-                <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+                <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
                     <h2 className="text-headline text-fg">{t("Delivery")}</h2>
                     <TextField
                         label={t("City")}

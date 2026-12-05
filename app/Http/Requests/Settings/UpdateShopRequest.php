@@ -35,6 +35,37 @@ class UpdateShopRequest extends FormRequest
         if (is_string($fee)) {
             $this->merge(['delivery_fee' => trim($fee) === '' ? null : (Money::parse($fee) ?? $fee)]);
         }
+
+        // Zone rows arrive as typed text; rows left blank are dropped.
+        $zones = $this->input('delivery_zones');
+
+        if (is_array($zones)) {
+            $rows = [];
+
+            foreach ($zones as $zone) {
+                if (! is_array($zone)) {
+                    $rows[] = $zone;
+
+                    continue;
+                }
+
+                $name = trim((string) ($zone['name'] ?? ''));
+                $fee = $zone['fee'] ?? null;
+                $fee = is_string($fee) ? (trim($fee) === '' ? null : (Money::parse($fee) ?? $fee)) : $fee;
+
+                if ($name !== '' || $fee !== null) {
+                    $rows[] = ['name' => $name, 'fee' => $fee];
+                }
+            }
+
+            $this->merge(['delivery_zones' => $rows]);
+        }
+
+        $slots = $this->input('delivery_slots');
+
+        if (is_array($slots)) {
+            $this->merge(['delivery_slots' => array_values(array_filter(array_map(fn (mixed $slot): mixed => is_string($slot) ? trim($slot) : $slot, $slots), fn (mixed $slot): bool => $slot !== '' && $slot !== null))]);
+        }
     }
 
     /**
@@ -63,8 +94,29 @@ class UpdateShopRequest extends FormRequest
             /* Whether buyers can return or exchange items, and the shop's conditions: the AI assistant answers with these. Left out by older forms (then unchanged). */
             'accepts_returns' => ['sometimes', 'boolean'],
             'return_policy' => ['nullable', 'string', 'max:600'],
+            /* Delivery prices by city or district (fees in tetri), time windows buyers pick from, and the last time for same-day delivery. Left out by older forms (then unchanged). */
+            'delivery_zones' => ['sometimes', 'array', 'max:20'],
+            'delivery_zones.*.name' => ['required', 'string', 'max:60'],
+            'delivery_zones.*.fee' => ['required', 'integer', 'min:0', 'max:10000000'],
+            'delivery_slots' => ['sometimes', 'array', 'max:8'],
+            'delivery_slots.*' => ['string', 'max:40'],
+            'same_day_until' => ['nullable', 'date_format:H:i'],
+            /* Answers to what buyers often ask: shown on the website and used by the AI assistant. Left out by older forms (then unchanged). */
+            'faq' => ['sometimes', 'nullable', 'string', 'max:3000'],
             /* The owner's morning summary (bell and email). Left out by older forms (then unchanged). */
             'morning_summary' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'delivery_zones.*.fee.integer' => __('Enter a price like 25 or 25.50.'),
+            'delivery_zones.*.fee.required' => __('Enter a price like 25 or 25.50.'),
+            'delivery_zones.*.name.required' => __('Write the city or district.'),
         ];
     }
 
@@ -92,7 +144,7 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{payment_details: string|null, delivery_fee: int|null, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool}
+     * @return array{payment_details: string|null, delivery_fee: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: string|null, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool}
      */
     public function settings(): array
     {
@@ -125,6 +177,12 @@ class UpdateShopRequest extends FormRequest
                 'return_policy' => $blankToNull($this->validated('return_policy')),
             ] : []),
             ...($this->has('morning_summary') ? ['morning_summary' => $this->boolean('morning_summary')] : []),
+            ...($this->has('delivery_zones') || $this->has('delivery_slots') ? [
+                'delivery_zones' => array_map(fn (array $zone): array => ['name' => (string) $zone['name'], 'fee' => (int) $zone['fee']], array_values((array) $this->validated('delivery_zones', []))),
+                'delivery_slots' => array_values(array_map('strval', (array) $this->validated('delivery_slots', []))),
+                'same_day_until' => $blankToNull($this->validated('same_day_until')),
+            ] : []),
+            ...($this->has('faq') ? ['faq' => $blankToNull($this->validated('faq'))] : []),
         ];
     }
 }

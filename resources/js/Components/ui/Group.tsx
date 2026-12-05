@@ -9,7 +9,7 @@ export function Group({ title, footer, children, className }: { title?: ReactNod
         <section className={cn('flex flex-col gap-2.5', className)}>
             {/* Normal case on purpose: uppercase turns Georgian into harder-to-read Mtavruli capitals. */}
             {title && <h2 className="px-5 text-footnote font-semibold text-fg-2">{title}</h2>}
-            <div className="overflow-hidden rounded-3xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">{children}</div>
+            <div className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">{children}</div>
             {footer && <p className="px-5 text-footnote text-fg-3">{footer}</p>}
         </section>
     );
@@ -17,6 +17,7 @@ export function Group({ title, footer, children, className }: { title?: ReactNod
 
 interface RowProps {
     icon?: ReactNode;
+    /** Ignored: rows no longer show a tint. Kept so existing callers still type-check. */
     iconTint?: string;
     label: ReactNode;
     detail?: ReactNode;
@@ -28,16 +29,15 @@ interface RowProps {
     trailing?: ReactNode;
 }
 
-export function Row({ icon, iconTint = 'bg-accent', label, detail, value, href, method, onClick, danger, trailing }: RowProps) {
+export function Row({ icon, label, detail, value, href, method, onClick, danger, trailing }: RowProps) {
     const interactive = Boolean(href || onClick);
 
     const content = (
         <>
             {icon && (
-                // Plain icon; the tint is a small dot, not a filled tile.
-                <span className={cn('relative flex size-8 shrink-0 items-center justify-center [&>svg]:size-5 [&>svg]:stroke-[1.8]', danger ? 'text-danger' : 'text-fg-2')}>
+                // Plain monochrome icon: no tint, so long lists stay calm.
+                <span className={cn('flex size-8 shrink-0 items-center justify-center [&>svg]:size-5 [&>svg]:stroke-[1.8]', danger ? 'text-danger' : 'text-fg-2')}>
                     {icon}
-                    <span className={cn('absolute top-0.5 right-0.5 size-1.5 rounded-full', iconTint)} aria-hidden="true" />
                 </span>
             )}
             <span className="flex min-w-0 flex-1 flex-col">

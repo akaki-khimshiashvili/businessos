@@ -202,7 +202,7 @@ export default function CustomerShow({
                     {customer.isRisky && (
                         <div
                             role="note"
-                            className="flex items-start gap-3 rounded-2xl bg-warning-soft p-4 text-warning"
+                            className="flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-warning"
                         >
                             <TriangleAlert
                                 className="mt-0.5 size-5 shrink-0"
@@ -224,7 +224,7 @@ export default function CustomerShow({
                     )}
 
                     {customer.isLead && (
-                        <div className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-card sm:flex-row sm:items-center">
+                        <div className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card sm:flex-row sm:items-center">
                             <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                                 <LeadBadge />
                                 <p className="text-callout text-fg">
@@ -259,7 +259,7 @@ export default function CustomerShow({
 
                     {/* Bento: identity tile spans wide, numbers sit in small tiles beside it. */}
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-                        <div className="col-span-2 flex items-center gap-4 rounded-3xl bg-surface p-5 shadow-card">
+                        <div className="col-span-2 flex items-center gap-4 rounded-xl bg-surface p-5 shadow-card">
                             <Avatar name={customer.name} size="lg" />
                             <div className="min-w-0">
                                 <p className="flex min-w-0 items-center gap-2">
@@ -413,7 +413,7 @@ export default function CustomerShow({
                             <h2 className="px-4 text-footnote font-semibold text-fg-2">
                                 {t("Chats")}
                             </h2>
-                            <ul className="overflow-hidden rounded-2xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
+                            <ul className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
                                 {chats.map((chat) => (
                                     <li key={chat.id}>
                                         <Link
@@ -457,7 +457,7 @@ export default function CustomerShow({
                         <h2 className="px-4 text-footnote font-semibold text-fg-2">
                             {t("Order history")}
                         </h2>
-                        <div className="overflow-hidden rounded-2xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
+                        <div className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
                             {orders.length === 0 ? (
                                 <EmptyState
                                     icon={<ClipboardList />}
@@ -517,7 +517,7 @@ function Tile({
     return (
         <div
             className={cn(
-                "flex rounded-3xl bg-surface p-5 shadow-card",
+                "flex rounded-xl bg-surface p-5 shadow-card",
                 inline
                     ? "items-center justify-between"
                     : "flex-col justify-between gap-3",
@@ -549,7 +549,7 @@ function ContactButton({
             {...(external
                 ? { target: "_blank", rel: "noopener noreferrer" }
                 : {})}
-            className="pressable flex h-14 items-center justify-center gap-2 rounded-2xl bg-surface text-callout font-semibold text-accent shadow-card hover:bg-surface-2 [&>svg]:size-5"
+            className="pressable flex h-14 items-center justify-center gap-2 rounded-xl bg-surface text-callout font-semibold text-accent shadow-card hover:bg-surface-2 [&>svg]:size-5"
         >
             {icon}
             {label}
@@ -576,7 +576,7 @@ function BlacklistedNote({
     return (
         <div
             role="note"
-            className="flex flex-col gap-3 rounded-2xl bg-danger-soft p-4 sm:flex-row sm:items-center"
+            className="flex flex-col gap-3 rounded-xl bg-danger-soft p-4 sm:flex-row sm:items-center"
         >
             <Ban
                 className="size-5 shrink-0 text-danger max-sm:hidden"
@@ -645,7 +645,7 @@ function AddToBlacklist({ customerId }: { customerId: number }) {
 
     return (
         <form
-            className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-card max-lg:order-last"
+            className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card max-lg:order-last"
             onSubmit={(event) => {
                 event.preventDefault();
                 form.post(route("customers.blacklist", customerId), {
@@ -765,7 +765,7 @@ function Habits({ profile }: { profile: CustomerProfile }) {
                 {facts.map((fact) => (
                     <div
                         key={fact.label}
-                        className="flex min-w-0 flex-col gap-1 rounded-3xl bg-surface p-4 shadow-card"
+                        className="flex min-w-0 flex-col gap-1 rounded-xl bg-surface p-4 shadow-card"
                     >
                         <dt className="text-footnote font-medium text-fg-2">
                             {fact.label}
@@ -800,7 +800,7 @@ function Purchases({ items }: { items: CustomerProfile["items"] }) {
             <h2 className="px-4 text-footnote font-semibold text-fg-2">
                 {t("What they bought")}
             </h2>
-            <ul className="overflow-hidden rounded-2xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
+            <ul className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
                 {shown.map((item, index) => {
                     const notSold =
                         item.status === "cancelled" ||

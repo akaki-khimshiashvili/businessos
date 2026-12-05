@@ -21,7 +21,7 @@ export default function NoShop({ email }: { email: string | null }) {
                         href={route("logout")}
                         method="post"
                         as="button"
-                        className="pressable rounded-xl bg-surface-2 px-5 py-3 text-callout font-semibold text-fg"
+                        className="pressable rounded-lg bg-surface-2 px-5 py-3 text-callout font-semibold text-fg"
                     >
                         {t("Log out")}
                     </Link>

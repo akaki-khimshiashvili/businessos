@@ -78,7 +78,7 @@ export function HeroPhotoControls({
 
     if (slots.length === 0) {
         return (
-            <div className="flex flex-col items-start gap-3 rounded-2xl bg-surface-2 px-4 py-4">
+            <div className="flex flex-col items-start gap-3 rounded-xl bg-surface-2 px-4 py-4">
                 <p className="text-callout text-pretty text-fg-2">
                     {t(
                         "The top you picked is made of type alone, with no photos. Pick a photo layout to use your own photos.",
@@ -204,10 +204,10 @@ export function HeroPhotoControls({
                     return (
                         <li
                             key={`${hero}-${index}`}
-                            className="flex gap-3.5 rounded-2xl bg-surface-2 p-3"
+                            className="flex gap-3.5 rounded-xl bg-surface-2 p-3"
                         >
                             <div
-                                className="relative w-20 shrink-0 self-start overflow-hidden rounded-xl bg-surface-3"
+                                className="relative w-20 shrink-0 self-start overflow-hidden rounded-lg bg-surface-3"
                                 style={{ aspectRatio: slot.ratio }}
                             >
                                 {photo ? (
@@ -303,7 +303,7 @@ export function HeroPhotoControls({
             </ol>
 
             {error && (
-                <p className="rounded-2xl bg-danger-soft px-4 py-3 text-footnote text-danger">
+                <p className="rounded-xl bg-danger-soft px-4 py-3 text-footnote text-danger">
                     {error}
                 </p>
             )}
@@ -394,7 +394,7 @@ function ProductPicker({
     return (
         <Sheet open={open} onOpenChange={(next) => !next && onClose()} title={t("Choose a product photo")}>
             <div className="flex flex-col gap-4">
-                <label className="flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3.5 focus-within:shadow-[0_0_0_4px_var(--accent-soft)]">
+                <label className="flex h-11 items-center gap-2 rounded-lg bg-surface-2 px-3.5 focus-within:shadow-[0_0_0_4px_var(--accent-soft)]">
                     <Search className="size-4 shrink-0 text-fg-3" />
                     <input
                         value={query}
@@ -411,7 +411,7 @@ function ProductPicker({
                             onClick={() => onPick(product)}
                             className="pressable group flex min-w-0 flex-col gap-1.5 text-left"
                         >
-                            <span className="block aspect-square w-full overflow-hidden rounded-xl bg-surface-2">
+                            <span className="block aspect-square w-full overflow-hidden rounded-lg bg-surface-2">
                                 {product.imageUrl && (
                                     <img
                                         src={product.imageUrl}
@@ -555,7 +555,7 @@ function PhotoCropper({
         <div className="flex flex-col gap-4">
             <div
                 ref={frame}
-                className="relative mx-auto touch-none overflow-hidden rounded-2xl bg-surface-3 select-none"
+                className="relative mx-auto touch-none overflow-hidden rounded-xl bg-surface-3 select-none"
                 style={{ aspectRatio: ratio, width: `min(100%, calc(52dvh * ${ratio}))`, cursor: dragging ? "grabbing" : "grab" }}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
@@ -605,7 +605,7 @@ function PhotoCropper({
                 />
             </label>
 
-            {error && <p className="rounded-2xl bg-danger-soft px-4 py-3 text-footnote text-danger">{error}</p>}
+            {error && <p className="rounded-xl bg-danger-soft px-4 py-3 text-footnote text-danger">{error}</p>}
 
             <div className="flex gap-2">
                 <Button variant="ghost" onClick={onCancel} className="flex-1">

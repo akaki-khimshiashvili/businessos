@@ -191,7 +191,7 @@ export default function PostsIndex({
                                 ))}
                             </ul>
                         ) : (
-                            <p className="rounded-3xl bg-surface p-5 text-callout text-pretty text-fg-2 shadow-card">
+                            <p className="rounded-xl bg-surface p-5 text-callout text-pretty text-fg-2 shadow-card">
                                 {t(
                                     "Nothing waiting. Scheduled posts, and any that did not go out, show here.",
                                 )}
@@ -238,8 +238,8 @@ function PostRow({ post, canDelete }: { post: PostItem; canDelete: boolean }) {
     const failed = post.targets.some((target) => target.status === "failed");
 
     return (
-        <li className="enter-fade flex gap-3.5 rounded-3xl bg-surface p-3.5 shadow-card">
-            <div className="relative aspect-[4/5] w-16 shrink-0 self-start overflow-hidden rounded-xl bg-surface-2">
+        <li className="enter-fade flex gap-3.5 rounded-xl bg-surface p-3.5 shadow-card">
+            <div className="relative aspect-[4/5] w-16 shrink-0 self-start overflow-hidden rounded-lg bg-surface-2">
                 {post.photos[0] && (
                     <img
                         src={post.photos[0]}

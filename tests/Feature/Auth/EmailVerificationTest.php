@@ -14,12 +14,12 @@ function unverifiedOwner(): User
     return $owner;
 }
 
-it('verifies the email with the correct code', function () {
+it('verifies the email with the correct code and starts a new owner on the first steps', function () {
     $user = unverifiedOwner();
     $this->actingAs($user)->get('/verify-email');
 
     $this->post('/verify-email', ['code' => lastEmailedCode(AuthCodePurpose::VerifyEmail)])
-        ->assertRedirect(route('orders.index'));
+        ->assertRedirect(route('start'));
 
     expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
     $this->get('/orders')->assertOk();
@@ -30,7 +30,7 @@ it('accepts the code with spaces in it', function () {
     $this->actingAs($user)->get('/verify-email');
     $code = lastEmailedCode();
 
-    $this->post('/verify-email', ['code' => substr($code, 0, 3).' '.substr($code, 3)])->assertRedirect(route('orders.index'));
+    $this->post('/verify-email', ['code' => substr($code, 0, 3).' '.substr($code, 3)])->assertRedirect(route('start'));
 });
 
 it('rejects a wrong code', function () {
@@ -123,5 +123,5 @@ it('invalidates the previous code when a new one is sent', function () {
         $this->post('/verify-email', ['code' => $first])->assertSessionHasErrors('code');
     }
 
-    $this->post('/verify-email', ['code' => $second])->assertRedirect(route('orders.index'));
+    $this->post('/verify-email', ['code' => $second])->assertRedirect(route('start'));
 });

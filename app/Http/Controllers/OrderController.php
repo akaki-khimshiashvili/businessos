@@ -15,6 +15,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Account\SetupGuide;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\PromotionPricer;
 use App\Services\Orders\OrderListFilters;
@@ -85,9 +86,35 @@ class OrderController extends Controller
             ],
             'counts' => $counts,
             'hasAnyOrders' => $counts['all'] > 0 || Order::query()->exists(),
+            // The first-steps card for whoever sets the shop up, until every step is done or they hide it.
+            'setup' => $this->setupCard($request),
             'total' => $orders->total(),
             'list' => Inertia::scroll($orders->through(fn (Order $order): array => $this->presenter->listItem($order))),
         ]);
+    }
+
+    /**
+     * How far the shop's setup is, for the card on the orders page; null when it is done, hidden or not this person's job.
+     *
+     * @return array{done: int, total: int, next: string|null}|null
+     */
+    private function setupCard(Request $request): ?array
+    {
+        $shop = $this->currentShop->get();
+        $guide = app(SetupGuide::class);
+
+        if ($shop === null || ! ($request->user()?->can('update', $shop) ?? false) || $guide->isHidden($shop)) {
+            return null;
+        }
+
+        $steps = $guide->steps($shop);
+        $done = count(array_filter($steps, fn (array $step): bool => $step['done']));
+
+        return $done === count($steps) ? null : [
+            'done' => $done,
+            'total' => count($steps),
+            'next' => collect($steps)->firstWhere('done', false)['key'] ?? null,
+        ];
     }
 
     public function create(Request $request): Response|RedirectResponse
@@ -226,7 +253,9 @@ class OrderController extends Controller
                         'stock' => $variant->stock_qty,
                     ])->all(),
                 ])->all(),
-            'defaultDeliveryFee' => Money::toInput(isset($shop?->settings['delivery_fee']) ? (int) $shop->settings['delivery_fee'] : null),
+            'defaultDeliveryFee' => Money::toInput($shop?->defaultDeliveryFee()),
+            // Prices by city or district: the form sets the fee when the city matches one.
+            'deliveryZones' => array_map(fn (array $zone): array => ['name' => $zone['name'], 'fee' => Money::toInput($zone['fee'])], $shop?->deliveryZones() ?? []),
         ];
     }
 
@@ -241,7 +270,7 @@ class OrderController extends Controller
             'customer' => $customer !== null ? $this->customerDraft($customer) : null,
             'channel' => $customer?->source_channel->value ?? OrderChannel::Instagram->value,
             'items' => [],
-            'deliveryFee' => Money::toInput(isset($shop?->settings['delivery_fee']) ? (int) $shop->settings['delivery_fee'] : null),
+            'deliveryFee' => Money::toInput($shop?->deliveryFeeFor($customer?->city)),
             'discount' => '',
             'paymentType' => PaymentType::Cod->value,
             'paid' => false,
@@ -290,7 +319,8 @@ class OrderController extends Controller
         $draft = $this->blankDraft($customer);
         // Collected in person: no courier, no delivery fee (every courier delivery pays it), no address.
         $pickup = ($extracted['delivery'] ?? null) === 'pickup';
-        $sales = $this->salesForDraft($extracted['items'], $pickup);
+        $city = $pickup ? null : ($extracted['city'] ?? $customer->city ?? null);
+        $sales = $this->salesForDraft($extracted['items'], $pickup, $city);
         $items = [...$items, ...$sales['gifts']];
 
         return [
@@ -310,6 +340,7 @@ class OrderController extends Controller
             'city' => $pickup ? '' : ($extracted['city'] ?? $customer->city ?? ''),
             'address' => $pickup ? '' : ($extracted['address'] ?? $customer->address ?? ''),
             'discount' => $sales['discount'],
+            'deliveryFee' => Money::toInput($this->currentShop->get()?->deliveryFeeFor($city)),
             ...($sales['freeDelivery'] ? ['deliveryFee' => '0'] : []),
             'note' => $sales['note'],
             ...($pickup ? ['courier' => null, 'deliveryFee' => '0', 'note' => trim(__('The buyer collects it in person.').'
@@ -324,10 +355,10 @@ class OrderController extends Controller
      * @param  list<array{productId: int|null, quantity: int}>  $chatItems
      * @return array{discount: string, freeDelivery: bool, gifts: list<array<string, mixed>>, note: string}
      */
-    private function salesForDraft(array $chatItems, bool $pickup): array
+    private function salesForDraft(array $chatItems, bool $pickup, ?string $city = null): array
     {
         $shop = $this->currentShop->get() ?? abort(404);
-        $quote = $this->pricer->quote(array_map(fn (array $item): array => ['productId' => $item['productId'], 'quantity' => max(1, $item['quantity'])], $chatItems), $shop, delivery: $pickup ? 'pickup' : 'courier');
+        $quote = $this->pricer->quote(array_map(fn (array $item): array => ['productId' => $item['productId'], 'quantity' => max(1, $item['quantity'])], $chatItems), $shop, delivery: $pickup ? 'pickup' : 'courier', city: $city);
 
         $gifts = array_map(fn (Product $gift): array => [
             'productId' => $gift->id,

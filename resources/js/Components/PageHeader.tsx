@@ -52,7 +52,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                         {back && (
                             <Link prefetch
                                 href={back.href}
-                                className="pressable -ml-2 flex h-11 max-w-full items-center gap-0.5 rounded-xl pr-2 text-callout font-medium text-accent"
+                                className="pressable -ml-2 flex h-11 max-w-full items-center gap-0.5 rounded-lg pr-2 text-callout font-medium text-accent"
                             >
                                 <ChevronLeft className="size-6 shrink-0" strokeWidth={2.2} aria-hidden="true" />
                                 <span className="truncate">{back.label}</span>

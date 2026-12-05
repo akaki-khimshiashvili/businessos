@@ -112,8 +112,8 @@ export default function ProductCategories({
 
             <div className="max-w-3xl">
                 {categories.length === 0 ? (
-                    <section className="flex flex-col items-center gap-4 rounded-3xl bg-surface px-6 py-12 text-center shadow-card sm:px-10">
-                        <span className="flex size-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                    <section className="flex flex-col items-center gap-4 rounded-xl bg-surface px-6 py-12 text-center shadow-card sm:px-10">
+                        <span className="flex size-14 items-center justify-center rounded-xl bg-accent-soft text-accent">
                             <Tags className="size-7" />
                         </span>
                         <h2 className="text-title text-fg">
@@ -153,7 +153,7 @@ export default function ProductCategories({
                 ) : (
                     <div className="flex flex-col gap-6">
                         {uncategorized > 0 && (
-                            <section className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
+                            <section className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
                                 <div className="flex min-w-0 flex-col gap-0.5">
                                     <p className="text-callout font-semibold text-fg">
                                         {t(":count without a category", {
@@ -180,7 +180,7 @@ export default function ProductCategories({
                             </section>
                         )}
 
-                        <section className="overflow-hidden rounded-3xl bg-surface shadow-card">
+                        <section className="overflow-hidden rounded-xl bg-surface shadow-card">
                             <ul className="[&>*+*]:border-t [&>*+*]:border-separator">
                                 {categories.map((category, index) => (
                                     <li
@@ -225,7 +225,7 @@ export default function ProductCategories({
                                                     name: category.name,
                                                 })
                                             }
-                                            className="pressable flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 text-left hover:bg-surface-2/60"
+                                            className="pressable flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 text-left hover:bg-surface-2/60"
                                         >
                                             <span className="w-6 shrink-0 text-footnote text-fg-3 tabular-nums">
                                                 {index + 1}
@@ -466,7 +466,7 @@ function CategoryForm({
                         {t(":count picked", { count: picked.size })}
                     </span>
                 </div>
-                <label className="flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3.5 focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
+                <label className="flex h-11 items-center gap-2 rounded-lg bg-surface-2 px-3.5 focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
                     <Search className="size-4 shrink-0 text-fg-3" />
                     <span className="sr-only">{t("Search products")}</span>
                     <input
@@ -476,7 +476,7 @@ function CategoryForm({
                         className="h-full min-w-0 flex-1 bg-transparent text-callout text-fg outline-none placeholder:text-fg-3"
                     />
                 </label>
-                <ul className="flex max-h-[42dvh] flex-col overflow-y-auto rounded-2xl bg-surface-2/50 p-1">
+                <ul className="flex max-h-[42dvh] flex-col overflow-y-auto rounded-xl bg-surface-2/50 p-1">
                     {listed.map((product) => {
                         const isPicked = picked.has(product.id);
                         const elsewhere =
@@ -489,7 +489,7 @@ function CategoryForm({
                                     type="button"
                                     onClick={() => toggle(product.id)}
                                     aria-pressed={isPicked}
-                                    className="pressable flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-surface-2"
+                                    className="pressable flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-surface-2"
                                 >
                                     <ProductThumb
                                         url={product.imageUrl}

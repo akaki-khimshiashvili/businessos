@@ -50,7 +50,7 @@ export function SearchField({ value, onSearch, placeholder, className, inputMode
         <div
             role="search"
             className={cn(
-                'flex h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 transition-[box-shadow,background-color] duration-150',
+                'flex h-11 items-center gap-2 rounded-lg bg-surface-2 px-3 transition-[box-shadow,background-color] duration-150',
                 'focus-within:bg-surface focus-within:shadow-[0_0_0_4px_var(--accent-soft),0_0_0_1px_var(--accent)]',
                 className,
             )}

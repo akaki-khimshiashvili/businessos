@@ -58,7 +58,7 @@ export default function AdminErrorShow({ error }: Props) {
                         {error.resolved ? "Reopen" : "Mark resolved"}
                     </Button>
                     {error.requestId && (
-                        <Link href={route("admin.logs", { request: error.requestId, level: "debug" })} className="flex h-9 items-center rounded-[10px] px-3.5 text-footnote font-semibold text-accent hover:bg-accent-soft">
+                        <Link href={route("admin.logs", { request: error.requestId, level: "debug" })} className="flex h-9 items-center rounded-lg px-3.5 text-footnote font-semibold text-accent hover:bg-accent-soft">
                             Logs from this request →
                         </Link>
                     )}
@@ -91,7 +91,7 @@ export default function AdminErrorShow({ error }: Props) {
 
             {error.trace && (
                 <Panel title="Stack trace">
-                    <pre className="scroll-area max-h-[60vh] overflow-auto rounded-2xl bg-surface-2 p-4 font-mono text-caption leading-relaxed text-fg-2">{error.trace}</pre>
+                    <pre className="scroll-area max-h-[60vh] overflow-auto rounded-xl bg-surface-2 p-4 font-mono text-caption leading-relaxed text-fg-2">{error.trace}</pre>
                 </Panel>
             )}
         </div>

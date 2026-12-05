@@ -81,9 +81,9 @@ export default function WebsiteAddress({ current, isPublic, suggestion, shopName
                 back={isNew ? { href: route("more"), label: t("More") } : { href: route("website.index"), label: t("Website") }}
             />
 
-            <form onSubmit={submit} className="flex flex-col gap-6 rounded-3xl bg-surface p-5 shadow-card sm:p-8" noValidate>
+            <form onSubmit={submit} className="flex flex-col gap-6 rounded-xl bg-surface p-5 shadow-card sm:p-8" noValidate>
                 <div className="flex flex-col gap-2">
-                    <span className="flex size-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                    <span className="flex size-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
                         <Globe className="size-6" />
                     </span>
                     <h2 className="mt-2 text-title text-fg">{t("Choose your website's address")}</h2>
@@ -96,7 +96,7 @@ export default function WebsiteAddress({ current, isPublic, suggestion, shopName
                     </label>
                     <div
                         className={cn(
-                            "flex h-14 items-center overflow-hidden rounded-xl border bg-surface-2 transition-[border-color,background-color,box-shadow] duration-150 ease-out",
+                            "flex h-14 items-center overflow-hidden rounded-lg border bg-surface-2 transition-[border-color,background-color,box-shadow] duration-150 ease-out",
                             "focus-within:border-accent focus-within:bg-surface focus-within:shadow-[0_0_0_4px_var(--accent-soft)]",
                             form.errors.subdomain || availability === "taken" ? "border-danger" : "border-transparent",
                         )}
@@ -160,7 +160,7 @@ export default function WebsiteAddress({ current, isPublic, suggestion, shopName
                 </div>
 
                 {/* The whole link, as buyers will see it. */}
-                <div className="rounded-2xl bg-surface-2 px-4 py-4">
+                <div className="rounded-xl bg-surface-2 px-4 py-4">
                     <p className="text-[0.8rem] font-medium break-all text-fg-3">
                         {prefix}
                         <span className="font-semibold text-fg">{name || "…"}</span>
@@ -183,7 +183,7 @@ export default function WebsiteAddress({ current, isPublic, suggestion, shopName
                 />
 
                 {!isNew && isPublic && !unchanged && (
-                    <p className="flex gap-2 rounded-2xl bg-warning-soft px-4 py-3 text-footnote text-pretty text-warning">
+                    <p className="flex gap-2 rounded-xl bg-warning-soft px-4 py-3 text-footnote text-pretty text-warning">
                         <CircleAlert className="mt-0.5 size-4 shrink-0" />
                         {t("Changing it breaks the old link: links already shared in chats and posts stop working.")}
                     </p>

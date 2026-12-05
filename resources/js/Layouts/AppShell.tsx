@@ -165,9 +165,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
              * so nothing reflows while the rail grows; labels fade in just behind the edge.
              */}
             <aside className="sticky top-0 z-30 hidden h-dvh w-23 shrink-0 lg:block">
-                <div className="glass scroll-area group/rail absolute inset-y-5 left-5 flex w-18 flex-col overflow-x-hidden overflow-y-auto rounded-[28px] p-3 transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:w-71 hover:delay-75 has-focus-visible:w-71 motion-reduce:transition-none">
+                <div className="glass scroll-area group/rail absolute inset-y-5 left-5 flex w-18 flex-col overflow-x-hidden overflow-y-auto rounded-xl p-3 transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:w-71 hover:delay-75 has-focus-visible:w-71 motion-reduce:transition-none">
                     <div className="flex w-full flex-1 flex-col gap-4">
-                        <div className="glass-well flex items-center gap-3 overflow-hidden rounded-[20px] p-1.5">
+                        <div className="glass-well flex items-center gap-3 overflow-hidden rounded-xl p-1.5">
                             <LogoMark className="size-9 shrink-0" />
                             <div className={cn("w-47 shrink-0", reveal)}>
                                 <p className="truncate text-callout font-semibold text-fg">
@@ -188,7 +188,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                     href={item.href}
                                     prefetch="hover"
                                     aria-label={t("New order")}
-                                    className="pressable sheen flex h-12 shrink-0 items-center gap-2 overflow-hidden rounded-2xl bg-accent pl-3.5 text-callout font-semibold text-accent-fg hover:bg-accent-hover"
+                                    className="pressable sheen flex h-12 shrink-0 items-center gap-2 overflow-hidden rounded-xl bg-accent pl-3.5 text-callout font-semibold text-accent-fg hover:bg-accent-hover"
                                 >
                                     <item.icon
                                         className="size-5 shrink-0"
@@ -219,7 +219,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                             item.active ? "page" : undefined
                                         }
                                         className={cn(
-                                            "group flex h-11 items-center gap-3 overflow-hidden rounded-2xl px-2.5 text-callout transition-[background-color,color,box-shadow] duration-150",
+                                            "group flex h-11 items-center gap-3 overflow-hidden rounded-xl px-2.5 text-callout transition-[background-color,color,box-shadow] duration-150",
                                             item.active
                                                 ? "bg-surface/85 font-semibold text-fg shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0_0_1px_var(--glass-well-edge)] dark:bg-white/7"
                                                 : "font-medium text-fg-2 hover:bg-fg/4.5 hover:text-fg",
@@ -290,7 +290,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             {/* Phone dock: a floating translucent pill inset from the screen edges; content scrolls underneath. */}
             <nav
                 aria-label={t("Main")}
-                className="material fixed inset-x-1.5 bottom-[max(0.75rem,var(--safe-bottom))] z-40 mx-auto max-w-lg rounded-[26px] px-0.5 min-[380px]:inset-x-3 min-[380px]:px-1 shadow-[inset_0_1px_0_var(--material-edge),0_0_0_1px_var(--line),0_18px_40px_-12px_rgb(0_0_0/0.35)] lg:hidden"
+                className="material fixed inset-x-1.5 bottom-[max(0.75rem,var(--safe-bottom))] z-40 mx-auto max-w-lg rounded-xl px-0.5 min-[380px]:inset-x-3 min-[380px]:px-1 shadow-[inset_0_1px_0_var(--material-edge),0_0_0_1px_var(--line),0_18px_40px_-12px_rgb(0_0_0/0.35)] lg:hidden"
             >
                 <ul className="flex h-(--tabbar-height) items-stretch">
                     {items
@@ -330,7 +330,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                         }
                                         className={cn(
                                             // The whole tab (icon and label) sits on a soft pill when active; no animation, tab switches must feel instant.
-                                            "my-1.5 flex min-w-0 flex-1 flex-col min-[360px]:mx-0.5 items-center justify-center gap-0.5 rounded-[20px] text-[clamp(9.5px,2.7vw,11px)] font-medium tracking-[-0.02em] min-[400px]:tracking-[0.01em]",
+                                            "my-1.5 flex min-w-0 flex-1 flex-col min-[360px]:mx-0.5 items-center justify-center gap-0.5 rounded-xl text-[clamp(9.5px,2.7vw,11px)] font-medium tracking-[-0.02em] min-[400px]:tracking-[0.01em]",
                                             (item.activeOnPhone ?? item.active)
                                                 ? "bg-accent-soft font-semibold text-accent"
                                                 : "text-fg-3",

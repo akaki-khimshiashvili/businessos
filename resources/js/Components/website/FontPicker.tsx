@@ -114,7 +114,7 @@ export function FontPicker({ fonts, value, onChange, label, sample, disabled = f
                 aria-expanded={open}
                 aria-controls={`${id}-list`}
                 aria-label={`${label}: ${current.name}`}
-                className="pressable flex w-full items-center gap-3 rounded-2xl bg-surface-2 px-4 py-3 text-left shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3 disabled:opacity-50"
+                className="pressable flex w-full items-center gap-3 rounded-xl bg-surface-2 px-4 py-3 text-left shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3 disabled:opacity-50"
             >
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-center gap-2 text-footnote font-semibold text-fg-2">
@@ -130,7 +130,7 @@ export function FontPicker({ fonts, value, onChange, label, sample, disabled = f
 
             <div
                 className={cn(
-                    "absolute inset-x-0 top-full z-40 mt-2 origin-top overflow-hidden rounded-2xl bg-surface shadow-raised ring-1 ring-separator transition-[opacity,transform] duration-150 ease-out",
+                    "absolute inset-x-0 top-full z-40 mt-2 origin-top overflow-hidden rounded-xl bg-surface shadow-raised ring-1 ring-separator transition-[opacity,transform] duration-150 ease-out",
                     open ? "scale-100 opacity-100" : "pointer-events-none scale-[0.98] opacity-0",
                 )}
                 inert={!open}

@@ -62,7 +62,7 @@ export function MenuSelect<T extends string>({ label, value, onChange, groups, d
                     disabled={disabled}
                     aria-labelledby={labelId}
                     className={cn(
-                        'group flex h-12 w-full items-center gap-3 rounded-xl border border-transparent bg-surface-2 pr-3 pl-2.5 text-left text-body text-fg outline-none',
+                        'group flex h-12 w-full items-center gap-3 rounded-lg border border-transparent bg-surface-2 pr-3 pl-2.5 text-left text-body text-fg outline-none',
                         'transition-[border-color,background-color,box-shadow] duration-150 ease-out hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-60',
                         'focus-visible:border-accent focus-visible:bg-surface focus-visible:shadow-[0_0_0_4px_var(--accent-soft)]',
                         'data-[state=open]:border-accent data-[state=open]:bg-surface data-[state=open]:shadow-[0_0_0_4px_var(--accent-soft)]',
@@ -79,7 +79,7 @@ export function MenuSelect<T extends string>({ label, value, onChange, groups, d
                         sideOffset={6}
                         collisionPadding={12}
                         className={cn(
-                            'z-50 w-(--radix-dropdown-menu-trigger-width) max-h-(--radix-dropdown-menu-content-available-height) min-w-56 scroll-area overflow-y-auto rounded-2xl bg-surface p-1.5 outline-none',
+                            'z-50 w-(--radix-dropdown-menu-trigger-width) max-h-(--radix-dropdown-menu-content-available-height) min-w-56 scroll-area overflow-y-auto rounded-xl bg-surface p-1.5 outline-none',
                             'shadow-[0_0_0_1px_var(--line),0_12px_32px_-8px_rgb(0_0_0/0.28),0_4px_10px_-4px_rgb(0_0_0/0.12)]',
                             'origin-(--radix-dropdown-menu-content-transform-origin) transition-[opacity,transform] duration-150 ease-out',
                             'starting:scale-[0.97] starting:opacity-0 motion-reduce:starting:scale-100',
@@ -95,7 +95,7 @@ export function MenuSelect<T extends string>({ label, value, onChange, groups, d
                                             key={option.value}
                                             value={option.value}
                                             className={cn(
-                                                'flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-callout text-fg outline-none select-none',
+                                                'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-callout text-fg outline-none select-none',
                                                 'transition-colors duration-100 data-highlighted:bg-fg/6 data-[state=checked]:font-semibold',
                                             )}
                                         >

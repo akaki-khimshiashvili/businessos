@@ -69,7 +69,7 @@ export function AlertSettings({ onBack }: { onBack: () => void }) {
                 {t('Notifications')}
             </button>
 
-            <section className="flex flex-col gap-1 rounded-2xl bg-surface-2 px-4 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+            <section className="flex flex-col gap-1 rounded-xl bg-surface-2 px-4 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
                 <Toggle
                     checked={prefs.sound}
                     onChange={(sound) => setAlertPrefs({ sound })}
@@ -112,7 +112,7 @@ export function AlertSettings({ onBack }: { onBack: () => void }) {
                 </div>
             </section>
 
-            <section className="flex flex-col gap-1 rounded-2xl bg-surface-2 px-4 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+            <section className="flex flex-col gap-1 rounded-xl bg-surface-2 px-4 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
                 {permission === 'unsupported' ? (
                     <p className="py-3 text-footnote text-fg-2">{t('This browser cannot show desktop notifications.')}</p>
                 ) : (
@@ -137,7 +137,7 @@ export function AlertSettings({ onBack }: { onBack: () => void }) {
                 )}
             </section>
 
-            <section className="flex flex-col gap-3 rounded-2xl bg-surface-2 p-4 shadow-[inset_0_0_0_1px_var(--line)]">
+            <section className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4 shadow-[inset_0_0_0_1px_var(--line)]">
                 <div className="flex items-start gap-3">
                     <BellRing className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden="true" />
                     <div className="flex flex-col gap-0.5">

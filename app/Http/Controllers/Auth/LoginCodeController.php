@@ -7,6 +7,7 @@ use App\Enums\AuthEventType;
 use App\Enums\CodeVerification;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\VerifyCodeRequest;
+use App\Services\Account\SetupGuide;
 use App\Services\Auth\AuthCodeService;
 use App\Services\Auth\AuthEventLogger;
 use App\Services\Auth\PendingLogin;
@@ -45,6 +46,7 @@ class LoginCodeController extends Controller
         AuthCodeService $codes,
         TrustedDeviceService $devices,
         AuthEventLogger $events,
+        SetupGuide $setupGuide,
     ): RedirectResponse {
         $current = $pending->current($request);
 
@@ -72,7 +74,7 @@ class LoginCodeController extends Controller
 
         $pending->complete($user, $current['remember'], $request);
 
-        return redirect()->intended(route('orders.index'));
+        return redirect()->intended(route($setupGuide->landingRoute($user)));
     }
 
     public function resend(Request $request, PendingLogin $pending, AuthCodeService $codes, AuthEventLogger $events): RedirectResponse

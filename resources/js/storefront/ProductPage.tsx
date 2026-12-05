@@ -3,7 +3,7 @@ import { trackView } from './track';
 import { useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { sortSizes } from './colors';
 import { LangContext, money, usePaymentName, useT } from './i18n';
-import { copy, openChat, orderMessage, productLink } from './order';
+import { copy, deliveryText, openChat, orderMessage, productLink } from './order';
 import { Link, type Router } from './router';
 import { addToBag, notify, recent, rememberViewed, useStore } from './store';
 import type { Catalog, Channel, Product } from './types';
@@ -56,6 +56,10 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
     const [added, setAdded] = useState(false);
     const addButton = useRef<HTMLDivElement>(null);
     const photo = useRef<HTMLButtonElement>(null);
+    // Which photo is big: 0 is the main one, then the gallery's in order.
+    const [shownPhoto, setShownPhoto] = useState(0);
+    const photos = useMemo(() => (product.image ? [{ image: product.image, srcset: product.srcset }, ...(product.gallery ?? [])] : []), [product]);
+    const shown = shownPhoto > 0 && photos[shownPhoto] ? { ...product, image: photos[shownPhoto].image, srcset: photos[shownPhoto].srcset } : product;
     const sizePicker = useRef<HTMLFieldSetElement>(null);
     const colorPicker = useRef<HTMLFieldSetElement>(null);
     const showBar = useStickyBar(addButton);
@@ -149,7 +153,7 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                         className={`photo group relative block w-full overflow-hidden bg-tint ${product.image ? 'cursor-zoom-in' : 'cursor-default'} ${product.available ? '' : 'sold-out'}`}
                         aria-label={product.image ? t('Open photo') : undefined}
                     >
-                        <ProductPhoto product={product} eager sizes="(min-width: 1280px) 600px, (min-width: 768px) 48vw, 100vw" />
+                        <ProductPhoto key={shown.image} product={shown} eager sizes="(min-width: 1280px) 600px, (min-width: 768px) 48vw, 100vw" />
                         <span className="pointer-events-none absolute top-3 left-3 right-3">
                             <Badges product={product} />
                         </span>
@@ -159,6 +163,22 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                             </span>
                         )}
                     </button>
+                    {photos.length > 1 && (
+                        <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="group" aria-label={t('Photos')}>
+                            {photos.map((item, index) => (
+                                <button
+                                    key={item.image}
+                                    type="button"
+                                    onClick={() => setShownPhoto(index)}
+                                    aria-label={t('Photo :number', { number: String(index + 1) })}
+                                    aria-pressed={shownPhoto === index}
+                                    className={`press focus-ring relative size-16 shrink-0 overflow-hidden bg-tint transition-opacity duration-150 sm:size-20 ${shownPhoto === index ? 'opacity-100 outline-2 outline-offset-2 outline-ink' : 'opacity-60 hover:opacity-100'}`}
+                                >
+                                    <img src={item.image} srcSet={item.srcset ?? undefined} sizes="80px" alt="" loading="lazy" decoding="async" draggable={false} className="size-full object-cover" />
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
 
                 <div className="flex min-w-0 flex-col gap-7">
@@ -285,8 +305,15 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                         </div>
                     </div>
 
+                    {product.description && (
+                        <section className="flex flex-col gap-2">
+                            <h2 className="text-sm font-semibold">{t('About this item')}</h2>
+                            <p className="text-[0.95rem] leading-relaxed text-pretty whitespace-pre-line text-muted wrap-any">{product.description}</p>
+                        </section>
+                    )}
+
                     <dl className="flex flex-col divide-y divide-line border-y border-line text-[0.95rem]">
-                        <Fact label={t('Delivery')}>{catalog.shop.deliveryFee !== null ? t('Delivery :amount', { amount: money(catalog.shop.deliveryFee) }) : t('Delivery across Georgia')}</Fact>
+                        <Fact label={t('Delivery')}>{deliveryText(catalog.shop, t)}</Fact>
                         {catalog.shop.paymentMethods.length > 0 && <Fact label={t('Payment')}>{catalog.shop.paymentMethods.map(payment).join(', ')}</Fact>}
                         <Fact label={t('Returns')}>{catalog.shop.acceptsReturns ? (catalog.shop.returnPolicy ?? t('Returns accepted')) : t('No returns')}</Fact>
                     </dl>
@@ -323,7 +350,7 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                 </div>
             )}
 
-            {product.image && <Lightbox product={product} open={router.overlay === 'photo'} onClose={nav.close} origin={photo} />}
+            {product.image && <Lightbox key={shown.image} product={shown} open={router.overlay === 'photo'} onClose={nav.close} origin={photo} />}
         </article>
     );
 }

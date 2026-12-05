@@ -60,7 +60,7 @@ export function FilterMenu<T extends string>({ label, value, options, onChange, 
                     sideOffset={6}
                     collisionPadding={12}
                     className={cn(
-                        'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-(--radix-dropdown-menu-trigger-width) w-max max-w-[calc(100vw-24px)] scroll-area overflow-y-auto overscroll-contain rounded-2xl bg-surface p-1.5 outline-none',
+                        'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-(--radix-dropdown-menu-trigger-width) w-max max-w-[calc(100vw-24px)] scroll-area overflow-y-auto overscroll-contain rounded-xl bg-surface p-1.5 outline-none',
                         'shadow-[0_0_0_1px_var(--line),0_12px_32px_-8px_rgb(0_0_0/0.28),0_4px_10px_-4px_rgb(0_0_0/0.12)]',
                         'origin-(--radix-dropdown-menu-content-transform-origin) transition-[opacity,transform] duration-150 ease-out',
                         'starting:scale-[0.97] starting:opacity-0 motion-reduce:starting:scale-100',
@@ -83,7 +83,7 @@ function Item({ value, label, mark, trailing }: { value: string; label: string; 
     return (
         <DropdownMenu.RadioItem
             value={value}
-            className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-callout text-fg outline-none select-none transition-colors duration-100 data-highlighted:bg-fg/6 data-[state=checked]:font-semibold"
+            className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-callout text-fg outline-none select-none transition-colors duration-100 data-highlighted:bg-fg/6 data-[state=checked]:font-semibold"
         >
             {mark}
             <span className="min-w-0 flex-1">{label}</span>

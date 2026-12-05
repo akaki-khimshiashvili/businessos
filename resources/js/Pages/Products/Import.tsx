@@ -136,12 +136,12 @@ export default function ProductImport({ recent }: { recent: RecentImport[] }) {
                     onDragLeave={() => setDragging(false)}
                     onDrop={onDrop}
                     className={cn(
-                        "flex flex-col items-center rounded-3xl border-2 border-dashed px-6 py-10 text-center transition-colors duration-150",
+                        "flex flex-col items-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors duration-150",
                         dragging ? "border-accent bg-accent-soft" : "border-separator bg-surface",
                         form.errors.file && "border-danger",
                     )}
                 >
-                    <div className="mb-4 flex size-16 items-center justify-center rounded-[20px] bg-accent-soft text-accent">
+                    <div className="mb-4 flex size-16 items-center justify-center rounded-xl bg-accent-soft text-accent">
                         <FileSpreadsheet className="size-7" />
                     </div>
                     <h2 className="text-headline text-fg">{t("Drop your file here")}</h2>
@@ -178,7 +178,7 @@ export default function ProductImport({ recent }: { recent: RecentImport[] }) {
                 </div>
 
                 {/* How the file should look, in the shop's own goods. */}
-                <section className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+                <section className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card sm:p-6">
                     <div>
                         <h2 className="text-headline text-fg">{t("How the file should look")}</h2>
                         <p className="mt-0.5 text-footnote text-fg-2">
@@ -274,7 +274,7 @@ export default function ProductImport({ recent }: { recent: RecentImport[] }) {
 
 function Step({ number, title, text }: { number: number; title: string; text: string }) {
     return (
-        <li className="flex gap-3 rounded-2xl bg-surface p-4 shadow-card">
+        <li className="flex gap-3 rounded-xl bg-surface p-4 shadow-card">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-footnote font-bold text-accent-fg tabular-nums">{number}</span>
             <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-callout font-semibold text-fg">{title}</span>
@@ -286,8 +286,8 @@ function Step({ number, title, text }: { number: number; title: string; text: st
 
 function Rule({ icon: Icon, tone, title, text }: { icon: LucideIcon; tone: GlossTone; title: string; text: string }) {
     return (
-        <div className="flex gap-3 rounded-2xl bg-surface p-4 shadow-card" style={{ "--tone": GLOSS[tone] } as CSSProperties}>
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
+        <div className="flex gap-3 rounded-xl bg-surface p-4 shadow-card" style={{ "--tone": GLOSS[tone] } as CSSProperties}>
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
                 <Icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
             </span>
             <span className="flex min-w-0 flex-col gap-0.5">

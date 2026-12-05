@@ -162,7 +162,7 @@ export function PostStatsSheet({
                 {error !== null ? (
                     <div
                         role="alert"
-                        className="flex flex-col items-center gap-3 rounded-2xl bg-surface-2 px-5 py-6 text-center"
+                        className="flex flex-col items-center gap-3 rounded-xl bg-surface-2 px-5 py-6 text-center"
                     >
                         <p className="flex gap-2 text-callout text-pretty text-fg-2">
                             <CircleAlert
@@ -207,7 +207,7 @@ export function PostStatsSheet({
                         </div>
 
                         {rate !== null && (
-                            <div className="enter-fade flex flex-col items-center gap-1 rounded-2xl bg-accent-soft px-5 py-4 text-center">
+                            <div className="enter-fade flex flex-col items-center gap-1 rounded-xl bg-accent-soft px-5 py-4 text-center">
                                 <span className="text-title font-semibold text-accent tabular-nums">
                                     {rate.toLocaleString(
                                         locale === "ka" ? "ka-GE" : locale,
@@ -247,7 +247,7 @@ export function PostStatsSheet({
                                 {tiles.map(({ key, label, icon }) => (
                                     <div
                                         key={key}
-                                        className="flex flex-col-reverse items-center justify-end gap-1 rounded-2xl bg-surface-2 px-2 py-3.5 text-center"
+                                        className="flex flex-col-reverse items-center justify-end gap-1 rounded-xl bg-surface-2 px-2 py-3.5 text-center"
                                     >
                                         <dt className="flex flex-col items-center gap-1 text-caption text-balance text-fg-3 [&_svg]:size-3.5 [&_svg]:shrink-0">
                                             {icon}
@@ -284,7 +284,7 @@ export function PostStatsSheet({
                             {data?.product && (
                                 <Link
                                     href={data.product.url}
-                                    className="pressable flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3 text-callout text-fg transition-colors duration-150 hover:bg-surface-3"
+                                    className="pressable flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-4 py-3 text-callout text-fg transition-colors duration-150 hover:bg-surface-3"
                                 >
                                     <span className="min-w-0">
                                         <span className="block text-caption text-fg-3">
@@ -302,7 +302,7 @@ export function PostStatsSheet({
                                     href={post.permalink}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="pressable flex h-11 items-center justify-center gap-2 rounded-2xl bg-surface-2 text-footnote font-semibold text-fg transition-colors duration-150 hover:bg-surface-3"
+                                    className="pressable flex h-11 items-center justify-center gap-2 rounded-xl bg-surface-2 text-footnote font-semibold text-fg transition-colors duration-150 hover:bg-surface-3"
                                 >
                                     <ExternalLink
                                         className="size-4"
@@ -336,12 +336,12 @@ function PostPreview({ post }: { post: FeedPost }) {
     const caption = post.caption?.trim() ?? "";
 
     return (
-        <div className="flex items-center gap-3.5 rounded-2xl bg-surface-2 p-2.5">
+        <div className="flex items-center gap-3.5 rounded-xl bg-surface-2 p-2.5">
             {post.imageUrl && (
                 <img
                     src={post.imageUrl}
                     alt=""
-                    className="size-14 shrink-0 rounded-xl bg-surface-3 object-cover"
+                    className="size-14 shrink-0 rounded-lg bg-surface-3 object-cover"
                 />
             )}
             {caption !== "" && (
@@ -365,7 +365,7 @@ function Headline({
     const t = useT();
 
     return (
-        <div className="flex flex-col items-center gap-1 rounded-2xl bg-surface-2 px-3 py-4 text-center">
+        <div className="flex flex-col items-center gap-1 rounded-xl bg-surface-2 px-3 py-4 text-center">
             <span className="flex min-h-9 items-center text-title font-semibold text-fg tabular-nums">
                 {value ?? (
                     <span className="text-callout font-normal text-fg-3">
@@ -427,15 +427,15 @@ function StatsSkeleton() {
     return (
         <div className="flex flex-col gap-2.5" aria-busy="true">
             <div className="grid grid-cols-2 gap-2.5">
-                <div className="h-20 animate-pulse rounded-2xl bg-surface-2" />
-                <div className="h-20 animate-pulse rounded-2xl bg-surface-2" />
+                <div className="h-20 animate-pulse rounded-xl bg-surface-2" />
+                <div className="h-20 animate-pulse rounded-xl bg-surface-2" />
             </div>
-            <div className="h-12 animate-pulse rounded-2xl bg-surface-2" />
+            <div className="h-12 animate-pulse rounded-xl bg-surface-2" />
             <div className="grid grid-cols-3 gap-2.5">
                 {[0, 1, 2, 3, 4, 5].map((index) => (
                     <div
                         key={index}
-                        className="h-16 animate-pulse rounded-2xl bg-surface-2"
+                        className="h-16 animate-pulse rounded-xl bg-surface-2"
                     />
                 ))}
             </div>

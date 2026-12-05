@@ -264,7 +264,7 @@ function Manage({
                         )}
                         {shelves.uncategorized > 0 &&
                             shelves.categories.length > 0 && (
-                                <p className="flex gap-2 rounded-2xl bg-warning-soft px-4 py-3 text-footnote text-pretty text-warning">
+                                <p className="flex gap-2 rounded-xl bg-warning-soft px-4 py-3 text-footnote text-pretty text-warning">
                                     <CircleAlert className="mt-0.5 size-4 shrink-0" />
                                     <span>
                                         {t(":count without a category", {
@@ -316,7 +316,7 @@ function Manage({
                             ]}
                         />
                     </div>
-                    <div className="overflow-hidden rounded-3xl bg-surface-2 p-4 shadow-card sm:p-6">
+                    <div className="overflow-hidden rounded-xl bg-surface-2 p-4 shadow-card sm:p-6">
                         <SitePreview
                             patch={null}
                             device={device}
@@ -394,7 +394,7 @@ function StatusCard({
     };
 
     return (
-        <section className="flex flex-col gap-5 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+        <section className="flex flex-col gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-center justify-between gap-3">
                 <span
                     className={cn(
@@ -437,7 +437,7 @@ function StatusCard({
             </div>
 
             {website.status === "failed" && website.error && (
-                <p className="flex gap-2 rounded-2xl bg-danger-soft px-4 py-3 text-footnote text-pretty text-danger">
+                <p className="flex gap-2 rounded-xl bg-danger-soft px-4 py-3 text-footnote text-pretty text-danger">
                     <CircleAlert className="mt-0.5 size-4 shrink-0" />
                     {website.error}
                 </p>
@@ -464,7 +464,7 @@ function StatusCard({
                             href={address}
                             target="_blank"
                             rel="noopener"
-                            className="pressable inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-surface-2 px-3.5 text-footnote font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3"
+                            className="pressable inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface-2 px-3.5 text-footnote font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3"
                         >
                             <ExternalLink className="size-4" />
                             {t("Open")}
@@ -529,7 +529,7 @@ function Card({
     children: ReactNode;
 }) {
     return (
-        <section className="flex flex-col gap-4 rounded-3xl bg-surface p-5 shadow-card sm:p-6">
+        <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-baseline justify-between gap-3">
                 <h2 className="text-headline text-fg">{title}</h2>
                 {aside}

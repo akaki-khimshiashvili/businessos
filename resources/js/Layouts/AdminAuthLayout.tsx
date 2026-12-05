@@ -14,7 +14,7 @@ export default function AdminAuthLayout({ children }: { children: ReactNode }) {
                     <span className="text-callout font-semibold text-fg">BusinessOS</span>
                     <span className="rounded-md bg-fg px-1.5 py-0.5 text-[11px] leading-4 font-bold tracking-wide text-canvas uppercase">Console</span>
                 </div>
-                <div className="rounded-2xl border border-separator bg-surface p-6">{children}</div>
+                <div className="rounded-xl border border-separator bg-surface p-6">{children}</div>
                 <p className="text-caption text-fg-3">For BusinessOS operators only. Sign-ins are recorded.</p>
             </div>
         </div>

@@ -289,7 +289,7 @@ export default function CustomersIndex({
                     }
                 >
                     {/* One list in one card. Wide screens line the details up in columns, like a table. */}
-                    <div className="overflow-hidden rounded-3xl bg-surface shadow-card">
+                    <div className="overflow-hidden rounded-xl bg-surface shadow-card">
                         <div
                             aria-hidden="true"
                             className="hidden grid-cols-[minmax(0,1.6fr)_10rem_minmax(0,1fr)_minmax(0,1fr)_1.25rem] gap-4 table-head px-5 py-3 md:grid"

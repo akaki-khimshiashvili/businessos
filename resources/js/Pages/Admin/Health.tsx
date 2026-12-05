@@ -75,7 +75,7 @@ export default function AdminHealth({ overall, checks, traffic, showResolved, er
                     <li
                         key={check.key}
                         className={cn(
-                            "flex flex-col gap-1.5 rounded-xl border border-separator bg-surface p-4",
+                            "flex flex-col gap-1.5 rounded-lg border border-separator bg-surface p-4",
                             check.status === "fail" && "border-danger",
                         )}
                     >
@@ -89,7 +89,7 @@ export default function AdminHealth({ overall, checks, traffic, showResolved, er
                 ))}
             </ul>
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <div className="stat-strip grid-cols-2 lg:grid-cols-4">
                 <StatTile label="Requests, 24 h" value={totals.requests.toLocaleString("en")} detail={`${totals.clientErrors} not found / refused`} />
                 <StatTile label="Average response" value={`${totals.avgMs} ms`} tone={totals.avgMs > 800 ? "warning" : undefined} detail={`Slowest ${totals.maxMs.toLocaleString("en")} ms`} />
                 <StatTile label="Server errors" value={totals.errors} tone={totals.errors > 0 ? "danger" : undefined} detail={`${totals.errorRate}% of requests`} />
