@@ -27,6 +27,7 @@ use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\InsightsController;
 use App\Http\Controllers\LegalController;
+use App\Http\Controllers\MarketingAdvisorController;
 use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
@@ -252,6 +253,7 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/marketing/ads/sync', [AdAccountController::class, 'sync'])->middleware('throttle:10,1')->name('marketing.ads.sync');
             Route::delete('/marketing/ads', [AdAccountController::class, 'destroy'])->name('marketing.ads.destroy');
             Route::post('/marketing/advice', [AdAccountController::class, 'advice'])->middleware('throttle:10,1')->name('marketing.advice');
+            Route::put('/marketing/advisor', [MarketingAdvisorController::class, 'update'])->name('marketing.advisor.update');
 
             // Analytics moved into its section (products, customers, marketing): old links and bookmarks still work.
             Route::get('/insights', fn () => redirect()->route('products.analytics'));

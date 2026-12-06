@@ -286,7 +286,7 @@ const WIDGET_BUTTON = "h-auto! min-h-9 w-full py-2 text-center leading-tight whi
 
 function BrandTile({ brand }: { brand: Brand }) {
     return (
-        <span className={cn("sheen flex size-11 shrink-0 items-center justify-center rounded-xl text-white", TILES[brand])} aria-hidden="true">
+        <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl text-white", TILES[brand])} aria-hidden="true">
             <BrandIcon brand={brand} mono className="size-6" aria-hidden="true" />
         </span>
     );

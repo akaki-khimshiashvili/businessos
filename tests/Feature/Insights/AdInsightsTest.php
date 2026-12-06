@@ -192,7 +192,7 @@ it('counts the orders that came from an ad’s chats, and points out the ad spen
             ->has('ads.report.daily', 30));
 });
 
-it('writes advice from rules without an AI key: stop the wasteful ad, back the one that sells, restock what runs out', function () {
+it('writes advice from rules without an AI key: stop the wasteful ad, back the one that sells, never restock', function () {
     [$owner, $shop] = ownerWithShop(['locale' => 'en']);
     $account = adAccountOf($shop);
     $good = adWithResults($shop, $account, 'Dress story', ['2026-11-25' => ['spend' => 5000, 'messages' => 10]]);
@@ -217,7 +217,8 @@ it('writes advice from rules without an AI key: stop the wasteful ad, back the o
     expect($advice->source)->toBe('rules')
         ->and($advice->locale)->toBe('en')
         ->and($titles)->toContain('Stop or change “Coat post”', 'Give more budget to “Dress story”')
-        ->and(collect($titles)->contains(fn (string $title) => str_starts_with($title, 'Restock Linen shirt')))->toBeTrue();
+        ->and(collect($titles)->contains(fn (string $title) => str_starts_with($title, 'Restock')))->toBeFalse()
+        ->and(collect($advice->items)->pluck('kind')->diff(ShopAdvisor::KINDS))->toBeEmpty();
 
     // Advice from the rules costs nothing, so it does not count towards the month's AI advice.
     expect($advice->ai_used)->toBe(0);
@@ -229,7 +230,8 @@ it('has the AI write a diagnosis and steps with how-to and impact, in the owner�
     $requests = new ArrayObject;
     $answer = [
         'summary' => 'რეკლამამ 900 ლარი დახარჯა და 1 შეკვეთა მოიტანა: გაყიდვები ჩატში იკარგება.',
-        'items' => [
+        'worked' => [], 'notWorking' => [], 'campaigns' => [], 'contentPlan' => [],
+        'actions' => [
             ['kind' => 'ads', 'title' => 'გათიშეთ შავი კაბის რეკლამა', 'detail' => '315 ლარი, 0 შეკვეთა.', 'steps' => ['დღესვე გათიშეთ.', '  ', 'თანხა ზაფხულის კაბაზე გადაიტანეთ.'], 'impact' => '≈ 300 ლარი თვეში დაზოგილი', 'productId' => $dress->id],
             ['kind' => 'customers', 'title' => 'მისწერეთ მყიდველებს', 'detail' => '12 მყიდველი აღარ ყიდულობს.', 'steps' => [], 'impact' => null, 'productId' => 99999],
             ['kind' => 'unknown', 'title' => 'x', 'detail' => 'y', 'steps' => [], 'impact' => null, 'productId' => null],
@@ -247,7 +249,7 @@ it('has the AI write a diagnosis and steps with how-to and impact, in the owner�
     $advice = inShop($shop, fn () => app(ShopAdvisor::class)->refresh($shop, CarbonImmutable::now()));
 
     $sent = json_decode((string) $requests[0]['request']->getBody(), true);
-    expect($sent['system'])->toContain('senior performance marketer')->toContain('in Georgian')
+    expect($sent['system'])->toContain('marketing director')->toContain('in Georgian')
         ->and($advice->source)->toBe('ai')
         ->and($advice->summary)->toBe($answer['summary'])
         ->and($advice->items)->toHaveCount(2)

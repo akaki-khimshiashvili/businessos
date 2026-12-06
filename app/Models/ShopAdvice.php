@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property int $shop_id
  * @property list<array{kind: string, title: string, detail: string, steps?: list<string>, impact?: string|null, productId?: int|null}> $items
  * @property string|null $summary Where the shop loses the most sales right now (AI only)
+ * @property array{worked: list<array{title: string, evidence: string}>, notWorking: list<array{title: string, evidence: string, fix: string}>, campaigns: list<array<string, mixed>>, contentPlan: list<array<string, mixed>>}|null $report What worked, what did not, ready campaigns and a week of posts (AI only); $items holds the actions
  * @property string $source ai | rules
  * @property string $locale
  * @property Carbon $generated_at
@@ -22,7 +23,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
-#[Fillable(['shop_id', 'items', 'summary', 'source', 'locale', 'generated_at', 'ai_month', 'ai_used'])]
+#[Fillable(['shop_id', 'items', 'summary', 'report', 'source', 'locale', 'generated_at', 'ai_month', 'ai_used'])]
 class ShopAdvice extends Model
 {
     use BelongsToShop;
@@ -34,6 +35,6 @@ class ShopAdvice extends Model
      */
     protected function casts(): array
     {
-        return ['items' => 'array', 'generated_at' => 'datetime'];
+        return ['items' => 'array', 'report' => 'array', 'generated_at' => 'datetime'];
     }
 }

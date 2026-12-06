@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MarketingGoal;
 use App\Enums\PaymentType;
 use App\Enums\Plan;
 use App\Enums\ShopRole;
@@ -108,6 +109,24 @@ class Shop extends Model
     public function type(): ShopType
     {
         return ShopType::tryFrom((string) ($this->settings['type'] ?? '')) ?? ShopType::Other;
+    }
+
+    /**
+     * What the owner told the marketing advisor: the goal (a MarketingGoal value), the monthly ad budget in GEL and a note.
+     *
+     * @return array{goal: string|null, budget: int|null, note: string|null}
+     */
+    public function marketingSettings(): array
+    {
+        $marketing = (array) ($this->settings['marketing'] ?? []);
+        $goal = MarketingGoal::tryFrom((string) ($marketing['goal'] ?? ''))?->value;
+        $note = trim((string) ($marketing['note'] ?? ''));
+
+        return [
+            'goal' => $goal,
+            'budget' => is_numeric($marketing['budget'] ?? null) ? max(0, (int) $marketing['budget']) : null,
+            'note' => $note !== '' ? $note : null,
+        ];
     }
 
     /**

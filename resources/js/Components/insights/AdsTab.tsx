@@ -1,9 +1,9 @@
 import { Link, router } from "@inertiajs/react";
 import {
     ArrowUpRight,
-    BadgeDollarSign,
     Ban,
     ChevronDown,
+    Clapperboard,
     CircleAlert,
     CircleCheck,
     Coins,
@@ -12,10 +12,11 @@ import {
     Megaphone,
     MessageCircle,
     MousePointerClick,
-    Package,
     RefreshCw,
     ShoppingBag,
+    Share2,
     Sparkles,
+    Tag,
     TrendingUp,
     Trophy,
     Unplug,
@@ -33,23 +34,19 @@ import {
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
 import { formatGel } from "@/lib/money";
+import {
+    AdvisorGoal,
+    CampaignPlans,
+    ContentPlan,
+    WorkedCards,
+    type AdviceItem,
+    type AdviceKind,
+    type AdvisorSettings,
+    type CampaignPlan,
+    type ContentIdea,
+} from "@/Components/insights/MarketingAdvisor";
 import { StatTile } from "@/Pages/Money/Index";
 import { ProductThumb } from "@/Pages/Products/Index";
-
-type AdviceKind = "ads" | "sell" | "stock" | "price" | "customers";
-
-interface AdviceItem {
-    kind: AdviceKind;
-    title: string;
-    /** Why: the product or ad and the numbers that show it. */
-    detail: string;
-    /** What to do, a few short actions (empty for advice from the rules). */
-    steps: string[];
-    /** What it should win or save, roughly. */
-    impact: string | null;
-    productId: number | null;
-    productUrl: string | null;
-}
 
 interface AdRow {
     id: number;
@@ -120,6 +117,10 @@ export interface AdsPageProps {
         /** The language the advice was written in. */
         locale: string;
         items: AdviceItem[];
+        worked?: { title: string; evidence: string }[];
+        notWorking?: { title: string; evidence: string; fix: string }[];
+        campaigns?: CampaignPlan[];
+        contentPlan?: ContentIdea[];
         source: "ai" | "rules";
         generatedAt: string;
         canRefresh: boolean;
@@ -127,17 +128,16 @@ export interface AdsPageProps {
         left: number;
         limit: number;
     } | null;
+    advisorSettings?: AdvisorSettings | null;
 }
 
-const KINDS: Record<
-    AdviceKind,
-    { label: string; tone: GlossTone; icon: ReactNode }
-> = {
-    ads: { label: "Ads", tone: "blue", icon: <Megaphone /> },
-    sell: { label: "Selling", tone: "teal", icon: <ShoppingBag /> },
-    stock: { label: "Stock", tone: "amber", icon: <Package /> },
-    price: { label: "Price", tone: "green", icon: <BadgeDollarSign /> },
-    customers: { label: "Buyers", tone: "rose", icon: <Users /> },
+const KINDS: Record<AdviceKind, { label: string; icon: ReactNode }> = {
+    ads: { label: "Ads", icon: <Megaphone /> },
+    content: { label: "Posts", icon: <Clapperboard /> },
+    offer: { label: "Offers", icon: <Tag /> },
+    sell: { label: "Selling", icon: <MessageCircle /> },
+    customers: { label: "Buyers", icon: <Users /> },
+    channel: { label: "Channels", icon: <Share2 /> },
 };
 
 /**
@@ -155,7 +155,13 @@ export function AdsTab({ data }: { data: AdsPageProps }) {
             ) : (
                 !data.choose && <ConnectAds configured={data.configured} />
             )}
-            {!data.adviceHidden && <AdvicePanel advice={data.advice} expected={report !== null} />}
+            {!data.adviceHidden && (
+                <AdvicePanel
+                    advice={data.advice}
+                    settings={data.advisorSettings ?? null}
+                    expected={report !== null}
+                />
+            )}
             {report && <AdLists report={report} />}
         </div>
     );
@@ -883,9 +889,11 @@ function DailyBars({
 
 function AdvicePanel({
     advice,
+    settings,
     expected,
 }: {
     advice: AdsPageProps["advice"];
+    settings: AdvisorSettings | null;
     expected: boolean;
 }) {
     const t = useT();
@@ -944,7 +952,17 @@ function AdvicePanel({
               },
           )
         : null;
-    const hasItems = advice !== null && advice.items.length > 0;
+    const worked = advice?.worked ?? [];
+    const notWorking = advice?.notWorking ?? [];
+    const campaigns = advice?.campaigns ?? [];
+    const contentPlan = advice?.contentPlan ?? [];
+    const hasItems =
+        advice !== null &&
+        (advice.items.length > 0 ||
+            campaigns.length > 0 ||
+            contentPlan.length > 0 ||
+            worked.length > 0 ||
+            notWorking.length > 0);
 
     return (
         <GlassPanel className="gap-5 sm:gap-6">
@@ -954,7 +972,7 @@ function AdvicePanel({
                 </GlossIcon>
                 <div className="min-w-[12rem] flex-1">
                     <h2 className="text-headline text-pretty text-fg">
-                        {t("What to do next")}
+                        {t("Marketing advisor")}
                     </h2>
                     {advice && (
                         <p className="mt-0.5 text-footnote text-pretty text-fg-3">
@@ -1005,6 +1023,8 @@ function AdvicePanel({
                 </div>
             </header>
 
+            {settings && <AdvisorGoal settings={settings} />}
+
             {writing ? (
                 <AdviceSkeleton />
             ) : !hasItems ? (
@@ -1014,7 +1034,7 @@ function AdvicePanel({
                               "Nothing stands out right now. Ask again after a few more sales.",
                           )
                         : t(
-                              "The AI reads your ads, sales, stock and buyers, and tells you what to do next and what to sell.",
+                              "The AI reads your sales, chats, posts, offers and ads, and tells you what worked, what didn't, and what to do next.",
                           )}
                 </p>
             ) : (
@@ -1039,19 +1059,32 @@ function AdvicePanel({
                         </div>
                     )}
 
-                    <ol
-                        key={advice.generatedAt}
-                        className="flex flex-col divide-y divide-separator"
-                    >
-                        {advice.items.map((item, index) => (
-                            <AdviceStep
-                                key={index}
-                                item={item}
-                                number={index + 1}
-                                first={index === 0}
-                            />
-                        ))}
-                    </ol>
+                    <WorkedCards worked={worked} notWorking={notWorking} />
+
+                    {advice.items.length > 0 && (
+                        <section className="flex flex-col gap-3">
+                            <h3 className="text-headline text-pretty text-fg">
+                                {t("What to do next")}
+                            </h3>
+                            <ol
+                                key={advice.generatedAt}
+                                className="flex flex-col divide-y divide-separator"
+                            >
+                                {advice.items.map((item, index) => (
+                                    <AdviceStep
+                                        key={index}
+                                        item={item}
+                                        number={index + 1}
+                                        first={index === 0}
+                                    />
+                                ))}
+                            </ol>
+                        </section>
+                    )}
+
+                    <CampaignPlans campaigns={campaigns} />
+
+                    <ContentPlan ideas={contentPlan} />
                 </>
             )}
         </GlassPanel>
@@ -1092,7 +1125,12 @@ function AdviceStep({
             <div className="flex min-w-0 flex-col">
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-footnote text-fg-3">
                     <span className="inline-flex items-center gap-1.5">
-                        <ToneDot tone={kind.tone} />
+                        <span
+                            className="flex text-fg-3 [&_svg]:size-4"
+                            aria-hidden="true"
+                        >
+                            {kind.icon}
+                        </span>
                         {t(kind.label)}
                     </span>
                     {first && (
@@ -1194,7 +1232,7 @@ function AdviceSkeleton() {
                 </div>
             ))}
             <p className="text-footnote text-fg-3">
-                {t("The AI is reading your ads, sales and stock…")}
+                {t("The AI is reading your sales, chats, posts and ads…")}
             </p>
         </div>
     );

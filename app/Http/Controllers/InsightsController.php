@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\MarketingGoal;
 use App\Models\AdAccount;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\ShopAdvice;
 use App\Services\Ads\MetaAdsClient;
 use App\Services\Ads\ShopAdvisor;
 use App\Services\Reports\AdInsights;
@@ -67,23 +69,59 @@ class InsightsController extends Controller
                 'days' => $days,
                 'adviceHidden' => ! $adviceVisible,
                 'choose' => is_array($pending) && $pending['shop'] === $shop?->id ? $pending['accounts'] : null,
-                'advice' => $advice !== null ? [
-                    'summary' => $advice->summary,
-                    'locale' => $advice->locale,
-                    'items' => collect($advice->items)->map(fn (array $item): array => [
-                        ...$item,
-                        'steps' => $item['steps'] ?? [],
-                        'impact' => $item['impact'] ?? null,
-                        'productUrl' => ($item['productId'] ?? null) !== null ? route('products.edit', $item['productId']) : null,
-                    ])->all(),
-                    'source' => $advice->source,
-                    'generatedAt' => $advice->generated_at->toIso8601String(),
-                    'canRefresh' => $advisor->canRefresh($advice, $now),
-                    'left' => $advisor->aiLeft($advice, $now),
-                    'limit' => $advisor->aiLimit(),
-                ] : null,
+                'advisorSettings' => $adviceVisible ? [...$shop->marketingSettings(), 'goals' => MarketingGoal::values()] : null,
+                'advice' => $advice !== null ? $this->adviceProps($advice, $advisor, $now) : null,
             ],
         ]);
+    }
+
+    /**
+     * The advice for the page: actions with product links, what worked and did not, campaigns and the week of posts.
+     *
+     * @return array<string, mixed>
+     */
+    private function adviceProps(ShopAdvice $advice, ShopAdvisor $advisor, CarbonImmutable $now): array
+    {
+        $report = $advice->report ?? [];
+        $campaigns = collect($report['campaigns'] ?? []);
+        $plan = collect($report['contentPlan'] ?? []);
+        $ids = $campaigns->pluck('productIds')->flatten()->merge($plan->pluck('productId'))->filter()->unique()->values();
+        $products = Product::query()->whereIn('id', $ids)->get(['id', 'name'])->keyBy('id');
+        $link = fn (mixed $id): ?array => $products->has($id) ? ['id' => $products[$id]->id, 'name' => $products[$id]->name, 'url' => route('products.edit', $id)] : null;
+
+        return [
+            'summary' => $advice->summary,
+            'locale' => $advice->locale,
+            'items' => collect($advice->items)->map(fn (array $item): array => [
+                ...$item,
+                'steps' => $item['steps'] ?? [],
+                'impact' => $item['impact'] ?? null,
+                'productUrl' => ($item['productId'] ?? null) !== null ? route('products.edit', $item['productId']) : null,
+            ])->all(),
+            'worked' => $report['worked'] ?? [],
+            'notWorking' => $report['notWorking'] ?? [],
+            'campaigns' => $campaigns->map(function (array $campaign) use ($link): array {
+                $productIds = $campaign['productIds'] ?? [];
+                unset($campaign['productIds']);
+
+                return [
+                    ...$campaign,
+                    'products' => collect($productIds)->map($link)->filter()->values()->all(),
+                    'totalBudget' => (int) $campaign['dailyBudget'] * (int) $campaign['days'],
+                ];
+            })->all(),
+            'contentPlan' => $plan->map(function (array $post) use ($link): array {
+                $productId = $post['productId'] ?? null;
+                unset($post['productId']);
+
+                return [...$post, 'product' => $productId !== null ? $link($productId) : null];
+            })->all(),
+            'source' => $advice->source,
+            'generatedAt' => $advice->generated_at->toIso8601String(),
+            'canRefresh' => $advisor->canRefresh($advice, $now),
+            'left' => $advisor->aiLeft($advice, $now),
+            'limit' => $advisor->aiLimit(),
+        ];
     }
 
     private function days(Request $request): int
