@@ -7,6 +7,7 @@ use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Notifications\StockAlertNotification;
 use App\Services\Catalog\StockRequests;
+use App\Services\Shopify\ShopifyPushes;
 use Illuminate\Support\Facades\Notification;
 
 /**
@@ -16,6 +17,22 @@ use Illuminate\Support\Facades\Notification;
  */
 class ProductVariantObserver
 {
+    /** A size or color added here to a product that is on Shopify is added there too. */
+    public function created(ProductVariant $variant): void
+    {
+        $pushes = app(ShopifyPushes::class);
+
+        if ($pushes->storeFor($variant->shop_id) === null) {
+            return;
+        }
+
+        $product = Product::withoutGlobalScopes()->find($variant->product_id);
+
+        if ($product !== null) {
+            $pushes->product($product);
+        }
+    }
+
     public function updated(ProductVariant $variant): void
     {
         if (! $variant->wasChanged('stock_qty')) {
@@ -24,6 +41,8 @@ class ProductVariantObserver
 
         $before = (int) $variant->getOriginal('stock_qty');
         $now = $variant->stock_qty;
+
+        app(ShopifyPushes::class)->stock($variant, $now - $before);
 
         // Sold out, now back: buyers who asked for it meanwhile are waiting to hear.
         if ($before <= 0 && $now > 0) {

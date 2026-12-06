@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
-import { ArrowRight, Ban, Check, ChevronDown, CircleDashed, ClipboardCheck, PackageCheck, RotateCcw, Truck, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Ban, Check, ChevronDown, CircleDashed, ClipboardCheck, PackageCheck, Phone, RotateCcw, Truck, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import { BrandIcon } from '@/Components/icons/BrandIcon';
 import { GLOSS, type GlossTone } from '@/Components/ui/Glass';
 import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
@@ -11,12 +12,14 @@ export type OrderStatus = 'new' | 'confirmed' | 'packed' | 'sent' | 'delivered' 
 export type PaymentType = 'cod' | 'prepaid_link' | 'bank_transfer' | 'cash';
 export type PaymentStatus = 'unpaid' | 'paid' | 'cod_collected_by_courier' | 'cod_received';
 export type Courier = 'trackings' | 'manual' | 'other';
-export type OrderChannel = 'instagram' | 'facebook' | 'whatsapp' | 'viber' | 'phone' | 'other';
+export type OrderChannel = 'instagram' | 'facebook' | 'whatsapp' | 'viber' | 'phone' | 'shopify' | 'other';
 
 /** A row in the list or a card on the board. */
 export interface OrderCardData {
     id: number;
     number: number;
+    /** Shopify's name of the order ("#1001"), for orders placed in Shopify. */
+    shopifyName: string | null;
     status: OrderStatus;
     next: OrderStatus | null;
     /** Where the order can go from here. */
@@ -83,8 +86,24 @@ export const CHANNELS: Record<OrderChannel, string> = {
     whatsapp: 'WhatsApp',
     viber: 'Viber',
     phone: 'Phone call',
+    shopify: 'Shopify',
     other: 'Other',
 };
+
+/** Where the order came from: the network's own logo, a phone for a call, nothing for "other". */
+export function ChannelIcon({ channel, className }: { channel: OrderChannel; className?: string }) {
+    const t = useT();
+
+    if (channel === 'other') {
+        return null;
+    }
+
+    if (channel === 'phone') {
+        return <Phone className={cn('text-fg-3', className)} strokeWidth={2.2} aria-label={t(CHANNELS.phone)} />;
+    }
+
+    return <BrandIcon brand={channel} className={className} />;
+}
 
 function toneStyle(status: OrderStatus): CSSProperties {
     return { '--tone': GLOSS[STATUSES[status].tone] } as CSSProperties;
@@ -266,13 +285,14 @@ export function OrderRow({
             <div className="flex min-w-0 flex-col gap-0.5">
                 <div className="flex items-center justify-between gap-3 md:justify-start">
                     <p className="flex min-w-0 items-center gap-1.5 text-callout font-semibold text-fg">
+                        <ChannelIcon channel={order.channel} className="size-4 shrink-0" />
                         <span className="truncate">{order.customerName}</span>
                         {order.isRisky && <TriangleAlert className="size-4 shrink-0 text-warning" aria-label={t('Often refuses deliveries')} />}
                     </p>
                     <span className="shrink-0 text-callout font-semibold text-fg tabular-nums md:hidden">{formatGel(order.total, locale)}</span>
                 </div>
                 <p className="line-clamp-2 text-footnote text-pretty text-fg-2 sm:line-clamp-1">
-                    <span className="text-fg-3 tabular-nums">#{order.number} · </span>
+                    <span className="text-fg-3 tabular-nums">#{order.number} · {order.shopifyName && `Shopify ${order.shopifyName} · `}</span>
                     {order.summary}
                     {order.moreItems > 0 && <span className="text-fg-3"> {t('+:count more', { count: order.moreItems })}</span>}
                 </p>

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Product;
 use App\Models\Shop;
 use App\Services\Catalog\CatalogTranslator;
 use App\Support\Tenancy\CurrentShop;
@@ -38,6 +39,16 @@ class TranslateCatalog implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $currentShop->runAs($shop, fn () => $translator->fillMissing($shop));
+        $currentShop->runAs($shop, function () use ($shop, $translator): void {
+            // Products linked to Shopify without an English name: what Shopify shows as their title may change below.
+            $linked = Product::query()->whereNotNull('shopify_id')->where(fn ($query) => $query->whereNull('name_en')->orWhere('name_en', ''))->pluck('name', 'id');
+
+            $translator->fillMissing($shop);
+
+            // Only the English pass leaves the name as it was; the Georgian pass sets the English name to Shopify's title.
+            Product::query()->whereKey($linked->keys()->all())->whereNotNull('name_en')->where('name_en', '!=', '')->get(['id', 'name'])
+                ->filter(fn (Product $product): bool => $product->name === $linked[$product->id])
+                ->each(fn (Product $product) => PushShopifyProduct::dispatch($product->id)->delay(now()->addSeconds(5)));
+        });
     }
 }

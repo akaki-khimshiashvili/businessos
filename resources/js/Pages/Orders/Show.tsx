@@ -7,6 +7,7 @@ import {
     MapPin,
     MessageCircle,
     MessagesSquare,
+    Package,
     Pencil,
     Phone,
     StickyNote,
@@ -18,6 +19,7 @@ import {
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
     CHANNELS,
+    ChannelIcon,
     COURIERS,
     PAYMENT_STATUSES,
     PAYMENT_TYPES,
@@ -65,6 +67,10 @@ interface OrderDetail extends OrderCardData {
     cost: number | null;
     customer: { id: number; name: string; phone: string | null; phoneE164: string | null; instagram: string | null; isRisky: boolean; refusedCount: number; ordersCount: number } | null;
     deliveryAddress: string | null;
+    shippingMethod: string | null;
+    isPickup: boolean;
+    fulfilledElsewhere: boolean;
+    fulfillmentService: string | null;
     note: string | null;
     createdBy: string | null;
     createdAtFull: string;
@@ -102,7 +108,16 @@ export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails
                     <span className="inline-flex flex-wrap items-center gap-x-2">
                         <span>{order.createdAtFull}</span>
                         <span aria-hidden="true">·</span>
-                        <span>{t(CHANNELS[order.channel])}</span>
+                        <span className="inline-flex items-center gap-1.5">
+                            <ChannelIcon channel={order.channel} className="size-4" />
+                            {t(CHANNELS[order.channel])}
+                        </span>
+                        {order.shopifyName && (
+                            <>
+                                <span aria-hidden="true">·</span>
+                                <span>Shopify {order.shopifyName}</span>
+                            </>
+                        )}
                     </span>
                 }
                 actions={
@@ -447,14 +462,32 @@ function DeliveryCard({ order }: { order: OrderDetail }) {
 
     return (
         <Group title={t('Delivery')} className="order-6 lg:order-0">
-            <Row icon={<MapPin />} iconTint="bg-[#ff9f0a]" label={order.deliveryAddress ?? t('No address yet')} detail={order.city ?? undefined} />
-            <Row
-                icon={<Truck />}
-                iconTint="bg-[#0ea5a4]"
-                label={order.courier ? t(COURIERS[order.courier]) : t('Courier not chosen')}
-                // Older orders may carry a tracking number; new ones are simply marked as handed to the courier.
-                detail={order.trackingNumber ? t('Tracking number :number', { number: order.trackingNumber }) : undefined}
-            />
+            {order.isPickup ? (
+                <Row icon={<MapPin />} iconTint="bg-[#ff9f0a]" label={t('Collects it in person')} detail={order.shippingMethod ?? undefined} />
+            ) : (
+                <Row icon={<MapPin />} iconTint="bg-[#ff9f0a]" label={order.deliveryAddress ?? t('No address yet')} detail={order.city ?? undefined} />
+            )}
+            {!order.isPickup && order.shippingMethod && (
+                <Row icon={<Package />} iconTint="bg-[#5e5ce6]" label={order.shippingMethod} detail={t('Shipping chosen at checkout')} />
+            )}
+            {order.fulfilledElsewhere ? (
+                <Row
+                    icon={<Truck />}
+                    iconTint="bg-[#0ea5a4]"
+                    label={order.fulfillmentService ? t('Shipped by :service', { service: order.fulfillmentService }) : t('Shipped by an outside fulfillment service')}
+                    detail={t('Its updates come in from Shopify by themselves')}
+                />
+            ) : (
+                !order.isPickup && (
+                    <Row
+                        icon={<Truck />}
+                        iconTint="bg-[#0ea5a4]"
+                        label={order.courier ? t(COURIERS[order.courier]) : t('Courier not chosen')}
+                        // Older orders may carry a tracking number; new ones are simply marked as handed to the courier.
+                        detail={order.trackingNumber ? t('Tracking number :number', { number: order.trackingNumber }) : undefined}
+                    />
+                )
+            )}
             {order.note && <Row icon={<StickyNote />} iconTint="bg-fg-3" label={<span className="whitespace-pre-line">{order.note}</span>} />}
         </Group>
     );

@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Services\Shopify\ShopifyPushes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,6 +18,7 @@ use Illuminate\Validation\ValidationException;
  * Moves orders through their lifecycle and keeps everything that depends on it right, in one transaction:
  *
  * - Stock: taken when an order is confirmed (or goes straight to packed/sent), put back on cancel, return or reopen.
+ *   Orders placed in Shopify are left out: Shopify counted their stock, and the stock sync brings it here.
  * - Customer: "spent" grows on delivery; a return counts as a refused delivery (two of them flag the buyer as risky).
  * - Cash on delivery: delivering it means the courier now holds the buyer's cash.
  * - Timeline: every change is written to order_events with who made it.
@@ -28,9 +30,11 @@ class OrderStatusService
      *
      * @throws ValidationException When the move is not allowed or there is not enough stock.
      */
-    public function transition(Order $order, OrderStatus $to, ?User $actor, ?string $trackingNumber = null): Order
+    public function transition(Order $order, OrderStatus $to, ?User $actor, ?string $trackingNumber = null, ?string $note = null): Order
     {
-        return DB::transaction(function () use ($order, $to, $actor, $trackingNumber): Order {
+        $moved = false;
+
+        $result = DB::transaction(function () use ($order, $to, $actor, $trackingNumber, $note, &$moved): Order {
             /** @var Order $locked Re-read under a lock, so two people tapping at once cannot double-count stock. */
             $locked = Order::query()->with('items')->lockForUpdate()->findOrFail($order->getKey());
             $from = $locked->status;
@@ -45,11 +49,11 @@ class OrderStatusService
                 ]);
             }
 
-            if (! $from->holdsStock() && $to->holdsStock()) {
+            if (! $locked->isFromShopify() && ! $from->holdsStock() && $to->holdsStock()) {
                 $this->takeStock($locked->items);
             }
 
-            if ($from->holdsStock() && ! $to->holdsStock()) {
+            if (! $locked->isFromShopify() && $from->holdsStock() && ! $to->holdsStock()) {
                 $this->putBackStock($locked->items);
             }
 
@@ -78,12 +82,21 @@ class OrderStatusService
                     'from' => $from->value,
                     'to' => $to->value,
                     'tracking' => $trackingNumber !== null && trim($trackingNumber) !== '' ? trim($trackingNumber) : null,
+                    'note' => $note,
                 ]),
                 'actor_id' => $actor?->id,
             ]);
 
+            $moved = true;
+
             return $locked;
         });
+
+        if ($moved && $result->isFromShopify()) {
+            app(ShopifyPushes::class)->orderStatus($result);
+        }
+
+        return $result;
     }
 
     /**

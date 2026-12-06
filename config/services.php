@@ -58,6 +58,18 @@ return [
     ],
 
     /*
+     * Shopify: a public (unlisted) app created in the Shopify Dev Dashboard. Owners connect their own store with OAuth, then
+     * its products are imported. App URL / redirect URL: APP_URL/settings/channels/shopify/callback; webhooks (including the
+     * mandatory privacy ones): APP_URL/webhooks/shopify.
+     */
+    'shopify' => [
+        'client_id' => env('SHOPIFY_CLIENT_ID'),
+        'client_secret' => env('SHOPIFY_CLIENT_SECRET'),
+        'api_version' => env('SHOPIFY_API_VERSION', '2026-10'),
+        'scopes' => env('SHOPIFY_SCOPES', 'read_products,write_products,read_inventory,write_inventory,read_locations,read_orders,write_orders,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,read_third_party_fulfillment_orders'),
+    ],
+
+    /*
      * Flitt (flitt.com): card payments for BusinessOS plans and AI chat top-ups. Test merchant: id 1549901, key "test".
      * The first payment saves the card (rectoken); renewals charge it host-to-host, which Flitt must enable on a live
      * merchant. Callbacks come from the listed IPs; leave callback_ips empty to accept any (signature is always checked).

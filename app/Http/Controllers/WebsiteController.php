@@ -10,6 +10,7 @@ use App\Http\Requests\Website\UploadHeroPhotoRequest;
 use App\Jobs\PublishWebsite;
 use App\Models\ChannelConnection;
 use App\Models\Product;
+use App\Models\ShopifyStore;
 use App\Models\ShopWebsite;
 use App\Services\Catalog\ProductService;
 use App\Services\Website\HeroPhotos;
@@ -41,6 +42,16 @@ class WebsiteController extends Controller
     public function index(Request $request): Response|RedirectResponse
     {
         Gate::authorize('view', ShopWebsite::class);
+
+        $store = ShopifyStore::query()->first();
+
+        if ($store !== null) {
+            return Inertia::render('Website/Index', [
+                'website' => null,
+                'canManage' => false,
+                'shopify' => ['name' => $store->name, 'url' => $store->publicUrl()],
+            ]);
+        }
 
         $website = ShopWebsite::query()->first();
         $canManage = $request->user()?->can('manage', ShopWebsite::class) ?? false;

@@ -41,6 +41,7 @@ use App\Http\Controllers\ProductImportController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\SetupGuideController;
+use App\Http\Controllers\ShopifyStoreController;
 use App\Http\Controllers\ShopSettingsController;
 use App\Http\Controllers\StockRequestController;
 use App\Http\Controllers\StockRequestListController;
@@ -187,6 +188,7 @@ Route::middleware('auth')->group(function (): void {
             Route::delete('/products/import/{import}', [ProductImportController::class, 'destroy'])->name('products.import.destroy');
             Route::get('/products/{product}/image', [ProductController::class, 'image'])->middleware('signed')->name('products.image');
             Route::get('/products/{product}/photos/{photo}', [ProductController::class, 'photo'])->middleware('signed')->name('products.photo');
+            Route::post('/products/shopify-sync', [ShopifyStoreController::class, 'syncNow'])->middleware('throttle:6,1')->name('products.shopify-sync');
             Route::post('/products/translate', [CatalogTranslationController::class, 'translate'])->middleware('throttle:30,1')->name('products.translate');
             Route::post('/products/translate-missing', [CatalogTranslationController::class, 'fillMissing'])->middleware('throttle:5,1')->name('products.translate-missing');
             Route::get('/products/categories', [ProductCategoryController::class, 'index'])->name('products.categories.index');
@@ -210,17 +212,17 @@ Route::middleware('auth')->group(function (): void {
             Route::resource('products', ProductController::class)->except('show');
 
             Route::get('/website', [WebsiteController::class, 'index'])->name('website.index');
-            Route::put('/website', [WebsiteController::class, 'update'])->name('website.update');
-            Route::get('/website/studio', [WebsiteController::class, 'studio'])->name('website.studio');
-            Route::post('/website/draft', [WebsiteController::class, 'saveDraft'])->middleware('throttle:120,1')->name('website.draft.save');
-            Route::post('/website/hero-photos', [WebsiteController::class, 'uploadHeroPhoto'])->middleware('throttle:30,1')->name('website.hero.store');
+            Route::put('/website', [WebsiteController::class, 'update'])->middleware('website.unlocked')->name('website.update');
+            Route::get('/website/studio', [WebsiteController::class, 'studio'])->middleware('website.unlocked')->name('website.studio');
+            Route::post('/website/draft', [WebsiteController::class, 'saveDraft'])->middleware(['throttle:120,1', 'website.unlocked'])->name('website.draft.save');
+            Route::post('/website/hero-photos', [WebsiteController::class, 'uploadHeroPhoto'])->middleware(['throttle:30,1', 'website.unlocked'])->name('website.hero.store');
             Route::get('/website/hero-photos/{photo}', [WebsiteController::class, 'heroImage'])->whereUuid('photo')->name('website.hero.image');
-            Route::delete('/website/draft', [WebsiteController::class, 'discardDraft'])->name('website.draft.discard');
-            Route::post('/website/publish', [WebsiteController::class, 'publish'])->middleware('throttle:10,1')->name('website.publish');
+            Route::delete('/website/draft', [WebsiteController::class, 'discardDraft'])->middleware('website.unlocked')->name('website.draft.discard');
+            Route::post('/website/publish', [WebsiteController::class, 'publish'])->middleware(['throttle:10,1', 'website.unlocked'])->name('website.publish');
             Route::post('/website/offline', [WebsiteController::class, 'takeOffline'])->name('website.offline');
-            Route::get('/website/address', [WebsiteController::class, 'address'])->name('website.address');
-            Route::put('/website/address', [WebsiteController::class, 'saveAddress'])->middleware('throttle:20,1')->name('website.address.update');
-            Route::get('/website/address/check', [WebsiteController::class, 'checkAddress'])->middleware('throttle:120,1')->name('website.address.check');
+            Route::get('/website/address', [WebsiteController::class, 'address'])->middleware('website.unlocked')->name('website.address');
+            Route::put('/website/address', [WebsiteController::class, 'saveAddress'])->middleware(['throttle:20,1', 'website.unlocked'])->name('website.address.update');
+            Route::get('/website/address/check', [WebsiteController::class, 'checkAddress'])->middleware(['throttle:120,1', 'website.unlocked'])->name('website.address.check');
             Route::get('/website/preview/{path?}', [WebsiteController::class, 'preview'])->where('path', '.*')->name('website.preview');
 
             Route::get('/sales', [PromotionController::class, 'index'])->name('sales.index');
@@ -299,6 +301,11 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/settings/plan/subscription/resume', [PlanController::class, 'resume'])->name('settings.plan.resume');
 
             Route::get('/settings/channels', [ChannelConnectionController::class, 'index'])->name('settings.channels');
+            Route::post('/settings/channels/shopify/connect', [ShopifyStoreController::class, 'connect'])->middleware('throttle:20,1')->name('settings.shopify.connect');
+            Route::get('/settings/channels/shopify/callback', [ShopifyStoreController::class, 'callback'])->name('settings.shopify.callback');
+            Route::post('/settings/channels/shopify/import', [ShopifyStoreController::class, 'import'])->middleware('throttle:6,1')->name('settings.shopify.import');
+            Route::post('/settings/channels/shopify/push-all', [ShopifyStoreController::class, 'pushAll'])->middleware('throttle:6,1')->name('settings.shopify.push-all');
+            Route::delete('/settings/channels/shopify', [ShopifyStoreController::class, 'destroy'])->name('settings.shopify.destroy');
             Route::post('/settings/channels/{provider}/connect', [ChannelConnectionController::class, 'connect'])->name('settings.channels.connect');
             Route::get('/settings/channels/{provider}/callback', [ChannelConnectionController::class, 'callback'])->name('settings.channels.callback');
             Route::delete('/settings/channels/{connection}', [ChannelConnectionController::class, 'destroy'])->name('settings.channels.destroy');

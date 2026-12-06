@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductImport;
 use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
+use App\Models\ShopifyStore;
 use App\Models\StockRequest;
 use App\Services\Catalog\CatalogTranslator;
 use App\Services\Catalog\ProductCategories;
@@ -70,10 +71,31 @@ class ProductController extends Controller
             'missingEnglish' => Product::query()->where(fn (Builder $query) => $query->whereNull('name_en')->orWhere('name_en', ''))->count(),
             'canTranslate' => app(CatalogTranslator::class)->available() && ($request->user()?->can('create', Product::class) ?? false),
             // Buyers still waiting for a sold-out size, or back in stock and not told yet: the "Waiting for restock" list.
+            'shopify' => $this->shopifyProps($request),
             'waitingCount' => StockRequest::query()->whereNull('told_at')
                 ->where(fn (Builder $query) => $query->whereNull('wants_reminder')->orWhere('wants_reminder', true))
                 ->count(),
         ]);
+    }
+
+    /**
+     * The "Sync with Shopify" button: only the owner sees it, and only when a store is connected.
+     *
+     * @return array{status: string, polledAt: string|null, progress: array{done: int, total: int|null}}|null
+     */
+    private function shopifyProps(Request $request): ?array
+    {
+        $store = ShopifyStore::query()->first();
+
+        if ($store === null || ! ($request->user()?->can('update', $this->currentShop->get()) ?? false)) {
+            return null;
+        }
+
+        return [
+            'status' => $store->status,
+            'polledAt' => $store->polled_at?->locale(app()->getLocale())->diffForHumans(),
+            'progress' => ['done' => $store->import_done, 'total' => $store->import_total],
+        ];
     }
 
     /**

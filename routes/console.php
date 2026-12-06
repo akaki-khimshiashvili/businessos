@@ -35,6 +35,9 @@ Schedule::command('queue:prune-failed', ['--hours' => (int) config('businessos.l
 // The lock lasts a minute, not the default day: a check stopped half-way (the app shut down) must not block the rest.
 Schedule::command('channels:poll')->everyFiveSeconds()->withoutOverlapping(1);
 
+/* Shopify stores: product and stock changes (and removed products) that webhooks did not deliver. */
+Schedule::command('shopify:poll')->everyMinute()->withoutOverlapping();
+
 /* Buyers who started an order with the AI assistant and went quiet get one friendly reminder. */
 Schedule::command('chats:nudge')->everyFifteenMinutes()->withoutOverlapping();
 

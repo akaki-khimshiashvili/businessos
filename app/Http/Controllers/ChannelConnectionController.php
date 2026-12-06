@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Enums\ChannelProvider;
 use App\Models\ChannelConnection;
+use App\Models\Product;
 use App\Models\Scopes\ShopScope;
+use App\Models\ShopifyStore;
 use App\Services\Assistant\AssistantAllowance;
 use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
 use App\Services\Health\Alerter;
+use App\Services\Shopify\ShopifyClient;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,7 +30,7 @@ class ChannelConnectionController extends Controller
 {
     private const STATE_KEY = 'channels.oauth_state';
 
-    public function __construct(private CurrentShop $currentShop, private MetaClient $meta) {}
+    public function __construct(private CurrentShop $currentShop, private MetaClient $meta, private ShopifyClient $shopify) {}
 
     public function index(AssistantAllowance $allowance): Response
     {
@@ -59,6 +62,7 @@ class ChannelConnectionController extends Controller
                 'instagram' => $this->meta->isConfigured(ChannelProvider::Instagram),
                 'whatsapp' => $this->meta->isConfigured(ChannelProvider::Whatsapp),
             ],
+            'shopify' => $this->shopifyProps(),
         ]);
     }
 
@@ -216,6 +220,33 @@ class ChannelConnectionController extends Controller
         Inertia::flash('success', __(':name disconnected.', ['name' => $connection->name]));
 
         return back();
+    }
+
+    /**
+     * The Shopify store card: whether connecting is set up, and the connected store with its last import.
+     *
+     * @return array{configured: bool, store: array<string, mixed>|null}
+     */
+    private function shopifyProps(): array
+    {
+        $store = ShopifyStore::query()->first();
+
+        return [
+            'configured' => $this->shopify->isConfigured(),
+            'store' => $store === null ? null : [
+                'name' => $store->name,
+                'domain' => $store->domain,
+                'status' => $store->status,
+                'lastError' => $store->last_error,
+                'needsReconnectForOrders' => ! $store->canReadOrders() || ! $store->canWriteOrders(),
+                'importedAt' => $store->imported_at?->locale(app()->getLocale())->translatedFormat('j F Y, H:i'),
+                'summary' => $store->import_summary,
+                'progress' => ['done' => $store->import_done, 'total' => $store->import_total],
+                'productsCount' => Product::query()->whereNotNull('shopify_id')->count(),
+                'checkedAt' => $store->polled_at?->locale(app()->getLocale())->diffForHumans(),
+                'unsyncedCount' => Product::query()->whereNull('shopify_id')->where('is_active', true)->count(),
+            ],
+        ];
     }
 
     private function redirectUri(ChannelProvider $provider): string

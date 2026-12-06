@@ -672,6 +672,20 @@
     }
 }
 
+/* A progress bar that does not know the total yet: a short segment sweeping across (constant motion, linear). */
+@keyframes progress-sweep {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(250%);
+    }
+}
+
+@utility progress-sweep {
+    animation: progress-sweep 1.4s linear infinite;
+}
+
 /* ------------------------------------------------------------------
    Accessibility preferences
    ------------------------------------------------------------------ */
@@ -691,6 +705,13 @@
     .lift:hover,
     .lift:active {
         transform: none;
+    }
+
+    .progress-sweep {
+        animation: none;
+        transform: none;
+        width: 100%;
+        opacity: 0.35;
     }
 }
 

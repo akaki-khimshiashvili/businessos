@@ -38,13 +38,20 @@ use Illuminate\Support\Carbon;
  * @property string|null $note
  * @property string|null $source_message_id
  * @property int|null $chat_conversation_id The pasted chat the order was made from
+ * @property string|null $shopify_id Shopify's id (gid) of the order, when it was placed in Shopify
+ * @property string|null $shopify_name Shopify's order name, e.g. "#1001"
+ * @property string|null $shopify_synced_status The status last taken from Shopify or sent to it
+ * @property string|null $shipping_method The shipping option the buyer chose in Shopify, e.g. "Express"
+ * @property bool $is_pickup The buyer collects the order in person
+ * @property bool $fulfilled_elsewhere An outside fulfillment service (a warehouse app) ships the order, not the team
+ * @property string|null $fulfillment_service That service's name, when Shopify tells it
  * @property int|null $created_by
  * @property Carbon|null $delivered_at
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Customer|null $customer
  */
-#[Fillable(['shop_id', 'number', 'customer_id', 'channel', 'status', 'payment_type', 'payment_status', 'subtotal', 'delivery_fee', 'discount', 'total', 'courier', 'tracking_number', 'courier_status', 'delivery_address', 'city', 'note', 'source_message_id', 'chat_conversation_id', 'created_by', 'delivered_at'])]
+#[Fillable(['shop_id', 'number', 'customer_id', 'channel', 'status', 'payment_type', 'payment_status', 'subtotal', 'delivery_fee', 'discount', 'total', 'courier', 'tracking_number', 'courier_status', 'delivery_address', 'city', 'note', 'source_message_id', 'chat_conversation_id', 'shopify_id', 'shopify_name', 'shopify_synced_status', 'shipping_method', 'is_pickup', 'fulfilled_elsewhere', 'fulfillment_service', 'created_by', 'delivered_at'])]
 class Order extends Model
 {
     /** @use HasFactory<OrderFactory> */
@@ -66,7 +73,17 @@ class Order extends Model
             'discount' => 'integer',
             'total' => 'integer',
             'delivered_at' => 'datetime',
+            'is_pickup' => 'boolean',
+            'fulfilled_elsewhere' => 'boolean',
         ];
+    }
+
+    /**
+     * Placed in Shopify: Shopify already counted its stock, so the stock here must not be taken or put back for it.
+     */
+    public function isFromShopify(): bool
+    {
+        return $this->shopify_id !== null;
     }
 
     /**

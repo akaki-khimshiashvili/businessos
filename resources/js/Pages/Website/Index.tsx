@@ -60,10 +60,47 @@ interface Props {
     /** Unsaved changes left in the editor (when it was closed without saving). */
     draft?: { savedAt: string } | null;
     canManage: boolean;
+    /** The shop sells through its Shopify store: the website builder is locked. */
+    shopify?: { name: string; url: string };
 }
 
 export default function WebsiteIndex(props: Props) {
     const t = useT();
+
+    if (props.shopify) {
+        return (
+            <div className="mx-auto w-full max-w-6xl">
+                <PageHeader
+                    back={{
+                        href: route("more"),
+                        label: t("More"),
+                        mobileOnly: true,
+                    }}
+                    title={t("Marketing")}
+                />
+                <SectionTabs section="marketing" />
+                <EmptyState
+                    icon={<Globe />}
+                    title={t("Your website is your Shopify store")}
+                    description={t(
+                        "Your products, stock and orders sync with :name, so there is nothing to build here. Disconnect Shopify in Connected accounts to use the website builder again.",
+                        { name: props.shopify.name },
+                    )}
+                    action={
+                        <a
+                            href={props.shopify.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={buttonClasses("primary", "md")}
+                        >
+                            <ExternalLink className="mr-2 size-4" aria-hidden="true" />
+                            {t("Open your Shopify store")}
+                        </a>
+                    }
+                />
+            </div>
+        );
+    }
 
     if (props.website === null) {
         return (

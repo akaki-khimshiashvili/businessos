@@ -4,6 +4,7 @@ use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureEmailVerified;
 use App\Http\Middleware\EnsureShopMember;
+use App\Http\Middleware\EnsureWebsiteBuilderUnlocked;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RecordRequestMetrics;
 use App\Http\Middleware\ResolveCurrentShop;
@@ -52,6 +53,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin' => EnsureAdmin::class,
             'shop' => EnsureShopMember::class,
             'verified.email' => EnsureEmailVerified::class,
+            'website.unlocked' => EnsureWebsiteBuilderUnlocked::class,
         ]);
 
         $middleware->redirectGuestsTo(fn () => route('login'));

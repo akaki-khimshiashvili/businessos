@@ -10,7 +10,9 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
+use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
+use App\Models\ShopifyStore;
 use App\Models\ShopWebsite;
 use App\Services\Catalog\ProductCategories;
 use App\Services\Catalog\ProductService;
@@ -40,11 +42,18 @@ class StorefrontCatalog
     }
 
     /**
-     * The address of a product's page on the website: the link buyers copy into a chat.
+     * The address of a product's page on the shop's store: the link buyers copy into a chat. A product linked to the
+     * shop's Shopify store points to its Shopify page; otherwise to the BusinessOS website.
      */
-    public static function productUrl(ShopWebsite $website, Product $product): ?string
+    public static function productUrl(?ShopWebsite $website, Product $product): ?string
     {
-        return $website->url === null ? null : rtrim($website->url, '/').'/p/'.$product->id.'-'.self::slug($product->name);
+        $shopify = filled($product->shopify_handle) ? ShopifyStore::withoutGlobalScope(ShopScope::class)->where('shop_id', $product->shop_id)->first() : null;
+
+        if ($shopify !== null) {
+            return $shopify->publicUrl().'/products/'.$product->shopify_handle;
+        }
+
+        return $website?->url === null ? null : rtrim($website->url, '/').'/p/'.$product->id.'-'.self::slug($product->name);
     }
 
     /**

@@ -20,8 +20,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $size
  * @property string|null $color
  * @property int $stock_qty
+ * @property string|null $shopify_id Shopify's global id, set by the Shopify import
+ * @property string|null \$shopify_inventory_item_id Shopify's stock record of this variant
+ * @property int \$shopify_pending_delta Stock changes made here that Shopify has not been told yet
  */
-#[Fillable(['shop_id', 'product_id', 'size', 'color', 'stock_qty'])]
+#[Fillable(['shop_id', 'product_id', 'size', 'color', 'stock_qty', 'shopify_id', 'shopify_inventory_item_id', 'shopify_pending_delta'])]
 #[ObservedBy(ProductVariantObserver::class)]
 class ProductVariant extends Model
 {
@@ -35,6 +38,7 @@ class ProductVariant extends Model
     {
         return [
             'stock_qty' => 'integer',
+            'shopify_pending_delta' => 'integer',
         ];
     }
 

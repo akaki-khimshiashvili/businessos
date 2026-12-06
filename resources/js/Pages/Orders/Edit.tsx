@@ -314,7 +314,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                             label={t('Where did they write?')}
                             value={form.data.channel}
                             onChange={(channel) => form.setData('channel', channel)}
-                            groups={[{ options: (Object.keys(CHANNELS) as OrderChannel[]).map((channel) => ({ value: channel, label: t(CHANNELS[channel]) })) }]}
+                            groups={[{ options: (Object.keys(CHANNELS) as OrderChannel[]).filter((channel) => channel !== 'shopify' || form.data.channel === 'shopify').map((channel) => ({ value: channel, label: t(CHANNELS[channel]) })) }]}
                         />
                     </Section>
 

@@ -1,4 +1,4 @@
-import { InfiniteScroll, Link, router } from "@inertiajs/react";
+import { InfiniteScroll, Link, router, usePoll } from "@inertiajs/react";
 import {
     Languages,
     BellRing,
@@ -13,7 +13,8 @@ import {
     Tags,
     type LucideIcon,
 } from "lucide-react";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { ShopifyIcon } from "@/Components/icons/ShopifyIcon";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { SearchField } from "@/Components/SearchField";
@@ -63,6 +64,8 @@ interface Props {
     /** Products without an English name, and whether AI can translate them. */
     missingEnglish: number;
     canTranslate: boolean;
+    /** The connected Shopify store, for the owner's "Sync with Shopify" button (null: no store, or not the owner). */
+    shopify: { status: "active" | "importing" | "error"; polledAt: string | null; progress: { done: number; total: number | null } } | null;
 }
 
 /** Columns of the wide-screen rows: product · sizes · price · stock · arrow. */
@@ -82,6 +85,7 @@ export default function ProductsIndex({
     waitingCount,
     missingEnglish,
     canTranslate,
+    shopify,
 }: Props) {
     const t = useT();
     const catalog = useCatalog();
@@ -113,8 +117,54 @@ export default function ProductsIndex({
         );
     };
 
+    const syncing = shopify?.status === "importing";
+
+    // While the sync runs, the button's numbers refresh themselves every moment, then stop.
+    const { start, stop } = usePoll(1500, { only: ["shopify"] }, { autoStart: false });
+
+    useEffect(() => {
+        if (syncing) {
+            start();
+        } else {
+            stop();
+        }
+    }, [syncing, start, stop]);
+
+    const shopifyButton =
+        shopify === null ? null : shopify.status === "error" ? (
+            <LinkButton
+                href={route("settings.channels")}
+                variant="secondary"
+                size="sm"
+                className="text-warning"
+                icon={<ShopifyIcon className="size-4" />}
+            >
+                <span className="max-sm:sr-only">{t("Shopify needs reconnecting")}</span>
+            </LinkButton>
+        ) : (
+            <Button
+                variant="secondary"
+                size="sm"
+                loading={syncing}
+                disabled={syncing}
+                title={!syncing && shopify.polledAt ? t("Synced :time", { time: shopify.polledAt }) : undefined}
+                icon={<ShopifyIcon className="size-4" />}
+                onClick={() => router.post(route("products.shopify-sync"), {}, { preserveScroll: true, only: ["shopify"] })}
+            >
+                <span className={cn(!syncing && "max-sm:sr-only")}>
+                    {syncing
+                        ? shopify.progress.total
+                            ? `${Math.min(shopify.progress.done, shopify.progress.total)} / ${shopify.progress.total}`
+                            : t("Syncing with Shopify…")
+                        : t("Sync with Shopify")}
+                </span>
+                {!syncing && shopify.polledAt && <span className="text-fg-3 max-md:hidden">· {t("Synced :time", { time: shopify.polledAt })}</span>}
+            </Button>
+        );
+
     const actions = (
         <>
+            {shopifyButton}
             {canImport && (
                 <LinkButton
                     href={route("products.import.create")}

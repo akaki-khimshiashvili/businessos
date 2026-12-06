@@ -118,7 +118,7 @@ class OrderService
                 throw ValidationException::withMessages(['status' => __('This order has gone to the courier and can no longer be changed.')]);
             }
 
-            $holdsStock = $locked->status->holdsStock();
+            $holdsStock = $locked->status->holdsStock() && ! $locked->isFromShopify();
 
             if ($holdsStock) {
                 $this->statuses->putBackStock($locked->items);
@@ -196,7 +196,7 @@ class OrderService
     /**
      * The next order number of the shop. The shop row is locked so two orders saved at once never share a number.
      */
-    private function nextNumber(Shop $shop): int
+    public function nextNumber(Shop $shop): int
     {
         /** @var Shop $locked */
         $locked = Shop::query()->lockForUpdate()->findOrFail($shop->id);

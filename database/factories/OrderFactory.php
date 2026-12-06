@@ -29,7 +29,7 @@ class OrderFactory extends Factory
             'shop_id' => Shop::factory(),
             'number' => fake()->unique()->numberBetween(1, 9_999_999),
             'customer_id' => null,
-            'channel' => fake()->randomElement(OrderChannel::cases()),
+            'channel' => fake()->randomElement(array_filter(OrderChannel::cases(), fn (OrderChannel $channel): bool => $channel !== OrderChannel::Shopify)),
             'status' => OrderStatus::New,
             'payment_type' => PaymentType::Cod,
             'payment_status' => PaymentStatus::Unpaid,

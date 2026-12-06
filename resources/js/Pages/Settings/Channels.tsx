@@ -1,10 +1,13 @@
-import { Link, router, useForm } from "@inertiajs/react";
-import { BookOpen, Bot, Camera, ChevronRight, CircleAlert, Clock, Hand, MessageSquareText, MessagesSquare, Phone, Plug, RotateCcw, Send, Unplug } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Link, router, useForm, usePoll } from "@inertiajs/react";
+import { BookOpen, Bot, ChevronRight, CircleAlert, CircleCheck, Clock, Hand, MessageSquareText, MessagesSquare, Plug, RotateCcw, Send, Settings2, Unplug } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BrandIcon, type Brand } from "@/Components/icons/BrandIcon";
 import { PageHeader } from "@/Components/PageHeader";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
 import { Badge } from "@/Components/ui/Badge";
 import { Button, LinkButton } from "@/Components/ui/Button";
+import { Spinner } from "@/Components/ui/Spinner";
+import { TextField } from "@/Components/ui/TextField";
 import { TextArea } from "@/Components/ui/TextArea";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
@@ -24,8 +27,28 @@ interface Connection {
     chatsCount: number;
 }
 
+interface ShopifyStoreInfo {
+    name: string;
+    domain: string;
+    status: "active" | "importing" | "error";
+    lastError: string | null;
+    /** The approved Shopify permissions do not cover orders (reading, fulfilling, cancelling). */
+    needsReconnectForOrders: boolean;
+    importedAt: string | null;
+    summary: { created: number; updated: number; failed: number; photos: number } | null;
+    /** The running import: products gone through so far, of the total (null when Shopify did not say). */
+    progress: { done: number; total: number | null };
+    productsCount: number;
+    /** When Shopify was last checked for changes ("2 minutes ago"); null before the first check. */
+    checkedAt: string | null;
+    /** Products on sale here that are not in Shopify yet. */
+    unsyncedCount: number;
+}
+
 interface Props {
     connections: Connection[];
+    /** The Shopify store card: whether connecting is set up on this server, and the connected store. */
+    shopify: { configured: boolean; store: ShopifyStoreInfo | null };
     /** Whether this server has the Meta app keys for each provider. */
     configured: Record<Provider, boolean>;
     /** Whether the AI assistant answers buyers (off by default). */
@@ -44,7 +67,7 @@ interface Props {
 /**
  * Connected accounts: log in with Meta once, and new Messenger / Instagram / WhatsApp messages arrive in Chats by themselves.
  */
-export default function ChannelSettings({ connections, configured, aiReplies, aiIntro, aiIntroDefault, aiUsage, aiInPlan }: Props) {
+export default function ChannelSettings({ connections, shopify, configured, aiReplies, aiIntro, aiIntroDefault, aiUsage, aiInPlan }: Props) {
     const t = useT();
 
     return (
@@ -66,30 +89,27 @@ export default function ChannelSettings({ connections, configured, aiReplies, ai
             </Link>
 
             <div className="flex flex-col gap-6">
-                {/* One full-width card per platform: room for names, numbers and dates on one line. */}
-                <div className="flex flex-col gap-4">
-                    <ProviderCard
-                        provider="instagram"
-                        title="Instagram"
-                        description={t("Direct messages of your Instagram professional account.")}
-                        connections={connections.filter((connection) => connection.provider === "instagram")}
-                        configured={configured.instagram}
-                    />
-                    <ProviderCard
-                        provider="facebook"
-                        title="Facebook"
-                        description={t("Messenger messages of your Facebook Page.")}
-                        connections={connections.filter((connection) => connection.provider === "facebook")}
-                        configured={configured.facebook}
-                    />
-                    <ProviderCard
-                        provider="whatsapp"
-                        title="WhatsApp"
-                        description={t("Messages to your WhatsApp Business number. Replies within 24 hours are free.")}
-                        connections={connections.filter((connection) => connection.provider === "whatsapp")}
-                        configured={configured.whatsapp}
-                    />
+                {/* One small card per platform: its logo, whether it is connected, and one button. */}
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                    <ProviderWidget provider="instagram" title="Instagram" connections={connections.filter((connection) => connection.provider === "instagram")} configured={configured.instagram} />
+                    <ProviderWidget provider="facebook" title="Facebook" connections={connections.filter((connection) => connection.provider === "facebook")} configured={configured.facebook} />
+                    <ProviderWidget provider="whatsapp" title="WhatsApp" connections={connections.filter((connection) => connection.provider === "whatsapp")} configured={configured.whatsapp} />
+                    <ShopifyWidget configured={shopify.configured} store={shopify.store} />
                 </div>
+
+                {/* What is connected, in detail: each account with its numbers, and the Shopify sync. */}
+                {connections.length > 0 && (
+                    <section className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card sm:p-6">
+                        <h2 className="text-headline text-fg">{t("Your accounts")}</h2>
+                        <ul className="flex flex-col gap-2">
+                            {connections.map((connection) => (
+                                <ConnectionRow key={connection.id} connection={connection} />
+                            ))}
+                        </ul>
+                    </section>
+                )}
+
+                {shopify.store && <ShopifyStorePanel store={shopify.store} />}
 
                 {aiInPlan ? (
                     <AssistantCard enabled={aiReplies} hasConnections={connections.length > 0} intro={aiIntro} introDefault={aiIntroDefault} usage={aiUsage} />
@@ -249,72 +269,331 @@ function IntroForm({ intro, introDefault }: { intro: string | null; introDefault
     );
 }
 
-function ProviderCard({
-    provider,
-    title,
-    description,
-    connections,
-    configured,
-}: {
-    provider: Provider;
-    title: string;
-    description: string;
-    connections: Connection[];
-    configured: boolean;
-}) {
+/**
+ * Shopify: the owner approves the app once and every product of the store (variants, stock, prices, photos) is imported.
+ */
+/** The network's real logo in white on its own color, like its app icon. */
+const TILES: Record<Brand, string> = {
+    instagram: "bg-[linear-gradient(45deg,#feda75,#fa7e1e_25%,#d62976_50%,#962fbf_75%,#4f5bd5)]",
+    facebook: "bg-[#0866ff]",
+    whatsapp: "bg-[#25d366]",
+    viber: "bg-[#7360f2]",
+    shopify: "bg-[#7ab55c]",
+};
+
+/** A card's button fills its width, and a long label wraps instead of spilling out of a narrow card. */
+const WIDGET_BUTTON = "h-auto! min-h-9 w-full py-2 text-center leading-tight whitespace-normal!";
+
+function BrandTile({ brand }: { brand: Brand }) {
+    return (
+        <span className={cn("sheen flex size-11 shrink-0 items-center justify-center rounded-xl text-white", TILES[brand])} aria-hidden="true">
+            <BrandIcon brand={brand} mono className="size-6" aria-hidden="true" />
+        </span>
+    );
+}
+
+/**
+ * One platform as a small card: its logo, whether it is connected, a line about it, and its button(s) at the bottom.
+ */
+function ChannelWidget({ brand, title, state, detail, children }: { brand: Brand; title: string; state: "off" | "on" | "busy" | "warning"; detail: ReactNode; children: ReactNode }) {
+    const t = useT();
+    const label = state === "on" ? t("Connected") : state === "busy" ? t("Importing") : t("Needs attention");
+
+    return (
+        <section className="flex min-w-0 flex-col gap-4 rounded-xl bg-surface p-4 shadow-card sm:p-5">
+            <div className="flex items-start justify-between gap-2">
+                <BrandTile brand={brand} />
+                {state !== "off" && (
+                    <span className={cn("inline-flex items-center gap-1.5 pt-1 text-footnote font-semibold", state === "warning" ? "text-warning" : "text-success")} title={label}>
+                        {state === "busy" ? (
+                            <Spinner className="size-3" />
+                        ) : (
+                            <span className={cn("size-2 shrink-0 rounded-full", state === "warning" ? "bg-warning" : "bg-success shadow-[0_0_0_3px_var(--success-soft)]")} aria-hidden="true" />
+                        )}
+                        <span className={cn(state === "on" ? "sr-only" : "max-sm:sr-only")}>{label}</span>
+                    </span>
+                )}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <h2 className="text-headline text-fg">{title}</h2>
+                <div className="text-footnote text-pretty break-words text-fg-3">{detail}</div>
+            </div>
+            {children}
+        </section>
+    );
+}
+
+function ProviderWidget({ provider, title, connections, configured }: { provider: Provider; title: string; connections: Connection[]; configured: boolean }) {
     const t = useT();
     const [connecting, setConnecting] = useState(false);
     const hasReal = connections.some((connection) => !connection.isDemo);
+    const needsLogin = connections.some((connection) => connection.status === "error");
 
     // The server answers with a redirect to Meta's login page.
     const connect = () => router.post(route("settings.channels.connect", provider), {}, { onStart: () => setConnecting(true), onFinish: () => setConnecting(false) });
 
-    // What each needs, said once under the description.
-    const requirement = !configured
-        ? t("Connecting is not set up on this server yet.")
-        : provider === "instagram"
-          ? hasReal
-              ? t("A shop connects one Instagram account. To use another, disconnect this one first.")
-              : t("Needs an Instagram professional account (Business or Creator).")
-          : provider === "whatsapp"
-            ? t("Needs a phone number that is not used in the WhatsApp app. Meta sends it a code to confirm.")
-            : hasReal
-              ? t("A shop connects one Facebook Page. To use another, disconnect this one first.")
-              : t("Needs a Facebook Page that you manage.");
+    // Not connected: what it needs. Connected: which account.
+    const detail =
+        connections.length > 0
+            ? connections.map((connection) => (connection.username ? (provider === "whatsapp" ? connection.username : `@${connection.username}`) : connection.name)).join(", ")
+            : !configured
+              ? t("Connecting is not set up on this server yet.")
+              : provider === "instagram"
+                ? t("Needs an Instagram professional account (Business or Creator).")
+                : provider === "whatsapp"
+                  ? t("Needs a phone number that is not used in the WhatsApp app. Meta sends it a code to confirm.")
+                  : t("Needs a Facebook Page that you manage.");
 
     return (
-        <section className="flex flex-col gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
-                <div className="flex min-w-0 flex-1 items-start gap-4">
-                    <BrandTile provider={provider} />
-                    <div className="flex min-w-0 flex-1 flex-col gap-1">
-                        <h2 className="text-headline text-fg">{title}</h2>
-                        <p className="max-w-prose text-callout text-pretty text-fg-2">{description}</p>
-                        <p className="max-w-prose text-footnote text-pretty text-fg-3">{requirement}</p>
+        <ChannelWidget brand={provider} title={title} state={needsLogin ? "warning" : connections.length > 0 ? "on" : "off"} detail={detail}>
+            <Button variant={hasReal && !needsLogin ? "secondary" : "primary"} size="sm" onClick={connect} loading={connecting} disabled={!configured} icon={<Plug className="size-4" />} className={WIDGET_BUTTON}>
+                {/* One Instagram account and one Facebook Page per shop: once connected, the button only renews the login. */}
+                {!hasReal ? t("Connect") : provider === "whatsapp" && !needsLogin ? t("Add number") : t("Log in again")}
+            </Button>
+        </ChannelWidget>
+    );
+}
+
+/**
+ * Shopify as a small card. Connecting asks for the store's address first, inside the card.
+ */
+function ShopifyWidget({ configured, store }: { configured: boolean; store: ShopifyStoreInfo | null }) {
+    const t = useT();
+    const form = useForm({ store: "" });
+    const [asking, setAsking] = useState(false);
+
+    if (store !== null) {
+        const state = store.status === "error" || store.needsReconnectForOrders ? "warning" : store.status === "importing" ? "busy" : "on";
+
+        return (
+            <ChannelWidget brand="shopify" title="Shopify" state={state} detail={store.domain}>
+                <LinkButton href="#shopify-store" variant="secondary" size="sm" icon={<Settings2 className="size-4" />} className={WIDGET_BUTTON}>
+                    {t("Manage")}
+                </LinkButton>
+            </ChannelWidget>
+        );
+    }
+
+    return (
+        <ChannelWidget brand="shopify" title="Shopify" state="off" detail={configured ? t("Already sell on Shopify? Connect your store and all its products, photos and stock come here.") : t("Connecting is not set up on this server yet.")}>
+            {asking ? (
+                <form
+                    className="flex flex-col gap-2"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        form.post(route("settings.shopify.connect"), { preserveScroll: true });
+                    }}
+                >
+                    <TextField
+                        label={t("Store address")}
+                        placeholder="nino.myshopify.com"
+                        value={form.data.store}
+                        onChange={(event) => form.setData("store", event.target.value)}
+                        error={form.errors.store}
+                        hint={t("Find it in Shopify admin → Settings → Domains (the address ending in myshopify.com).")}
+                        autoFocus
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                    />
+                    <Button type="submit" size="sm" loading={form.processing} disabled={form.data.store.trim() === ""} icon={<Plug className="size-4" />} className={WIDGET_BUTTON}>
+                        {t("Connect")}
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setAsking(false)} className={WIDGET_BUTTON}>
+                        {t("Cancel")}
+                    </Button>
+                </form>
+            ) : (
+                <Button size="sm" onClick={() => setAsking(true)} disabled={!configured} icon={<Plug className="size-4" />} className={WIDGET_BUTTON}>
+                    {t("Connect")}
+                </Button>
+            )}
+        </ChannelWidget>
+    );
+}
+
+/**
+ * The connected Shopify store in detail: the import as it runs, the sync, and what can be done with it.
+ */
+function ShopifyStorePanel({ store }: { store: ShopifyStoreInfo }) {
+    const t = useT();
+    const importing = store.status === "importing";
+    const [busy, setBusy] = useState(false);
+
+    // While products are coming in, the card refreshes itself every moment, then stops.
+    const { start, stop } = usePoll(1500, { only: ["shopify"] }, { autoStart: false });
+
+    useEffect(() => {
+        if (importing) {
+            start();
+        } else {
+            stop();
+        }
+    }, [importing, start, stop]);
+
+    // An import that finished while the page was open gets a short "done" moment.
+    const wasImporting = useRef(importing);
+    const [justFinished, setJustFinished] = useState(false);
+
+    useEffect(() => {
+        if (wasImporting.current && !importing && store.status === "active") {
+            setJustFinished(true);
+        }
+
+        wasImporting.current = importing;
+    }, [importing, store.status]);
+
+    const pushAll = () => router.post(route("settings.shopify.push-all"), {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+
+    const importAgain = () => router.post(route("settings.shopify.import"), {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+
+    const disconnect = () => {
+        if (window.confirm(t("Disconnect :name? Imported products stay in your catalog.", { name: store.name }))) {
+            router.delete(route("settings.shopify.destroy"), { preserveScroll: true });
+        }
+    };
+
+    const summary = store.summary;
+    const facts = [store.domain, t(":count products", { count: store.productsCount }), store.importedAt ? t("imported :date", { date: store.importedAt }) : null].filter(Boolean) as string[];
+
+    return (
+        <section id="shopify-store" className="flex scroll-mt-6 flex-col gap-3 rounded-xl bg-surface p-5 shadow-card sm:p-6">
+            <h2 className="text-headline text-fg">{t("Shopify store")}</h2>
+            <div className="flex flex-col gap-2 rounded-xl bg-surface-2/60 px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line)]">
+                <div className="flex items-center gap-3">
+                    <BrandIcon brand="shopify" className="size-5 shrink-0" />
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <p className="truncate text-callout font-semibold text-fg" title={store.name}>
+                            {store.name}
+                        </p>
+                        <p className="flex flex-wrap gap-x-2 text-footnote text-fg-3">
+                            {facts.map((fact, index) => (
+                                <span key={index} className="whitespace-nowrap">
+                                    {index > 0 && (
+                                        <span className="mr-2" aria-hidden="true">
+                                            ·
+                                        </span>
+                                    )}
+                                    {fact}
+                                </span>
+                            ))}
+                        </p>
                     </div>
+                    {importing ? (
+                        <Badge className="max-sm:hidden">{t("Importing")}</Badge>
+                    ) : store.status === "error" ? (
+                        <Badge tone="warning">{t("Connect again")}</Badge>
+                    ) : (
+                        <Badge tone="success" className="max-sm:hidden">
+                            {t("Active")}
+                        </Badge>
+                    )}
                 </div>
 
-                <Button
-                    variant={hasReal ? "secondary" : "primary"}
-                    onClick={connect}
-                    loading={connecting}
-                    disabled={!configured}
-                    icon={<Plug className="size-4.5" />}
-                    className="w-full shrink-0 sm:w-auto sm:min-w-44"
-                >
-                    {/* One Instagram account and one Facebook Page per shop: once connected, the button only renews the login. */}
-                    {!hasReal ? t("Connect :network", { network: title }) : provider === "whatsapp" ? t("Connect another") : t("Log in again")}
-                </Button>
-            </div>
+                <div className="flex flex-col gap-2 pl-8">
+                    {importing && <ImportProgress done={store.progress.done} total={store.progress.total} />}
 
-            {connections.length > 0 && (
-                <ul className="flex flex-col gap-2">
-                    {connections.map((connection) => (
-                        <ConnectionRow key={connection.id} connection={connection} />
-                    ))}
-                </ul>
-            )}
+                    {!importing && justFinished && summary && (
+                        <p className="enter-fade flex items-center gap-1.5 text-callout font-semibold text-success" role="status">
+                            <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
+                            {t("Done: :count products imported", { count: summary.created + summary.updated })}
+                        </p>
+                    )}
+
+                    {!importing && summary && store.status === "active" && (
+                        <p className="text-footnote text-fg-2">
+                            {t(":created new, :updated updated, :photos photos", { created: summary.created, updated: summary.updated, photos: summary.photos })}
+                            {summary.failed > 0 && ` · ${t(":count could not be imported", { count: summary.failed })}`}
+                        </p>
+                    )}
+
+                    {store.status === "active" && (
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-footnote text-fg-2">
+                            <span className="flex items-center gap-2">
+                                <span className="size-1.5 shrink-0 rounded-full bg-success shadow-[0_0_0_3px_var(--success-soft)]" aria-hidden="true" />
+                                {t("Sync is on: products and stock update both ways")}
+                            </span>
+                            {store.checkedAt && <span className="text-fg-3">· {t("Last checked :time", { time: store.checkedAt })}</span>}
+                        </p>
+                    )}
+
+                    {store.status === "active" && store.needsReconnectForOrders && (
+                        <p className="flex items-start gap-1.5 text-footnote text-pretty text-warning">
+                            <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                            {t("Reconnect Shopify to bring in orders")}
+                        </p>
+                    )}
+
+                    {store.status === "error" && store.lastError && (
+                        <p className="flex items-start gap-1.5 text-footnote text-pretty text-warning">
+                            <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                            {store.lastError}
+                        </p>
+                    )}
+
+                    <div className="mt-1 flex flex-wrap gap-2">
+                        {(store.status === "error" || (store.status === "active" && store.needsReconnectForOrders)) && (
+                            <Button size="sm" icon={<Plug className="size-4" />} onClick={() => router.post(route("settings.shopify.connect"), { store: store.domain }, { preserveScroll: true })}>
+                                {t("Connect again")}
+                            </Button>
+                        )}
+                        {store.status === "active" && store.unsyncedCount > 0 && (
+                            <Button size="sm" icon={<Send className="size-4" />} onClick={pushAll} loading={busy}>
+                                {t("Send :count products to Shopify", { count: store.unsyncedCount })}
+                            </Button>
+                        )}
+                        <Button variant="secondary" size="sm" icon={<RotateCcw className="size-4" />} onClick={importAgain} loading={busy} disabled={importing}>
+                            {t("Import again")}
+                        </Button>
+                        <Button variant="ghost" size="sm" icon={<Unplug className="size-4" />} onClick={disconnect}>
+                            {t("Disconnect")}
+                        </Button>
+                    </div>
+                </div>
+            </div>
         </section>
+    );
+}
+
+/**
+ * The running Shopify import: a bar that fills as products come in, with "12 of 40". When Shopify did not say how many
+ * products there are, a short segment sweeps across instead.
+ */
+function ImportProgress({ done, total }: { done: number; total: number | null }) {
+    const t = useT();
+    const share = total !== null && total > 0 ? Math.min(1, done / total) : null;
+
+    return (
+        <div className="flex flex-col gap-2" role="status" aria-live="polite">
+            <div className="flex items-baseline justify-between gap-3 text-footnote">
+                <span className="flex items-center gap-2 font-semibold text-fg-2">
+                    <Spinner className="size-3.5" />
+                    {t("Importing products…")}
+                </span>
+                {total !== null && total > 0 ? (
+                    <span className="text-fg-3 tabular-nums">{t(":done of :total", { done: Math.min(done, total), total })}</span>
+                ) : (
+                    done > 0 && <span className="text-fg-3 tabular-nums">{t(":count so far", { count: done })}</span>
+                )}
+            </div>
+            <div
+                className="relative h-1.5 overflow-hidden rounded-full bg-surface-3"
+                role="progressbar"
+                aria-label={t("Importing products…")}
+                aria-valuemin={0}
+                aria-valuemax={share !== null ? total ?? undefined : undefined}
+                aria-valuenow={share !== null ? Math.min(done, total ?? 0) : undefined}
+            >
+                {share !== null ? (
+                    <div
+                        className="h-full origin-left rounded-full bg-success transition-transform duration-700 ease-linear motion-reduce:transition-none"
+                        style={{ transform: `scaleX(${Math.max(share, 0.03)})` }}
+                    />
+                ) : (
+                    <div className="progress-sweep absolute inset-y-0 left-0 w-2/5 rounded-full bg-success" />
+                )}
+            </div>
+        </div>
     );
 }
 
@@ -334,7 +613,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
     return (
         <li className="flex flex-col gap-2 rounded-xl bg-surface-2/60 px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line)]">
             <div className="flex items-center gap-3">
-                <span className={cn("size-2 shrink-0 rounded-full", needsLogin ? "bg-warning" : "bg-success shadow-[0_0_0_3px_var(--success-soft)]")} aria-hidden="true" />
+                <BrandIcon brand={connection.provider} className="size-5 shrink-0" />
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <p className="truncate text-callout font-semibold text-fg" title={connection.name}>
                         {connection.name}
@@ -363,33 +642,12 @@ function ConnectionRow({ connection }: { connection: Connection }) {
                 </div>
             </div>
             {needsLogin && connection.lastError && (
-                <p className="flex items-start gap-1.5 pl-5 text-footnote text-pretty text-warning">
+                <p className="flex items-start gap-1.5 pl-8 text-footnote text-pretty text-warning">
                     <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                     {connection.lastError}
                 </p>
             )}
         </li>
-    );
-}
-
-/** Network colours with a plain glyph: recognisable without copying the logos. */
-function BrandTile({ provider }: { provider: Provider }) {
-    if (provider === "whatsapp") {
-        return (
-            <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#25d366] text-white" aria-hidden="true">
-                <Phone className="size-5" strokeWidth={2.2} />
-            </span>
-        );
-    }
-
-    return provider === "instagram" ? (
-        <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)] text-white" aria-hidden="true">
-            <Camera className="size-5.5" strokeWidth={2.2} />
-        </span>
-    ) : (
-        <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#1877f2] text-[1.375rem] leading-none font-bold text-white" aria-hidden="true">
-            f
-        </span>
     );
 }
 

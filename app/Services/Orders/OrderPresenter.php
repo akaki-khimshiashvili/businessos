@@ -32,6 +32,7 @@ class OrderPresenter
         return [
             'id' => $order->id,
             'number' => $order->number,
+            'shopifyName' => $order->shopify_name,
             'status' => $order->status->value,
             'next' => $order->status->next()?->value,
             // For the progress window that opens inside a list row.
@@ -99,6 +100,11 @@ class OrderPresenter
                 'ordersCount' => $customer->orders()->count(),
             ],
             'deliveryAddress' => $order->delivery_address,
+            // How a Shopify order reaches the buyer: the option chosen at checkout, collected in person, or shipped by an outside service.
+            'shippingMethod' => $order->shipping_method,
+            'isPickup' => $order->is_pickup,
+            'fulfilledElsewhere' => $order->fulfilled_elsewhere,
+            'fulfillmentService' => $order->fulfillment_service,
             'note' => $order->note,
             'createdBy' => $order->creator?->name,
             'createdAtFull' => $order->created_at->locale($locale)->translatedFormat('j F Y, H:i'),
@@ -122,10 +128,18 @@ class OrderPresenter
         $paymentLabel = fn (mixed $value): string => mb_strtolower(__(PaymentStatus::tryFrom((string) $value)?->label() ?? ''));
 
         [$title, $detail, $status] = match ($event->type) {
-            'created' => [! empty($payload['fromChat']) ? __('Order created from a chat') : __('Order created'), null, OrderStatus::New->value],
+            'created' => [
+                match (true) {
+                    ! empty($payload['fromChat']) => __('Order created from a chat'),
+                    ($payload['channel'] ?? null) === 'shopify' => __('Order came in from Shopify'),
+                    default => __('Order created'),
+                },
+                null,
+                OrderStatus::New->value,
+            ],
             'status_changed' => [
                 __('Marked :status', ['status' => $statusLabel($payload['to'] ?? '')]),
-                isset($payload['tracking']) ? __('Tracking number :number', ['number' => $payload['tracking']]) : null,
+                isset($payload['tracking']) ? __('Tracking number :number', ['number' => $payload['tracking']]) : (isset($payload['note']) ? __((string) $payload['note']) : null),
                 $payload['to'] ?? null,
             ],
             'payment_changed' => [__('Payment: :status', ['status' => $paymentLabel($payload['to'] ?? '')]), null, null],

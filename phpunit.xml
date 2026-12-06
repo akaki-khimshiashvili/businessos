@@ -36,6 +36,8 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="ANTHROPIC_API_KEY" value=""/>
+        <env name="SHOPIFY_CLIENT_ID" value=""/>
+        <env name="SHOPIFY_CLIENT_SECRET" value=""/>
         <env name="FLITT_MERCHANT_ID" value=""/>
         <env name="LOG_DATABASE_CONNECTION" value="pgsql"/>
         <env name="FLITT_SECRET_KEY" value=""/>

@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToShop;
+use App\Observers\ProductObserver;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $description What buyers should know (material, fit, care); shown on the website, used by the assistant
  * @property string|null $category The shelf it sits on, e.g. "Dresses" (see ProductCategories)
  * @property string|null $sku
+ * @property string|null $shopify_id Shopify's global id, set by the Shopify import
+ * @property string|null $shopify_handle The end of the product's Shopify page address (/products/{handle})
  * @property int $cost_price Tetri
  * @property int $sell_price Tetri
  * @property string|null $image_path
@@ -28,7 +32,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  * @property-read int|null $variants_sum_stock_qty
  */
-#[Fillable(['shop_id', 'name', 'name_en', 'description', 'category', 'sku', 'cost_price', 'sell_price', 'image_path', 'is_active'])]
+#[ObservedBy(ProductObserver::class)]
+#[Fillable(['shop_id', 'name', 'name_en', 'description', 'category', 'sku', 'cost_price', 'sell_price', 'image_path', 'is_active', 'shopify_id', 'shopify_handle', 'shopify_image_path'])]
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */

@@ -12,6 +12,7 @@ enum OrderChannel: string
     case Whatsapp = 'whatsapp';
     case Viber = 'viber';
     case Phone = 'phone';
+    case Shopify = 'shopify';
     case Other = 'other';
 
     /**
@@ -25,6 +26,7 @@ enum OrderChannel: string
             self::Whatsapp => 'WhatsApp',
             self::Viber => 'Viber',
             self::Phone => 'Phone call',
+            self::Shopify => 'Shopify',
             self::Other => 'Other',
         };
     }

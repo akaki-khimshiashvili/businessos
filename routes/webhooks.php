@@ -3,6 +3,7 @@
 use App\Http\Controllers\FlittController;
 use App\Http\Controllers\MetaAccountController;
 use App\Http\Controllers\MetaWebhookController;
+use App\Http\Controllers\ShopifyWebhookController;
 use App\Http\Controllers\StatusController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,3 +31,6 @@ Route::middleware('throttle:60,1')->group(function (): void {
     Route::post('/meta/deauthorize', [MetaAccountController::class, 'deauthorize'])->name('meta.deauthorize');
     Route::post('/meta/data-deletion', [MetaAccountController::class, 'deletion'])->name('meta.data-deletion');
 });
+
+/* Shopify: the app was removed from a store, and the mandatory privacy topics (signed with the app secret). */
+Route::post('/webhooks/shopify', ShopifyWebhookController::class)->middleware('throttle:600,1')->name('webhooks.shopify');

@@ -42,16 +42,16 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
     const connectStep: Step = {
         title: t("Open Connected accounts in BusinessOS"),
         text: t("Signed in as the shop owner, on a phone or a computer."),
-        path: [t("More"), t("Connected accounts"), t("Connect :network", { network: networkName })],
+        path: [t("More"), t("Connected accounts"), `${networkName} → ${t("Connect")}`],
         screen: {
             brand: "businessos",
             title: t("Connected accounts"),
             rows: [
                 { kind: "section", label: networkName },
                 { kind: "row", label: network === "instagram" ? t("Direct messages of your Instagram professional account.") : t("Messenger messages of your Facebook Page.") },
-                { kind: "button", label: t("Connect :network", { network: networkName }), highlight: true },
+                { kind: "button", label: t("Connect"), highlight: true },
                 { kind: "section", label: otherName },
-                { kind: "button", label: t("Connect :network", { network: otherName }), secondary: true },
+                { kind: "button", label: t("Connect"), secondary: true },
             ],
         },
     };
@@ -224,7 +224,7 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
     // Exactly what to tap or click, on a phone and on a computer, for each step above (same order).
     const more = t("More");
     const connected = t("Connected accounts");
-    const connectLabel = t("Connect :network", { network: networkName });
+    const connectLabel = t("Connect");
 
     const openBusinessOs: How = {
         phone: [
