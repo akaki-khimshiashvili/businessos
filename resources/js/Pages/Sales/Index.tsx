@@ -20,6 +20,7 @@ import { EmptyState } from "@/Components/ui/EmptyState";
 import { GlossIcon } from "@/Components/ui/Glass";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { localizeCurrency } from "@/lib/money";
 
 type SaleState = "running" | "scheduled" | "paused" | "ended";
 
@@ -105,8 +106,10 @@ export default function SalesIndex({ promotions, counts, canManage }: Props) {
                     <EmptyState
                         icon={<BadgePercent />}
                         title={t("No sales yet")}
-                        description={t(
-                            "Create a sale (−20%, 1+1, 3 for 100 ₾, free delivery…) and the AI assistant will tell buyers the new prices and count them in every total.",
+                        description={localizeCurrency(
+                            t(
+                                "Create a sale (−20%, 1+1, 3 for 100 ₾, free delivery…) and the AI assistant will tell buyers the new prices and count them in every total.",
+                            )
                         )}
                     />
                 ) : (

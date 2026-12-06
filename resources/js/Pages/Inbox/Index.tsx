@@ -22,7 +22,7 @@ import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
 import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
-import { formatGel } from '@/lib/money';
+import { formatMoney } from '@/lib/money';
 import type { NotificationBroadcast } from '@/types/global';
 
 type MissingField = 'product' | 'size' | 'color' | 'phone' | 'address';
@@ -580,7 +580,7 @@ function OrderCard({ conversation }: { conversation: ChatCardData }) {
     return (
         <CardShell
             conversation={conversation}
-            aside={conversation.total !== null && <span className="shrink-0 text-headline text-fg tabular-nums">{formatGel(conversation.total, locale)}</span>}
+            aside={conversation.total !== null && <span className="shrink-0 text-headline text-fg tabular-nums">{formatMoney(conversation.total, locale)}</span>}
             footer={
                 missing.length === 0 ? (
                     <span className="ml-1.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-success-soft px-2.5 text-caption font-semibold text-success">

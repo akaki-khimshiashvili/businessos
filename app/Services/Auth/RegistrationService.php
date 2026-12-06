@@ -3,9 +3,11 @@
 namespace App\Services\Auth;
 
 use App\Enums\AuthEventType;
+use App\Enums\Currency;
 use App\Enums\ShopRole;
 use App\Models\Shop;
 use App\Models\User;
+use App\Support\Countries;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -16,7 +18,7 @@ class RegistrationService
     /**
      * Creates the owner account, their shop and the owner membership in one transaction.
      *
-     * @param  array{name: string, email: string, phone: string, password: string, shop_name: string, locale: string}  $data
+     * @param  array{name: string, email: string, phone?: string|null, password: string, shop_name: string, locale: string, country?: string, currency?: string|null}  $data
      * @return array{user: User, shop: Shop}
      */
     public function registerOwner(array $data): array
@@ -25,19 +27,33 @@ class RegistrationService
             $user = User::create([
                 'name' => $data['name'],
                 'email' => $data['email'],
-                'phone' => $data['phone'],
+                'phone' => $data['phone'] ?? null,
                 'password' => $data['password'],
                 'locale' => $data['locale'],
                 'terms_accepted_at' => now(),
                 'terms_version' => (string) config('businessos.legal.version'),
             ]);
 
-            // One free trial per phone number: a number that already has a shop starts without one.
-            $hadShop = Shop::query()->where('phone', $data['phone'])->exists();
+            // One free trial per phone number (when one is given): a number that already has a shop starts without one.
+            $phone = $data['phone'] ?? null;
+            $hadShop = $phone !== null && Shop::query()->where('phone', $phone)->exists();
+
+            $country = strtoupper($data['country'] ?? Countries::GEORGIA);
+            $country = Countries::exists($country) ? $country : Countries::GEORGIA;
+            $currency = Currency::tryFrom((string) ($data['currency'] ?? ''));
+
+            if ($country === Countries::GEORGIA) {
+                $currency = Currency::Gel;
+            } elseif ($currency === null || ! in_array($currency, Currency::forCountry($country), true)) {
+                $currency = Countries::defaultCurrency($country);
+            }
 
             $shop = Shop::create([
                 'name' => $data['shop_name'],
-                'phone' => $data['phone'],
+                'phone' => $phone,
+                'country' => $country,
+                'currency' => $currency->value,
+                'timezone' => Countries::defaultTimezone($country),
             ]);
 
             $shop->startTrial(eligible: ! $hadShop);

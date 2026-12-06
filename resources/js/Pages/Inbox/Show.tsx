@@ -12,7 +12,7 @@ import { MenuSelect, type MenuSelectOption } from '@/Components/ui/MenuSelect';
 import { cn } from '@/lib/cn';
 import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
-import { formatGel } from '@/lib/money';
+import { formatMoney } from '@/lib/money';
 
 type StockState = 'in' | 'low' | 'out' | 'choose' | 'missing';
 type Attachment = 'image' | 'video' | 'audio' | 'file' | 'sticker';
@@ -963,14 +963,14 @@ function ItemsCard({ items, total }: { items: ChatItem[]; total: number | null }
                             <span className="text-footnote text-fg-3">{[item.size, item.color].filter(Boolean).join(' · ') || t("No :options given", { options: catalog.both.toLocaleLowerCase() })}</span>
                             <StockBadge item={item} />
                         </div>
-                        {item.price !== null && <span className="shrink-0 text-callout font-semibold text-fg tabular-nums">{formatGel(item.price * item.quantity, locale)}</span>}
+                        {item.price !== null && <span className="shrink-0 text-callout font-semibold text-fg tabular-nums">{formatMoney(item.price * item.quantity, locale)}</span>}
                     </li>
                 ))}
             </ul>
             {total !== null && items.length > 1 && (
                 <div className="flex items-center justify-between border-t border-separator pt-3 text-callout">
                     <span className="text-fg-2">{t('Total')}</span>
-                    <span className="font-semibold text-fg tabular-nums">{formatGel(total, locale)}</span>
+                    <span className="font-semibold text-fg tabular-nums">{formatMoney(total, locale)}</span>
                 </div>
             )}
         </Card>
@@ -1077,7 +1077,7 @@ function OrderLink({ conversation }: { conversation: ChatDetail }) {
             </LinkButton>
             {isOrder && conversation.total !== null && (
                 <p className="text-center text-footnote text-fg-3">
-                    {t('Filled in from the chat: :items, :total', { items: t(':count items', { count: conversation.items.length }), total: formatGel(conversation.total, locale) })}
+                    {t('Filled in from the chat: :items, :total', { items: t(':count items', { count: conversation.items.length }), total: formatMoney(conversation.total, locale) })}
                 </p>
             )}
         </div>

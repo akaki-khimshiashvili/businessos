@@ -274,7 +274,7 @@ class OrderController extends Controller
             'discount' => '',
             'paymentType' => PaymentType::Cod->value,
             'paid' => false,
-            'courier' => Courier::Trackings->value,
+            'courier' => ($shop?->isGeorgian() ?? true) ? Courier::Trackings->value : Courier::Manual->value,
             'city' => $customer->city ?? '',
             'address' => $customer->address ?? '',
             'note' => '',

@@ -25,7 +25,7 @@ import { GLOSS, type GlossTone } from "@/Components/ui/Glass";
 import { Spinner } from "@/Components/ui/Spinner";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
-import { formatGel } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { useCatalog } from "@/lib/catalog";
 
 export interface ProductListItem {
@@ -539,7 +539,7 @@ function ProductRow({
                     {/* Phones: price and total on the right of the name. */}
                     <span className="flex shrink-0 flex-col items-end gap-1 md:hidden">
                         <span className="text-callout font-semibold text-fg tabular-nums">
-                            {formatGel(product.sellPrice, locale)}
+                            {formatMoney(product.sellPrice, locale)}
                         </span>
                         <StockBadge
                             stock={product.stock}
@@ -574,7 +574,7 @@ function ProductRow({
 
                 <span className="hidden flex-col items-end md:flex">
                     <span className="text-callout font-semibold text-fg tabular-nums">
-                        {formatGel(product.sellPrice, locale)}
+                        {formatMoney(product.sellPrice, locale)}
                     </span>
                     {showsCost && margin !== null && (
                         <span className="text-caption text-fg-3 tabular-nums">

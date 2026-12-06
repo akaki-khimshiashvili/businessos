@@ -12,7 +12,8 @@ import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
-import { formatGel, parseGel } from '@/lib/money';
+import { formatMoney, localizeCurrency, parseMoney } from '@/lib/money';
+import { useMoneyAdornment } from '@/lib/shop';
 
 interface SaleForm {
     name: string;
@@ -87,8 +88,8 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
     /** What one item costs with this sale (per-item kinds only), for the preview next to each product. */
     const salePrice = (price: number): number | null => {
         const percent = Number(data.percent);
-        const amount = parseGel(data.amount);
-        const fixed = parseGel(data.price);
+        const amount = parseMoney(data.amount);
+        const fixed = parseMoney(data.price);
 
         switch (data.type) {
             case 'percent':
@@ -150,7 +151,7 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
                                         </GlossIcon>
                                         <span className="min-w-0 flex-1">
                                             <span className="block text-callout font-semibold text-fg">{t(kind.label)}</span>
-                                            <span className="block text-footnote text-pretty text-fg-3">{t(kind.example)}</span>
+                                            <span className="block text-footnote text-pretty text-fg-3">{localizeCurrency(t(kind.example))}</span>
                                         </span>
                                         {active && <Check className="size-4 shrink-0 text-accent" aria-hidden="true" />}
                                     </button>
@@ -207,11 +208,11 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
                                                     <span className="shrink-0 text-right text-footnote tabular-nums">
                                                         {preview !== null && preview < product.price ? (
                                                             <>
-                                                                <span className="block font-semibold text-success">{formatGel(preview, locale)}</span>
-                                                                <span className="block text-fg-3 line-through">{formatGel(product.price, locale)}</span>
+                                                                <span className="block font-semibold text-success">{formatMoney(preview, locale)}</span>
+                                                                <span className="block text-fg-3 line-through">{formatMoney(product.price, locale)}</span>
                                                             </>
                                                         ) : (
-                                                            <span className="text-fg-2">{formatGel(product.price, locale)}</span>
+                                                            <span className="text-fg-2">{formatMoney(product.price, locale)}</span>
                                                         )}
                                                     </span>
                                                 </label>
@@ -306,7 +307,7 @@ function DealFields({
 }) {
     const t = useT();
     const locale = useLocale();
-    const lari = <span className="pr-4 text-body text-fg-3 select-none">₾</span>;
+    const moneyField = useMoneyAdornment();
     const percentSign = <span className="pr-4 text-body text-fg-3 select-none">%</span>;
     const minimum = (
         <TextField
@@ -316,7 +317,7 @@ function DealFields({
             onChange={(event) => setData('min_total', event.target.value)}
             error={errors.min_total}
             placeholder="0"
-            trailing={lari}
+            {...moneyField}
         />
     );
 
@@ -326,9 +327,9 @@ function DealFields({
                 <TextField label={t('Discount')} inputMode="numeric" value={data.percent} onChange={(event) => setData('percent', event.target.value)} error={errors.percent} placeholder="20" trailing={percentSign} />
             );
         case 'amount_off':
-            return <TextField label={t('Off each item')} inputMode="decimal" value={data.amount} onChange={(event) => setData('amount', event.target.value)} error={errors.amount} placeholder="10" trailing={lari} />;
+            return <TextField label={t('Off each item')} inputMode="decimal" value={data.amount} onChange={(event) => setData('amount', event.target.value)} error={errors.amount} placeholder="10" {...moneyField} />;
         case 'fixed_price':
-            return <TextField label={t('New price of each item')} inputMode="decimal" value={data.price} onChange={(event) => setData('price', event.target.value)} error={errors.price} placeholder="50" trailing={lari} />;
+            return <TextField label={t('New price of each item')} inputMode="decimal" value={data.price} onChange={(event) => setData('price', event.target.value)} error={errors.price} placeholder="50" {...moneyField} />;
         case 'buy_get': {
             const buy = Math.max(1, Number(data.buy) || 1);
             const get = Math.max(1, Number(data.get) || 1);
@@ -337,7 +338,7 @@ function DealFields({
             // A worked example with made-up prices, most expensive first, so the owner sees what the buyer pays.
             const sample = Array.from({ length: Math.min(buy + get, 6) }, (_, index) => [12000, 8000, 6000, 4000, 3000, 2000][index]);
             const discounted = priciest ? sample.slice(0, get) : sample.slice(-get);
-            const setPrice = parseGel(data.get_price);
+            const setPrice = parseMoney(data.get_price);
             const saved = discounted.reduce(
                 (sum, price) => sum + (byPrice ? Math.max(0, price - (setPrice ?? price)) : Math.round((price * Math.min(100, Number(data.get_percent) || 0)) / 100)),
                 0,
@@ -391,8 +392,8 @@ function DealFields({
                                 onChange={(event) => setData('get_price', event.target.value)}
                                 error={errors.get_price}
                                 placeholder="10"
-                                trailing={lari}
-                                hint={t('e.g. “second one for 10 ₾”. 0 makes them free.')}
+                                {...moneyField}
+                                hint={localizeCurrency(t('e.g. “second one for 10 ₾”. 0 makes them free.'))}
                             />
                         ) : (
                             <TextField
@@ -424,9 +425,9 @@ function DealFields({
                         {sample.length === buy + get && (
                             <span className="text-fg">
                                 {t('Example: :items, the buyer pays :total instead of :full.', {
-                                    items: sample.map((price) => formatGel(price, locale)).join(' + '),
-                                    total: formatGel(full - saved, locale),
-                                    full: formatGel(full, locale),
+                                    items: sample.map((price) => formatMoney(price, locale)).join(' + '),
+                                    total: formatMoney(full - saved, locale),
+                                    full: formatMoney(full, locale),
                                 })}
                             </span>
                         )}
@@ -438,7 +439,7 @@ function DealFields({
             return (
                 <div className="grid grid-cols-2 gap-3">
                     <TextField label={t('Items')} inputMode="numeric" value={data.quantity} onChange={(event) => setData('quantity', event.target.value)} error={errors.quantity} placeholder="3" />
-                    <TextField label={t('Together for')} inputMode="decimal" value={data.price} onChange={(event) => setData('price', event.target.value)} error={errors.price} placeholder="100" trailing={lari} />
+                    <TextField label={t('Together for')} inputMode="decimal" value={data.price} onChange={(event) => setData('price', event.target.value)} error={errors.price} placeholder="100" {...moneyField} />
                 </div>
             );
         case 'order_discount':
@@ -446,9 +447,9 @@ function DealFields({
                 <div className="flex flex-col gap-3">
                     <div className="grid grid-cols-2 gap-3">
                         <TextField label={t('Percent off the order')} inputMode="numeric" value={data.percent} onChange={(event) => setData('percent', event.target.value)} error={errors.percent} placeholder="10" trailing={percentSign} />
-                        <TextField label={t('or amount off')} inputMode="decimal" value={data.amount} onChange={(event) => setData('amount', event.target.value)} error={errors.amount} placeholder="20" trailing={lari} />
+                        <TextField label={t('or amount off')} inputMode="decimal" value={data.amount} onChange={(event) => setData('amount', event.target.value)} error={errors.amount} placeholder="20" {...moneyField} />
                     </div>
-                    <TextField label={t('For orders from')} inputMode="decimal" value={data.min_total} onChange={(event) => setData('min_total', event.target.value)} error={errors.min_total} placeholder="200" trailing={lari} />
+                    <TextField label={t('For orders from')} inputMode="decimal" value={data.min_total} onChange={(event) => setData('min_total', event.target.value)} error={errors.min_total} placeholder="200" {...moneyField} />
                 </div>
             );
         case 'free_delivery':

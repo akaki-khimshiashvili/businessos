@@ -30,7 +30,7 @@ import { GLOSS, type GlossTone } from "@/Components/ui/Glass";
 import { Sheet } from "@/Components/ui/Sheet";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
-import { formatGel } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import type { NotificationItem, NotificationKind } from "@/types/global";
 
 type Filter = "all" | NotificationKind;
@@ -439,7 +439,7 @@ function Entry({
                     </span>
                     {item.amount !== null && (
                         <span className="shrink-0 text-footnote font-semibold text-fg tabular-nums">
-                            {formatGel(item.amount, locale)}
+                            {formatMoney(item.amount, locale)}
                         </span>
                     )}
                 </span>

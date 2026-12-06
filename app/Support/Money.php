@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use App\Enums\Currency;
+use App\Support\Tenancy\CurrentShop;
+
 /**
  * GEL amounts are stored as integer tetri (1 GEL = 100 tetri).
  *
@@ -67,15 +70,27 @@ class Money
     }
 
     /**
-     * Tetri for people to read, same format as the app's formatGel(): "1 250 ₾", "25,50 ₾" (ka), "25.50 ₾" (en).
+     * Minor units for people to read, same format as the app's formatMoney(): "1 250 ₾", "25,50 ₾" (ka), "25.50 ₾" (en),
+     * "$1,250.50" (en), "$1 250,50" (ka). The currency defaults to the current shop's, else lari.
      */
-    public static function format(int $tetri, ?string $locale = null): string
+    public static function format(int $minor, ?string $locale = null, ?Currency $currency = null): string
     {
         $locale ??= app()->getLocale();
-        $sign = $tetri < 0 ? '−' : '';
-        $tetri = abs($tetri);
-        $rest = $tetri % 100;
+        $currency ??= self::currency();
+        $sign = $minor < 0 ? '−' : '';
+        $minor = abs($minor);
+        $rest = $minor % 100;
+        $separator = $currency !== Currency::Gel && $locale === 'en' ? ',' : "\u{202F}";
+        $number = number_format(intdiv($minor, 100), 0, '', $separator).($rest === 0 ? '' : ($locale === 'ka' ? ',' : '.').str_pad((string) $rest, 2, '0', STR_PAD_LEFT));
 
-        return $sign.number_format(intdiv($tetri, 100), 0, '', "\u{202F}").($rest === 0 ? '' : ($locale === 'ka' ? ',' : '.').str_pad((string) $rest, 2, '0', STR_PAD_LEFT)).' ₾';
+        return $currency->symbolFirst() ? $sign.$currency->symbol().$number : $sign.$number.' '.$currency->symbol();
+    }
+
+    /**
+     * The current shop's currency (lari outside a shop).
+     */
+    public static function currency(): Currency
+    {
+        return app(CurrentShop::class)->get()?->currency() ?? Currency::Gel;
     }
 }

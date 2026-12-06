@@ -21,13 +21,14 @@ use App\Services\Posts\PostStats;
 use App\Services\Reports\AdInsights;
 use App\Services\Reports\CustomerInsights;
 use App\Services\Reports\ProductInsights;
+use App\Support\ShopMarket;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
  * Everything the marketing advisor reads about the shop: sales by channel, when buyers are active, chats, sales
  * (promotions), posts with how they did, ads, buyers and products. Compact numbers for the last 30 days and the 30
- * before; money in whole lari. Runs in the shop's context. Stock levels are left out on purpose: the advisor never
+ * before; money in whole units of the shop's currency. Runs in the shop's context. Stock levels are left out on purpose: the advisor never
  * advises on restocking.
  */
 class MarketingFacts
@@ -71,7 +72,9 @@ class MarketingFacts
                 'name' => $shop->name,
                 'type' => $shop->type()->value,
                 'city' => $shop->city,
-                'today' => $now->format('Y-m-d').', '.$now->format('l'),
+                'country' => ShopMarket::country($shop),
+                'currency' => $shop->currency()->value,
+                'today' => $now->setTimezone($shop->timezone())->format('Y-m-d').', '.$now->setTimezone($shop->timezone())->format('l'),
                 'channels' => $this->channels(),
             ],
             'goal' => array_filter($settings, fn (mixed $value): bool => $value !== null) !== [] ? $settings : null,
@@ -311,7 +314,7 @@ class MarketingFacts
     }
 
     /**
-     * Orders, units and revenue (whole lari) of some products (all when null) in a time window.
+     * Orders, units and revenue (whole units of the shop's currency) of some products (all when null) in a time window.
      *
      * @param  list<int>|null  $productIds
      * @return array{orders: int, units: int, revenue: float}
@@ -524,7 +527,7 @@ class MarketingFacts
     }
 
     /**
-     * Minor units (tetri) to whole lari, for the keys given.
+     * Minor units (tetri / cents) to whole units, for the keys given.
      *
      * @param  array<string, mixed>  $values
      * @param  list<string>  $keys

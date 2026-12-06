@@ -1,4 +1,5 @@
 import { Link, usePage } from "@inertiajs/react";
+import { setMoneyCurrency } from "@/lib/money";
 import {
     ClipboardList,
     Ellipsis,
@@ -153,6 +154,8 @@ const conceal =
 export default function AppShell({ children }: { children: ReactNode }) {
     const items = useNavItems();
     const { shop, auth } = usePage().props;
+    // Before the page renders: every formatMoney() on it shows the shop's currency.
+    setMoneyCurrency(shop?.currency);
     const t = useT();
     useLiveNotifications();
     useChatSounds();

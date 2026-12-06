@@ -37,7 +37,7 @@ export function deliveryText(shop: Catalog['shop'], t: (key: string, replacement
     const zones = shop.deliveryZones ?? [];
 
     if (zones.length === 0) {
-        return shop.deliveryFee !== null ? t('Delivery :amount', { amount: money(shop.deliveryFee) }) : t('Delivery across Georgia');
+        return shop.deliveryFee !== null ? t('Delivery :amount', { amount: money(shop.deliveryFee) }) : t(shop.isGeorgian === false ? 'Delivery available' : 'Delivery across Georgia');
     }
 
     return [...zones.map((zone) => `${zone.name} ${money(zone.fee)}`), shop.deliveryFee !== null ? t('elsewhere :amount', { amount: money(shop.deliveryFee) }) : null].filter(Boolean).join(' · ');

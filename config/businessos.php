@@ -80,17 +80,17 @@ return [
     ],
 
     /*
-     * Subscription plans (see App\Enums\Plan). Prices in tetri per month; "ai_chats" is how many chat sessions the AI
+     * Subscription plans (see App\Enums\Plan). Prices per month in minor units (tetri / cents) for each currency (GEL, USD, EUR); "ai_chats" is how many chat sessions the AI
      * assistant may take on each calendar month. Every plan has the whole app; bigger plans also allow more people on
      * the team ("team": besides the owner, null = no limit) and more AI ads advice each month ("ai_advice").
      * Starter is sized to be outgrown by a shop that sells every day, so Business is the plan most shops settle on.
-     * "regular" is the price without the current sale (shown crossed out); null or equal to "price" means no sale. Only
+     * "regular" is the price without the current sale (shown crossed out), per currency; null or equal to "price" means no sale. Only
      * show a regular price the shop will really pay once the sale ends.
      */
     'plans' => [
-        'start' => ['price' => 12900, 'regular' => null, 'ai_chats' => 400, 'team' => 2, 'ai_advice' => 1],
-        'business' => ['price' => 24900, 'regular' => null, 'ai_chats' => 1200, 'team' => 5, 'ai_advice' => 4],
-        'pro' => ['price' => 49900, 'regular' => null, 'ai_chats' => 2800, 'team' => null, 'ai_advice' => 8],
+        'start' => ['price' => ['GEL' => 12900, 'USD' => 4900, 'EUR' => 4500], 'regular' => ['GEL' => null, 'USD' => null, 'EUR' => null], 'ai_chats' => 400, 'team' => 2, 'ai_advice' => 1],
+        'business' => ['price' => ['GEL' => 24900, 'USD' => 9900, 'EUR' => 8900], 'regular' => ['GEL' => null, 'USD' => null, 'EUR' => null], 'ai_chats' => 1200, 'team' => 5, 'ai_advice' => 4],
+        'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => null, 'USD' => null, 'EUR' => null], 'ai_chats' => 2800, 'team' => null, 'ai_advice' => 8],
     ],
 
     'billing' => [
@@ -100,8 +100,8 @@ return [
         /* A year paid at once costs this many months (two months free). */
         'yearly_months' => 10,
 
-        /* Shops that need more than the biggest plan: a custom plan from this price (tetri per month). */
-        'custom_from' => 59000,
+        /* Shops that need more than the biggest plan: a custom plan from this price per month (minor units, per currency). */
+        'custom_from' => ['GEL' => 59000, 'USD' => 21900, 'EUR' => 19900],
 
         /* The sale shown next to the crossed-out regular prices: its name and, optionally, its last day (Y-m-d). */
         'sale' => [
@@ -111,7 +111,7 @@ return [
 
         /* New shops try this plan for free for "days" days, with "ai_chats" AI chats in all (not the plan's monthly
            number). When either runs out the AI pauses until a plan is bought; everything else keeps working. Owners
-           are reminded "remind_days_before" days before the end. One trial per phone number. */
+           are reminded "remind_days_before" days before the end. One trial per phone number when one is given (phone is optional). */
         'trial' => [
             'plan' => env('BILLING_TRIAL_PLAN', 'business'),
             'days' => (int) env('BILLING_TRIAL_DAYS', 14),
@@ -120,7 +120,7 @@ return [
         ],
 
         /* Extra AI chats for the current month, on top of the plan. */
-        'top_up' => ['ai_chats' => 100, 'price' => 2500],
+        'top_up' => ['ai_chats' => 100, 'price' => ['GEL' => 2500, 'USD' => 900, 'EUR' => 900]],
 
         /* With a paid plan running and AI chats left, the next plan can be bought this many days before it ends (it
            starts when the current one ends). Once the month's AI chats run out, a new plan can start right away. */

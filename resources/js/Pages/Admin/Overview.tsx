@@ -1,7 +1,10 @@
 import { Head, Link } from "@inertiajs/react";
 import { ArrowRight } from "lucide-react";
-import { Columns, plural, describePayment, gel, HealthPill, Panel, PaymentPill, StatTile, SubscriptionPill, type HealthCheck, type HealthStatus, type PaymentRow } from "@/Components/admin/shared";
+import { Columns, plural, describePayment, money, moneyTotals, type MoneyByCurrency, HealthPill, Panel, PaymentPill, StatTile, SubscriptionPill, type HealthCheck, type HealthStatus, type PaymentRow } from "@/Components/admin/shared";
+import { useState } from "react";
+import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { cn } from "@/lib/cn";
+import type { CurrencyCode } from "@/types/global";
 
 export interface ShopRow {
     id: number;
@@ -18,6 +21,7 @@ export interface ShopRow {
     card: string | null;
     failedAttempts: number;
     mrr: number;
+    currency: CurrencyCode;
     orders: number;
     orders30d: number;
     aiChatsUsed: number;
@@ -35,13 +39,13 @@ interface Props {
         pastDue: number;
         expired: number;
         cancelling: number;
-        mrr: number;
-        revenue30d: number;
-        revenueMonth: number;
+        mrr: MoneyByCurrency;
+        revenue30d: MoneyByCurrency;
+        revenueMonth: MoneyByCurrency;
         failedPayments30d: number;
     };
     planMix: Record<string, number>;
-    daily: { date: string; shops: number; revenue: number }[];
+    daily: { date: string; shops: number; revenue: MoneyByCurrency }[];
     recentShops: ShopRow[];
     recentPayments: PaymentRow[];
     health: {
@@ -64,6 +68,10 @@ const HEALTH_HEADLINE: Record<HealthStatus, string> = {
 export default function AdminOverview({ stats, planMix, daily, recentShops, recentPayments, health }: Props) {
     const conversion = stats.shops > 0 ? Math.round((stats.paying / stats.shops) * 100) : 0;
     const planOrder = ["start", "business", "pro"];
+    // The chart shows one currency at a time: the one with the most revenue first.
+    const chartCurrencies = (["GEL", "USD", "EUR"] as CurrencyCode[]).filter((currency) => daily.some((day) => (day.revenue[currency] ?? 0) > 0));
+    const [chosenCurrency, setChosenCurrency] = useState<CurrencyCode | null>(null);
+    const chartCurrency = chosenCurrency ?? chartCurrencies[0] ?? "GEL";
 
     return (
         <div className="flex flex-col gap-6">
@@ -74,8 +82,8 @@ export default function AdminOverview({ stats, planMix, daily, recentShops, rece
             </header>
 
             <div className="stat-strip grid-cols-2 lg:grid-cols-4">
-                <StatTile label="Monthly recurring revenue" value={gel(stats.mrr, true)} detail={plural(stats.paying, "paying shop")} />
-                <StatTile label="Revenue, last 30 days" value={gel(stats.revenue30d, true)} detail={`${gel(stats.revenueMonth, true)} this month`} />
+                <StatTile label="Monthly recurring revenue" value={moneyTotals(stats.mrr, true)} detail={plural(stats.paying, "paying shop")} />
+                <StatTile label="Revenue, last 30 days" value={moneyTotals(stats.revenue30d, true)} detail={`${moneyTotals(stats.revenueMonth, true)} this month`} />
                 <StatTile label="Shops" value={stats.shops} detail={`+${stats.newShops30d} in 30 days · ${stats.users} users`} />
                 <StatTile label="Paying" value={`${conversion}%`} detail={`${stats.paying} of ${stats.shops} shops`} />
                 <StatTile label="Past due" value={stats.pastDue} tone={stats.pastDue > 0 ? "warning" : undefined} detail="Card declined, retried daily" />
@@ -94,7 +102,10 @@ export default function AdminOverview({ stats, planMix, daily, recentShops, rece
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <Panel title="Revenue per day" className="lg:col-span-2">
-                    <Columns data={daily} value={(day) => day.revenue} label={(day) => day.date} format={(day) => gel(day.revenue)} ariaLabel="Revenue per day for the last 30 days" />
+                    {chartCurrencies.length > 1 && (
+                        <SegmentedControl<CurrencyCode> label="Currency" value={chartCurrency} onChange={setChosenCurrency} options={chartCurrencies.map((currency) => ({ value: currency, label: currency }))} className="mb-3 max-w-60" />
+                    )}
+                    <Columns data={daily} value={(day) => day.revenue[chartCurrency] ?? 0} label={(day) => day.date} format={(day) => money(day.revenue[chartCurrency] ?? 0, chartCurrency)} ariaLabel="Revenue per day for the last 30 days" />
                 </Panel>
                 <Panel title="Paying shops by plan">
                     <ul className="flex flex-col gap-3">
@@ -173,7 +184,7 @@ export default function AdminOverview({ stats, planMix, daily, recentShops, rece
                                             {describePayment(payment)} · {payment.createdAt}
                                         </p>
                                     </div>
-                                    <span className="text-callout text-fg tabular-nums">{gel(payment.amount)}</span>
+                                    <span className="text-callout text-fg tabular-nums">{money(payment.amount, payment.currency)}</span>
                                     <PaymentPill status={payment.status} />
                                 </li>
                             ))}

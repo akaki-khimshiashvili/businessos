@@ -35,8 +35,8 @@ class AdminOverviewController extends Controller
                 'expired' => Subscription::query()->where('status', SubscriptionStatus::Expired)->count(),
                 'cancelling' => (clone $paying)->where('cancel_at_period_end', true)->count(),
                 'mrr' => $directory->mrr(),
-                'revenue30d' => (int) Payment::query()->where('status', ChargeStatus::Approved)->where('paid_at', '>=', now()->subDays(30))->sum('amount'),
-                'revenueMonth' => (int) Payment::query()->where('status', ChargeStatus::Approved)->where('paid_at', '>=', now()->startOfMonth())->sum('amount'),
+                'revenue30d' => AdminPaymentController::sumByCurrency(Payment::query()->where('status', ChargeStatus::Approved)->where('paid_at', '>=', now()->subDays(30))),
+                'revenueMonth' => AdminPaymentController::sumByCurrency(Payment::query()->where('status', ChargeStatus::Approved)->where('paid_at', '>=', now()->startOfMonth())),
                 'failedPayments30d' => Payment::query()->whereIn('status', [ChargeStatus::Declined, ChargeStatus::Expired])->where('created_at', '>=', now()->subDays(30))->count(),
             ],
             'planMix' => (clone $paying)->select('plan', DB::raw('count(*) as total'))->groupBy('plan')->pluck('total', 'plan'),
@@ -54,20 +54,21 @@ class AdminOverviewController extends Controller
     /**
      * New shops and revenue per day for the last 30 days.
      *
-     * @return list<array{date: string, shops: int, revenue: int}>
+     * @return list<array{date: string, shops: int, revenue: array<string, int>}>
      */
     private function daily(): array
     {
         $from = now()->subDays(29)->startOfDay();
         $shops = Shop::query()->where('created_at', '>=', $from)->selectRaw('date(created_at) as day, count(*) as total')->groupBy('day')->pluck('total', 'day');
         $revenue = Payment::query()->where('status', ChargeStatus::Approved)->where('paid_at', '>=', $from)
-            ->selectRaw('date(paid_at) as day, sum(amount) as total')->groupBy('day')->pluck('total', 'day');
+            ->selectRaw('date(paid_at) as day, currency, sum(amount) as total')->groupBy('day', 'currency')->get()
+            ->groupBy('day')->map(fn ($rows): array => $rows->mapWithKeys(fn ($row): array => [$row->currency => (int) $row->total])->all());
 
         $days = [];
 
         for ($day = $from->copy(); $day->lessThanOrEqualTo(now()); $day->addDay()) {
             $key = $day->toDateString();
-            $days[] = ['date' => $day->format('j M'), 'shops' => (int) ($shops[$key] ?? 0), 'revenue' => (int) ($revenue[$key] ?? 0)];
+            $days[] = ['date' => $day->format('j M'), 'shops' => (int) ($shops[$key] ?? 0), 'revenue' => $revenue[$key] ?? []];
         }
 
         return $days;

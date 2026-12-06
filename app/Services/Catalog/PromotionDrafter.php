@@ -6,10 +6,12 @@ use Anthropic\Client;
 use Anthropic\Core\Exceptions\AnthropicException;
 use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
+use App\Enums\Currency;
 use App\Enums\PromotionType;
 use App\Models\Product;
 use App\Services\Health\Alerter;
 use App\Support\Money;
+use App\Support\ShopMarket;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -60,19 +62,23 @@ class PromotionDrafter
      */
     private function askClaude(string $text, Collection $products): ?array
     {
-        $catalog = $products->map(fn (Product $product): string => '- '.$product->name.': '.Money::format($product->sell_price, 'en'))->implode("\n");
+        $shop = app(CurrentShop::class)->get();
+        $currency = $shop?->currency() ?? Currency::Gel;
+        $country = $shop !== null ? ShopMarket::country($shop) : 'Georgia';
+        $typedAs = $shop === null || $shop->isGeorgian() ? ' (Georgian, also typed in Latin letters like "aqcia", "nivti", "kompleqti", "lari"; English or Russian)' : ' (in English or the local language)';
+        $catalog = $products->map(fn (Product $product): string => '- '.$product->name.': '.Money::format($product->sell_price, 'en', $currency))->implode("\n");
         $today = CarbonImmutable::now()->format('l, j F Y');
         $types = implode(', ', PromotionType::values());
 
         $system = <<<PROMPT
-            A shop owner in Georgia describes a sale they are running, in their own words (Georgian, also typed in Latin letters like "aqcia", "nivti", "kompleqti", "lari"; English or Russian). Turn it into the sale's settings as JSON. Today is {$today}; dates are YYYY-MM-DD.
+            A shop owner in {$country} describes a sale they are running, in their own words{$typedAs}. Every amount is in {$currency->label()} ({$currency->value}), the shop's currency: the "…_lari" fields hold whole units of it (the name is historical). Turn it into the sale's settings as JSON. Today is {$today}; dates are YYYY-MM-DD.
 
             Kinds ("type", one of {$types}):
             - percent: a percent off each item ("percent"). "-20%", "20%-იანი ფასდაკლება".
             - amount_off: an amount off each item ("amount_lari").
-            - fixed_price: each item costs a set price ("price_lari"). "everything 50 ₾".
+            - fixed_price: each item costs a set price ("price_lari"). "everything 50 {$currency->symbol()}".
             - buy_get: buy "buy" items, get "get" more at "get_percent" percent off (100 = free). "1+1" is buy 1 get 1 at 100; "2+1" is buy 2 get 1 at 100; "1+2" is buy 1 get 2 at 100; "second one half price" is buy 1 get 1 at 50. When they give a price for the extra items instead ("second one for 10 ₾"), put it in "get_price_lari" and leave "get_percent" null. "discount_on": which items of each group are discounted, "cheapest" (the usual: the buyer pays for the most expensive) unless they say the more expensive one is the free or cheaper one, then "priciest".
-            - bundle: "quantity" items together for "price_lari". "3 for 100 ₾", "3 ცალი 100 ლარად", "any 2 items together as a set for 150" (კომპლექტი / kompleqti).
+            - bundle: "quantity" items together for "price_lari". "3 for 100 {$currency->symbol()}", "3 ცალი 100 ლარად", "any 2 items together as a set for 150" (კომპლექტი / kompleqti).
             - order_discount: an order of at least "min_total_lari" gets "percent" off or "amount_lari" off.
             - free_delivery: free courier delivery, from "min_total_lari" if they say so.
             - gift: "gift_product" free with the order (from "min_total_lari" if they say so).
@@ -162,14 +168,14 @@ class PromotionDrafter
 
         if (preg_match('/(\d+)\s*\+\s*(\d+)/u', $lower, $match) === 1) {
             $read += ['type' => 'buy_get', 'buy' => (int) $match[1], 'get' => (int) $match[2], 'get_percent' => 100];
-        } elseif (preg_match('/(\d+)\s*(?:ცალი|ც\.?|items?|for|за|шт\.?)\s*(?:for|за)?\s*(\d+(?:[.,]\d+)?)\s*(?:₾|ლარ|gel|лар)/u', $lower, $match) === 1) {
+        } elseif (preg_match('/(\d+)\s*(?:ცალი|ც\.?|items?|for|за|шт\.?)\s*(?:for|за)?\s*(\d+(?:[.,]\d+)?)\s*(?:₾|\$|€|ლარ|gel|usd|eur|dollars?|euros?|лар)/u', $lower, $match) === 1) {
             $read += ['type' => 'bundle', 'quantity' => (int) $match[1], 'price_lari' => (float) str_replace(',', '.', $match[2])];
         } elseif (preg_match('/უფასო\s*(?:მიწოდება|მიტანა)|free\s*(?:delivery|shipping)|бесплатн\w*\s*доставк/u', $lower) === 1) {
-            preg_match('/(\d+(?:[.,]\d+)?)\s*(?:₾|ლარ|gel|лар)/u', $lower, $minimum);
+            preg_match('/(\d+(?:[.,]\d+)?)\s*(?:₾|\$|€|ლარ|gel|usd|eur|dollars?|euros?|лар)/u', $lower, $minimum);
             $read += ['type' => 'free_delivery', 'min_total_lari' => isset($minimum[1]) ? (float) str_replace(',', '.', $minimum[1]) : null, 'all_products' => true];
         } elseif (preg_match('/kompleq|komplekt|კომპლექ|ertad|ერთად|bundle|set of|набор|комплект|вместе/u', $lower) === 1 && preg_match_all('/\d+(?:[.,]\d+)?/u', $lower, $numbers) >= 2) {
             // "any 2 items together as a set for 150 lari" (also typed in Latin letters): the count, then the price.
-            preg_match('/(\d+(?:[.,]\d+)?)\s*(?:₾|ლარ|lar|gel|лар)/u', $lower, $priced);
+            preg_match('/(\d+(?:[.,]\d+)?)\s*(?:₾|\$|€|ლარ|lar|gel|usd|eur|dollars?|euros?|лар)/u', $lower, $priced);
             $count = collect($numbers[0])->map(fn (string $number): int => (int) $number)->first(fn (int $number): bool => $number >= 2 && $number <= 20);
             $read += ['type' => 'bundle', 'quantity' => $count ?? 2, 'price_lari' => (float) str_replace(',', '.', $priced[1] ?? (string) max(array_map('floatval', $numbers[0])))];
         } elseif (preg_match('/(\d{1,2})\s*%/u', $lower, $match) === 1) {

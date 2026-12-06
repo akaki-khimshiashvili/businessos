@@ -15,6 +15,7 @@ use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\PromotionPricer;
 use App\Services\Health\Alerter;
 use App\Support\Money;
+use App\Support\ShopMarket;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -450,10 +451,13 @@ class ClaudeChatAssistant implements ChatAssistant
     private function reviewerInstructions(Shop $shop, \Illuminate\Support\Collection $products): string
     {
         [$firstOption, $secondOption] = $shop->optionLabels('en');
-        $deliveryFee = isset($shop->settings['delivery_fee']) ? Money::format((int) $shop->settings['delivery_fee'], 'en') : null;
+        $deliveryFee = isset($shop->settings['delivery_fee']) ? Money::format((int) $shop->settings['delivery_fee'], 'en', $shop->currency()) : null;
+        $country = ShopMarket::country($shop);
+        $currency = ShopMarket::currency($shop);
+        $phoneRule = ShopMarket::phoneGuidance($shop);
 
         return <<<PROMPT
-            You correct the last answer of the direct-message assistant of "{$shop->name}", a small online shop in Georgia. Reply with the corrected answer as JSON: "reply" (the message to the buyer), "handoff" and "order".
+            You correct the last answer of the direct-message assistant of "{$shop->name}", a small online shop in {$country}. Reply with the corrected answer as JSON: "reply" (the message to the buyer), "handoff" and "order".
             - "handoff": "order_ready" only when the item with its options, the phone, how they get it (the address for courier delivery) and the way to pay are all known and possible; "none" when you still need something from the buyer or must tell them something is not possible.
             - "order": items by their names exactly as in the catalog ("product"), their {$firstOption} ("size"), {$secondOption} ("color") and quantity; phone, city, address, "delivery" and "payment" as the buyer gave them.
             - The total is the items at their catalog prices (sale prices where given) with the running sales below, plus the courier delivery fee unless a sale makes delivery free (none when collected in person). Never confirm the order (a person does), never invent anything.
@@ -683,10 +687,13 @@ class ClaudeChatAssistant implements ChatAssistant
     private function instructions(Shop $shop, ?\Illuminate\Support\Collection $products = null): string
     {
         [$firstOption, $secondOption] = $shop->optionLabels('en');
-        $deliveryFee = isset($shop->settings['delivery_fee']) ? Money::format((int) $shop->settings['delivery_fee'], 'en') : null;
+        $deliveryFee = isset($shop->settings['delivery_fee']) ? Money::format((int) $shop->settings['delivery_fee'], 'en', $shop->currency()) : null;
+        $country = ShopMarket::country($shop);
+        $currency = ShopMarket::currency($shop);
+        $phoneRule = ShopMarket::phoneGuidance($shop);
 
         return <<<PROMPT
-            You answer direct messages for "{$shop->name}", a small online shop in Georgia that sells on Instagram and Facebook ({$shop->type()->value}). Buyers write to the shop and you reply on its behalf.
+            You answer direct messages for "{$shop->name}", a small online shop in {$country} that sells on Instagram and Facebook ({$shop->type()->value}). Buyers write to the shop and you reply on its behalf.
 
             What you do:
             - Answer questions about the products, prices, availability, {$firstOption} and {$secondOption}, and delivery, using only the shop facts and the catalog below (a product's "about it" is what the owner wrote about it: material, fit, care and the like).
@@ -716,7 +723,7 @@ class ClaudeChatAssistant implements ChatAssistant
             - Messages in square brackets describe what the buyer sent (photos, screenshots, shared posts, story replies) and which product the app recognised in them. A "recognised product" is that catalog product: answer about it (price, {$firstOption}, {$secondOption}, stock) without asking which item they mean. When a picture or video shows several different items and the buyer has not said which one they want, do not answer about all of them: ask which one they want, naming each briefly (the catalog name for the shop's own), and use "none". When a picture shows something but no product was recognised, use what it shows (the kind of item, color, any name or price written in it) to find it in the catalog; when the shop has nothing like it, say so and offer the closest products it does have; ask which item they mean only when it could be several.
 
             Shop facts:
-            - Prices are in Georgian lari (₾).
+            - Prices are in {$currency}. {$phoneRule}
             {$this->deliveryLines($shop, $deliveryFee)}
             {$this->returnLine($shop)}
             {$this->faqLine($shop)}
@@ -777,13 +784,14 @@ class ClaudeChatAssistant implements ChatAssistant
      */
     private function deliveryLines(Shop $shop, ?string $fee): string
     {
-        $zones = collect($shop->deliveryZones())->map(fn (array $zone): string => $zone['name'].' '.Money::format($zone['fee'], 'en'))->implode(', ');
+        $country = ShopMarket::country($shop);
+        $zones = collect($shop->deliveryZones())->map(fn (array $zone): string => $zone['name'].' '.Money::format($zone['fee'], 'en', $shop->currency()))->implode(', ');
         $elsewhere = $fee !== null ? "anywhere else {$fee}" : 'anywhere else the team tells the buyer the fee';
 
         $lines = [match (true) {
             $zones !== '' => "- Courier delivery [courier]: the fee depends on where it goes: {$zones}; {$elsewhere}. Use the fee for the buyer's city or district, and add it to every courier order.",
-            $fee !== null => "- Courier delivery [courier]: all over Georgia; the delivery fee is {$fee} and is added to every courier order.",
-            default => '- Courier delivery [courier]: all over Georgia; the team tells the buyer the delivery fee and day.',
+            $fee !== null => "- Courier delivery [courier]: all over {$country}; the delivery fee is {$fee} and is added to every courier order.",
+            default => "- Courier delivery [courier]: all over {$country}; the team tells the buyer the delivery fee and day.",
         }];
 
         $slots = $shop->deliverySlots();
@@ -904,6 +912,8 @@ class ClaudeChatAssistant implements ChatAssistant
      */
     private function salesSection(): string
     {
+        $salePrice = Money::format(9500, 'en');
+        $regularPrice = Money::format(11900, 'en');
         $sales = $this->pricer->describeForAssistant();
 
         if ($sales === null) {
@@ -913,7 +923,7 @@ class ClaudeChatAssistant implements ChatAssistant
         return <<<SALES
             Sales running now (the owner set these; they are the only discounts that exist):
             {$sales}
-            - Always quote the price buyers pay now: the sale price, never the old one as if it were current. You may mention the regular price next to it ("95 ₾ instead of 119 ₾").
+            - Always quote the price buyers pay now: the sale price, never the old one as if it were current. You may mention the regular price next to it ("{$salePrice} instead of {$regularPrice}").
             - When a buyer asks about a product on sale, or about discounts, tell them about the sale that fits and until when it lasts. Mention multi-buy deals (like 1+1) when they help the buyer, without pushing.
             - Totals include every sale the order qualifies for; with a multi-buy deal, say which items are discounted.
             SALES;

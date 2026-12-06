@@ -313,13 +313,23 @@ class ChatConversation extends Model
 
     /**
      * The language the app's own lines to the buyer (the assistant's introduction, handover notes) are written in:
-     * Russian when the buyer writes in Cyrillic, otherwise the chat's language.
+     * Georgian or English only. Text in any other alphabet (Cyrillic and the like) gets English, and so does anything
+     * that is not Georgian script when the shop is outside Georgia; otherwise the chat's language.
      */
     public function buyerLocale(): string
     {
         $latest = collect($this->currentMessages())->reverse()->first(fn (array $message): bool => ! $message['fromShop'] && trim($message['text']) !== '');
+        $text = $latest['text'] ?? '';
 
-        return $latest !== null && preg_match('/\p{Cyrillic}/u', $latest['text']) === 1 ? 'ru' : $this->language;
+        if (preg_match('/\p{Cyrillic}/u', $text) === 1) {
+            return 'en';
+        }
+
+        if (preg_match('/\p{Georgian}/u', $text) !== 1 && $this->shop?->isGeorgian() === false) {
+            return 'en';
+        }
+
+        return $this->language;
     }
 
     /**

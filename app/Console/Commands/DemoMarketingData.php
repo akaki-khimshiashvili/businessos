@@ -33,6 +33,7 @@ use App\Services\Ads\DemoAds;
 use App\Services\Orders\OrderService;
 use App\Services\Posts\PostStats;
 use App\Services\Shopify\ShopifySync;
+use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
@@ -161,8 +162,9 @@ class DemoMarketingData extends Command
         $shopify = ShopifyStore::query()->exists();
         $connection = $this->demoConnection($shop);
         $posts = $this->planPosts($active, $reserved, $now, $connection, $postStats);
-        // The ads and the post numbers re-seed the random numbers: start again from a fixed seed.
-        mt_srand(crc32('demo-marketing-'.$shop->id));
+        // The ads and the post numbers re-seed the random numbers: start again from a fixed seed, the same for every shop,
+        // so the story the demo tells (and its tests) never depends on the shop's id.
+        mt_srand(crc32('demo-marketing'));
         $promotions = $this->promotionWindows($now);
         $this->windows = ['blackFriday' => $promotions['blackFriday'], 'winter' => $promotions['winter']];
         $this->freeDeliveryFrom = $promotions['freeDeliveryFrom'];
@@ -230,7 +232,7 @@ class DemoMarketingData extends Command
                 'connected_by' => $shop->recipients(ShopRole::Owner)->first()?->id,
                 'external_id' => 'demo',
                 'name' => __('Demo ads'),
-                'currency' => 'GEL',
+                'currency' => $shop->currency()->value,
                 'status' => AdAccount::STATUS_ACTIVE,
                 'is_demo' => true,
             ]);
@@ -638,7 +640,7 @@ class DemoMarketingData extends Command
 
         Promotion::query()->create([
             'shop_id' => $shop->id,
-            'name' => 'უფასო მიწოდება 100₾-დან',
+            'name' => $shop->isGeorgian() ? 'უფასო მიწოდება 100'.$shop->currency()->symbol().'-დან' : 'Free delivery from '.Money::format(10000, 'en', $shop->currency()),
             'type' => PromotionType::FreeDelivery,
             'settings' => ['min_total' => 10000],
             'all_products' => true,

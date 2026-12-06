@@ -183,3 +183,18 @@ it('lets Pro invite without a limit', function () {
     expect(Invite::withoutGlobalScope(ShopScope::class)->count())->toBe(6);
     $this->actingAs($owner)->get('/team')->assertInertia(fn (Assert $page) => $page->where('seats.limit', null)->where('seats.next', null));
 });
+
+it('lets an invited person create an account without a phone number', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, fn () => Invite::factory()->withToken('tok-nophone')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id, 'email' => 'nophone@example.com']));
+
+    $this->post('/invite/tok-nophone', [
+        'name' => 'Luka',
+        'email' => 'nophone@example.com',
+        'password' => 'Staff-Pass-2026',
+        'password_confirmation' => 'Staff-Pass-2026',
+        'terms' => '1',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('orders.index'));
+
+    expect(User::where('email', 'nophone@example.com')->sole()->phone)->toBeNull();
+});

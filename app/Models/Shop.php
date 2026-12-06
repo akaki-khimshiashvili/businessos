@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Enums\Currency;
 use App\Enums\MarketingGoal;
 use App\Enums\PaymentType;
 use App\Enums\Plan;
 use App\Enums\ShopRole;
 use App\Enums\ShopType;
+use App\Support\Countries;
 use Database\Factories\ShopFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,13 +27,27 @@ use Illuminate\Support\Carbon;
  * @property string|null $city
  * @property array<string, mixed>|null $settings
  * @property int $order_seq
+ * @property string $country ISO 3166 alpha-2, e.g. "GE"
+ * @property string $currency ISO 4217 code of a Currency case
+ * @property string $timezone
  * @property Carbon|null $created_at
  */
-#[Fillable(['name', 'phone', 'address', 'city', 'settings'])]
+#[Fillable(['name', 'phone', 'address', 'city', 'settings', 'country', 'currency', 'timezone'])]
 class Shop extends Model
 {
     /** @use HasFactory<ShopFactory> */
     use HasFactory;
+
+    /**
+     * Same as the column defaults, so a shop just created (not yet reloaded) already knows where it sells.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'country' => 'GE',
+        'currency' => 'GEL',
+        'timezone' => 'Asia/Tbilisi',
+    ];
 
     /**
      * @return array<string, string>
@@ -100,6 +116,39 @@ class Shop extends Model
     public function addMember(User $user, ShopRole $role): ShopMember
     {
         return $this->members()->firstOrCreate(['user_id' => $user->id], ['role' => $role]);
+    }
+
+    /**
+     * Whether the shop sells in Georgia: it gets the Georgia-only features (Georgian couriers, +995 mobiles, the 1%
+     * small-business tax, Georgian holidays in advice).
+     */
+    public function isGeorgian(): bool
+    {
+        return strtoupper($this->country ?? Countries::GEORGIA) === Countries::GEORGIA;
+    }
+
+    /**
+     * The currency the shop's prices, orders, money reports and plan are in.
+     */
+    public function currency(): Currency
+    {
+        return Currency::tryFrom((string) $this->currency) ?? Currency::Gel;
+    }
+
+    /**
+     * The shop's time zone, falling back to the app's when the stored one is unknown.
+     */
+    public function timezone(): string
+    {
+        return in_array($this->timezone, timezone_identifiers_list(), true) ? $this->timezone : (string) config('app.timezone');
+    }
+
+    /**
+     * The language buyer-facing texts default to when the buyer's own language is unknown.
+     */
+    public function buyerLanguage(): string
+    {
+        return $this->isGeorgian() ? 'ka' : 'en';
     }
 
     /**

@@ -63,7 +63,7 @@ class LoginController extends Controller
             throw ValidationException::withMessages([
                 'identifier' => $outcome === LoginOutcome::Locked
                     ? __('This account is temporarily locked after too many wrong passwords. Try again later or reset your password.')
-                    : __('The email/phone or password is incorrect.'),
+                    : __('The email or password is incorrect.'),
             ]);
         }
 

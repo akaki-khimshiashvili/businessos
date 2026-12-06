@@ -13,7 +13,9 @@ import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
-import { formatGel, parseGel } from '@/lib/money';
+import { formatMoney, parseMoney } from '@/lib/money';
+import { phoneFieldProps } from '@/lib/phone';
+import { useIsGeorgian, useMoneyAdornment } from '@/lib/shop';
 import { useCatalog } from '@/lib/catalog';
 
 interface CatalogProduct {
@@ -129,6 +131,8 @@ function zoneFee(zones: { name: string; fee: string }[], city: string): string |
 
 export default function OrderEdit({ order, draft, fromChat, products: productList, defaultDeliveryFee, deliveryZones = [] }: Props) {
     const t = useT();
+    const moneyField = useMoneyAdornment();
+    const isGeorgian = useIsGeorgian();
     const locale = useLocale();
     const isNew = order === null;
     const options = useCatalog();
@@ -164,9 +168,9 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
         }
     }, [isNew, fromChat]);
 
-    const subtotal = form.data.items.reduce((sum, item) => sum + (parseGel(item.unitPrice) ?? 0) * item.qty, 0);
-    const discount = Math.min(parseGel(form.data.discount) ?? 0, subtotal);
-    const deliveryFee = parseGel(form.data.delivery_fee) ?? 0;
+    const subtotal = form.data.items.reduce((sum, item) => sum + (parseMoney(item.unitPrice) ?? 0) * item.qty, 0);
+    const discount = Math.min(parseMoney(form.data.discount) ?? 0, subtotal);
+    const deliveryFee = parseMoney(form.data.delivery_fee) ?? 0;
     const total = subtotal - discount + deliveryFee;
 
     // Items that need more than is on the shelf: fine for a new order, but confirming will stop on them.
@@ -283,7 +287,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                     <span className="flex min-w-0 flex-1 flex-col">
                                         <span className="truncate text-callout font-semibold text-fg">{selectedCustomer.name}</span>
                                         <span className="truncate text-footnote text-fg-3 tabular-nums">
-                                            {[selectedCustomer.phone ? `+995 ${selectedCustomer.phone}` : null, selectedCustomer.instagram ? `@${selectedCustomer.instagram}` : null].filter(Boolean).join(' · ') || t('Saved customer')}
+                                            {[selectedCustomer.phone ? `${isGeorgian ? '+995 ' : ''}${selectedCustomer.phone}` : null, selectedCustomer.instagram ? `@${selectedCustomer.instagram}` : null].filter(Boolean).join(' · ') || t('Saved customer')}
                                         </span>
                                     </span>
                                     <Button variant="ghost" size="sm" onClick={clearCustomer}>
@@ -374,7 +378,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                 value={form.data.courier}
                                 onChange={(courier) => form.setData('courier', courier)}
                                 groups={[
-                                    { options: (Object.keys(COURIERS) as Courier[]).map((courier) => ({ value: courier, label: t(COURIERS[courier]) })) },
+                                    { options: (Object.keys(COURIERS) as Courier[]).filter((courier) => courier !== 'trackings' || isGeorgian || form.data.courier === 'trackings').map((courier) => ({ value: courier, label: t(COURIERS[courier]) })) },
                                     { options: [{ value: '', label: t('Not chosen yet') }] },
                                 ]}
                             />
@@ -392,7 +396,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                 value={form.data.delivery_fee}
                                 onChange={(event) => form.setData('delivery_fee', event.target.value)}
                                 error={errors.delivery_fee}
-                                trailing={<span className="pr-4 text-body text-fg-3">₾</span>}
+                                {...moneyField}
                                 placeholder="0"
                             />
                         </div>
@@ -427,7 +431,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                             value={form.data.discount}
                             onChange={(event) => form.setData('discount', event.target.value)}
                             error={errors.discount}
-                            trailing={<span className="pr-4 text-body text-fg-3">₾</span>}
+                            {...moneyField}
                             placeholder="0"
                         />
                     </Section>
@@ -437,12 +441,12 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                 <aside className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card lg:sticky lg:top-6">
                     <h2 className="text-headline text-fg">{t('Summary')}</h2>
                     <dl className="flex flex-col gap-1.5 text-callout">
-                        <SummaryRow label={t('Items')} value={formatGel(subtotal, locale)} />
-                        {discount > 0 && <SummaryRow label={t('Discount')} value={`−${formatGel(discount, locale)}`} />}
-                        <SummaryRow label={t('Delivery')} value={deliveryFee > 0 ? formatGel(deliveryFee, locale) : t('Free')} />
+                        <SummaryRow label={t('Items')} value={formatMoney(subtotal, locale)} />
+                        {discount > 0 && <SummaryRow label={t('Discount')} value={`−${formatMoney(discount, locale)}`} />}
+                        <SummaryRow label={t('Delivery')} value={deliveryFee > 0 ? formatMoney(deliveryFee, locale) : t('Free')} />
                         <div className="mt-1 flex items-baseline justify-between border-t border-separator pt-3">
                             <dt className="font-semibold text-fg">{t('Total')}</dt>
-                            <dd className="text-title text-fg tabular-nums">{formatGel(total, locale)}</dd>
+                            <dd className="text-title text-fg tabular-nums">{formatMoney(total, locale)}</dd>
                         </div>
                     </dl>
 
@@ -513,6 +517,7 @@ function ErrorNote({ children }: { children: ReactNode }) {
  */
 function BuyerFields({ form, onChoose, errors }: { form: ReturnType<typeof useForm<FormData>>; onChoose: (customer: Suggestion) => void; errors: Record<string, string | undefined> }) {
     const t = useT();
+    const phoneField = phoneFieldProps(useIsGeorgian());
     const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
     const [query, setQuery] = useState('');
     const timer = useRef<number | undefined>(undefined);
@@ -570,8 +575,7 @@ function BuyerFields({ form, onChoose, errors }: { form: ReturnType<typeof useFo
                     type="tel"
                     inputMode="tel"
                     autoComplete="off"
-                    prefix="+995"
-                    placeholder="555 12 34 56"
+                    {...phoneField}
                     value={form.data.customer.phone}
                     onChange={(event) => setCustomer('phone', event.target.value)}
                     error={errors['customer.phone']}
@@ -634,6 +638,7 @@ function ItemEditor({
     errors: { name?: string; price?: string; variant?: string };
 }) {
     const t = useT();
+    const moneyField = useMoneyAdornment();
     const options = useCatalog();
     const variant = product?.variants.find((entry) => entry.id === item.variantId);
     const hasChoices = product !== undefined && product.variants.length > 1;
@@ -708,7 +713,7 @@ function ItemEditor({
                     value={item.unitPrice}
                     onChange={(event) => onChange({ unitPrice: event.target.value })}
                     error={errors.price}
-                    trailing={<span className="pr-4 text-body text-fg-3">₾</span>}
+                    {...moneyField}
                     placeholder="0"
                     className="min-w-0 flex-1"
                 />
@@ -792,7 +797,7 @@ function ProductPicker({
                                                     : [product.variants.length > 1 ? product.variants.map((variant) => variant.size ?? variant.color).filter(Boolean).join(', ') : null, t(':count in stock', { count: stock })].filter(Boolean).join(' · ')}
                                             </span>
                                         </span>
-                                        <span className="shrink-0 text-callout font-semibold text-fg tabular-nums">{formatGel(product.price, locale)}</span>
+                                        <span className="shrink-0 text-callout font-semibold text-fg tabular-nums">{formatMoney(product.price, locale)}</span>
                                     </button>
                                 </li>
                             );

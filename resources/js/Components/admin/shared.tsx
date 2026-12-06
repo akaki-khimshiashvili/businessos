@@ -2,10 +2,22 @@ import { Link } from "@inertiajs/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { formatGel } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
+import type { CurrencyCode } from "@/types/global";
 
 /** Admin screens are for the operator only, in English: money formats the English way. */
-export const gel = (tetri: number, whole = false) => formatGel(tetri, "en", { whole });
+export const money = (minor: number, currency: CurrencyCode, whole = false) => formatMoney(minor, "en", { whole, currency });
+
+/** Amounts per currency (never added together). */
+export type MoneyByCurrency = Partial<Record<CurrencyCode, number>>;
+
+/** "1 200 ₾ · $300": one amount per currency, lari first; "0 ₾" when there is nothing. */
+export function moneyTotals(totals: MoneyByCurrency, whole = false): string {
+    const order: CurrencyCode[] = ["GEL", "USD", "EUR"];
+    const parts = order.filter((currency) => (totals[currency] ?? 0) !== 0).map((currency) => money(totals[currency] ?? 0, currency, whole));
+
+    return parts.length > 0 ? parts.join(" · ") : money(0, "GEL");
+}
 
 /** "1 shop", "2 shops". */
 export function plural(count: number, one: string, many = `${one}s`): string {
@@ -31,6 +43,7 @@ export interface PaymentRow {
     period: string | null;
     aiChats: number | null;
     amount: number;
+    currency: CurrencyCode;
     status: "pending" | "processing" | "approved" | "declined" | "expired" | "reversed";
     card: string | null;
     failureReason: string | null;

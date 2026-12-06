@@ -39,12 +39,12 @@ it('emails a reset link for an email address', function () {
     Mail::assertQueued(PasswordResetMail::class, fn ($mail) => $mail->hasTo('owner@example.com'));
 });
 
-it('emails the reset link to the account email when a phone is given', function () {
+it('sends nothing when a phone number is given instead of an email', function () {
     resetUser();
 
     $this->post('/forgot-password', ['identifier' => '599 11 22 33']);
 
-    Mail::assertQueued(PasswordResetMail::class, fn ($mail) => $mail->hasTo('owner@example.com'));
+    Mail::assertNothingQueued();
 });
 
 it('answers the same way for unknown accounts and sends nothing', function () {

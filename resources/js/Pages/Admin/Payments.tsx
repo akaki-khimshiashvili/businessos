@@ -1,12 +1,12 @@
 import { Head, Link, router } from "@inertiajs/react";
-import { describePayment, gel, Pager, plural, Panel, PaymentPill, StatTile, Table, type Paginated, type PaymentRow } from "@/Components/admin/shared";
+import { describePayment, money, moneyTotals, type MoneyByCurrency, Pager, plural, Panel, PaymentPill, StatTile, Table, type Paginated, type PaymentRow } from "@/Components/admin/shared";
 import { SearchField } from "@/Components/SearchField";
 import { cn } from "@/lib/cn";
 
 interface Props {
     payments: Paginated<PaymentRow>;
     filters: { status: PaymentRow["status"] | null; q: string | null };
-    totals: { approved: number; approvedCount: number; failedCount: number };
+    totals: { approved: MoneyByCurrency; approvedCount: number; failedCount: number };
 }
 
 /**
@@ -34,7 +34,7 @@ export default function AdminPayments({ payments, filters, totals }: Props) {
             </header>
 
             <div className="stat-strip grid-cols-2 lg:grid-cols-3">
-                <StatTile label="Collected, all time" value={gel(totals.approved, true)} detail={`${totals.approvedCount} payments`} />
+                <StatTile label="Collected, all time" value={moneyTotals(totals.approved, true)} detail={`${totals.approvedCount} payments`} />
                 <StatTile label="Failed" value={totals.failedCount} tone={totals.failedCount > 0 ? "warning" : undefined} detail="Declined or abandoned" />
             </div>
 
@@ -73,7 +73,7 @@ export default function AdminPayments({ payments, filters, totals }: Props) {
                                 )}
                             </td>
                             <td className="text-fg">{describePayment(payment)}</td>
-                            <td className="text-fg tabular-nums">{gel(payment.amount)}</td>
+                            <td className="text-fg tabular-nums">{money(payment.amount, payment.currency)}</td>
                             <td>
                                 <PaymentPill status={payment.status} />
                                 {payment.failureReason && <p className="mt-1 max-w-64 text-footnote text-fg-3">{payment.failureReason}</p>}

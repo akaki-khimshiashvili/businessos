@@ -95,7 +95,7 @@ class ShopifyProductImporter
 
                 foreach ((array) ($page['nodes'] ?? []) as $node) {
                     try {
-                        $result = $this->importProduct((array) $node, $shop);
+                        $result = $this->importProduct((array) $node, $shop, $store->currencyMismatch());
                         $summary[$result['created'] ? 'created' : 'updated']++;
                         $summary['photos'] += $result['photos'];
                     } catch (Throwable $exception) {
@@ -125,7 +125,7 @@ class ShopifyProductImporter
     {
         $shop = Shop::query()->findOrFail($store->shop_id);
 
-        return ShopifySync::receiving(fn (): bool => $this->currentShop->runAs($shop, fn (): bool => $this->importProduct($node, $shop)['created']));
+        return ShopifySync::receiving(fn (): bool => $this->currentShop->runAs($shop, fn (): bool => $this->importProduct($node, $shop, $store->currencyMismatch())['created']));
     }
 
     /**
@@ -181,9 +181,10 @@ class ShopifyProductImporter
 
     /**
      * @param  array<string, mixed>  $node
+     * @param  bool  $skipPrices  The Shopify store sells in another currency than this shop: its prices and costs are not copied
      * @return array{created: bool, photos: int}
      */
-    private function importProduct(array $node, Shop $shop): array
+    private function importProduct(array $node, Shop $shop, bool $skipPrices = false): array
     {
         $gid = (string) $node['id'];
         $title = trim((string) ($node['title'] ?? ''));
@@ -203,12 +204,12 @@ class ShopifyProductImporter
         $storedPaths = $existing === null || $existing->image_path === null ? $this->downloadPhotos($node, $shop) : [];
 
         try {
-            $product = DB::transaction(function () use ($node, $gid, $title, $sku, $variants, $sizeOption, $colorOption, $existing, $matchedById, $storedPaths, $shop): Product {
+            $product = DB::transaction(function () use ($node, $gid, $title, $sku, $variants, $sizeOption, $colorOption, $existing, $matchedById, $storedPaths, $shop, $skipPrices): Product {
                 $product = $existing ?? new Product(['is_active' => true, 'sell_price' => 0, 'cost_price' => 0]);
 
                 $cheapest = $this->cheapestVariant($variants);
-                $sellPrice = $cheapest !== null ? Money::parse((string) $cheapest['price']) : null;
-                $cost = $cheapest !== null ? Money::parse((string) ($cheapest['inventoryItem']['unitCost']['amount'] ?? '')) : null;
+                $sellPrice = ! $skipPrices && $cheapest !== null ? Money::parse((string) $cheapest['price']) : null;
+                $cost = ! $skipPrices && $cheapest !== null ? Money::parse((string) ($cheapest['inventoryItem']['unitCost']['amount'] ?? '')) : null;
                 $description = $this->plainText((string) ($node['descriptionHtml'] ?? ''));
 
                 // A product linked to Shopify keeps the Georgian name it was given: its English name is the Shopify title.

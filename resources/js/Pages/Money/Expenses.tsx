@@ -28,7 +28,8 @@ import {
     type ExpenseFrequency,
 } from "@/lib/finance";
 import { useLocale, useT } from "@/lib/i18n";
-import { formatGel, parseGel } from "@/lib/money";
+import { formatMoney, parseMoney } from "@/lib/money";
+import { useMoneyAdornment } from "@/lib/shop";
 import { dueText } from "./Index";
 
 interface Schedule {
@@ -105,7 +106,7 @@ export default function Expenses({
 }: Props) {
     const t = useT();
     const locale = useLocale();
-    const gel = (tetri: number) => formatGel(tetri, locale);
+    const gel = (tetri: number) => formatMoney(tetri, locale);
     const [sheet, setSheet] = useState<SheetState>(null);
     const [paying, setPaying] = useState<number | null>(null);
 
@@ -173,7 +174,7 @@ export default function Expenses({
                             label={t("Spent in :month", {
                                 month: summary.monthName,
                             })}
-                            value={formatGel(summary.spentThisMonth, locale, {
+                            value={formatMoney(summary.spentThisMonth, locale, {
                                 whole: true,
                             })}
                             hint={
@@ -187,7 +188,7 @@ export default function Expenses({
                         />
                         <SummaryTile
                             label={t("Fixed costs a month")}
-                            value={formatGel(summary.monthlyFixed, locale, {
+                            value={formatMoney(summary.monthlyFixed, locale, {
                                 whole: true,
                             })}
                             hint={t(":amount a year", {
@@ -196,7 +197,7 @@ export default function Expenses({
                         />
                         <SummaryTile
                             label={t("Due in the next 30 days")}
-                            value={formatGel(summary.dueNext30Days, locale, {
+                            value={formatMoney(summary.dueNext30Days, locale, {
                                 whole: true,
                             })}
                             hint={
@@ -708,6 +709,7 @@ function ExpenseForm({
     onDone: () => void;
 }) {
     const t = useT();
+    const moneyField = useMoneyAdornment();
     const locale = useLocale();
     const form = useForm<FormShape>(initialForm(state, today));
     const errors = form.errors as Record<string, string | undefined>;
@@ -715,7 +717,7 @@ function ExpenseForm({
     const repeat = form.data.mode === "repeat";
 
     const preview = useMemo(() => {
-        const amount = parseGel(form.data.amount);
+        const amount = parseMoney(form.data.amount);
 
         if (!repeat || amount === null) {
             return null;
@@ -891,14 +893,7 @@ function ExpenseForm({
                 error={errors.amount}
                 placeholder="0"
                 autoFocus={isNew && !repeat}
-                trailing={
-                    <span
-                        className="pr-4 text-body text-fg-3"
-                        aria-hidden="true"
-                    >
-                        ₾
-                    </span>
-                }
+                {...moneyField}
                 className="[&_input]:text-title [&_input]:font-semibold"
             />
 
@@ -1017,7 +1012,7 @@ function ExpenseForm({
                             />
                             <PreviewCell
                                 label={t("Per month")}
-                                value={`≈ ${formatGel(preview.monthly, locale)}`}
+                                value={`≈ ${formatMoney(preview.monthly, locale)}`}
                                 hint={
                                     preview.after
                                         ? t("then :date", {
@@ -1028,7 +1023,7 @@ function ExpenseForm({
                             />
                             <PreviewCell
                                 label={t("Per year")}
-                                value={formatGel(preview.yearly, locale)}
+                                value={formatMoney(preview.yearly, locale)}
                             />
                         </div>
                     )}

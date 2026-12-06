@@ -2,6 +2,10 @@
 
 namespace App\Enums;
 
+use App\Models\Shop;
+use App\Services\Billing\SubscriptionBilling;
+use App\Support\Tenancy\CurrentShop;
+
 /**
  * The shop's subscription plan. Every plan has the whole app (orders, products, chats, finances, team, website) and the
  * AI that sorts chats and drafts sales; they differ in how many chats the AI assistant may answer each month, how many
@@ -18,29 +22,57 @@ enum Plan: string
     case Pro = 'pro';
 
     /**
-     * Monthly price in tetri.
+     * Monthly price in minor units (tetri / cents) in the given currency; null means the billing currency of the
+     * current shop, else lari. A legacy plain number in the config counts as lari.
      */
-    public function monthlyPrice(): int
+    public function monthlyPrice(?Currency $currency = null): int
     {
-        return (int) config("businessos.plans.{$this->value}.price");
+        return self::amountIn(config("businessos.plans.{$this->value}.price"), $currency ?? self::billingCurrency()) ?? 0;
     }
 
     /**
-     * Monthly price without the current sale, in tetri; null when the plan is not on sale.
+     * Monthly price without the current sale, in minor units; null when the plan is not on sale in that currency.
      */
-    public function regularPrice(): ?int
+    public function regularPrice(?Currency $currency = null): ?int
     {
-        $regular = config("businessos.plans.{$this->value}.regular");
+        $currency ??= self::billingCurrency();
+        $regular = self::amountIn(config("businessos.plans.{$this->value}.regular"), $currency);
 
-        return $regular !== null && (int) $regular > $this->monthlyPrice() ? (int) $regular : null;
+        return $regular !== null && $regular > $this->monthlyPrice($currency) ? $regular : null;
     }
 
     /**
-     * Price for a year paid at once, in tetri: some months are free.
+     * Price for a year paid at once, in minor units: some months are free.
      */
-    public function yearlyPrice(): int
+    public function yearlyPrice(?Currency $currency = null): int
     {
-        return $this->monthlyPrice() * (int) config('businessos.billing.yearly_months');
+        return $this->monthlyPrice($currency) * (int) config('businessos.billing.yearly_months');
+    }
+
+    /**
+     * An amount from the config in one currency: the per-currency list, or a plain number for lari only.
+     *
+     * @param  array<string, int|null>|int|null  $value
+     */
+    public static function amountIn(mixed $value, Currency $currency): ?int
+    {
+        if (is_array($value)) {
+            $amount = $value[$currency->value] ?? null;
+
+            return $amount === null ? null : (int) $amount;
+        }
+
+        return $value !== null && $currency === Currency::Gel ? (int) $value : null;
+    }
+
+    /**
+     * The billing currency of the current shop, else lari.
+     */
+    public static function billingCurrency(): Currency
+    {
+        $shop = app(CurrentShop::class)->get();
+
+        return $shop instanceof Shop ? SubscriptionBilling::currencyFor($shop) : Currency::Gel;
     }
 
     /**

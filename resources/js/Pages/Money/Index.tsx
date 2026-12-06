@@ -43,7 +43,8 @@ import {
     type OrderChannel,
 } from "@/lib/finance";
 import { useLocale, useT } from "@/lib/i18n";
-import { formatGel } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
+import { useIsGeorgian } from "@/lib/shop";
 
 type Range = "week" | "month" | "year";
 
@@ -111,8 +112,9 @@ interface Report {
  */
 export default function MoneyIndex({ report }: { report: Report }) {
     const t = useT();
+    const isGeorgian = useIsGeorgian();
     const locale = useLocale();
-    const gel = (tetri: number) => formatGel(tetri, locale);
+    const gel = (tetri: number) => formatMoney(tetri, locale);
     const { summary, previous } = report;
     const margin =
         summary.revenue > 0
@@ -204,7 +206,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                 </div>
             </div>
 
-            <SectionNav />
+            <SectionNav showTax={isGeorgian} />
 
             <div className="flex flex-col gap-10">
                 {/* 1. Overview: is the shop making money, and how. */}
@@ -235,7 +237,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                         <div className="stat-strip grid-cols-2 lg:col-span-2 xl:grid-cols-4">
                             <Metric
                                 label={t("Revenue")}
-                                value={formatGel(summary.revenue, locale, { whole: true })}
+                                value={formatMoney(summary.revenue, locale, { whole: true })}
                                 footer={<Delta current={summary.revenue} previous={previous.revenue} compact />}
                             />
                             <Metric
@@ -245,7 +247,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                             />
                             <Metric
                                 label={t("Average order")}
-                                value={formatGel(summary.averageOrder, locale, { whole: true })}
+                                value={formatMoney(summary.averageOrder, locale, { whole: true })}
                                 footer={<p className="text-footnote text-fg-3">{t(":count delivered", { count: summary.delivered })}</p>}
                             />
                             <Metric
@@ -405,9 +407,11 @@ export default function MoneyIndex({ report }: { report: Report }) {
                 </Section>
 
                 {/* 5. Tax: the yearly turnover limit of the 1% small-business status. */}
-                <Section id="tax">
-                    <TurnoverTile turnover={report.turnover} />
-                </Section>
+                {isGeorgian && (
+                    <Section id="tax">
+                        <TurnoverTile turnover={report.turnover} />
+                    </Section>
+                )}
             </div>
 
             <p className="mt-8 px-1 text-footnote text-fg-3">
@@ -528,7 +532,7 @@ function MarginBar({ percent, className }: { percent: number; className?: string
 function RevenueSplit({ summary }: { summary: Summary }) {
     const t = useT();
     const locale = useLocale();
-    const gel = (tetri: number) => formatGel(tetri, locale);
+    const gel = (tetri: number) => formatMoney(tetri, locale);
     const parts = [
         { key: "cost", label: t("Product cost"), amount: summary.productCost, color: "var(--chart-revenue)" },
         { key: "returns", label: t("Returns (lost delivery)"), amount: summary.returns, color: GLOSS.amber },
@@ -696,15 +700,16 @@ function Section({ id, children }: { id: SectionId; children: ReactNode }) {
 
 /**
  * Jump between the chapters. Stays at the top while scrolling and marks the chapter on screen.
- * Five equal cells that never scroll sideways: icon over a short label on phones, side by side on wider screens.
+ * Equal cells that never scroll sideways: icon over a short label on phones, side by side on wider screens.
  */
-function SectionNav() {
+function SectionNav({ showTax }: { showTax: boolean }) {
     const t = useT();
+    const sections = SECTIONS.filter((section) => showTax || section.id !== "tax");
     const reduceMotion = useReducedMotion();
     const [current, setCurrent] = useState<SectionId>("overview");
 
     useEffect(() => {
-        const nodes = SECTIONS.map((section) => document.getElementById(`money-${section.id}`)).filter((node): node is HTMLElement => node !== null);
+        const nodes = sections.map((section) => document.getElementById(`money-${section.id}`)).filter((node): node is HTMLElement => node !== null);
 
         const observer = new IntersectionObserver(
             (entries) => {
@@ -746,8 +751,8 @@ function SectionNav() {
     return (
         <nav aria-label={t("Sections")} className="sticky top-[calc(var(--safe-top,0px)+3rem)] z-20 mb-6 lg:top-4">
             {/* Phones: one scrollable row with full labels (five columns would cut Georgian words). Wider: five equal columns. */}
-            <div ref={strip} className="material no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-line p-1 shadow-card sm:grid sm:grid-cols-5 sm:overflow-visible">
-                {SECTIONS.map((section) => {
+            <div ref={strip} className={cn("material no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-line p-1 shadow-card sm:grid sm:overflow-visible", showTax ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
+                {sections.map((section) => {
                     const active = section.id === current;
 
                     return (
@@ -859,7 +864,7 @@ function TurnoverTile({
 }) {
     const t = useT();
     const locale = useLocale();
-    const gel = (tetri: number) => formatGel(tetri, locale);
+    const gel = (tetri: number) => formatMoney(tetri, locale);
     const projectedPercent =
         turnover.limit > 0 ? (turnover.projected / turnover.limit) * 100 : 0;
     const warn = turnover.percent >= 80 || projectedPercent >= 100;
@@ -953,7 +958,7 @@ function NextPayment({
                 </p>
             </div>
             <span className="text-headline text-fg tabular-nums">
-                {formatGel(next.amount, locale)}
+                {formatMoney(next.amount, locale)}
             </span>
         </div>
     );

@@ -66,7 +66,7 @@ it('shows a missing operator detail as a visible marker instead of hiding it', f
 
 it('requires accepting the Terms to create a shop, and records the version', function () {
     $data = [
-        'shop_name' => 'ნინოს ბუტიკი', 'name' => 'ნინო ბერიძე', 'email' => 'nino@example.ge', 'phone' => '555 12 34 56',
+        'shop_name' => 'ნინოს ბუტიკი', 'country' => 'GE', 'name' => 'ნინო ბერიძე', 'email' => 'nino@example.ge', 'phone' => '555 12 34 56',
         'password' => 'Tbilisi-Shop-2026', 'password_confirmation' => 'Tbilisi-Shop-2026',
     ];
 

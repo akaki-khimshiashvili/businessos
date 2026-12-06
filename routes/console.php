@@ -47,8 +47,8 @@ Schedule::command('stock:tell-waiting')->everyFifteenMinutes()->withoutOverlappi
 /* Yesterday's ad numbers from Meta (Meta finishes a day's figures overnight), and fresh advice before the owner starts. */
 Schedule::command('ads:sync')->dailyAt('07:00')->withoutOverlapping();
 
-/* Each owner's day at a glance, before the shop gets busy (app timezone: Tbilisi). */
-Schedule::command('shops:morning-summary')->dailyAt('09:00')->withoutOverlapping();
+/* Each owner's day at a glance, before the shop gets busy: hourly, each shop is reached in its own 9:00 hour. */
+Schedule::command('shops:morning-summary')->hourly()->withoutOverlapping();
 
 /* Scheduled Instagram / Facebook posts go out on time. */
 Schedule::command('posts:publish-due')->everyMinute()->withoutOverlapping();

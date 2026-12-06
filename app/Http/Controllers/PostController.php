@@ -263,11 +263,11 @@ class PostController extends Controller
 
         $data = $request->validate([
             'product' => ['required', 'integer'],
-            'language' => ['nullable', Rule::in(['ka', 'en', 'ru'])],
+            'language' => ['nullable', Rule::in(['ka', 'en'])],
         ]);
         $product = Product::query()->findOrFail($data['product']);
 
-        return response()->json($writer->write($product, $this->currentShop->get(), $data['language'] ?? 'ka'));
+        return response()->json($writer->write($product, $this->currentShop->get(), $data['language'] ?? null));
     }
 
     /**

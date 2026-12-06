@@ -54,7 +54,7 @@ class AdminShopDirectory
     /**
      * The shop's plan as billing sees it.
      *
-     * @return array{plan: string, period: string, status: string, paidUntil: string|null, paidUntilIso: string|null, cancelAtPeriodEnd: bool, pendingPlan: string|null, card: string|null, failedAttempts: int, mrr: int}
+     * @return array{plan: string, period: string, status: string, paidUntil: string|null, paidUntilIso: string|null, cancelAtPeriodEnd: bool, pendingPlan: string|null, card: string|null, failedAttempts: int, mrr: int, currency: string}
      */
     public function billing(Shop $shop): array
     {
@@ -72,6 +72,7 @@ class AdminShopDirectory
             'card' => $subscription?->card_mask,
             'failedAttempts' => $subscription !== null ? $subscription->failed_attempts : 0,
             'mrr' => $subscription !== null && $subscription->status->isUsable() ? $subscription->monthlyValue() : 0,
+            'currency' => $subscription?->billingCurrency()->value ?? $shop->currency()->value,
         ];
     }
 
@@ -88,11 +89,16 @@ class AdminShopDirectory
     }
 
     /**
-     * Monthly recurring revenue across all paying shops, in tetri.
+     * Monthly recurring revenue across all paying shops in minor units, per currency (currencies are never added together).
+     *
+     * @return array<string, int>
      */
-    public function mrr(): int
+    public function mrr(): array
     {
-        return (int) Subscription::query()->whereIn('status', ['active', 'past_due'])->get()->sum(fn (Subscription $subscription): int => $subscription->monthlyValue());
+        return Subscription::query()->whereIn('status', ['active', 'past_due'])->get()
+            ->groupBy(fn (Subscription $subscription): string => $subscription->billingCurrency()->value)
+            ->map(fn (Collection $group): int => (int) $group->sum(fn (Subscription $subscription): int => $subscription->monthlyValue()))
+            ->all();
     }
 
     /**

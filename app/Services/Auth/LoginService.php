@@ -17,13 +17,11 @@ class LoginService
 
     public function findUser(string $identifier): ?User
     {
-        if (PhoneNormalizer::looksLikeEmail($identifier)) {
-            return User::query()->where('email', mb_strtolower(trim($identifier)))->first();
+        if (! PhoneNormalizer::looksLikeEmail($identifier)) {
+            return null;
         }
 
-        $phone = PhoneNormalizer::normalizeMobile($identifier);
-
-        return $phone === null ? null : User::query()->where('phone', $phone)->first();
+        return User::query()->where('email', mb_strtolower(trim($identifier)))->first();
     }
 
     /**

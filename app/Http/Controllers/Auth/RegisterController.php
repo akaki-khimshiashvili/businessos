@@ -6,6 +6,7 @@ use App\Enums\Plan;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Services\Auth\RegistrationService;
+use App\Support\Countries;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -17,6 +18,7 @@ class RegisterController extends Controller
     {
         // What the free trial gives, said under the title.
         return Inertia::render('Auth/Register', [
+            'countries' => Countries::options(app()->getLocale()),
             'trial' => [
                 'plan' => __((Plan::tryFrom((string) config('businessos.billing.trial.plan')) ?? Plan::Business)->label()),
                 'days' => (int) config('businessos.billing.trial.days'),
@@ -28,7 +30,7 @@ class RegisterController extends Controller
     public function store(RegisterRequest $request, RegistrationService $registration): RedirectResponse
     {
         ['user' => $user, 'shop' => $shop] = $registration->registerOwner([
-            ...$request->safe()->only(['name', 'email', 'phone', 'password', 'shop_name']),
+            ...$request->safe()->only(['name', 'email', 'phone', 'password', 'shop_name', 'country', 'currency']),
             'locale' => app()->getLocale(),
         ]);
 

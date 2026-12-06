@@ -2,7 +2,7 @@ import { Check, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sortSizes } from './colors';
 import { activeFilterCount, applyFilters, EMPTY_FILTERS, facets, isFiltered, type Filters, type SortKey } from './filters';
-import { useT } from './i18n';
+import { storeCurrencySymbol, useT } from './i18n';
 import { jumpTo } from './motion';
 import type { Router } from './router';
 import type { Catalog } from './types';
@@ -214,7 +214,7 @@ function FilterPanel({ catalog, value, onChange }: { catalog: Catalog; value: Fi
                 </Group>
             )}
 
-            <Group title={`${t('Price')}, ₾`}>
+            <Group title={`${t('Price')}, ${storeCurrencySymbol()}`}>
                 <PriceRange min={value.min} max={value.max} placeholderMax={maxPrice} onChange={(min, max) => onChange({ ...value, min, max })} />
             </Group>
 
@@ -244,7 +244,7 @@ function Switch({ label, checked, onChange }: { label: string; checked: boolean;
     );
 }
 
-/** From–to in lari. Typed numbers are taken when the field is left or Enter is pressed, not on every key. */
+/** From–to in the shop's currency. Typed numbers are taken when the field is left or Enter is pressed, not on every key. */
 function PriceRange({ min, max, placeholderMax, onChange }: { min: number | null; max: number | null; placeholderMax: number; onChange: (min: number | null, max: number | null) => void }) {
     const t = useT();
     const [text, setText] = useState({ min: min?.toString() ?? '', max: max?.toString() ?? '' });
@@ -351,7 +351,7 @@ function ActiveFilters({ filters, onFilters, onClear }: { filters: Filters; onFi
         ...filters.sizes.map((size) => ({ key: `s-${size}`, label: size, remove: () => onFilters({ ...filters, sizes: filters.sizes.filter((item) => item !== size) }) })),
         ...filters.colors.map((color) => ({ key: `c-${color}`, label: color, remove: () => onFilters({ ...filters, colors: filters.colors.filter((item) => item !== color) }) })),
         ...(filters.min !== null || filters.max !== null
-            ? [{ key: 'price', label: `${filters.min ?? 0} – ${filters.max ?? '∞'} ₾`, remove: () => onFilters({ ...filters, min: null, max: null }) }]
+            ? [{ key: 'price', label: `${filters.min ?? 0} – ${filters.max ?? '∞'} ${storeCurrencySymbol()}`, remove: () => onFilters({ ...filters, min: null, max: null }) }]
             : []),
         ...(filters.inStock ? [{ key: 'stock', label: t('In stock only'), remove: () => onFilters({ ...filters, inStock: false }) }] : []),
     ];

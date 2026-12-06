@@ -12,6 +12,7 @@ use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
 use App\Services\Health\Alerter;
 use App\Services\Shopify\ShopifyClient;
+use App\Support\ShopTime;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -239,7 +240,8 @@ class ChannelConnectionController extends Controller
                 'status' => $store->status,
                 'lastError' => $store->last_error,
                 'needsReconnectForOrders' => ! $store->canReadOrders() || ! $store->canWriteOrders(),
-                'importedAt' => $store->imported_at?->locale(app()->getLocale())->translatedFormat('j F Y, H:i'),
+                'currencyMismatch' => $store->currencyMismatch() ? ['shopify' => strtoupper((string) $store->currency), 'shop' => $this->currentShop->get()->currency()->value] : null,
+                'importedAt' => $store->imported_at === null ? null : ShopTime::local($store->imported_at)->locale(app()->getLocale())->translatedFormat('j F Y, H:i'),
                 'summary' => $store->import_summary,
                 'progress' => ['done' => $store->import_done, 'total' => $store->import_total],
                 'productsCount' => Product::query()->whereNotNull('shopify_id')->count(),

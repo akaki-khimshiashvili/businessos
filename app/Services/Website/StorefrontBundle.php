@@ -2,7 +2,9 @@
 
 namespace App\Services\Website;
 
+use App\Enums\Currency;
 use App\Models\ShopWebsite;
+use App\Support\Money;
 use Illuminate\Support\Facades\Vite;
 use RuntimeException;
 
@@ -144,6 +146,7 @@ class StorefrontBundle
         [$scripts, $styles, $files] = $this->assets();
         $catalog = $this->catalog->build($website);
         $address = rtrim((string) $website->url, '/');
+        $currency = Currency::tryFrom((string) ($catalog['shop']['currency'] ?? '')) ?? Currency::Gel;
 
         $page = fn (array $meta): string => view('storefront', [
             'catalog' => $catalog,
@@ -157,7 +160,7 @@ class StorefrontBundle
         foreach ($catalog['products'] as $product) {
             $files['p/'.$product['slug'].'/index.html'] = $page([
                 'title' => $product['name'].' · '.$catalog['shop']['name'],
-                'description' => trim(number_format($product['price'] / 100, 2).' ₾ · '.($catalog['shop']['tagline'] ?? ''), ' ·'),
+                'description' => trim(Money::format((int) $product['price'], 'en', $currency).' · '.($catalog['shop']['tagline'] ?? ''), ' ·'),
                 'image' => $product['image'],
                 'url' => $address.'/p/'.$product['slug'],
             ]);

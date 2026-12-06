@@ -43,6 +43,7 @@ const KA: Record<string, string> = {
     Delivery: 'მიწოდება',
     'Delivery :amount': 'მიწოდება :amount',
     'Delivery across Georgia': 'მიწოდება მთელ საქართველოში',
+    'Delivery available': 'მიწოდება ხელმისაწვდომია',
     Payment: 'გადახდა',
     Returns: 'დაბრუნება',
     'Returns accepted': 'დაბრუნება შესაძლებელია',
@@ -232,9 +233,31 @@ export function usePaymentName(labels: Record<string, { ka: string; en: string }
     return useCallback((method: string) => paymentName(labels, method, lang), [labels, lang]);
 }
 
-/** Tetri as lari: "69 ₾", "29.90 ₾". */
-export function money(tetri: number): string {
-    const lari = tetri / 100;
+let storeCurrency = 'GEL';
 
-    return `${Number.isInteger(lari) ? lari : lari.toFixed(2)} ₾`;
+const SYMBOLS: Record<string, string> = { GEL: '₾', USD: '$', EUR: '€' };
+
+/** The shop's currency code from the catalog; set once before the site draws. */
+export function setStoreCurrency(currency: string | undefined): void {
+    storeCurrency = currency !== undefined && currency in SYMBOLS ? currency : 'GEL';
+}
+
+/** "₾", "$" or "€". */
+export function storeCurrencySymbol(): string {
+    return SYMBOLS[storeCurrency];
+}
+
+/** Minor units in the shop's currency: "69 ₾", "29.90 ₾"; "$69", "$29.90" for dollars and euros. */
+export function money(minor: number): string {
+    const units = minor / 100;
+    const text = Number.isInteger(units) ? String(units) : units.toFixed(2);
+
+    if (storeCurrency === 'GEL') {
+        return `${text} ${SYMBOLS.GEL}`;
+    }
+
+    const [whole, decimals] = text.split('.');
+    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+    return `${SYMBOLS[storeCurrency]}${grouped}${decimals ? `.${decimals}` : ''}`;
 }

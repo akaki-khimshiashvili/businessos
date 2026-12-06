@@ -156,7 +156,7 @@ class OrderMessages
     }
 
     /**
-     * "შავი კაბა (M / შავი) × 2 — 90 ₾"
+     * "შავი კაბა (M / შავი) × 2 — 90 (in the shop's currency)"
      *
      * @return list<string>
      */

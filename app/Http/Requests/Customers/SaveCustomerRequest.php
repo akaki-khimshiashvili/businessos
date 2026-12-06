@@ -4,7 +4,7 @@ namespace App\Http\Requests\Customers;
 
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Models\Customer;
-use App\Rules\GeorgianMobile;
+use App\Rules\MobileNumber;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -44,7 +44,7 @@ class SaveCustomerRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:120'],
             'phone' => [
-                'nullable', 'string', new GeorgianMobile,
+                'nullable', 'string', new MobileNumber,
                 Rule::unique('customers', 'phone')
                     ->where('shop_id', app(CurrentShop::class)->id())
                     ->ignore($customer instanceof Customer ? $customer->id : null),

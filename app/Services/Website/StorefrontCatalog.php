@@ -92,6 +92,9 @@ class StorefrontCatalog
                 'about' => $website->about(),
                 'city' => $shop->city,
                 'type' => $shop->type()->value,
+                // The prices' currency, and whether the shop is Georgian (other shops' sites open in English).
+                'currency' => $shop->currency()->value,
+                'isGeorgian' => $shop->isGeorgian(),
                 'deliveryFee' => $deliveryFee,
                 // Prices by city or district (tetri), the time windows buyers pick from and the last time for same-day delivery.
                 'deliveryZones' => $shop->deliveryZones(),

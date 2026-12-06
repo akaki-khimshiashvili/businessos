@@ -1,7 +1,7 @@
 import { Head, Link, useForm } from "@inertiajs/react";
 import { ChevronLeft } from "lucide-react";
 import type { FormEvent } from "react";
-import { describePayment, gel, PaymentPill, Panel, Pill, StatTile, SubscriptionPill, Table, type PaymentRow } from "@/Components/admin/shared";
+import { describePayment, money, PaymentPill, Panel, Pill, StatTile, SubscriptionPill, Table, type PaymentRow } from "@/Components/admin/shared";
 import { Button } from "@/Components/ui/Button";
 import { TextField } from "@/Components/ui/TextField";
 import type { ShopRow } from "./Overview";
@@ -43,7 +43,7 @@ export default function AdminShopShow({ shop, members, counts, channels, payment
             </header>
 
             <div className="stat-strip grid-cols-2 lg:grid-cols-4">
-                <StatTile label="Plan" value={shop.plan} detail={shop.mrr > 0 ? `${gel(shop.mrr)} a month · ${shop.period}` : "Not paying"} />
+                <StatTile label="Plan" value={shop.plan} detail={shop.mrr > 0 ? `${money(shop.mrr, shop.currency)} a month · ${shop.period}` : "Not paying"} />
                 <StatTile
                     label="Paid until"
                     value={shop.paidUntil ?? "—"}
@@ -127,7 +127,7 @@ export default function AdminShopShow({ shop, members, counts, channels, payment
                         <tr key={payment.id}>
                             <td className="text-fg-2 tabular-nums">{payment.createdAt}</td>
                             <td className="text-fg">{describePayment(payment)}</td>
-                            <td className="text-fg tabular-nums">{gel(payment.amount)}</td>
+                            <td className="text-fg tabular-nums">{money(payment.amount, payment.currency)}</td>
                             <td>
                                 <PaymentPill status={payment.status} />
                                 {payment.failureReason && <p className="mt-1 max-w-64 text-footnote text-fg-3">{payment.failureReason}</p>}

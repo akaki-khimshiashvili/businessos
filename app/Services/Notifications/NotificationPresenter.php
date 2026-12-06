@@ -9,6 +9,7 @@ use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\MorningSummaryNotification;
 use App\Notifications\TrialNotification;
+use App\Support\Money;
 use Carbon\CarbonInterface;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
@@ -187,10 +188,10 @@ class NotificationPresenter
         };
 
         if ($next !== null) {
-            $body .= ' '.__(':plan gives :count AI chats a month for :price ₾.', [
+            $body .= ' '.__(':plan gives :count AI chats a month for :price.', [
                 'plan' => __($next->label()),
                 'count' => number_format($next->aiChats(), 0, '.', ' '),
-                'price' => intdiv($next->monthlyPrice(), 100),
+                'price' => Money::format($next->monthlyPrice(), null, Plan::billingCurrency()),
             ]);
         }
 

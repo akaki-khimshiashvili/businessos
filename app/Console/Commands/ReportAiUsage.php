@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\Currency;
+use App\Enums\Plan;
 use App\Models\AiUsage;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -69,8 +71,10 @@ class ReportAiUsage extends Command
             ['Plan', 'Price ₾', 'AI chats', 'AI cost if all used ₾', 'Share of price'],
             collect((array) config('businessos.plans'))->map(function (array $plan, string $key) use ($perChat, $rate): array {
                 $cost = $plan['ai_chats'] * $perChat / 1_000_000 * $rate;
+                // The costs are worked out in lari, so the lari price is the one to compare with.
+                $price = (Plan::amountIn($plan['price'], Currency::Gel) ?? 0) / 100;
 
-                return [$key, number_format($plan['price'] / 100), $plan['ai_chats'], number_format($cost, 1), number_format($cost / ($plan['price'] / 100) * 100, 1).'%'];
+                return [$key, number_format($price), $plan['ai_chats'], number_format($cost, 1), $price > 0 ? number_format($cost / $price * 100, 1).'%' : '-'];
             })->values()->all(),
         );
 

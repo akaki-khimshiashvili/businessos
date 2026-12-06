@@ -5,7 +5,7 @@ import { loadFonts } from './fonts';
 import { Header } from './Header';
 import { readFilters, writeFilters, type Filters } from './filters';
 import { Home } from './Home';
-import { LangContext, translate, usePaymentName, useT, type Lang } from './i18n';
+import { LangContext, setStoreCurrency, translate, usePaymentName, useT, type Lang } from './i18n';
 import { Listing } from './Listing';
 import { holdScroll, startSmoothScroll } from './motion';
 import { ProductPage } from './ProductPage';
@@ -24,9 +24,14 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
     const [catalog, setCatalog] = useState(snapshot);
     const [closed, setClosed] = useState(config.closed);
     const [patch, setPatch] = useState<PreviewPatch>({});
-    const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('store-lang') === 'en' ? 'en' : 'ka'));
+    const [lang, setLang] = useState<Lang>(() => {
+        const saved = localStorage.getItem('store-lang');
+
+        return saved === 'en' || saved === 'ka' ? saved : snapshot.shop.isGeorgian === false ? 'en' : 'ka';
+    });
     const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
     const router = useRouter(config.base);
+    setStoreCurrency(catalog.shop.currency);
 
     // The live catalog: prices and stock as they are now (the page itself carries the one from publishing time, so it
     // draws at once; this only swaps in fresher numbers). Read again when the buyer comes back to the tab later.

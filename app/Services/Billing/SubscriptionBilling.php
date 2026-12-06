@@ -5,6 +5,7 @@ namespace App\Services\Billing;
 use App\Enums\Billing\ChargeKind;
 use App\Enums\Billing\ChargeStatus;
 use App\Enums\Billing\SubscriptionStatus;
+use App\Enums\Currency;
 use App\Enums\Plan;
 use App\Enums\ShopRole;
 use App\Models\Payment;
@@ -36,6 +37,18 @@ use Illuminate\Support\Str;
 class SubscriptionBilling
 {
     public function __construct(private FlittClient $flitt, private AssistantAllowance $allowance) {}
+
+    /**
+     * The currency a shop is billed in: its running subscription's (renewals, upgrades and top-ups stay in it until the
+     * paid period ends), else the shop's own.
+     */
+    public static function currencyFor(Shop $shop): Currency
+    {
+        $subscription = $shop->relationLoaded('subscription') ? $shop->subscription : $shop->subscription()->first();
+
+        // A running plan keeps its currency until it ends; after that the shop pays in its own (maybe changed) currency.
+        return $subscription !== null && $subscription->givesAi() ? $subscription->billingCurrency() : $shop->currency();
+    }
 
     public function isEnabled(): bool
     {
@@ -100,7 +113,8 @@ class SubscriptionBilling
      */
     public function checkoutForPlan(Shop $shop, User $user, Plan $plan, string $period): string
     {
-        $payment = $this->newPayment($shop, $user, ChargeKind::Subscription, Subscription::priceOf($plan, $period), ['plan' => $plan, 'period' => $period]);
+        $currency = self::currencyFor($shop);
+        $payment = $this->newPayment($shop, $user, ChargeKind::Subscription, Subscription::priceOf($plan, $period, $currency), ['plan' => $plan, 'period' => $period], $currency);
 
         return $this->checkout($payment, $user, sprintf('BusinessOS %s (%s) — %s', $plan->label(), $period, $shop->name), saveCard: true);
     }
@@ -113,7 +127,9 @@ class SubscriptionBilling
     public function checkoutForTopUp(Shop $shop, User $user): string
     {
         $chats = (int) config('businessos.billing.top_up.ai_chats');
-        $payment = $this->newPayment($shop, $user, ChargeKind::TopUp, (int) config('businessos.billing.top_up.price'), ['ai_chats' => $chats]);
+        $currency = self::currencyFor($shop);
+        $price = Plan::amountIn(config('businessos.billing.top_up.price'), $currency) ?? 0;
+        $payment = $this->newPayment($shop, $user, ChargeKind::TopUp, $price, ['ai_chats' => $chats], $currency);
 
         return $this->checkout($payment, $user, sprintf('BusinessOS +%d AI chats — %s', $chats, $shop->name), saveCard: false);
     }
@@ -202,7 +218,8 @@ class SubscriptionBilling
 
         $plan = $subscription->renewalPlan();
         $period = $subscription->renewalPeriod();
-        $payment = $this->newPayment($shop, null, ChargeKind::Renewal, Subscription::priceOf($plan, $period), ['plan' => $plan, 'period' => $period]);
+        $currency = $subscription->billingCurrency();
+        $payment = $this->newPayment($shop, null, ChargeKind::Renewal, Subscription::priceOf($plan, $period, $currency), ['plan' => $plan, 'period' => $period], $currency);
 
         try {
             $result = $this->flitt->chargeSavedCard([
@@ -277,13 +294,14 @@ class SubscriptionBilling
         $endsAt = $payment->kind === ChargeKind::Renewal && $subscription !== null
             // Renewals continue from where the period ended, so paydays do not drift; after a long failed spell, from now.
             ? $this->addPeriod($subscription->current_period_ends_at->greaterThan(now()->subDays(2)) ? $subscription->current_period_ends_at : now(), $period)
-            : $this->addPeriod(now(), $period)->addSeconds($this->leftoverSeconds($subscription, $plan, $period));
+            : $this->addPeriod(now(), $period)->addSeconds($this->leftoverSeconds($subscription, $plan, $period, Currency::tryFrom($payment->currency) ?? Currency::Gel));
 
         $card = $this->string($fields['rectoken'] ?? null);
 
         Subscription::query()->updateOrCreate(['shop_id' => $shop->id], [
             'plan' => $plan,
             'period' => $period,
+            'currency' => $payment->currency,
             'status' => SubscriptionStatus::Active,
             'current_period_ends_at' => $endsAt,
             'pending_plan' => null,
@@ -319,15 +337,20 @@ class SubscriptionBilling
     /**
      * Time worth what was left of the old period, at the new plan's price (unused days are never lost on a switch).
      */
-    private function leftoverSeconds(?Subscription $subscription, Plan $plan, string $period): int
+    private function leftoverSeconds(?Subscription $subscription, Plan $plan, string $period, Currency $currency): int
     {
         if ($subscription === null || ! $subscription->status->isUsable() || ! $subscription->current_period_ends_at->isFuture()) {
             return 0;
         }
 
+        // Unused time in another currency cannot be valued here: a change of currency starts a fresh period.
+        if ($subscription->billingCurrency() !== $currency) {
+            return 0;
+        }
+
         $oldLength = $this->periodSeconds($subscription->period);
-        $leftValue = now()->diffInSeconds($subscription->current_period_ends_at) / $oldLength * Subscription::priceOf($subscription->plan, $subscription->period);
-        $newPrice = Subscription::priceOf($plan, $period);
+        $leftValue = now()->diffInSeconds($subscription->current_period_ends_at) / $oldLength * Subscription::priceOf($subscription->plan, $subscription->period, $currency);
+        $newPrice = Subscription::priceOf($plan, $period, $currency);
 
         return $newPrice > 0 ? (int) floor($leftValue / $newPrice * $this->periodSeconds($period)) : 0;
     }
@@ -386,7 +409,7 @@ class SubscriptionBilling
     /**
      * @param  array<string, mixed>  $attributes
      */
-    private function newPayment(Shop $shop, ?User $user, ChargeKind $kind, int $amount, array $attributes): Payment
+    private function newPayment(Shop $shop, ?User $user, ChargeKind $kind, int $amount, array $attributes, Currency $currency): Payment
     {
         return Payment::query()->create([
             'shop_id' => $shop->id,
@@ -394,7 +417,7 @@ class SubscriptionBilling
             'order_id' => 'bos_'.Str::lower((string) Str::ulid()),
             'kind' => $kind,
             'amount' => $amount,
-            'currency' => 'GEL',
+            'currency' => $currency->value,
             'status' => ChargeStatus::Pending,
             ...$attributes,
         ]);

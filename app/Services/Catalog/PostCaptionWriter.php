@@ -9,7 +9,9 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Services\Health\Alerter;
+use App\Support\Countries;
 use App\Support\Money;
+use App\Support\ShopMarket;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -23,11 +25,12 @@ class PostCaptionWriter
     public function __construct(private PromotionPricer $pricer) {}
 
     /**
-     * @param  'ka'|'en'|'ru'  $language
+     * @param  'ka'|'en'  $language
      * @return array{caption: string, byAi: bool}
      */
-    public function write(Product $product, Shop $shop, string $language = 'ka'): array
+    public function write(Product $product, Shop $shop, ?string $language = null): array
     {
+        $language ??= $shop->buyerLanguage();
         $facts = $this->facts($product, $shop);
 
         if ((string) config('services.anthropic.api_key') !== '') {
@@ -49,7 +52,7 @@ class PostCaptionWriter
     /**
      * What the caption may say: only facts from the catalog and the shop's settings.
      *
-     * @return array{shop: string, name: string, price: string, salePrice: string|null, saleName: string|null, firstOption: string, secondOption: string, sizes: list<string>, colors: list<string>, soldOut: bool, deliveryFee: string|null, pickup: bool}
+     * @return array{shop: string, country: string, georgian: bool, countryCode: string, name: string, price: string, salePrice: string|null, saleName: string|null, firstOption: string, secondOption: string, sizes: list<string>, colors: list<string>, soldOut: bool, deliveryFee: string|null, pickup: bool}
      */
     private function facts(Product $product, Shop $shop): array
     {
@@ -60,16 +63,19 @@ class PostCaptionWriter
 
         return [
             'shop' => $shop->name,
+            'country' => ShopMarket::country($shop),
+            'georgian' => $shop->isGeorgian(),
+            'countryCode' => strtoupper($shop->country ?? Countries::GEORGIA),
             'name' => $product->name,
-            'price' => Money::format($product->sell_price, 'en'),
-            'salePrice' => $sale !== null ? Money::format($sale['price'], 'en') : null,
+            'price' => Money::format($product->sell_price, 'en', $shop->currency()),
+            'salePrice' => $sale !== null ? Money::format($sale['price'], 'en', $shop->currency()) : null,
             'saleName' => $sale !== null ? $sale['promotion']->name : null,
             'firstOption' => $firstOption,
             'secondOption' => $secondOption,
             'sizes' => $inStock->pluck('size')->filter()->unique()->values()->all(),
             'colors' => $inStock->pluck('color')->filter()->unique()->values()->all(),
             'soldOut' => $inStock->isEmpty(),
-            'deliveryFee' => isset($shop->settings['delivery_fee']) ? Money::format((int) $shop->settings['delivery_fee'], 'en') : null,
+            'deliveryFee' => isset($shop->settings['delivery_fee']) ? Money::format((int) $shop->settings['delivery_fee'], 'en', $shop->currency()) : null,
             'pickup' => in_array(PaymentType::Cash, $shop->paymentMethods(), true),
         ];
     }
@@ -81,7 +87,7 @@ class PostCaptionWriter
      */
     private function askClaude(array $facts, string $language): ?string
     {
-        $languageName = ['ka' => 'Georgian (Georgian letters)', 'ru' => 'Russian', 'en' => 'English'][$language] ?? 'Georgian (Georgian letters)';
+        $languageName = ['ka' => 'Georgian (Georgian letters)', 'en' => 'English'][$language] ?? 'Georgian (Georgian letters)';
         $lines = collect([
             "Shop: {$facts['shop']}",
             "Product: {$facts['name']}",
@@ -89,18 +95,20 @@ class PostCaptionWriter
             $facts['sizes'] !== [] ? "{$facts['firstOption']} in stock: ".implode(', ', $facts['sizes']) : null,
             $facts['colors'] !== [] ? "{$facts['secondOption']} in stock: ".implode(', ', $facts['colors']) : null,
             $facts['soldOut'] ? 'Sold out right now: say it can be pre-ordered by writing to the shop.' : null,
-            $facts['deliveryFee'] !== null ? "Courier delivery all over Georgia: {$facts['deliveryFee']}" : 'Courier delivery all over Georgia',
+            $facts['deliveryFee'] !== null ? "Courier delivery all over {$facts['country']}: {$facts['deliveryFee']}" : "Courier delivery all over {$facts['country']}",
             $facts['pickup'] ? 'Buyers can also collect it in person.' : null,
         ])->filter()->implode("\n");
 
         // A fixed, correctly worded last line: the small model's own call to order is often clumsy in Georgian.
         $callToOrder = '📩 '.__('Write to us in DM to order!', [], $language);
 
+        $localTag = $facts['georgian'] ? '' : ", fitting {$facts['country']}";
+
         $system = <<<PROMPT
-            You write Instagram and Facebook post captions for a small online shop in Georgia. Write one caption in {$languageName} for the product below.
+            You write Instagram and Facebook post captions for a small online shop in {$facts['country']}. Write one caption in {$languageName} for the product below.
             - 3 to 5 short lines: a catchy first line about the product, the price (with the sale when there is one), the sizes or colors in stock, and delivery.
             - Then this line exactly as written: {$callToOrder}
-            - Then one empty line, then 3 to 5 relevant hashtags on one line (in the caption's language and English). Never more than 5: Instagram allows no more.
+            - Then one empty line, then 3 to 5 relevant hashtags on one line (in the caption's language and English{$localTag}). Never more than 5: Instagram allows no more.
             - Friendly and natural, like the shop owner wrote it, in correct, simple {$languageName}. A few fitting emojis, not on every line.
             - Use only the facts given: never invent materials, discounts, delivery times or stock. Plain text only, no markdown, no quotes around it.
             PROMPT;
@@ -169,13 +177,18 @@ class PostCaptionWriter
             }
         }
 
-        $lines[] = '🚚 '.($facts['deliveryFee'] !== null
-            ? __('Delivery all over Georgia: :fee', ['fee' => $facts['deliveryFee']], $language)
-            : __('Delivery all over Georgia', [], $language));
+        $country = Countries::name($facts['countryCode'], $language);
+        $lines[] = '🚚 '.($facts['georgian']
+            ? ($facts['deliveryFee'] !== null
+                ? __('Delivery all over Georgia: :fee', ['fee' => $facts['deliveryFee']], $language)
+                : __('Delivery all over Georgia', [], $language))
+            : ($facts['deliveryFee'] !== null
+                ? __('Delivery all over :country: :fee', ['country' => $country, 'fee' => $facts['deliveryFee']], $language)
+                : __('Delivery all over :country', ['country' => $country], $language)));
         $lines[] = '📩 '.__('Write to us in DM to order!', [], $language);
 
         $tag = '#'.preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($facts['shop']));
 
-        return implode("\n", $lines)."\n\n".trim($tag.' #'.__('onlineshop', [], $language).' #georgia #tbilisi');
+        return implode("\n", $lines)."\n\n".trim($tag.' #'.__('onlineshop', [], $language).($facts['georgian'] ? ' #georgia #tbilisi' : ' #'.preg_replace('/[^a-z]+/', '', mb_strtolower($facts['country']))));
     }
 }

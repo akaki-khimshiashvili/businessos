@@ -33,7 +33,7 @@ class UnfinishedOrderNudger
     public function nudge(Shop $shop): int
     {
         // Never at night: a buyer still in the window in the morning gets it then.
-        if (! $shop->aiRepliesEnabled() || ! Daytime::contains()) {
+        if (! $shop->aiRepliesEnabled() || ! Daytime::contains(shop: $shop)) {
             return 0;
         }
 

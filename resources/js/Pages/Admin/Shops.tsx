@@ -1,5 +1,5 @@
 import { Head, Link, router } from "@inertiajs/react";
-import { gel, Pager, plural, Panel, SubscriptionPill, Table, type Paginated } from "@/Components/admin/shared";
+import { money, Pager, plural, Panel, SubscriptionPill, Table, type Paginated } from "@/Components/admin/shared";
 import { SearchField } from "@/Components/SearchField";
 import { cn } from "@/lib/cn";
 import type { ShopRow } from "./Overview";
@@ -74,7 +74,7 @@ export default function AdminShops({ shops, filters, counts }: Props) {
                             </td>
                             <td>
                                 <p className="text-fg">{shop.plan}</p>
-                                <p className="text-footnote text-fg-3 tabular-nums">{shop.mrr > 0 ? `${gel(shop.mrr)}/mo · ${shop.period}` : shop.period}</p>
+                                <p className="text-footnote text-fg-3 tabular-nums">{shop.mrr > 0 ? `${money(shop.mrr, shop.currency)}/mo · ${shop.period}` : shop.period}</p>
                             </td>
                             <td>
                                 <SubscriptionPill status={shop.status} cancelling={shop.cancelAtPeriodEnd} />

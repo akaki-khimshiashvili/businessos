@@ -2,8 +2,12 @@
 
 namespace App\Notifications;
 
+use App\Enums\Currency;
 use App\Enums\Plan;
+use App\Models\Shop;
 use App\Models\User;
+use App\Services\Billing\SubscriptionBilling;
+use App\Support\Money;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Carbon;
 
@@ -39,10 +43,17 @@ class TrialNotification extends ShopNotification
         $locale = $notifiable instanceof User ? $notifiable->locale : app()->getLocale();
 
         return $this->withLocale($locale, function (): MailMessage {
-            [$title, $body] = self::text($this->stage, $this->endsAt, $this->plan);
+            [$title, $body] = self::text($this->stage, $this->endsAt, $this->plan, $this->billingCurrency());
 
             return (new MailMessage)->subject($title)->line($body)->action(__('Choose a plan'), route('settings.plan'));
         });
+    }
+
+    private function billingCurrency(): Currency
+    {
+        $shop = Shop::query()->find($this->shopId);
+
+        return $shop instanceof Shop ? SubscriptionBilling::currencyFor($shop) : Currency::Gel;
     }
 
     /**
@@ -50,14 +61,15 @@ class TrialNotification extends ShopNotification
      *
      * @return array{string, string}
      */
-    public static function text(string $stage, string $endsAt, string $plan): array
+    public static function text(string $stage, string $endsAt, string $plan, ?Currency $currency = null): array
     {
         $date = Carbon::parse($endsAt)->locale(app()->getLocale())->translatedFormat('j F');
         $trialPlan = Plan::tryFrom($plan) ?? Plan::Business;
-        $offer = __(':plan gives :count AI chats a month for :price ₾.', [
+        $price = $trialPlan->monthlyPrice($currency);
+        $offer = __(':plan gives :count AI chats a month for :price.', [
             'plan' => __($trialPlan->label()),
             'count' => number_format($trialPlan->aiChats(), 0, '.', ' '),
-            'price' => intdiv($trialPlan->monthlyPrice(), 100),
+            'price' => Money::format($price, null, $currency ?? Plan::billingCurrency()),
         ]);
 
         return $stage === 'ended'

@@ -9,7 +9,7 @@ namespace App\Enums;
  * - AmountOff: {amount} off each item;
  * - FixedPrice: each item costs {price};
  * - BuyGet: buy {buy}, get {get} more at {get_percent}% off (100 = free): 1+1, 2+1, 1+2, "second one half price";
- * - Bundle: {quantity} items for {price} together ("3 for 100 ₾");
+ * - Bundle: {quantity} items for {price} together ("3 for 100");
  * - OrderDiscount: an order of at least {min_total} gets {percent}% or {amount} off;
  * - FreeDelivery: free courier delivery (from {min_total}, optional);
  * - Gift: {gift_product_id} free with the order (from {min_total}, optional).
@@ -42,7 +42,7 @@ enum PromotionType: string
     }
 
     /**
-     * Needs several items in the order ("1+1", "3 for 100 ₾").
+     * Needs several items in the order ("1+1", "3 for 100").
      */
     public function isMultiBuy(): bool
     {

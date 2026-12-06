@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Collection;
  * The rules, so buyers and owners get the same answer every time:
  * - Each item gets the lowest price of the per-item sales covering it (percent off, amount off, special price); they
  *   do not add up.
- * - Multi-buy deals (1+1, "3 for 100 ₾") work on those prices. One item counts towards one deal; the deal that saves
+ * - Multi-buy deals (1+1, "3 for 100") work on those prices. One item counts towards one deal; the deal that saves
  *   the most is applied first. In "buy X get Y" the cheapest items of each group are the discounted ones.
  * - Then the best order discount the order qualifies for, free delivery, and gifts.
  */

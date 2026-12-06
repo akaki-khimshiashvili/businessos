@@ -132,8 +132,8 @@ class ShopifyProductPusher
 
             $row = [
                 'optionValues' => $optionValues,
-                'price' => $this->decimal($product->sell_price),
-                'inventoryItem' => ['tracked' => true, ...($product->cost_price > 0 ? ['cost' => $this->decimal($product->cost_price)] : [])],
+                ...$this->priceField($store, $product),
+                'inventoryItem' => ['tracked' => true, ...($product->cost_price > 0 && ! $store->currencyMismatch() ? ['cost' => $this->decimal($product->cost_price)] : [])],
             ];
 
             if (filled($product->sku)) {
@@ -199,10 +199,10 @@ class ShopifyProductPusher
                 }
                 GRAPHQL, ['productId' => $gid, 'variants' => $linked->map(fn (ProductVariant $variant): array => [
                 'id' => $variant->shopify_id,
-                'price' => $this->decimal($product->sell_price),
+                ...$this->priceField($store, $product),
                 'inventoryItem' => [
                     ...(filled($product->sku) ? ['sku' => $product->sku] : []),
-                    ...($product->cost_price > 0 ? ['cost' => $this->decimal($product->cost_price)] : []),
+                    ...($product->cost_price > 0 && ! $store->currencyMismatch() ? ['cost' => $this->decimal($product->cost_price)] : []),
                 ],
             ])->values()->all()], 'productVariantsBulkUpdate');
         }
@@ -247,11 +247,11 @@ class ShopifyProductPusher
 
             return [
                 'optionValues' => $optionValues,
-                'price' => $this->decimal($product->sell_price),
+                ...$this->priceField($store, $product),
                 'inventoryItem' => [
                     'tracked' => true,
                     ...(filled($product->sku) ? ['sku' => $product->sku] : []),
-                    ...($product->cost_price > 0 ? ['cost' => $this->decimal($product->cost_price)] : []),
+                    ...($product->cost_price > 0 && ! $store->currencyMismatch() ? ['cost' => $this->decimal($product->cost_price)] : []),
                 ],
                 ...(filled($store->location_id) ? ['inventoryQuantities' => [['locationId' => $store->location_id, 'availableQuantity' => max(0, $variant->stock_qty)]]] : []),
             ];
@@ -348,6 +348,16 @@ class ShopifyProductPusher
             'productType' => (string) $type,
             'status' => $product->is_active ? 'ACTIVE' : 'DRAFT',
         ];
+    }
+
+    /**
+     * The variant's price for Shopify; nothing when the Shopify store sells in another currency (its prices stay as they are).
+     *
+     * @return array<string, string>
+     */
+    private function priceField(ShopifyStore $store, Product $product): array
+    {
+        return $store->currencyMismatch() ? [] : ['price' => $this->decimal($product->sell_price)];
     }
 
     private function decimal(int $tetri): string

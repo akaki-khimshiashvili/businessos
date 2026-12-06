@@ -11,6 +11,8 @@ import { TextField } from "@/Components/ui/TextField";
 import { PermissionSwitches, accessSummary, type PermissionInfo, type Permissions } from "@/Components/team/PermissionSwitches";
 import { MemberAccessSheet } from "@/Components/team/MemberAccessSheet";
 import { useT } from "@/lib/i18n";
+import { phoneFieldProps } from "@/lib/phone";
+import { useIsGeorgian } from "@/lib/shop";
 
 interface Member {
     id: number;
@@ -50,6 +52,7 @@ interface Props {
 
 export default function TeamIndex({ members, invites, inviteTtlDays, seats, permissionList }: Props) {
     const t = useT();
+    const phoneField = phoneFieldProps(useIsGeorgian());
     const isFull = seats.limit !== null && seats.taken >= seats.limit;
     const { flash } = usePage();
     const [inviteOpen, setInviteOpen] = useState(false);
@@ -262,8 +265,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                                 label={t("Mobile phone")}
                                 type="tel"
                                 inputMode="tel"
-                                prefix="+995"
-                                placeholder="555 12 34 56"
+                                {...phoneField}
                                 value={form.data.phone}
                                 onChange={(e) =>
                                     form.setData("phone", e.target.value)

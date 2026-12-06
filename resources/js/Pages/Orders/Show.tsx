@@ -36,7 +36,7 @@ import { GLOSS } from '@/Components/ui/Glass';
 import { Group, Row } from '@/Components/ui/Group';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
-import { formatGel } from '@/lib/money';
+import { formatMoney } from '@/lib/money';
 
 interface BuyerMessage {
     key: 'confirmed' | 'payment' | 'sent' | 'thanks';
@@ -335,24 +335,24 @@ function ItemsCard({ order }: { order: OrderDetail }) {
                         <div className="flex min-w-0 flex-1 flex-col">
                             <span className="text-callout font-medium text-fg">{item.name}</span>
                             <span className="text-footnote text-fg-3 tabular-nums">
-                                {[item.variant, item.qty > 1 ? t(':price each', { price: formatGel(item.unitPrice, locale) }) : null, item.fromCatalog ? null : t('not from the catalog')].filter(Boolean).join(' · ')}
+                                {[item.variant, item.qty > 1 ? t(':price each', { price: formatMoney(item.unitPrice, locale) }) : null, item.fromCatalog ? null : t('not from the catalog')].filter(Boolean).join(' · ')}
                             </span>
                         </div>
-                        <span className="shrink-0 text-callout font-semibold text-fg tabular-nums">{formatGel(item.lineTotal, locale)}</span>
+                        <span className="shrink-0 text-callout font-semibold text-fg tabular-nums">{formatMoney(item.lineTotal, locale)}</span>
                     </li>
                 ))}
             </ul>
 
             <dl className="flex flex-col gap-1.5 border-t border-separator pt-3 text-callout">
-                <SumRow label={t('Items')} value={formatGel(order.subtotal, locale)} />
-                {order.discount > 0 && <SumRow label={t('Discount')} value={`−${formatGel(order.discount, locale)}`} />}
-                <SumRow label={t('Delivery')} value={order.deliveryFee > 0 ? formatGel(order.deliveryFee, locale) : t('Free')} />
-                <SumRow label={t('Total')} value={formatGel(order.total, locale)} strong />
+                <SumRow label={t('Items')} value={formatMoney(order.subtotal, locale)} />
+                {order.discount > 0 && <SumRow label={t('Discount')} value={`−${formatMoney(order.discount, locale)}`} />}
+                <SumRow label={t('Delivery')} value={order.deliveryFee > 0 ? formatMoney(order.deliveryFee, locale) : t('Free')} />
+                <SumRow label={t('Total')} value={formatMoney(order.total, locale)} strong />
                 {order.profit !== null && (
                     <SumRow
                         label={t('Profit')}
-                        value={formatGel(order.profit, locale)}
-                        hint={order.cost !== null ? t('items cost :cost', { cost: formatGel(order.cost, locale) }) : undefined}
+                        value={formatMoney(order.profit, locale)}
+                        hint={order.cost !== null ? t('items cost :cost', { cost: formatMoney(order.cost, locale) }) : undefined}
                         tone={order.profit >= 0 ? 'text-success' : 'text-danger'}
                     />
                 )}
@@ -437,7 +437,7 @@ function PaymentCard({ order }: { order: OrderDetail }) {
     return (
         <Card title={t('Payment')} aside={<PaymentBadge status={order.paymentStatus} />} className="order-5 lg:order-0">
             <p className="-mt-2 text-callout text-fg-2">
-                {t(PAYMENT_TYPES[order.paymentType])} · <span className="font-semibold text-fg tabular-nums">{formatGel(order.total, locale)}</span>
+                {t(PAYMENT_TYPES[order.paymentType])} · <span className="font-semibold text-fg tabular-nums">{formatMoney(order.total, locale)}</span>
             </p>
             {(choices.length > 0 || order.paymentStatus !== 'unpaid') && (
                 <div className="flex flex-wrap gap-2">

@@ -15,6 +15,7 @@ use App\Services\Catalog\ShopTypeDetector;
 use App\Services\Website\Hosts\SiteHostException;
 use App\Services\Website\WebsiteAddresses;
 use App\Services\Website\WebsitePublisher;
+use App\Support\Countries;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
@@ -39,7 +40,11 @@ class ShopSettingsController extends Controller
         return Inertia::render('Settings/Shop', [
             'details' => [
                 ...$shop->only(['name', 'address', 'city']),
-                'phone' => $shop->phone !== null ? substr((string) PhoneNormalizer::format($shop->phone), 5) : null,
+                // Georgian numbers come without the +995 prefix; others whole, with theirs.
+                'phone' => $shop->phone !== null ? ($shop->isGeorgian() ? substr((string) PhoneNormalizer::format($shop->phone), 5) : PhoneNormalizer::format($shop->phone)) : null,
+                'country' => $shop->country ?? Countries::GEORGIA,
+                'currency' => $shop->currency()->value,
+                'timezone' => $shop->timezone(),
                 'paymentDetails' => $shop->settings['payment_details'] ?? null,
                 'paymentMethods' => array_map(fn (PaymentType $type): string => $type->value, $shop->paymentMethods()),
                 'paymentLink' => $shop->paymentLink(),
@@ -58,6 +63,12 @@ class ShopSettingsController extends Controller
                 'sameDayUntil' => $shop->sameDayUntil(),
                 'faq' => $shop->faq(),
             ],
+            // Every country with what it needs (calling code, currencies, usual time zone), for the "Where you sell" card.
+            'countries' => array_map(fn (array $country): array => [
+                ...$country,
+                'timezones' => Countries::timezones($country['code']),
+                'defaultTimezone' => Countries::defaultTimezone($country['code']),
+            ], Countries::options(app()->getLocale())),
             // Each type's own names for the two options, shown as placeholders when the owner leaves them blank.
             'presets' => collect(ShopType::cases())->mapWithKeys(fn (ShopType $type): array => [
                 $type->value => array_map(fn (string $label): string => __($label), $type->optionLabels()),

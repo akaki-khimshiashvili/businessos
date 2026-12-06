@@ -31,7 +31,7 @@ import {
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
-import { formatGel } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { HBars, StatTile } from "@/Pages/Money/Index";
 import { ProductThumb } from "@/Pages/Products/Index";
 
@@ -170,7 +170,7 @@ export function PeriodSwitch({
 export function ProductAnalytics({ report }: { report: ProductReport }) {
     const t = useT();
     const locale = useLocale();
-    const gel = (tetri: number) => formatGel(tetri, locale);
+    const gel = (tetri: number) => formatMoney(tetri, locale);
     const withMoney = report.summary.revenue !== null;
     const percent = (value: number) =>
         `${value.toLocaleString(locale === "ka" ? "ka-GE" : "en-US")}%`;
@@ -201,7 +201,7 @@ export function ProductAnalytics({ report }: { report: ProductReport }) {
                         tone="steel"
                         icon={<TrendingUp />}
                         label={t("Revenue from items")}
-                        value={formatGel(report.summary.revenue ?? 0, locale, {
+                        value={formatMoney(report.summary.revenue ?? 0, locale, {
                             whole: true,
                         })}
                         footer={<Hint>{t("Before order discounts")}</Hint>}
@@ -212,7 +212,7 @@ export function ProductAnalytics({ report }: { report: ProductReport }) {
                         tone="green"
                         icon={<Wallet />}
                         label={t("Profit on items")}
-                        value={formatGel(report.summary.profit ?? 0, locale, {
+                        value={formatMoney(report.summary.profit ?? 0, locale, {
                             whole: true,
                         })}
                         footer={<Hint>{t("Price minus cost price")}</Hint>}
@@ -632,7 +632,7 @@ export const SEGMENTS: Record<Segment, { label: string; tone: GlossTone }> = {
 export function CustomerAnalytics({ report }: { report: CustomerReport }) {
     const t = useT();
     const locale = useLocale();
-    const gel = (tetri: number) => formatGel(tetri, locale);
+    const gel = (tetri: number) => formatMoney(tetri, locale);
     const { rules } = report;
 
     const hints: Record<Segment, string> = {
@@ -685,7 +685,7 @@ export function CustomerAnalytics({ report }: { report: CustomerReport }) {
                         tone="steel"
                         icon={<Wallet />}
                         label={t("Spent per buyer")}
-                        value={formatGel(report.summary.spentPerBuyer, locale, {
+                        value={formatMoney(report.summary.spentPerBuyer, locale, {
                             whole: true,
                         })}
                         footer={<Hint>{t("In this period")}</Hint>}

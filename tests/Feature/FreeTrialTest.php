@@ -28,6 +28,7 @@ function registerShop(string $phone = '555 12 34 56', string $email = 'nino@exam
     test()->post('/register', [
         'name' => 'Nino Beridze',
         'shop_name' => 'Nino Boutique',
+        'country' => 'GE',
         'email' => $email,
         'phone' => $phone,
         'password' => 'Tbilisi-Shop-2026',

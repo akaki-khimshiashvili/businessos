@@ -19,7 +19,8 @@ import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
-import { formatGel } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
+import { useMoneyAdornment } from "@/lib/shop";
 
 export type AdviceKind =
     "ads" | "content" | "offer" | "sell" | "customers" | "channel";
@@ -50,10 +51,10 @@ export interface CampaignPlan {
     /** Who and where, written by the AI. */
     audience: string;
     placements: string;
-    /** Whole GEL per day. */
+    /** Whole currency units per day. */
     dailyBudget: number;
     days: number;
-    /** Whole GEL: dailyBudget * days. */
+    /** Whole currency units: dailyBudget * days. */
     totalBudget: number;
     creative: string;
     caption: string;
@@ -91,6 +92,7 @@ const NOTE_LIMIT = 300;
 /** What the owner wants from the advice: a goal, a monthly ad budget and a note. Shown as one line until edited. */
 export function AdvisorGoal({ settings }: { settings: AdvisorSettings }) {
     const t = useT();
+    const moneyField = useMoneyAdornment();
     const locale = useLocale();
     const errors = usePage().props.errors as Record<string, string> | undefined;
     const [editing, setEditing] = useState(false);
@@ -138,7 +140,7 @@ export function AdvisorGoal({ settings }: { settings: AdvisorSettings }) {
             : null,
         settings.budget !== null
             ? t("Budget: :amount a month", {
-                  amount: formatGel(settings.budget * 100, locale, {
+                  amount: formatMoney(settings.budget * 100, locale, {
                       whole: true,
                   }),
               })
@@ -217,9 +219,7 @@ export function AdvisorGoal({ settings }: { settings: AdvisorSettings }) {
                     step={1}
                     value={budget}
                     onChange={(event) => setBudget(event.target.value)}
-                    trailing={
-                        <span className="pr-4 text-body text-fg-3">₾</span>
-                    }
+                    {...moneyField}
                     hint={t("The plan will fit this budget.")}
                     error={errors?.budget}
                 />
@@ -427,7 +427,7 @@ function CampaignCard({ plan }: { plan: CampaignPlan }) {
     const t = useT();
     const locale = useLocale();
     const gel = (amount: number) =>
-        formatGel(amount * 100, locale, { whole: true });
+        formatMoney(amount * 100, locale, { whole: true });
 
     return (
         <article className="flex min-w-0 flex-col gap-4 rounded-xl border border-separator px-4 py-4 sm:px-5">

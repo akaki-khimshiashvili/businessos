@@ -75,6 +75,11 @@ class HandleInertiaRequests extends Middleware
                 'id' => $shop->id,
                 'name' => $shop->name,
                 'role' => $currentShop->role()?->value,
+                // Where the shop sells: Georgia-only screens and every money amount follow these.
+                'country' => $shop->country,
+                'isGeorgian' => $shop->isGeorgian(),
+                'currency' => $shop->currency()->value,
+                'timezone' => $shop->timezone(),
             ],
             // What a product's options are called in this shop, so every screen says "Size" or "Volume" alike.
             'catalog' => $shop === null ? null : fn (): array => [

@@ -5,6 +5,7 @@ import { GlossIcon, type GlossTone } from '@/Components/ui/Glass';
 import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { localizeCurrency } from '@/lib/money';
 
 export type PromotionType = 'percent' | 'amount_off' | 'fixed_price' | 'buy_get' | 'bundle' | 'order_discount' | 'free_delivery' | 'gift';
 
@@ -71,7 +72,7 @@ export function DescribeSale({ initialText = '', compact = false, className }: {
                     }}
                     rows={compact ? 2 : 3}
                     maxLength={1000}
-                    placeholder={t('e.g. 1+1 on all dresses until Sunday, free delivery from 150 ₾')}
+                    placeholder={localizeCurrency(t('e.g. 1+1 on all dresses until Sunday, free delivery from 150 ₾'))}
                     className="block w-full resize-none bg-transparent px-4 pt-3.5 pr-16 pb-3.5 text-body text-fg outline-none placeholder:text-fg-3"
                 />
                 <button
@@ -94,10 +95,10 @@ export function DescribeSale({ initialText = '', compact = false, className }: {
                         <button
                             key={suggestion}
                             type="button"
-                            onClick={() => form.setData('text', t(suggestion))}
+                            onClick={() => form.setData('text', localizeCurrency(t(suggestion)))}
                             className="pressable inline-flex h-8 items-center rounded-full bg-surface-2 px-3 text-footnote font-medium text-fg-2 transition-colors duration-150 hover:bg-surface-3 hover:text-fg"
                         >
-                            {t(suggestion)}
+                            {localizeCurrency(t(suggestion))}
                         </button>
                     ))}
                 </div>

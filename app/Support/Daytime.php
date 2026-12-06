@@ -2,17 +2,21 @@
 
 namespace App\Support;
 
+use App\Models\Shop;
+use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonInterface;
 
 /**
  * The hours in which the app may write to buyers by itself (reminders, "it is back" messages): never at night.
- * Hours are in the app's timezone (Tbilisi), from config businessos.followups.
+ * Hours are on the shop's own clock (its time zone, the app's when there is no shop), from config businessos.followups.
  */
 class Daytime
 {
-    public static function contains(?CarbonInterface $moment = null): bool
+    public static function contains(?CarbonInterface $moment = null, ?Shop $shop = null): bool
     {
-        $hour = ($moment ?? now())->copy()->setTimezone(config('app.timezone'))->hour;
+        $shop ??= app(CurrentShop::class)->get();
+        $zone = $shop?->timezone() ?? config('app.timezone');
+        $hour = ($moment ?? now())->copy()->setTimezone($zone)->hour;
 
         return $hour >= self::startsAt() && $hour < self::endsAt();
     }

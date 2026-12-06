@@ -8,6 +8,7 @@ use App\Models\Promotion;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
 use App\Services\Catalog\ProductCategories;
+use App\Services\Website\StorefrontBundle;
 use App\Services\Website\StorefrontLinks;
 
 /*
@@ -150,4 +151,30 @@ it('offers buyers exactly the payment methods the owner chose, named as the plat
         ->and($response->json('shop.paymentLabels.bank_transfer.en'))->toBe('Bank transfer')
         // Bank details go to buyers in the chat, never onto the public website.
         ->and($response->getContent())->not->toContain('GE00TB0000000000000000');
+});
+
+it('carries the shop currency in the catalog and opens foreign sites in English', function () {
+    [$shop] = boutiqueWithWebsite();
+
+    $this->getJson('/storefront/ninos-butiki/catalog.json')
+        ->assertOk()
+        ->assertJsonPath('shop.currency', 'GEL')
+        ->assertJsonPath('shop.isGeorgian', true);
+
+    $shop->update(['country' => 'US', 'currency' => 'USD']);
+
+    $this->getJson('/storefront/ninos-butiki/catalog.json')
+        ->assertOk()
+        ->assertJsonPath('shop.currency', 'USD')
+        ->assertJsonPath('shop.isGeorgian', false);
+});
+
+it('writes product page descriptions in the shop currency', function () {
+    [$shop, $website] = boutiqueWithWebsite();
+    $shop->update(['country' => 'US', 'currency' => 'USD']);
+
+    $files = app(StorefrontBundle::class)->files($website);
+    $page = collect($files)->first(fn (string $contents, string $path): bool => str_starts_with($path, 'p/'));
+
+    expect($page)->toContain('name="description" content="$')->not->toContain('₾ ·');
 });

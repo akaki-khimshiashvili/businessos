@@ -12,6 +12,7 @@ import { Button, LinkButton, buttonClasses } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { useIsGeorgian } from '@/lib/shop';
 
 type StatusTab = 'active' | 'all' | OrderStatus;
 type Period = 'today' | 'week' | 'month';
@@ -50,6 +51,7 @@ const PAYMENTS: Record<PaymentFilter, string> = { awaiting: 'Waiting for transfe
 
 export default function OrdersIndex({ filters, counts, hasAnyOrders, setup = null, list, total }: Props) {
     const t = useT();
+    const isGeorgian = useIsGeorgian();
     const [advancing, setAdvancing] = useState<number | null>(null);
     // One row's progress window open at a time.
     const [expanded, setExpanded] = useState<number | null>(null);
@@ -172,7 +174,7 @@ export default function OrdersIndex({ filters, counts, hasAnyOrders, setup = nul
                     />
                     <FilterMenu label={t('Period')} value={filters.period} options={menuOptions(PERIODS, t)} anyLabel={t('Any time')} onChange={(period) => visit({ period })} />
                     <FilterMenu label={t('Payment')} value={filters.payment} options={menuOptions(PAYMENTS, t)} anyLabel={t('Any payment')} onChange={(payment) => visit({ payment })} />
-                    <FilterMenu label={t('Courier')} value={filters.courier} options={menuOptions(COURIERS, t)} anyLabel={t('Any courier')} align="end" onChange={(courier) => visit({ courier })} />
+                    <FilterMenu label={t('Courier')} value={filters.courier} options={menuOptions(COURIERS, t).filter((option) => option.value !== 'trackings' || isGeorgian || filters.courier === 'trackings')} anyLabel={t('Any courier')} align="end" onChange={(courier) => visit({ courier })} />
                     {activeFilters > 0 && (
                         <button
                             type="button"

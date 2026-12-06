@@ -6,7 +6,7 @@ use App\Enums\StaffPermission;
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Models\Invite;
 use App\Models\User;
-use App\Rules\GeorgianMobile;
+use App\Rules\MobileNumber;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -34,7 +34,7 @@ class StoreInviteRequest extends FormRequest
         return [
             'channel' => ['required', 'in:email,phone'],
             'email' => ['required_if:channel,email', 'nullable', 'string', 'email:rfc', 'max:255'],
-            'phone' => ['required_if:channel,phone', 'nullable', 'string', new GeorgianMobile],
+            'phone' => ['required_if:channel,phone', 'nullable', 'string', new MobileNumber],
             ...UpdateMemberPermissionsRequest::permissionRules(required: false),
         ];
     }

@@ -1,27 +1,57 @@
 import { Head, Link, useForm } from "@inertiajs/react";
-import type { FormEvent } from "react";
+import { useMemo, type FormEvent } from "react";
 import { TermsConsent } from "@/Components/legal/TermsConsent";
 import { Button } from "@/Components/ui/Button";
+import { MenuSelect } from "@/Components/ui/MenuSelect";
+import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { PasswordField, TextField } from "@/Components/ui/TextField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { useT } from "@/lib/i18n";
+import type { CurrencyCode } from "@/types/global";
+
+export interface CountryOption {
+    code: string;
+    name: string;
+    callingCode: string;
+    currency: CurrencyCode;
+    currencies: CurrencyCode[];
+}
+
+const CURRENCY_NAMES: Record<CurrencyCode, string> = { GEL: "Georgian lari", USD: "US dollar", EUR: "Euro" };
 
 /** The free trial every new shop gets. */
 interface Props {
     trial: { plan: string; days: number; aiChats: number };
+    /** Georgia first, then by name. */
+    countries: CountryOption[];
 }
 
-export default function Register({ trial }: Props) {
+export default function Register({ trial, countries }: Props) {
     const t = useT();
     const form = useForm({
         name: "",
         shop_name: "",
+        country: "GE",
+        currency: "GEL" as CurrencyCode,
         email: "",
         phone: "",
         password: "",
         password_confirmation: "",
         terms: false,
     });
+
+    const country = useMemo(() => countries.find((option) => option.code === form.data.country) ?? countries[0], [countries, form.data.country]);
+    const isGeorgia = country.code === "GE";
+    const phoneExample = isGeorgia ? "555 12 34 56" : "";
+
+    /** Georgia sells in lari; elsewhere the owner picks dollars or euros, starting from the country's usual one. */
+    const chooseCountry = (code: string) => {
+        const next = countries.find((option) => option.code === code);
+
+        if (next) {
+            form.setData((data) => ({ ...data, country: code, currency: next.currency }));
+        }
+    };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -52,6 +82,29 @@ export default function Register({ trial }: Props) {
                     error={form.errors.shop_name}
                     autoFocus
                 />
+                <MenuSelect
+                    label={t("Where is your shop?")}
+                    value={form.data.country}
+                    onChange={chooseCountry}
+                    groups={[{ options: countries.map((option) => ({ value: option.code, label: option.name })) }]}
+                />
+                {form.errors.country && (
+                    <p role="alert" className="-mt-2 px-1 text-footnote text-danger">
+                        {form.errors.country}
+                    </p>
+                )}
+                {!isGeorgia && country.currencies.length > 1 && (
+                    <div className="flex flex-col gap-1.5">
+                        <span className="px-1 text-footnote font-medium text-fg-2">{t("Currency")}</span>
+                        <SegmentedControl<CurrencyCode>
+                            label={t("Currency")}
+                            value={form.data.currency}
+                            onChange={(currency) => form.setData("currency", currency)}
+                            options={country.currencies.map((currency) => ({ value: currency, label: `${currency} · ${t(CURRENCY_NAMES[currency])}` }))}
+                        />
+                        <p className="px-1 text-footnote text-fg-3">{t("Your prices and your plan are in this currency. You can change it later in settings.")}</p>
+                    </div>
+                )}
                 <TextField
                     label={t("Your name")}
                     name="name"
@@ -73,13 +126,13 @@ export default function Register({ trial }: Props) {
                     error={form.errors.email}
                 />
                 <TextField
-                    label={t("Mobile phone")}
+                    label={t("Mobile phone (optional)")}
                     name="phone"
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel-national"
-                    prefix="+995"
-                    placeholder="555 12 34 56"
+                    prefix={`+${country.callingCode}`}
+                    placeholder={phoneExample}
                     value={form.data.phone}
                     onChange={(e) => form.setData("phone", e.target.value)}
                     error={form.errors.phone}

@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Services\Catalog\PromotionPricer;
+use App\Support\Money;
 use Illuminate\Support\Collection;
 
 /**
@@ -41,7 +42,7 @@ class OrderCheck
         }
 
         if ($order['phone'] === null) {
-            $issues[] = 'The phone number is missing (or is not a Georgian mobile number).';
+            $issues[] = 'The phone number is missing (or is not a valid mobile number).';
         }
 
         if ($order['delivery'] === null) {
@@ -58,7 +59,7 @@ class OrderCheck
         $said = self::amounts((string) $reply);
 
         if ($total !== null && $said !== [] && ! in_array($total, $said, true)) {
-            $issues[] = sprintf('The reply gives the buyer a total that is not right: the items with the running sales, plus delivery, come to %s ₾.', self::lari($total));
+            $issues[] = sprintf('The reply gives the buyer a total that is not right: the items with the running sales, plus delivery, come to %s.', Money::format($total, 'en', $shop->currency()));
         }
 
         return $issues;
@@ -127,25 +128,26 @@ class OrderCheck
     }
 
     /**
-     * Every lari amount written in a text ("125 ₾", "1 250,50 ₾"), in tetri.
+     * Every money amount written in a text ("125 ₾", "$1,250.50", "1 250,50 €", "99 USD"), in minor units (tetri / cents).
      *
      * @return list<int>
      */
     public static function amounts(string $text): array
     {
         // Spaces only as thousands separators ("1 250"), so a phone number next to a price is not read as one number.
-        preg_match_all('/(?<![\d.,])((?:\d{1,3}(?:[\x{202F}\x{00A0} ]\d{3})+|\d+)(?:[.,]\d{1,2})?)\s*₾/u', $text, $matches);
+        $number = '(?:\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,3}(?:[\x{202F}\x{00A0} ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)';
+        preg_match_all('/(?|[$€₾]\s*(?<![\d.,])('.$number.')|(?<![\d.,])('.$number.')\s*(?:[$€₾]|(?:USD|EUR|GEL)\b))/iu', $text, $matches);
 
         return array_map(function (string $amount): int {
             $amount = (string) preg_replace('/[\x{202F}\x{00A0} ]/u', '', $amount);
-            [$lari, $tetri] = array_pad(preg_split('/[.,]/', $amount) ?: [], 2, '0');
 
-            return (int) $lari * 100 + (int) str_pad(substr($tetri, 0, 2), 2, '0');
+            if (preg_match('/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/', $amount) === 1) {
+                $amount = str_replace(',', '', $amount);
+            }
+
+            [$whole, $minor] = array_pad(preg_split('/[.,]/', $amount) ?: [], 2, '0');
+
+            return (int) $whole * 100 + (int) str_pad(substr($minor, 0, 2), 2, '0');
         }, $matches[1]);
-    }
-
-    private static function lari(int $tetri): string
-    {
-        return $tetri % 100 === 0 ? (string) intdiv($tetri, 100) : number_format($tetri / 100, 2, '.', '');
     }
 }

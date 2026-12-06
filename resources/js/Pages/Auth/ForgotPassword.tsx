@@ -22,7 +22,7 @@ export default function ForgotPassword() {
             <AuthHeading
                 title={t("Reset password")}
                 subtitle={t(
-                    "Enter your email or phone. We will email you a link to choose a new password.",
+                    "Enter your email. We will email you a link to choose a new password.",
                 )}
             />
 
@@ -38,7 +38,7 @@ export default function ForgotPassword() {
 
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
                 <TextField
-                    label={t("Email or phone")}
+                    label={t("Email")}
                     name="identifier"
                     autoComplete="username"
                     autoCapitalize="none"

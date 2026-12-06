@@ -101,7 +101,7 @@ it('messages the waiting buyer as soon as the size is back, asking if they want 
     [$owner, $shop] = shopTellingBuyers();
     [$dress, $m] = soldOutDress($shop);
     $chat = chatAskingFor($shop, $dress);
-    $russian = chatAskingFor($shop, $dress, buyerText: 'Есть размер M?');
+    $cyrillic = chatAskingFor($shop, $dress, buyerText: 'Есть размер M?');
 
     restock($shop, $m);
 
@@ -109,7 +109,7 @@ it('messages the waiting buyer as soon as the size is back, asking if they want 
     expect($sent)->toHaveCount(1)
         ->and($sent->first())->toMatchArray(['fromShop' => true, 'byAssistant' => true])
         ->and($sent->first()['text'])->toBe('კარგი ამბავი! შავი საღამოს კაბა (M) ისევ მარაგშია 🎉 გსურთ შეკვეთა? მოგვწერეთ აქ და გადაგიდებთ.')
-        ->and(backInStockMessages($russian)->first()['text'])->toStartWith('Хорошая новость! შავი საღამოს კაბა (M) снова в наличии')
+        ->and(backInStockMessages($cyrillic)->first()['text'])->toStartWith('Good news! შავი საღამოს კაბა (M) is back in stock')
         ->and($chat->fresh()->isAnsweredByAi())->toBeTrue()
         ->and(inShop($shop, fn () => StockRequest::query()->whereNotNull('told_at')->whereNull('told_by')->count()))->toBe(2);
 

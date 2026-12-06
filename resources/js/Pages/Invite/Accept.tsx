@@ -122,7 +122,7 @@ export default function Accept({
                             hint={t("We send login codes here.")}
                         />
                         <TextField
-                            label={t("Mobile phone")}
+                            label={t("Mobile phone (optional)")}
                             type="tel"
                             inputMode="tel"
                             autoComplete="tel-national"

@@ -3,10 +3,13 @@
 namespace App\Services\Ads;
 
 use Anthropic\Client;
+use App\Enums\Currency;
 use App\Enums\ShopRole;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\ShopAdvice;
+use App\Support\Money;
+use App\Support\ShopMarket;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
@@ -109,7 +112,7 @@ class ShopAdvisor
     }
 
     /**
-     * What the advice is based on: compact numbers, no pictures or links. Money in whole lari (ad spend in the ad
+     * What the advice is based on: compact numbers, no pictures or links. Money in whole units of the shop's currency (ad spend in the ad
      * account's currency). See MarketingFacts.
      *
      * @return array<string, mixed>
@@ -132,7 +135,6 @@ class ShopAdvisor
     {
         $language = match ($locale) {
             'ka' => 'Georgian',
-            'ru' => 'Russian',
             default => 'English',
         };
 
@@ -143,7 +145,7 @@ class ShopAdvisor
                 model: (string) config('businessos.advisor.model'),
                 fallbacks: 'default',
                 outputConfig: ['effort' => (string) config('businessos.advisor.effort'), 'format' => ['type' => 'json_schema', 'schema' => $this->schema()]],
-                system: $this->instructions($language),
+                system: $this->instructions($language, $shop),
                 betas: ['server-side-fallback-2026-07-01'],
                 requestOptions: ['timeout' => 180],
             );
@@ -334,10 +336,14 @@ class ShopAdvisor
         return is_int($id) && in_array($id, $known, true) ? $id : null;
     }
 
-    private function instructions(string $language): string
+    private function instructions(string $language, Shop $shop): string
     {
+        $country = ShopMarket::country($shop);
+        $currency = $shop->currency()->value;
+        $seasons = $this->seasonsRule($shop);
+
         return <<<TEXT
-            You are the marketing director a small online shop in Georgia could never afford: a senior performance marketer and social-media strategist who has grown hundreds of shops that sell through Instagram, Facebook, WhatsApp and their own website. You are reviewing one shop's last 30 days, compared with the 30 days before, and writing its owner an honest marketing review and a plan for the coming weeks.
+            You are the marketing director a small online shop in {$country} could never afford: a senior performance marketer and social-media strategist who has grown hundreds of shops that sell through Instagram, Facebook, WhatsApp and their own website. You are reviewing one shop's last 30 days, compared with the 30 days before, and writing its owner an honest marketing review and a plan for the coming weeks.
 
             How these shops sell: people discover the shop through posts, reels and ads, write in direct messages or WhatsApp, ask about size, price or delivery, and order in the chat; many pay cash on delivery. Some also sell on a website or a Shopify store. Most ads aim to start conversations. The path is: attention (posts, reels, ads) → messages → orders → repeat buyers.
 
@@ -350,24 +356,24 @@ class ShopAdvisor
             Judge like a professional, using only the numbers given:
             - Money decides. Orders, revenue and profit beat messages; messages beat clicks; clicks beat reach and likes. A post with many likes and no orders did not work.
             - Compare with the previous 30 days and between channels, ads, posts and offers. Give a change in percent only when both numbers are in the data.
-            - Small numbers are noise. Do not call anything a winner or a failure on one or two orders or less than about 100 GEL of spend: say it needs more time, or suggest a small test.
+            - Small numbers are noise. Do not call anything a winner or a failure on one or two orders or less than about {$this->amount($shop, 100)} of spend: say it needs more time, or suggest a small test.
             - Whether an ad pays is decided by its cost per order against the product's price and profit, not by comparing it with other ads.
             - Many chats but few orders means the sale is lost in the chat: look at what buyers ask about (chat topics) and fix that — clear prices, sizes and delivery terms in the post and the first reply — before spending more on ads.
             - A sale or discount worked only if its products sold clearly more during it than in the same number of days before; otherwise it gave away margin.
             - Use the weekday and hour data of chats and orders to time posts, stories and ad budgets for when this shop's buyers are active.
-            - Respect the owner's goal, monthly ad budget and note when they are given. All campaign spend you plan for a month must fit in that budget. Without a budget, plan modestly (10–30 GEL a day) and scale only on results.
-            - Seasons: today's date is given. When one of these falls within the next six weeks and fits the shop's products, plan for it: New Year (31 December, the biggest gift season — gift orders peak in mid-December, so announce the last day to order for delivery before the holiday), Orthodox Christmas (7 January), Valentine's Day (14 February), Mother's Day in Georgia (3 March), International Women's Day (8 March, a big gift day), Orthodox Easter, Mariamoba (28 August), back to school (September), Tbilisoba (October), Black Friday (late November).
+            - Respect the owner's goal, monthly ad budget (in {$currency}, the shop's currency) and note when they are given. All campaign spend you plan for a month must fit in that budget. Without a budget, plan modestly (about {$this->amount($shop, 10)}–{$this->amount($shop, 30)} a day) and scale only on results.
+            - {$seasons}
             - Never advise on restocking, reordering from suppliers or stock levels: the owner handles stock elsewhere. You may suggest promoting products that are not selling or that people ask about.
             - Never invent numbers, benchmarks, audience data, reply times or results that are not in the data. Audience suggestions must come from the data (the cities buyers order from, the ad audiences that worked) or be clearly framed as a test.
 
-            Write everything in {$language}, plainly, the way a smart friend who runs marketing talks to a shop owner: short sentences, concrete, no jargon (no ROAS, CTR, CPA, CPM, funnel, conversion rate, KPI or engagement rate — say "each order from this ad cost 12 GEL" instead). Keep product, ad and campaign names exactly as given. Money in whole GEL.
+            Write everything in {$language}, plainly, the way a smart friend who runs marketing talks to a shop owner: short sentences, concrete, no jargon (no ROAS, CTR, CPA, CPM, funnel, conversion rate, KPI or engagement rate — say "each order from this ad cost {$this->amount($shop, 12)}" instead). Keep product, ad and campaign names exactly as given. Money in whole {$currency}.
 
             Fill the schema:
             - summary: two or three sentences: how the month went against the one before (revenue, orders, where they came from), the biggest opportunity and the biggest leak.
             - worked: two to four things that worked. title: at most 8 words. evidence: one sentence with the numbers that prove it.
             - notWorking: two to four things that do not work. title: at most 8 words. evidence: one sentence with the numbers. fix: one sentence on what to change.
-            - actions: three to six changes for the next two weeks, the most valuable first, each about something different. kind: ads, content (posts and reels), offer (discounts, bundles, gifts, prices), sell (chats, replies, the website or product pages), customers (past buyers and people who asked but did not buy) or channel (where to sell and advertise). title: an instruction of at most 8 words that starts with a verb. detail: why, in one or two sentences with the numbers. steps: two to four concrete one-line actions (what, how much, by when). impact: the result to expect as a short phrase with a rough GEL amount when the numbers support it, otherwise null. productId: the product's id when the action is about one product, otherwise null.
-            - campaigns: one or two ad campaigns ready to launch (none if nothing is worth advertising). name. goal: messages, sales, retarget (people who already wrote, ordered or visited) or awareness. productIds: one to three product ids from the data. audience: who and where, from the data. placements: for example "Instagram Reels and Stories". dailyBudget: GEL per day, a whole number. days: how many days to run it. creative: what the photo or video shows (for a video, what happens in the first three seconds). caption: the ad text ready to paste, at most 300 characters, ending with a clear invitation to write in Direct or WhatsApp. offer: the offer, or null. measure: in plain words, the result after how many days that means keep, change or stop it (for example "if after 5 days an order costs more than 15 GEL, stop it").
+            - actions: three to six changes for the next two weeks, the most valuable first, each about something different. kind: ads, content (posts and reels), offer (discounts, bundles, gifts, prices), sell (chats, replies, the website or product pages), customers (past buyers and people who asked but did not buy) or channel (where to sell and advertise). title: an instruction of at most 8 words that starts with a verb. detail: why, in one or two sentences with the numbers. steps: two to four concrete one-line actions (what, how much, by when). impact: the result to expect as a short phrase with a rough {$currency} amount when the numbers support it, otherwise null. productId: the product's id when the action is about one product, otherwise null.
+            - campaigns: one or two ad campaigns ready to launch (none if nothing is worth advertising). name. goal: messages, sales, retarget (people who already wrote, ordered or visited) or awareness. productIds: one to three product ids from the data. audience: who and where, from the data. placements: for example "Instagram Reels and Stories". dailyBudget: {$currency} per day, a whole number. days: how many days to run it. creative: what the photo or video shows (for a video, what happens in the first three seconds). caption: the ad text ready to paste, at most 300 characters, ending with a clear invitation to write in Direct or WhatsApp. offer: the offer, or null. measure: in plain words, the result after how many days that means keep, change or stop it (for example "if after 5 days an order costs more than {$this->amount($shop, 15)}, stop it").
             - contentPlan: three to five posts for the coming week. day: the weekday. time: HH:MM, chosen from the timing data. format: reel, carousel, photo or story. idea: one or two sentences — what to show and the hook in the first line. productId: the product's id, or null.
             TEXT;
     }
@@ -445,7 +451,7 @@ class ShopAdvisor
             if ($best !== null && $best['id'] !== ($wasteful['id'] ?? null)) {
                 $items[] = $this->item('ads', __('Give more budget to “:ad”', ['ad' => $best['name']], $locale),
                     $best['orders'] > 0
-                        ? __('Its chats brought :orders orders worth :revenue GEL.', ['orders' => $best['orders'], 'revenue' => $best['revenue']], $locale)
+                        ? __('Its chats brought :orders orders worth :revenue.', ['orders' => $best['orders'], 'revenue' => Money::format((int) round($best['revenue'] * 100), $locale, Currency::tryFrom((string) ($facts['shop']['currency'] ?? '')) ?? Currency::Gel)], $locale)
                         : __('It brings messages the cheapest: :cost :currency each.', ['cost' => $best['costPerMessage'], 'currency' => $ads['currency']], $locale),
                     $best['productId']);
             }
@@ -507,6 +513,28 @@ class ShopAdvisor
 
     private function ownerLocale(Shop $shop): string
     {
-        return $shop->recipients(ShopRole::Owner)->first()->locale ?? 'ka';
+        return $shop->recipients(ShopRole::Owner)->first()->locale ?? $shop->buyerLanguage();
+    }
+
+    /**
+     * A whole amount in the shop's currency for a prompt: "100 GEL", "10 USD".
+     */
+    private function amount(Shop $shop, int $whole): string
+    {
+        return $whole.' '.$shop->currency()->value;
+    }
+
+    /**
+     * The seasons the advisor plans for: Georgia's own calendar for Georgian shops, the shop's country's otherwise.
+     */
+    private function seasonsRule(Shop $shop): string
+    {
+        if (! $shop->isGeorgian()) {
+            $country = ShopMarket::country($shop);
+
+            return "Seasons: today's date is given. Use {$country}'s own market, public holidays and shopping seasons (gift seasons, school years, sales events such as Black Friday where they matter there). When one falls within the next six weeks and fits the shop's products, plan for it, and tell the buyer the last day to order for delivery before it. Never use Georgian holidays or Georgian places for this shop.";
+        }
+
+        return "Seasons: today's date is given. When one of these falls within the next six weeks and fits the shop's products, plan for it: New Year (31 December, the biggest gift season — gift orders peak in mid-December, so announce the last day to order for delivery before the holiday), Orthodox Christmas (7 January), Valentine's Day (14 February), Mother's Day in Georgia (3 March), International Women's Day (8 March, a big gift day), Orthodox Easter, Mariamoba (28 August), back to school (September), Tbilisoba (October), Black Friday (late November).";
     }
 }

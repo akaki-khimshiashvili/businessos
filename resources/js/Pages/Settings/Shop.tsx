@@ -5,6 +5,8 @@ import type { PaymentType } from "@/Components/orders/shared";
 import { ConfirmDeletionSheet } from "@/Components/legal/ConfirmDeletionSheet";
 import { PageHeader } from "@/Components/PageHeader";
 import { Group, Row } from "@/Components/ui/Group";
+import { MenuSelect } from "@/Components/ui/MenuSelect";
+import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Button } from "@/Components/ui/Button";
 import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
@@ -12,13 +14,30 @@ import { Toggle } from "@/Components/ui/Toggle";
 import { SHOP_TYPES } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
-import type { ShopType } from "@/types/global";
+import { phoneFieldProps } from "@/lib/phone";
+import { useMoneyAdornment } from "@/lib/shop";
+import type { CurrencyCode, ShopType } from "@/types/global";
+
+interface CountryOption {
+    code: string;
+    name: string;
+    callingCode: string;
+    currency: CurrencyCode;
+    currencies: CurrencyCode[];
+    timezones: string[];
+    defaultTimezone: string;
+}
+
+const CURRENCY_NAMES: Record<CurrencyCode, string> = { GEL: "Georgian lari", USD: "US dollar", EUR: "Euro" };
 
 interface Props {
-    /** Phone comes without the +995 prefix, formatted "555 12 34 56". */
+    /** Phone comes without the +995 prefix for Georgian shops ("555 12 34 56"), whole ("+1 212 555 0123") for others. */
     details: {
         name: string;
         phone: string | null;
+        country: string;
+        currency: CurrencyCode;
+        timezone: string;
         address: string | null;
         city: string | null;
         /** Bank accounts, pasted into the "Payment details" message for buyers. */
@@ -51,6 +70,8 @@ interface Props {
         /** The owner's answers to what buyers often ask. */
         faq: string | null;
     };
+    /** Every country the shop can sell from, with its currencies and time zones. */
+    countries: CountryOption[];
     /** Each type's names for the two options, in the reader's language. */
     presets: Record<ShopType, [string, string]>;
 }
@@ -77,12 +98,16 @@ const TYPE_ICONS: Record<ShopType, LucideIcon> = {
     other: LayoutGrid,
 };
 
-export default function ShopSettings({ details, presets }: Props) {
+export default function ShopSettings({ details, presets, countries }: Props) {
     const t = useT();
+    const moneyAdornment = useMoneyAdornment();
     const detectedType = details.detectedType;
     const form = useForm({
         name: details.name,
         phone: details.phone ?? "",
+        country: details.country,
+        currency: details.currency,
+        timezone: details.timezone,
         address: details.address ?? "",
         city: details.city ?? "",
         payment_details: details.paymentDetails ?? "",
@@ -120,6 +145,18 @@ export default function ShopSettings({ details, presets }: Props) {
     // Hand-picking opens only for shops that already overrode something (or when a field has an error).
     const [adjusting, setAdjusting] = useState(Boolean(details.type || details.optionFirst || details.optionSecond));
     const showAdjust = adjusting || Boolean(form.errors.type || form.errors.option_first || form.errors.option_second);
+
+    const country = countries.find((option) => option.code === form.data.country) ?? countries[0];
+    const phoneField = phoneFieldProps(country.code === "GE");
+
+    /** A new country starts from its usual currency and time zone; the owner can adjust them. */
+    const chooseCountry = (code: string) => {
+        const next = countries.find((option) => option.code === code);
+
+        if (next) {
+            form.setData((data) => ({ ...data, country: code, currency: next.currency, timezone: next.defaultTimezone }));
+        }
+    };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -207,6 +244,33 @@ export default function ShopSettings({ details, presets }: Props) {
                     )}
                 </Card>
 
+                <Card title={t("Where you sell")} description={t("Sets your currency, phone numbers and time zone.")}>
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
+                        <MenuSelect label={t("Country")} value={form.data.country} onChange={chooseCountry} groups={[{ options: countries.map((option) => ({ value: option.code, label: option.name })) }]} />
+                        <MenuSelect
+                            label={t("Time zone")}
+                            value={form.data.timezone}
+                            onChange={(timezone) => form.setData("timezone", timezone)}
+                            groups={[{ options: country.timezones.map((zone) => ({ value: zone, label: zone.replace(/_/g, " ") })) }]}
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <span className="px-1 text-footnote font-medium text-fg-2">{t("Currency")}</span>
+                        <SegmentedControl<CurrencyCode>
+                            label={t("Currency")}
+                            value={form.data.currency}
+                            onChange={(currency) => form.setData("currency", currency)}
+                            options={country.currencies.map((currency) => ({ value: currency, label: `${currency} · ${t(CURRENCY_NAMES[currency])}` }))}
+                        />
+                        {form.data.currency !== details.currency && (
+                            <p className="rounded-xl bg-warning-soft px-4 py-3 text-footnote text-warning">
+                                {t("Your prices are not converted. Every amount you have saved keeps its number and only the currency sign changes, so check your prices after saving.")}
+                            </p>
+                        )}
+                        {form.errors.currency && <p className="px-1 text-footnote text-danger">{form.errors.currency}</p>}
+                    </div>
+                </Card>
+
                 <Card title={t("Shop")}>
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
                         <TextField label={t("Shop name")} value={form.data.name} onChange={(e) => form.setData("name", e.target.value)} error={form.errors.name} />
@@ -214,8 +278,7 @@ export default function ShopSettings({ details, presets }: Props) {
                             label={t("Shop phone")}
                             type="tel"
                             inputMode="tel"
-                            prefix="+995"
-                            placeholder="555 12 34 56"
+                            {...phoneField}
                             value={form.data.phone}
                             onChange={(e) => form.setData("phone", e.target.value)}
                             error={form.errors.phone}
@@ -298,7 +361,7 @@ export default function ShopSettings({ details, presets }: Props) {
                             value={form.data.delivery_fee}
                             onChange={(e) => form.setData("delivery_fee", e.target.value)}
                             error={form.errors.delivery_fee}
-                            trailing={<span className="pr-4 text-body text-fg-3">₾</span>}
+                            {...moneyAdornment}
                             placeholder="6"
                             hint={t("Filled in on new orders. You can change it per order.")}
                         />
@@ -328,7 +391,7 @@ export default function ShopSettings({ details, presets }: Props) {
                                     value={zone.fee}
                                     onChange={(e) => form.setData("delivery_zones", form.data.delivery_zones.map((item, i) => (i === index ? { ...item, fee: e.target.value } : item)))}
                                     error={errors[`delivery_zones.${index}.fee`]}
-                                    trailing={<span className="pr-3 text-body text-fg-3">₾</span>}
+                                    {...moneyAdornment}
                                     placeholder="5"
                                 />
                                 <button

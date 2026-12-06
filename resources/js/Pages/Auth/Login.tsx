@@ -25,14 +25,14 @@ export default function Login() {
 
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
                 <TextField
-                    label={t("Email or phone")}
+                    label={t("Email")}
                     name="identifier"
                     autoComplete="username"
                     inputMode="email"
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                    placeholder="name@example.com · 555 12 34 56"
+                    placeholder="name@example.com"
                     value={form.data.identifier}
                     onChange={(e) => form.setData("identifier", e.target.value)}
                     error={form.errors.identifier}

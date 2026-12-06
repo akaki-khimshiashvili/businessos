@@ -8,7 +8,9 @@ use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\PromotionPricer;
+use App\Support\Countries;
 use App\Support\Money;
+use App\Support\ShopTime;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -194,7 +196,7 @@ class ChatPresenter
                 ? ['id' => $conversation->order->id, 'number' => $conversation->order->number, 'status' => $conversation->order->status->value]
                 : null,
             'transcript' => $conversation->transcript,
-            'date' => $conversation->created_at->locale(app()->getLocale())->translatedFormat('j F, H:i'),
+            'date' => ShopTime::local($conversation->created_at)->locale(app()->getLocale())->translatedFormat('j F, H:i'),
         ];
     }
 
@@ -211,8 +213,8 @@ class ChatPresenter
 
         return array_map(function (array $message) use ($locale, $conversation, $productNames): array {
             if (isset($message['at'])) {
-                $at = Carbon::parse($message['at'])->timezone(config('app.timezone'))->locale($locale);
-                $message['time'] = $at->isToday() ? $at->format('H:i') : $at->translatedFormat($at->isCurrentYear() ? 'j M, H:i' : 'j M Y, H:i');
+                $at = ShopTime::local(Carbon::parse($message['at']))->locale($locale);
+                $message['time'] = $at->isSameDay(ShopTime::now()) ? $at->format('H:i') : $at->translatedFormat($at->isCurrentYear() ? 'j M, H:i' : 'j M Y, H:i');
             }
 
             // Saved photos and files open through short-lived private links; never the stored path itself.
@@ -566,7 +568,7 @@ class ChatPresenter
                 $city = $conversation->extracted['city'];
                 $lines[] = $city !== null
                     ? $tr('Yes, we deliver to :city. We will tell you the delivery price and time.', ['city' => $city])
-                    : $tr('We deliver all over Georgia. Tell us your city and we will tell you the delivery price and time.');
+                    : $tr('We deliver all over :country. Tell us your city and we will tell you the delivery price and time.', ['country' => Countries::name($this->currentShop->get()?->country ?? Countries::GEORGIA, $lang)]);
 
                 break;
 

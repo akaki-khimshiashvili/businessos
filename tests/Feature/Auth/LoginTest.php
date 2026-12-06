@@ -40,12 +40,12 @@ it('logs in with email, password and the emailed code', function () {
     expect(AuthEvent::where('type', AuthEventType::LoginSucceeded)->count())->toBe(1);
 });
 
-it('logs in with the phone number in any common format', function (string $phone) {
-    $user = loginUser();
+it('does not log in with a phone number: email is the only way in', function (string $phone) {
+    loginUser();
 
-    completeLogin($this, $phone)->assertRedirect(route('orders.index'));
-    $this->assertAuthenticatedAs($user);
-})->with(['599 11 22 33', '+995 599-11-22-33', '995599112233', '599112233']);
+    $this->post('/login', ['identifier' => $phone, 'password' => 'password'])->assertSessionHasErrors('identifier');
+    $this->assertGuest();
+})->with(['599 11 22 33', '+995 599-11-22-33', '995599112233']);
 
 it('is case-insensitive for the email', function () {
     loginUser();

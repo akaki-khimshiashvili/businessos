@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Billing\SubscriptionStatus;
+use App\Enums\Currency;
 use App\Enums\Plan;
 use App\Models\Payment;
 use App\Models\Subscription;
@@ -41,8 +42,8 @@ it('shows the business at a glance', function () {
         ->component('Admin/Overview')
         ->where('stats.shops', 1)
         ->where('stats.paying', 1)
-        ->where('stats.mrr', intdiv(Plan::Business->yearlyPrice(), 12))
-        ->where('stats.revenue30d', 159000)
+        ->where('stats.mrr', ['GEL' => intdiv(Plan::Business->yearlyPrice(Currency::Gel), 12)])
+        ->where('stats.revenue30d', ['GEL' => 159000])
         ->has('daily', 30)
         ->has('health.overall'));
 });

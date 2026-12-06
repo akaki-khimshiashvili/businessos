@@ -18,7 +18,7 @@ It is optional and answers from your products and settings. It can make mistakes
 
 ## 4. Plans and payment
 
-- Prices are in Georgian lari, shown on the Plans page, paid in advance monthly or yearly.
+- Plans are charged in Georgian lari (GEL), US dollars (USD) or euros (EUR), depending on the shop's country and the currency chosen. Prices are shown on the Plans page and paid in advance monthly or yearly.
 - Included AI chats reset each month; extra AI chats you buy do not expire.
 - You can change or cancel at any time. Upgrades start at once; cancellations and downgrades at the end of the paid period.
 - **Refunds:** a full refund if you ask within **1 hour** of paying; later only where the law requires or if we end the service without a reason from your side.

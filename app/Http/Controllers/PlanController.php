@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\Billing\ChargeKind;
 use App\Enums\Billing\SubscriptionStatus;
+use App\Enums\Currency;
 use App\Enums\Plan;
 use App\Http\Requests\Settings\UpdatePlanRequest;
 use App\Models\Payment;
@@ -43,9 +44,12 @@ class PlanController extends Controller
 
         $current = $shop->plan();
         $topUp = config('businessos.billing.top_up');
-        $sale = $this->sale();
+        $currency = SubscriptionBilling::currencyFor($shop);
+        $sale = $this->sale($currency);
 
         return Inertia::render('Settings/Plan', [
+            // What every price on the page is in: the subscription's currency, else the shop's.
+            'currency' => $currency->value,
             'current' => [
                 'plan' => $current->value,
                 'period' => $shop->paysYearly() ? 'yearly' : 'monthly',
@@ -57,10 +61,10 @@ class PlanController extends Controller
                 'id' => $plan->value,
                 'name' => __($plan->label()),
                 'pitch' => __($plan->pitch()),
-                'monthly' => $plan->monthlyPrice(),
+                'monthly' => $plan->monthlyPrice($currency),
                 // Crossed out next to the price while the sale runs.
-                'regular' => $sale !== null ? $plan->regularPrice() : null,
-                'yearly' => $plan->yearlyPrice(),
+                'regular' => $sale !== null ? $plan->regularPrice($currency) : null,
+                'yearly' => $plan->yearlyPrice($currency),
                 'aiChats' => $plan->aiChats(),
                 // People besides the owner (null: no limit) and AI ads advice a month: they grow with the plan.
                 'teamSeats' => $plan->teamSeats(),
@@ -73,8 +77,8 @@ class PlanController extends Controller
             'usage' => $allowance->usage($shop),
             // The free trial: running (days and chats left), or ended without a plan. Null once a plan is bought.
             'trial' => $this->trialProps($shop),
-            'topUp' => ['aiChats' => (int) $topUp['ai_chats'], 'price' => (int) $topUp['price']],
-            'customFrom' => (int) config('businessos.billing.custom_from'),
+            'topUp' => ['aiChats' => (int) $topUp['ai_chats'], 'price' => Plan::amountIn($topUp['price'], $currency) ?? 0],
+            'customFrom' => Plan::amountIn(config('businessos.billing.custom_from'), $currency) ?? 0,
             'sale' => $sale,
             'freeMonths' => 12 - (int) config('businessos.billing.yearly_months'),
             'selfServe' => $this->billing->isEnabled() || (bool) config('businessos.billing.self_serve'),
@@ -91,6 +95,7 @@ class PlanController extends Controller
                     'id' => $payment->id,
                     'description' => $this->describe($payment),
                     'amount' => $payment->amount,
+                    'currency' => $payment->currency,
                     'paidOn' => $payment->paid_at?->locale(app()->getLocale())->translatedFormat('j M Y'),
                     'card' => $payment->card_mask,
                 ])->all(),
@@ -263,7 +268,8 @@ class PlanController extends Controller
             'planName' => __($subscription->plan->label()),
             'pendingPeriod' => $subscription->pending_period,
             'card' => $subscription->card_mask !== null ? ['mask' => $subscription->card_mask, 'type' => $subscription->card_type] : null,
-            'renewalAmount' => Subscription::priceOf($subscription->renewalPlan(), $subscription->renewalPeriod()),
+            'renewalAmount' => Subscription::priceOf($subscription->renewalPlan(), $subscription->renewalPeriod(), $subscription->billingCurrency()),
+            'currency' => $subscription->billingCurrency()->value,
         ];
     }
 
@@ -344,11 +350,11 @@ class PlanController extends Controller
      *
      * @return array{label: string, endsOn: string|null}|null
      */
-    private function sale(): ?array
+    private function sale(Currency $currency): ?array
     {
         $endsOn = config('businessos.billing.sale.ends_on');
         $ended = $endsOn !== null && now()->startOfDay()->greaterThan(Carbon::parse($endsOn));
-        $onSale = collect(Plan::cases())->contains(fn (Plan $plan): bool => $plan->regularPrice() !== null);
+        $onSale = collect(Plan::cases())->contains(fn (Plan $plan): bool => $plan->regularPrice($currency) !== null);
 
         if ($ended || ! $onSale) {
             return null;

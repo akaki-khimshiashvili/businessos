@@ -6,13 +6,14 @@ use App\Enums\Courier;
 use App\Enums\OrderChannel;
 use App\Enums\PaymentType;
 use App\Models\Order;
-use App\Rules\GeorgianMobile;
+use App\Rules\MobileNumber;
 use App\Services\Auth\PhoneNormalizer;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Enum;
 
 /**
  * A new order or changes to one. Prices arrive as typed GEL ("25", "25,50") and are validated as tetri.
@@ -72,7 +73,7 @@ class SaveOrderRequest extends FormRequest
         return [
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->where('shop_id', $shopId)],
             'customer.name' => ['required', 'string', 'max:120'],
-            'customer.phone' => ['nullable', 'string', new GeorgianMobile],
+            'customer.phone' => ['nullable', 'string', new MobileNumber],
             'customer.instagram_handle' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._]+$/'],
             'channel' => ['required', Rule::enum(OrderChannel::class)],
             'items' => ['required', 'array', 'min:1', 'max:'.self::MAX_ITEMS],
@@ -84,7 +85,10 @@ class SaveOrderRequest extends FormRequest
             'discount' => ['integer', 'min:0', 'max:100000000'],
             'payment_type' => ['required', Rule::enum(PaymentType::class)],
             'paid' => ['boolean'],
-            'courier' => ['nullable', Rule::enum(Courier::class)],
+            'courier' => ['nullable', Rule::enum(Courier::class)->when(
+                ! (app(CurrentShop::class)->get()?->isGeorgian() ?? true),
+                fn (Enum $rule) => $rule->except([Courier::Trackings]),
+            )],
             'city' => ['nullable', 'string', 'max:80'],
             'delivery_address' => ['nullable', 'string', 'max:255'],
             'note' => ['nullable', 'string', 'max:2000'],

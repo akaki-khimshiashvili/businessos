@@ -236,7 +236,7 @@ class ShopifyOrderImporter
 
         $shop = Shop::query()->findOrFail($store->shop_id);
 
-        return ShopifySync::receiving(fn (): ?Order => $this->currentShop->runAs($shop, fn (): ?Order => $this->import($shop, $gid, $node)));
+        return ShopifySync::receiving(fn (): ?Order => $this->currentShop->runAs($shop, fn (): ?Order => $this->import($shop, $gid, $node, $store->currencyMismatch())));
     }
 
     /**
@@ -268,18 +268,18 @@ class ShopifyOrderImporter
     /**
      * @param  array<string, mixed>  $node
      */
-    private function import(Shop $shop, string $gid, array $node): Order
+    private function import(Shop $shop, string $gid, array $node, bool $skipAmounts = false): Order
     {
         $target = self::statusOf($node);
 
-        $order = DB::transaction(function () use ($shop, $gid, $node): Order {
+        $order = DB::transaction(function () use ($shop, $gid, $node, $skipAmounts): Order {
             $existing = Order::query()->where('shopify_id', $gid)->lockForUpdate()->first();
             $customer = $this->resolveCustomer($node, $existing?->customer);
             $paid = in_array($node['displayFinancialStatus'] ?? null, ['PAID', 'PARTIALLY_PAID'], true);
             $address = (array) ($node['shippingAddress'] ?? []);
-            $lines = $this->lines((array) ($node['lineItems']['nodes'] ?? []));
+            $lines = $this->lines((array) ($node['lineItems']['nodes'] ?? []), $skipAmounts);
             $subtotal = array_sum(array_map(fn (array $line): int => $line['qty'] * $line['unit_price'], $lines));
-            $deliveryFee = (int) Money::parse((string) ($node['totalShippingPriceSet']['shopMoney']['amount'] ?? '0'));
+            $deliveryFee = $skipAmounts ? 0 : (int) Money::parse((string) ($node['totalShippingPriceSet']['shopMoney']['amount'] ?? '0'));
             $delivery = self::deliveryOf($node);
 
             $details = [
@@ -377,12 +377,13 @@ class ShopifyOrderImporter
 
     /**
      * @param  array<int, mixed>  $nodes
+     * @param  bool  $skipAmounts  The Shopify store sells in another currency: its amounts are not read; a matched product keeps this shop's own price, anything else 0
      * @return list<array{variant_id: int|null, product_name: string, variant_label: string|null, qty: int, unit_price: int, unit_cost: int}>
      */
-    private function lines(array $nodes): array
+    private function lines(array $nodes, bool $skipAmounts = false): array
     {
         $gids = array_values(array_filter(array_map(fn (mixed $line): mixed => is_array($line) ? ($line['variant']['id'] ?? null) : null, $nodes), 'is_string'));
-        $variants = $gids === [] ? collect() : ProductVariant::query()->with('product:id,name,cost_price')->whereIn('shopify_id', $gids)->get()->keyBy('shopify_id');
+        $variants = $gids === [] ? collect() : ProductVariant::query()->with('product:id,name,cost_price,sell_price')->whereIn('shopify_id', $gids)->get()->keyBy('shopify_id');
         $lines = [];
 
         foreach ($nodes as $line) {
@@ -398,7 +399,7 @@ class ShopifyOrderImporter
                 'product_name' => $variant !== null ? $variant->product->name : mb_substr(trim((string) ($line['title'] ?? '')) ?: 'Shopify', 0, 160),
                 'variant_label' => $label !== '' && $label !== 'Default Title' ? mb_substr($label, 0, 120) : null,
                 'qty' => max(1, (int) ($line['quantity'] ?? 1)),
-                'unit_price' => (int) Money::parse((string) ($line['discountedUnitPriceAfterAllDiscountsSet']['shopMoney']['amount'] ?? '0')),
+                'unit_price' => $skipAmounts ? ($variant !== null ? $variant->product->sell_price : 0) : (int) Money::parse((string) ($line['discountedUnitPriceAfterAllDiscountsSet']['shopMoney']['amount'] ?? '0')),
                 'unit_cost' => $variant !== null ? $variant->product->cost_price : 0,
             ];
         }

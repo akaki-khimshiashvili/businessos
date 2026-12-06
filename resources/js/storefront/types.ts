@@ -3,6 +3,10 @@ import type { Look } from './themes';
 /** The catalog document the website reads (App\Services\Website\StorefrontCatalog). Prices are in tetri. */
 export interface Catalog {
     shop: {
+        /** ISO 4217 code of the prices (GEL, USD, EUR); missing on sites published before currencies existed. */
+        currency?: string;
+        /** False for shops outside Georgia: the site opens in English. Missing on older sites (Georgian). */
+        isGeorgian?: boolean;
         name: string;
         tagline: string | null;
         about: string | null;

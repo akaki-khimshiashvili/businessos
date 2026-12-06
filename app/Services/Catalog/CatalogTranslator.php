@@ -9,6 +9,7 @@ use Anthropic\Messages\OutputConfig;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Services\Health\Alerter;
+use App\Support\ShopMarket;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -185,10 +186,11 @@ class CatalogTranslator
     private function englishPrompt(?Shop $shop): string
     {
         $kind = $shop !== null ? $shop->type()->value : 'general';
+        $country = $shop !== null ? ShopMarket::country($shop) : 'Georgia';
 
         return <<<PROMPT
-            You translate the product and category names of a small online shop in Georgia ({$kind} shop) into English, for the English version of its website and for buyers who write in English.
-            The names are mostly Georgian, sometimes Georgian typed in Latin letters ("kaba", "chanta"), Russian, or already English.
+            You translate the product and category names of a small online shop in {$country} ({$kind} shop) into English, for the English version of its website and for buyers who write in English.
+            The names are in the shop's own language (mostly Georgian, sometimes Georgian typed in Latin letters: "kaba", "chanta"), in other languages, or already English.
             - Write each as an English shop would name it: short, natural, Title Case only for brand or model names, otherwise sentence case ("Black linen dress", "Leather crossbody bag").
             - Keep brand names, model names, codes, sizes and numbers exactly as written ("Nike Air Max 90", "iPhone 15 case", "XL").
             - A name already in English comes back unchanged.

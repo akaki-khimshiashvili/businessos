@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Enums\Currency;
 use App\Http\Requests\Concerns\NormalizesContactFields;
-use App\Rules\GeorgianMobile;
+use App\Rules\MobileNumber;
+use App\Support\Countries;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -20,7 +22,7 @@ class RegisterRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->normalizeContactFields();
+        $this->normalizeContactFields(country: $this->selectedCountry());
     }
 
     /**
@@ -32,11 +34,23 @@ class RegisterRequest extends FormRequest
             'name' => ['required', 'string', 'max:120'],
             'shop_name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'string', 'email:rfc', 'max:255', Rule::unique('users', 'email')],
-            'phone' => ['required', 'string', new GeorgianMobile, Rule::unique('users', 'phone')],
+            'country' => ['required', 'string', Rule::in(Countries::codes())],
+            'currency' => ['nullable', 'string', Rule::in(array_map(fn (Currency $currency): string => $currency->value, Currency::forCountry($this->selectedCountry())))],
+            'phone' => ['nullable', 'string', new MobileNumber($this->selectedCountry()), Rule::unique('users', 'phone')],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
             // The Terms and the Privacy Policy (the version is recorded with the account).
             'terms' => ['accepted'],
         ];
+    }
+
+    /**
+     * The chosen country, Georgia when missing or unknown (the country rule reports it).
+     */
+    private function selectedCountry(): string
+    {
+        $country = strtoupper((string) $this->input('country'));
+
+        return Countries::exists($country) ? $country : Countries::GEORGIA;
     }
 
     /**

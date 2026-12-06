@@ -5,6 +5,8 @@ import { Button } from "@/Components/ui/Button";
 import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
 import { useT } from "@/lib/i18n";
+import { phoneFieldProps } from "@/lib/phone";
+import { useIsGeorgian } from "@/lib/shop";
 
 interface EditableCustomer {
     id: number;
@@ -24,6 +26,7 @@ export default function CustomerEdit({
     customer: EditableCustomer | null;
 }) {
     const t = useT();
+    const phoneField = phoneFieldProps(useIsGeorgian());
     const isNew = customer === null;
 
     const form = useForm({
@@ -77,8 +80,7 @@ export default function CustomerEdit({
                         label={t("Mobile phone")}
                         type="tel"
                         inputMode="tel"
-                        prefix="+995"
-                        placeholder="555 12 34 56"
+                        {...phoneField}
                         value={form.data.phone}
                         onChange={(e) => form.setData("phone", e.target.value)}
                         error={form.errors.phone}

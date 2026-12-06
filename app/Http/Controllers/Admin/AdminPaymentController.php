@@ -38,11 +38,23 @@ class AdminPaymentController extends Controller
             'payments' => $payments,
             'filters' => ['status' => $filters['status'] ?? null, 'q' => $filters['q'] ?? null],
             'totals' => [
-                'approved' => (int) Payment::query()->where('status', ChargeStatus::Approved)->sum('amount'),
+                'approved' => self::sumByCurrency(Payment::query()->where('status', ChargeStatus::Approved)),
                 'approvedCount' => Payment::query()->where('status', ChargeStatus::Approved)->count(),
                 'failedCount' => Payment::query()->whereIn('status', [ChargeStatus::Declined, ChargeStatus::Expired])->count(),
             ],
         ]);
+    }
+
+    /**
+     * Payment amounts added up per currency: a lari amount and a dollar amount are never added together.
+     *
+     * @param  Builder<Payment>  $query
+     * @return array<string, int>
+     */
+    public static function sumByCurrency(Builder $query): array
+    {
+        return $query->selectRaw('currency, sum(amount) as total')->groupBy('currency')->pluck('total', 'currency')
+            ->map(fn (mixed $total): int => (int) $total)->all();
     }
 
     /**
@@ -61,6 +73,7 @@ class AdminPaymentController extends Controller
             'period' => $payment->period,
             'aiChats' => $payment->ai_chats,
             'amount' => $payment->amount,
+            'currency' => $payment->currency,
             'status' => $payment->status->value,
             'card' => $payment->card_mask,
             'failureReason' => $payment->failure_reason,

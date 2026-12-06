@@ -24,7 +24,7 @@ import { useLocale, useT } from "@/lib/i18n";
 import { useForm } from "@inertiajs/react";
 import { useState } from "react";
 import { TextArea } from "@/Components/ui/TextArea";
-import { formatGel } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { Avatar, LeadBadge } from "./Index";
 import {
     ChannelLabel,
@@ -301,7 +301,7 @@ export default function CustomerShow({
                         {customer.totalSpent !== null ? (
                             <Tile
                                 label={t("Spent")}
-                                value={formatGel(customer.totalSpent, locale)}
+                                value={formatMoney(customer.totalSpent, locale)}
                             />
                         ) : (
                             <Tile
@@ -488,7 +488,7 @@ export default function CustomerShow({
                                         </span>
                                         <StatusBadge status={order.status} />
                                         <span className="w-20 text-right text-callout font-semibold text-fg tabular-nums">
-                                            {formatGel(order.total, locale)}
+                                            {formatMoney(order.total, locale)}
                                         </span>
                                     </Link>
                                 ))
@@ -733,7 +733,7 @@ function Habits({ profile }: { profile: CustomerProfile }) {
             ? [
                   {
                       label: t("Average order"),
-                      value: formatGel(profile.averageOrder, locale),
+                      value: formatMoney(profile.averageOrder, locale),
                       detail: t(":count orders", { count: profile.orders }),
                   },
               ]
@@ -845,7 +845,7 @@ function Purchases({ items }: { items: CustomerProfile["items"] }) {
                                             {item.qty} ×{" "}
                                         </span>
                                     )}
-                                    {formatGel(item.price, locale)}
+                                    {formatMoney(item.price, locale)}
                                 </span>
                             </Link>
                         </li>

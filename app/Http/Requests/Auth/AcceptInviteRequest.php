@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Auth;
 
 use App\Http\Requests\Concerns\NormalizesContactFields;
-use App\Rules\GeorgianMobile;
+use App\Rules\MobileNumber;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,7 +38,7 @@ class AcceptInviteRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'string', 'email:rfc', 'max:255', Rule::unique('users', 'email')],
-            'phone' => ['required', 'string', new GeorgianMobile, Rule::unique('users', 'phone')],
+            'phone' => ['nullable', 'string', new MobileNumber, Rule::unique('users', 'phone')],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
             // The Terms and the Privacy Policy (the version is recorded with the account).
             'terms' => ['accepted'],

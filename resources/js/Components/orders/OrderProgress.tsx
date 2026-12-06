@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/Components/ui/Button';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
-import { formatGel } from '@/lib/money';
+import { formatMoney } from '@/lib/money';
 import { COURIERS, STATUSES, StatusBadge, StatusSteps, type Courier, type OrderStatus } from './shared';
 
 /** What the progress window needs from an order (the list rows and the order page both carry it). */
@@ -83,7 +83,7 @@ export function OrderProgress({ order, reload, className }: { order: ProgressOrd
                     <StatusBadge status={order.status} className="self-start" />
                     <p className="text-footnote text-fg-3">{where}</p>
                 </div>
-                <span className="text-title text-fg tabular-nums">{formatGel(order.total, locale)}</span>
+                <span className="text-title text-fg tabular-nums">{formatMoney(order.total, locale)}</span>
             </div>
 
             <StatusSteps status={order.status} allowed={order.transitions} onPick={go} busy={moving} />

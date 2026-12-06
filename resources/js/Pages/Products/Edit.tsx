@@ -18,8 +18,9 @@ import { TextField } from "@/Components/ui/TextField";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
-import { formatGel, parseGel } from "@/lib/money";
+import { formatMoney, parseMoney } from "@/lib/money";
 import { useCatalog } from "@/lib/catalog";
+import { useMoneyAdornment } from "@/lib/shop";
 
 interface EditableProduct {
     id: number;
@@ -91,6 +92,7 @@ export default function ProductEdit({
     const t = useT();
     const locale = useLocale();
     const isNew = product === null;
+    const moneyField = useMoneyAdornment();
     // What the two options are called in this shop ("Size"/"Color", "Volume"/"Shade"…) and its one-tap values.
     const catalog = useCatalog();
 
@@ -193,8 +195,8 @@ export default function ProductEdit({
     );
 
     const margin = useMemo(() => {
-        const sell = parseGel(form.data.sell_price);
-        const cost = parseGel(form.data.cost_price);
+        const sell = parseMoney(form.data.sell_price);
+        const cost = parseMoney(form.data.cost_price);
 
         if (!showCost || sell === null || cost === null || sell === 0) {
             return null;
@@ -440,7 +442,7 @@ export default function ProductEdit({
                                 }
                                 error={errors.sell_price}
                                 placeholder="0"
-                                trailing={<Currency />}
+                                {...moneyField}
                             />
                             {showCost && (
                                 <TextField
@@ -455,7 +457,7 @@ export default function ProductEdit({
                                     }
                                     error={errors.cost_price}
                                     placeholder="0"
-                                    trailing={<Currency />}
+                                    {...moneyField}
                                     hint={t("Only owners see this.")}
                                 />
                             )}
@@ -470,7 +472,7 @@ export default function ProductEdit({
                                 )}
                             >
                                 {t("Profit per item: :amount (:percent%)", {
-                                    amount: formatGel(margin.profit, locale),
+                                    amount: formatMoney(margin.profit, locale),
                                     percent: margin.percent,
                                 })}
                             </p>
@@ -596,17 +598,6 @@ function CategoryField({ value, onChange, suggestions, error }: { value: string;
                 </div>
             )}
         </div>
-    );
-}
-
-function Currency() {
-    return (
-        <span
-            className="pr-4 text-body text-fg-3 select-none"
-            aria-hidden="true"
-        >
-            ₾
-        </span>
     );
 }
 

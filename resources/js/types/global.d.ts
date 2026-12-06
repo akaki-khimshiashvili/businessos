@@ -6,6 +6,9 @@ declare global {
     var route: typeof routeFn;
 }
 
+/** Shops sell, and pay for their plan, in one of these. */
+export type CurrencyCode = 'GEL' | 'USD' | 'EUR';
+
 export type Locale = 'ka' | 'en';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ShopRole = 'owner' | 'staff';
@@ -52,7 +55,7 @@ export interface SharedProps {
     [key: string]: unknown;
     app: { name: string; locale: Locale; locales: Locale[] };
     auth: { user: AuthUser | null };
-    shop: { id: number; name: string; role: ShopRole } | null;
+    shop: { id: number; name: string; role: ShopRole; country: string; isGeorgian: boolean; currency: CurrencyCode; timezone: string } | null;
     /** Signed in to the admin console (its own sign-in); only on /admin pages. */
     admin: { name: string; email: string; environment: string; testPayments: boolean; openAlerts: number; newRequests: number } | null;
     /** What the signed-in person may do here: the owner everything, staff what the owner switched on (Team). */

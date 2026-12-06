@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Billing\SubscriptionStatus;
+use App\Enums\Currency;
 use App\Enums\Plan;
 use Database\Factories\SubscriptionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -19,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property int $shop_id
  * @property Plan $plan
  * @property string $period
+ * @property string $currency GEL, USD or EUR: what every charge of this subscription is made in.
  * @property SubscriptionStatus $status
  * @property Carbon $current_period_ends_at
  * @property Plan|null $pending_plan
@@ -32,7 +34,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $lapse_announced_for The paid period end whose lapse the owner was already told about.
  * @property Carbon $created_at
  */
-#[Fillable(['shop_id', 'plan', 'period', 'status', 'current_period_ends_at', 'pending_plan', 'pending_period', 'cancel_at_period_end', 'card_token', 'card_mask', 'card_type', 'failed_attempts', 'next_attempt_at'])]
+#[Fillable(['shop_id', 'plan', 'period', 'currency', 'status', 'current_period_ends_at', 'pending_plan', 'pending_period', 'cancel_at_period_end', 'card_token', 'card_mask', 'card_type', 'failed_attempts', 'next_attempt_at'])]
 #[Hidden(['card_token'])]
 class Subscription extends Model
 {
@@ -96,11 +98,16 @@ class Subscription extends Model
     }
 
     /**
-     * What one period of the given plan costs, in tetri.
+     * What one period of the given plan costs, in minor units of the currency.
      */
-    public static function priceOf(Plan $plan, string $period): int
+    public static function priceOf(Plan $plan, string $period, ?Currency $currency = null): int
     {
-        return $period === 'yearly' ? $plan->yearlyPrice() : $plan->monthlyPrice();
+        return $period === 'yearly' ? $plan->yearlyPrice($currency) : $plan->monthlyPrice($currency);
+    }
+
+    public function billingCurrency(): Currency
+    {
+        return Currency::tryFrom((string) $this->currency) ?? Currency::Gel;
     }
 
     /**
@@ -117,10 +124,10 @@ class Subscription extends Model
     }
 
     /**
-     * Monthly recurring revenue from this subscription, in tetri (a yearly plan counts a twelfth).
+     * Monthly recurring revenue from this subscription, in minor units of its currency (a yearly plan counts a twelfth).
      */
     public function monthlyValue(): int
     {
-        return $this->paysYearly() ? intdiv($this->plan->yearlyPrice(), 12) : $this->plan->monthlyPrice();
+        return $this->paysYearly() ? intdiv($this->plan->yearlyPrice($this->billingCurrency()), 12) : $this->plan->monthlyPrice($this->billingCurrency());
     }
 }

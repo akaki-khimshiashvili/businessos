@@ -97,6 +97,9 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
 
     private const PHONE_PATTERN = '/(?:\+?995[\s\-]?)?\(?5\d{2}\)?[\s\-]?\d{2}[\s\-]?\d{2}[\s\-]?\d{2}/u';
 
+    /** Outside Georgia: any run of 8-15 digits with the usual separators, checked later by the phone normalizer. */
+    private const INTERNATIONAL_PHONE_PATTERN = '/\+?\d(?:[\s\-().]?\d){7,14}/u';
+
     public function __construct(
         private TranscriptParser $parser,
         private CurrentShop $currentShop,
@@ -214,9 +217,17 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
         return [$top['intent'], $tags, $confidence];
     }
 
+    /**
+     * The pattern a phone number is looked for with: Georgian mobiles for Georgian shops, any international number elsewhere.
+     */
+    private function phonePattern(): string
+    {
+        return $this->currentShop->get()?->isGeorgian() === false ? self::INTERNATIONAL_PHONE_PATTERN : self::PHONE_PATTERN;
+    }
+
     private function findPhone(string $text): ?string
     {
-        if (preg_match_all(self::PHONE_PATTERN, $text, $matches) === 0) {
+        if (preg_match_all($this->phonePattern(), $text, $matches) === 0) {
             return null;
         }
 
@@ -242,7 +253,7 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
                     continue;
                 }
 
-                $line = (string) preg_replace(self::PHONE_PATTERN, '', $line);
+                $line = (string) preg_replace($this->phonePattern(), '', $line);
                 $line = (string) preg_replace('/^\s*(მისამართი|address)\s*[:\-]?\s*/iu', '', $line);
                 $line = trim($line, " \t,.;:-");
 
@@ -257,6 +268,10 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
 
     private function findCity(string $lower): ?string
     {
+        if ($this->currentShop->get()?->isGeorgian() === false) {
+            return null;
+        }
+
         foreach (self::CITIES as $city => $pattern) {
             if (preg_match($pattern, $lower) === 1) {
                 return $city;
@@ -338,7 +353,7 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
         $colors = $product->variants->pluck('color')->filter()->unique()->values();
 
         // Phone digits ("599 38 12 40") must not read as size 38.
-        $withoutPhones = (string) preg_replace(self::PHONE_PATTERN, ' ', $lower);
+        $withoutPhones = (string) preg_replace($this->phonePattern(), ' ', $lower);
         $size = null;
 
         foreach ($sizes as $candidate) {

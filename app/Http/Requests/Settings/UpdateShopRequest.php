@@ -2,10 +2,12 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Enums\Currency;
 use App\Enums\PaymentType;
 use App\Enums\ShopType;
 use App\Http\Requests\Concerns\NormalizesContactFields;
-use App\Rules\GeorgianMobile;
+use App\Rules\MobileNumber;
+use App\Support\Countries;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -28,7 +30,7 @@ class UpdateShopRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->normalizeContactFields([]);
+        $this->normalizeContactFields([], country: $this->shopCountry());
 
         $fee = $this->input('delivery_fee');
 
@@ -75,7 +77,11 @@ class UpdateShopRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:120'],
-            'phone' => ['nullable', 'string', new GeorgianMobile],
+            /* Where the shop sells from, what it sells in and its time zone. Left out by older forms (then unchanged). */
+            'country' => ['sometimes', 'string', Rule::in(Countries::codes())],
+            'currency' => ['sometimes', 'string', Rule::in(array_map(fn (Currency $currency): string => $currency->value, Currency::forCountry($this->shopCountry())))],
+            'timezone' => ['sometimes', 'string', Rule::in(Countries::timezones($this->shopCountry()))],
+            'phone' => ['nullable', 'string', new MobileNumber($this->shopCountry())],
             'address' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:80'],
             /* Pasted into the "Payment details" message for buyers, and given by the AI assistant; needed to accept transfers. */
@@ -123,11 +129,25 @@ class UpdateShopRequest extends FormRequest
     /**
      * Columns of the shop row; the rest goes into its settings.
      *
-     * @return array{name: string, phone: string|null, address: string|null, city: string|null}
+     * @return array{name: string, phone: string|null, address: string|null, city: string|null, country?: string, currency?: string, timezone?: string}
      */
     public function shopAttributes(): array
     {
-        return $this->safe()->only(['name', 'phone', 'address', 'city']);
+        return $this->safe()->only(['name', 'phone', 'address', 'city', 'country', 'currency', 'timezone']);
+    }
+
+    /**
+     * The country being saved: the one sent with the form, else the shop's own.
+     */
+    private function shopCountry(): string
+    {
+        $sent = strtoupper((string) $this->input('country'));
+
+        if (Countries::exists($sent)) {
+            return $sent;
+        }
+
+        return app(CurrentShop::class)->get()?->country ?? Countries::GEORGIA;
     }
 
     private function acceptsPayment(PaymentType $type): bool

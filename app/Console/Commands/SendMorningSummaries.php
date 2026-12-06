@@ -12,15 +12,21 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Notification;
 
-#[Signature('shops:morning-summary')]
+#[Signature('shops:morning-summary {--hour=9 : Send to the shops whose local time is in this hour (0-23)}')]
 #[Description('Send each shop owner the morning summary: orders to confirm and send, chats waiting, stock and payments due')]
 class SendMorningSummaries extends Command
 {
     public function handle(CurrentShop $currentShop, MorningSummary $summaries): int
     {
         $sent = 0;
+        $hour = (int) $this->option('hour');
 
-        Shop::query()->each(function (Shop $shop) use ($currentShop, $summaries, &$sent): void {
+        Shop::query()->each(function (Shop $shop) use ($currentShop, $summaries, $hour, &$sent): void {
+            // Run hourly: each shop is reached once a day, in the hour its own clock shows the morning.
+            if (now()->setTimezone($shop->timezone())->hour !== $hour) {
+                return;
+            }
+
             // The owner turned it off on Shop details.
             if (! $shop->wantsMorningSummary()) {
                 return;

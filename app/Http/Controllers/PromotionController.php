@@ -176,7 +176,7 @@ class PromotionController extends Controller
     }
 
     /**
-     * The sale's headline in the viewer's language: "−20%", "1+1", "3 for 100 ₾", "Free delivery from 150 ₾".
+     * The sale's headline in the viewer's language: "−20%", "1+1", "3 for 100", "Free delivery from 150".
      */
     private function ruleLabel(Promotion $promotion): string
     {

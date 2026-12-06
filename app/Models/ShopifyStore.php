@@ -70,6 +70,17 @@ class ShopifyStore extends Model
     }
 
     /**
+     * Whether the Shopify store sells in another currency than the shop's prices are in. Prices, costs and order
+     * amounts are then not exchanged (they would be read as the wrong money); products, stock and orders still sync.
+     */
+    public function currencyMismatch(): bool
+    {
+        $shop = $this->shop;
+
+        return $this->currency !== null && $shop !== null && strtoupper($this->currency) !== $shop->currency()->value;
+    }
+
+    /**
      * Whether the owner approved the given Shopify permission (a write permission also allows reading).
      */
     public function hasScope(string $scope): bool

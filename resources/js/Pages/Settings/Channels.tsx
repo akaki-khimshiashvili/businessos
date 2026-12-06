@@ -34,6 +34,8 @@ interface ShopifyStoreInfo {
     lastError: string | null;
     /** The approved Shopify permissions do not cover orders (reading, fulfilling, cancelling). */
     needsReconnectForOrders: boolean;
+    /** The Shopify store sells in another currency than this shop's prices: prices are not synced. */
+    currencyMismatch: { shopify: string; shop: string } | null;
     importedAt: string | null;
     summary: { created: number; updated: number; failed: number; photos: number } | null;
     /** The running import: products gone through so far, of the total (null when Shopify did not say). */
@@ -363,7 +365,7 @@ function ShopifyWidget({ configured, store }: { configured: boolean; store: Shop
     const [asking, setAsking] = useState(false);
 
     if (store !== null) {
-        const state = store.status === "error" || store.needsReconnectForOrders ? "warning" : store.status === "importing" ? "busy" : "on";
+        const state = store.status === "error" || store.needsReconnectForOrders || store.currencyMismatch !== null ? "warning" : store.status === "importing" ? "busy" : "on";
 
         return (
             <ChannelWidget brand="shopify" title="Shopify" state={state} detail={store.domain}>
@@ -514,6 +516,13 @@ function ShopifyStorePanel({ store }: { store: ShopifyStoreInfo }) {
                                 {t("Sync is on: products and stock update both ways")}
                             </span>
                             {store.checkedAt && <span className="text-fg-3">· {t("Last checked :time", { time: store.checkedAt })}</span>}
+                        </p>
+                    )}
+
+                    {store.currencyMismatch && (
+                        <p className="flex items-start gap-1.5 text-footnote text-pretty text-warning">
+                            <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                            {t("Your Shopify store sells in :shopify but this shop's prices are in :shop. Prices are not synced until both use the same currency — change it in Shop details.", store.currencyMismatch)}
                         </p>
                     )}
 

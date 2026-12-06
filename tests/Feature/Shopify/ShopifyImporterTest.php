@@ -328,3 +328,32 @@ it('marks the store as needing a new login when Shopify rejects the token', func
 
     expect($store->fresh())->status->toBe('error')->last_error->toBe('Shopify login expired. Connect again.');
 });
+
+it('does not copy prices or costs from a Shopify store that sells in another currency, and reports the mismatch', function () {
+    [, $shop] = ownerWithShop();
+    $store = ShopifyStore::factory()->create(['shop_id' => $shop->id, 'currency' => 'USD']);
+    Http::fake(['*/graphql.json' => Http::response(shopifyProductsPage([
+        shopifyProductNode('1', 'Linen dress', [shopifyVariantNode('11', 'DRESS-1', '89.90', 3, ['Size' => 'M', 'Color' => 'Blue'], '40.00')]),
+    ]))]);
+
+    expect($store->currencyMismatch())->toBeTrue();
+    shopifyImport($store);
+
+    inShop($shop, function () {
+        $dress = Product::query()->where('name', 'Linen dress')->with('variants')->sole();
+
+        expect($dress->sell_price)->toBe(0)
+            ->and($dress->cost_price)->toBe(0)
+            ->and($dress->variants->first()->stock_qty)->toBe(3);
+    });
+
+    $same = ShopifyStore::factory()->make(['shop_id' => $shop->id, 'currency' => $shop->currency()->value]);
+    expect($same->currencyMismatch())->toBeFalse();
+});
+
+it('shows the currency mismatch of the Shopify store in the channel settings', function () {
+    [$owner, $shop] = ownerWithShop();
+    ShopifyStore::factory()->create(['shop_id' => $shop->id, 'currency' => 'EUR']);
+
+    $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn ($page) => $page->where('shopify.store.currencyMismatch', ['shopify' => 'EUR', 'shop' => 'GEL']));
+});

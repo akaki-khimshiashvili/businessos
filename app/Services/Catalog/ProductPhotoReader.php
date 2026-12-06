@@ -8,6 +8,8 @@ use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
 use App\Models\Product;
 use App\Services\Health\Alerter;
+use App\Support\ShopMarket;
+use App\Support\Tenancy\CurrentShop;
 use GdImage;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -108,8 +110,11 @@ class ProductPhotoReader
         $content[] = ['type' => 'text', 'text' => ($buyerText !== '' ? 'The buyer wrote with it: "'.mb_strimwidth($buyerText, 0, 500, '…')."\"\n\n" : '')
             ."The shop's catalog (#id name [category]):\n{$catalog}"];
 
-        $system = <<<'PROMPT'
-            You look at photos and screenshots that buyers send in direct messages to a small online shop in Georgia, so the shop's assistant knows what they are asking about.
+        $shop = app(CurrentShop::class)->get();
+        $country = $shop !== null ? ShopMarket::country($shop) : 'Georgia';
+
+        $system = <<<PROMPT
+            You look at photos and screenshots that buyers send in direct messages to a small online shop in {$country}, so the shop's assistant knows what they are asking about.
             Answer in JSON:
             - "seen": one or two short sentences in English saying what the picture shows: the item or items (kind, color, material, pattern, notable details), and whether it is a screenshot (of an Instagram or Facebook post, a story, a website, another shop, a chat) or a photo. Copy any text in it that names or prices a product (product name, brand, price, size, the account or shop name) exactly as written.
             - "items": each different product shown that the buyer could be asking about, once each: the same item seen from several sides or in several colors of one model is one item; background objects, props, furniture and the person wearing them are not items. When the buyer's words say which one they mean, list only that one. For each item: "description" (a few words in English: kind, color, notable details, any name written on screen) and "productId": the #id of the catalog product it clearly is (the catalog photos, or a name and price written in the picture, confirm it; never merely the same kind of item: another black dress is not this shop's black dress), or null when you are not sure or it is not in the catalog.

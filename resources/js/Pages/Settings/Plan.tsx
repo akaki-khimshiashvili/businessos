@@ -1,6 +1,6 @@
 import { router } from "@inertiajs/react";
 import { Briefcase, Building2, CalendarClock, Check, CircleAlert, CircleCheck, CircleMinus, CreditCard, Crown, Flame, Gift, ListChecks, Lock, PauseCircle, Plus, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
 import { Button } from "@/Components/ui/Button";
@@ -10,7 +10,20 @@ import { Sheet } from "@/Components/ui/Sheet";
 import { Spinner } from "@/Components/ui/Spinner";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
-import { formatGel } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
+import type { CurrencyCode } from "@/types/global";
+
+const CURRENCY_NAMES: Record<CurrencyCode, string> = { GEL: "Georgian lari", USD: "US dollar", EUR: "Euro" };
+
+/** The currency every price on this page is in: the subscription's, else the shop's (it can differ from the shop's money elsewhere). */
+const BillingCurrency = createContext<CurrencyCode>("GEL");
+
+function useMoney() {
+    const locale = useLocale();
+    const currency = useContext(BillingCurrency);
+
+    return (minor: number, options: { whole?: boolean } = {}) => formatMoney(minor, locale, { ...options, currency });
+}
 
 type Period = "monthly" | "yearly";
 
@@ -52,6 +65,8 @@ interface Trial {
 }
 
 interface Props {
+    /** What every price on the page is in. */
+    currency: CurrencyCode;
     current: { plan: string; period: Period; isCustom: boolean; answersChats: boolean };
     trial: Trial | null;
     plans: PlanOffer[];
@@ -68,7 +83,7 @@ interface Props {
     subscription: Subscription | null;
     /** The payment the owner just came back from. */
     returnedPayment: { status: "pending" | "processing" | "approved" | "declined" | "expired" | "reversed"; kind: "subscription" | "renewal" | "top_up" } | null;
-    payments: { id: number; description: string; amount: number; paidOn: string | null; card: string | null }[];
+    payments: { id: number; description: string; amount: number; currency: CurrencyCode; paidOn: string | null; card: string | null }[];
 }
 
 interface Subscription {
@@ -104,9 +119,18 @@ function priceOf(plan: PlanOffer, period: Period) {
  * The plan, the way a settings screen changes one: pick from a short list, then one button says what will happen.
  * Every plan has the whole app; they differ in how many chats the AI assistant answers each month.
  */
-export default function PlanSettings({ current, trial, plans, usage, topUp, customFrom, sale, freeMonths, selfServe, billing, subscription, returnedPayment, payments }: Props) {
+export default function PlanSettings(props: Props) {
+    return (
+        <BillingCurrency.Provider value={props.currency}>
+            <PlanSettingsPage {...props} />
+        </BillingCurrency.Provider>
+    );
+}
+
+function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sale, freeMonths, selfServe, billing, subscription, returnedPayment, payments, currency }: Props) {
     const t = useT();
     const locale = useLocale();
+    const money = useMoney();
     const [period, setPeriod] = useState<Period>(current.period);
     const [processing, setProcessing] = useState<string | null>(null);
 
@@ -236,7 +260,7 @@ export default function PlanSettings({ current, trial, plans, usage, topUp, cust
                 <div className="flex flex-col gap-2 px-1">
                     <p className="text-footnote text-pretty text-fg-3">
                         {[
-                            !selfServe ? t("Prices in lari. Online payment is coming soon: until then your plan stays as it is.") : t("Prices in lari. Change your plan any time."),
+                            !selfServe ? t("Prices in :currency. Online payment is coming soon: until then your plan stays as it is.", { currency: t(CURRENCY_NAMES[currency]) }) : t("Prices in :currency. Change your plan any time.", { currency: t(CURRENCY_NAMES[currency]) }),
                             sale ? `${sale.label}: ${sale.endsOn ? t("Sale prices until :date.", { date: sale.endsOn }) : t("Sale prices for shops that join now.")}` : null,
                             t("Pay for a year: :count months free", { count: freeMonths }) + ".",
                         ]
@@ -275,8 +299,8 @@ export default function PlanSettings({ current, trial, plans, usage, topUp, cust
                             {currentPlan && !current.isCustom && !trial && (
                                 <span className="text-callout text-fg-2 tabular-nums">
                                     {current.period === "yearly"
-                                        ? t(":price a year", { price: formatGel(currentPlan.yearly, locale) })
-                                        : t(":price a month", { price: formatGel(currentPlan.monthly, locale) })}
+                                        ? t(":price a year", { price: money(currentPlan.yearly) })
+                                        : t(":price a month", { price: money(currentPlan.monthly) })}
                                 </span>
                             )}
                         </div>
@@ -305,7 +329,7 @@ export default function PlanSettings({ current, trial, plans, usage, topUp, cust
                             icon={<Building2 />}
                             iconTint="bg-[#8e8e93]"
                             label={t("Bigger shop?")}
-                            detail={t("From :price a month. Write to us.", { price: formatGel(customFrom, locale, { whole: true }) })}
+                            detail={t("From :price a month. Write to us.", { price: money(customFrom, { whole: true }) })}
                         />
                     </Group>
 
@@ -318,7 +342,7 @@ export default function PlanSettings({ current, trial, plans, usage, topUp, cust
                                     iconTint="bg-[#34c759]"
                                     label={payment.description}
                                     detail={[payment.paidOn, payment.card].filter(Boolean).join(" · ")}
-                                    value={<span className="tabular-nums">{formatGel(payment.amount, locale)}</span>}
+                                    value={<span className="tabular-nums">{formatMoney(payment.amount, locale, { currency: payment.currency })}</span>}
                                 />
                             ))}
                         </Group>
@@ -407,7 +431,7 @@ function PlanCard({
     action: ReactNode;
 }) {
     const t = useT();
-    const locale = useLocale();
+    const money = useMoney();
     const price = priceOf(plan, period);
     const { intro, features } = useFeatures(plan, previous);
     const Icon = PLAN_ICONS[plan.id] ?? Sprout;
@@ -471,13 +495,13 @@ function PlanCard({
             <div className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <span className="text-[clamp(1.875rem,1.6rem+1vw,2.375rem)] leading-none font-semibold tracking-tight text-fg tabular-nums">
-                        {formatGel(price.now, locale)}
+                        {money(price.now)}
                     </span>
                     <span className="text-footnote text-fg-2">/ {period === "yearly" ? t("a year") : t("a month")}</span>
-                    {price.was !== null && price.was > price.now && <s className="text-footnote text-fg-3 tabular-nums">{formatGel(price.was, locale)}</s>}
+                    {price.was !== null && price.was > price.now && <s className="text-footnote text-fg-3 tabular-nums">{money(price.was)}</s>}
                 </div>
                 <p className="text-footnote leading-relaxed text-fg-3 tabular-nums">
-                    {period === "yearly" ? t("That is :price a month", { price: formatGel(price.perMonth, locale, { whole: true }) }) : t("Billed monthly, change any time")}
+                    {period === "yearly" ? t("That is :price a month", { price: money(price.perMonth, { whole: true }) }) : t("Billed monthly, change any time")}
                 </p>
             </div>
 
@@ -528,8 +552,8 @@ function ChangePlanSheet({
     onClose: () => void;
 }) {
     const t = useT();
-    const locale = useLocale();
-    const price = formatGel(period === "yearly" ? plan.yearly : plan.monthly, locale);
+    const money = useMoney();
+    const price = money(period === "yearly" ? plan.yearly : plan.monthly);
     const chatsLeft = Math.max(0, usage.allowance - usage.used) + usage.credits;
     const chats = (count: number) => count.toLocaleString("en").replace(/,/g, " ");
     const { mode, opensOn } = plan.change;
@@ -559,7 +583,7 @@ function ChangePlanSheet({
                             </Button>
                             {usage.allowance > 0 && (
                                 <p className="text-center text-footnote text-fg-3">
-                                    {t("Need more chats now? Add :count AI chats for :price below.", { count: topUp.aiChats, price: formatGel(topUp.price, locale) })}
+                                    {t("Need more chats now? Add :count AI chats for :price below.", { count: topUp.aiChats, price: money(topUp.price) })}
                                 </p>
                             )}
                         </div>
@@ -647,7 +671,7 @@ function TrialStatus({ trial }: { trial: Trial }) {
  */
 function SubscriptionStatus({ subscription }: { subscription: Subscription }) {
     const t = useT();
-    const locale = useLocale();
+    const money = useMoney();
     const [processing, setProcessing] = useState(false);
     const options = { preserveScroll: true, onStart: () => setProcessing(true), onFinish: () => setProcessing(false) };
 
@@ -678,7 +702,7 @@ function SubscriptionStatus({ subscription }: { subscription: Subscription }) {
                     <span className="text-callout text-fg tabular-nums">
                         {subscription.cancelAtPeriodEnd
                             ? t("Ends on :date", { date: subscription.endsOn })
-                            : t("Renews on :date for :price", { date: subscription.renewsOn, price: formatGel(subscription.renewalAmount, locale) })}
+                            : t("Renews on :date for :price", { date: subscription.renewsOn, price: money(subscription.renewalAmount) })}
                     </span>
                     {subscription.pendingPlan && !subscription.cancelAtPeriodEnd && (
                         <span className="text-footnote text-fg-2">{t(":plan starts then.", { plan: subscription.pendingPlan })}</span>
@@ -782,14 +806,14 @@ function Notice({ tone, icon, children, className }: { tone: "success" | "warnin
 
 function TopUpButton({ price, selfServe, viaFlitt }: { price: number; selfServe: boolean; viaFlitt: boolean }) {
     const t = useT();
-    const locale = useLocale();
+    const money = useMoney();
     const [processing, setProcessing] = useState(false);
 
     const add = () => router.post(route("settings.plan.top-up"), {}, { preserveScroll: true, onStart: () => setProcessing(true), onFinish: () => setProcessing(false) });
 
     return (
         <Button variant="secondary" size="sm" disabled={!selfServe} loading={processing} onClick={add} className="shrink-0 tabular-nums">
-            {selfServe ? (viaFlitt ? t("Pay :price", { price: formatGel(price, locale) }) : formatGel(price, locale)) : t("Coming soon")}
+            {selfServe ? (viaFlitt ? t("Pay :price", { price: money(price) }) : money(price)) : t("Coming soon")}
         </Button>
     );
 }

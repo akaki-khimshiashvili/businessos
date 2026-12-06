@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Notification;
 | Each owner's day at a glance at 9:00: in the bell and by email. Staff do not get it (it has sales and payments).
 */
 
+beforeEach(fn () => $this->travelTo(Carbon::parse('2026-12-03 09:10:00', 'Asia/Tbilisi')));
+
 it('sends the owner the day at a glance, most urgent first', function () {
     Notification::fake();
     [$owner, $shop] = ownerWithShop();

@@ -726,3 +726,25 @@ it('gives Claude each shop’s own catalog when one assistant answers chats of s
     expect($otherInstructions)->toContain('ვერცხლის ბეჭედი')
         ->and($otherInstructions)->not->toContain('შავი საღამოს კაბა');
 });
+
+it('tells Claude the shop sells in the United States in dollars, with no Georgian market assumptions', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['country' => 'US', 'currency' => 'USD', 'timezone' => 'America/New_York']);
+    $requests = claudeAnswers([['reply' => 'The black dress is $120.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'How much is the black dress?');
+
+    $system = claudeRequest($requests)['system'][0]['text'];
+    expect($system)->toContain('a small online shop in United States')
+        ->toContain('Prices are in US dollar ($, USD)')
+        ->toContain('+1 for United States')
+        ->toContain('- შავი საღამოს კაბა: $120')
+        ->toContain('all over United States')
+        ->not->toContain('₾')
+        ->not->toContain('Georgian lari')
+        ->not->toContain('+995');
+});
+
+it('reads amounts written in dollars, euros and lari in a reply', function () {
+    expect(OrderCheck::amounts('Total $1,250.50 and 99 USD, 12,5 € or 20 EUR'))->toBe([125050, 9900, 1250, 2000]);
+});

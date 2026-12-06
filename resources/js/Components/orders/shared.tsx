@@ -6,7 +6,7 @@ import { GLOSS, type GlossTone } from '@/Components/ui/Glass';
 import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
-import { formatGel } from '@/lib/money';
+import { formatMoney } from '@/lib/money';
 
 export type OrderStatus = 'new' | 'confirmed' | 'packed' | 'sent' | 'delivered' | 'returned' | 'cancelled';
 export type PaymentType = 'cod' | 'prepaid_link' | 'bank_transfer' | 'cash';
@@ -289,7 +289,7 @@ export function OrderRow({
                         <span className="truncate">{order.customerName}</span>
                         {order.isRisky && <TriangleAlert className="size-4 shrink-0 text-warning" aria-label={t('Often refuses deliveries')} />}
                     </p>
-                    <span className="shrink-0 text-callout font-semibold text-fg tabular-nums md:hidden">{formatGel(order.total, locale)}</span>
+                    <span className="shrink-0 text-callout font-semibold text-fg tabular-nums md:hidden">{formatMoney(order.total, locale)}</span>
                 </div>
                 <p className="line-clamp-2 text-footnote text-pretty text-fg-2 sm:line-clamp-1">
                     <span className="text-fg-3 tabular-nums">#{order.number} · {order.shopifyName && `Shopify ${order.shopifyName} · `}</span>
@@ -307,7 +307,7 @@ export function OrderRow({
                 <PaymentHint order={order} />
             </div>
 
-            <span className="hidden text-right text-callout font-semibold text-fg tabular-nums md:block">{formatGel(order.total, locale)}</span>
+            <span className="hidden text-right text-callout font-semibold text-fg tabular-nums md:block">{formatMoney(order.total, locale)}</span>
 
             <div className="ml-auto flex max-w-full shrink-0 items-center justify-end gap-1">
                 {onAdvance && order.next ? (

@@ -33,7 +33,7 @@ import {
 } from "@/Components/ui/Glass";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
-import { formatGel } from "@/lib/money";
+import { formatMoney, localizeCurrency } from "@/lib/money";
 import {
     AdvisorGoal,
     CampaignPlans,
@@ -299,7 +299,7 @@ function useMoney(currency: string) {
 
     return (minor: number, whole = false) =>
         currency === "GEL"
-            ? formatGel(minor, locale, { whole })
+            ? formatMoney(minor, locale, { whole })
             : `${(whole ? Math.round(minor / 100) : minor / 100).toLocaleString(locale === "ka" ? "ka-GE" : "en-US", { maximumFractionDigits: whole ? 0 : 2 })} ${currency}`;
 }
 
@@ -360,7 +360,7 @@ function AdReportView({ report }: { report: AdReport }) {
     const t = useT();
     const locale = useLocale();
     const money = useMoney(report.account.currency);
-    const gel = (tetri: number) => formatGel(tetri, locale, { whole: true });
+    const gel = (tetri: number) => formatMoney(tetri, locale, { whole: true });
     const { summary, account } = report;
     const [busy, setBusy] = useState<"sync" | "disconnect" | null>(null);
 
@@ -525,7 +525,7 @@ function AdReportView({ report }: { report: AdReport }) {
                     label={t("Back per 1 spent")}
                     value={
                         summary.returnOnSpend !== null
-                            ? `${summary.returnOnSpend.toLocaleString(locale === "ka" ? "ka-GE" : "en-US")} ₾`
+                            ? formatMoney(Math.round(summary.returnOnSpend * 100), locale)
                             : "—"
                     }
                     valueTone={
@@ -537,8 +537,8 @@ function AdReportView({ report }: { report: AdReport }) {
                     footer={
                         <Hint>
                             {summary.returnOnSpend !== null
-                                ? t("Sales for every 1 ₾ of ads")
-                                : t("Shown when ads are paid in lari")}
+                                ? localizeCurrency(t("Sales for every 1 ₾ of ads"))
+                                : t("Shown when ads are paid in your shop's currency")}
                         </Hint>
                     }
                 />
@@ -570,7 +570,7 @@ function AdLists({ report }: { report: AdReport }) {
             detail: (ad) =>
                 t(":count orders · :amount", {
                     count: ad.orders,
-                    amount: formatGel(ad.revenue, locale, { whole: true }),
+                    amount: formatMoney(ad.revenue, locale, { whole: true }),
                 }),
         },
         {
@@ -732,7 +732,7 @@ function AdLists({ report }: { report: AdReport }) {
                                     value={String(ad.orders)}
                                     hint={
                                         ad.orders > 0
-                                            ? formatGel(ad.revenue, locale, {
+                                            ? formatMoney(ad.revenue, locale, {
                                                   whole: true,
                                               })
                                             : t("orders")

@@ -65,9 +65,10 @@ it('reminds a quiet buyer once about the item they wanted, in their language', f
         ->and($nudges->first())->toMatchArray(['fromShop' => true, 'byAssistant' => true])
         ->and($nudges->first()['text'])->toContain('შავი საღამოს კაბა');
 
-    $russian = quietOrderChat($shop, buyerText: 'Хочу черное платье M');
+    $cyrillic = quietOrderChat($shop, buyerText: 'Хочу черное платье M');
     $this->artisan('chats:nudge');
-    expect(nudgesIn($russian)->first()['text'])->toContain('Здравствуйте');
+    // Russian is no longer a buyer language: Cyrillic gets the English template.
+    expect(nudgesIn($cyrillic)->first()['text'])->toContain('Hi again!');
 });
 
 it('leaves buyers alone too early, too late, after they answered, or with nothing picked', function () {

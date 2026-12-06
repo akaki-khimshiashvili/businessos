@@ -1,7 +1,7 @@
 import { useMemo, useState, type PointerEvent } from 'react';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
-import { formatGel } from '@/lib/money';
+import { currencySymbol, formatMoney, symbolFirst } from '@/lib/money';
 
 export interface RevenuePoint {
     key: string;
@@ -52,11 +52,11 @@ export function RevenueChart({ points, periodLabel }: Props) {
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2" aria-live="polite">
                 <div>
                     <p className="text-footnote text-fg-3">{shown ? shown.label : periodLabel}</p>
-                    <p className="text-title text-fg tabular-nums">{formatGel(revenue, locale)}</p>
+                    <p className="text-title text-fg tabular-nums">{formatMoney(revenue, locale)}</p>
                 </div>
                 <dl className="flex gap-5 text-footnote">
-                    <LegendValue swatch="bg-chart-profit" label={t('Profit')} value={formatGel(profit, locale)} />
-                    <LegendValue swatch="bg-chart-revenue" label={t('Product cost')} value={formatGel(revenue - profit, locale)} />
+                    <LegendValue swatch="bg-chart-profit" label={t('Profit')} value={formatMoney(profit, locale)} />
+                    <LegendValue swatch="bg-chart-revenue" label={t('Product cost')} value={formatMoney(revenue - profit, locale)} />
                 </dl>
             </div>
 
@@ -76,8 +76,8 @@ export function RevenueChart({ points, periodLabel }: Props) {
                                 .map((point) => (
                                     <tr key={point.key}>
                                         <td className="px-3 py-2 text-fg-2">{point.label}</td>
-                                        <td className="px-3 py-2 text-right text-fg tabular-nums">{formatGel(point.revenue, locale)}</td>
-                                        <td className="px-3 py-2 text-right text-fg tabular-nums">{formatGel(Math.max(0, point.grossProfit), locale)}</td>
+                                        <td className="px-3 py-2 text-right text-fg tabular-nums">{formatMoney(point.revenue, locale)}</td>
+                                        <td className="px-3 py-2 text-right text-fg tabular-nums">{formatMoney(Math.max(0, point.grossProfit), locale)}</td>
                                     </tr>
                                 ))}
                         </tbody>
@@ -90,7 +90,7 @@ export function RevenueChart({ points, periodLabel }: Props) {
                         {[1, 0.5, 0].map((fraction) => (
                             <div key={fraction} className="absolute inset-x-0 flex items-center gap-2" style={{ top: (1 - fraction) * CHART_HEIGHT }}>
                                 <span className="flex-1 border-t border-dashed border-chart-grid" />
-                                <span className="w-12 -translate-y-px text-right text-caption text-fg-3 tabular-nums">{compactGel(max * fraction)}</span>
+                                <span className="w-12 -translate-y-px text-right text-caption text-fg-3 tabular-nums">{compactMoney(max * fraction)}</span>
                             </div>
                         ))}
                     </div>
@@ -156,21 +156,23 @@ function LegendValue({ swatch, label, value }: { swatch: string; label: string; 
     );
 }
 
-/** Rounds the axis maximum up to a friendly number (1, 2 or 5 × 10ⁿ lari). */
+/** Rounds the axis maximum up to a friendly number (1, 2 or 5 × 10ⁿ units). */
 function niceCeiling(tetri: number): number {
-    const lari = tetri / 100;
-    const magnitude = 10 ** Math.floor(Math.log10(Math.max(lari, 1)));
-    const step = [1, 2, 2.5, 5, 10].find((candidate) => candidate * magnitude >= lari) ?? 10;
+    const units = tetri / 100;
+    const magnitude = 10 ** Math.floor(Math.log10(Math.max(units, 1)));
+    const step = [1, 2, 2.5, 5, 10].find((candidate) => candidate * magnitude >= units) ?? 10;
 
     return step * magnitude * 100;
 }
 
-function compactGel(tetri: number): string {
-    const lari = tetri / 100;
+function compactMoney(tetri: number): string {
+    const units = tetri / 100;
 
-    if (lari >= 1000) {
-        return `${(lari / 1000).toFixed(lari % 1000 === 0 ? 0 : 1)}k ₾`;
+    if (units >= 1000) {
+        const thousands = `${(units / 1000).toFixed(units % 1000 === 0 ? 0 : 1)}k`;
+
+        return symbolFirst() ? `${currencySymbol()}${thousands}` : `${thousands} ${currencySymbol()}`;
     }
 
-    return `${Math.round(lari)} ₾`;
+    return symbolFirst() ? `${currencySymbol()}${Math.round(units)}` : `${Math.round(units)} ${currencySymbol()}`;
 }

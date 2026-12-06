@@ -17,6 +17,7 @@ function registrationData(array $overrides = []): array
     return [
         'name' => 'Nino Beridze',
         'shop_name' => 'Nino Boutique',
+        'country' => 'GE',
         'email' => 'Nino@Example.com',
         'phone' => '555 12 34 56',
         'password' => 'Tbilisi-Shop-2026',
@@ -70,7 +71,7 @@ it('rejects passwords shorter than 8 characters', function () {
 
 it('rejects non-Georgian mobile numbers', function (string $phone) {
     $this->post('/register', registrationData(['phone' => $phone]))->assertSessionHasErrors('phone');
-})->with(['322 12 34 56', '12345', '+1 555 123 4567']);
+})->with(['322 12 34 56', '12345']);
 
 it('rejects an email or phone that is already registered, in any format', function () {
     User::factory()->create(['email' => 'nino@example.com', 'phone' => '+995555123456']);
@@ -87,4 +88,21 @@ it('is not available to signed-in users', function () {
     [$owner] = ownerWithShop();
 
     $this->actingAs($owner)->get('/register')->assertRedirect(route('orders.index'));
+});
+
+it('lets anyone sign up with just an email: the phone is optional', function () {
+    $this->post('/register', registrationData(['phone' => null]))->assertSessionHasNoErrors()->assertRedirect(route('verification.notice'));
+
+    $user = User::query()->where('email', 'nino@example.com')->sole();
+    expect($user->phone)->toBeNull()
+        ->and(Shop::query()->sole()->phone)->toBeNull()
+        ->and(Shop::query()->sole()->isOnTrial())->toBeTrue();
+
+    $this->post('/logout');
+    $this->post('/register', registrationData(['email' => 'other@example.com', 'shop_name' => 'Other', 'phone' => '']))->assertSessionHasNoErrors();
+    expect(Shop::query()->count())->toBe(2);
+});
+
+it('still checks a phone number when one is given', function () {
+    $this->post('/register', registrationData(['phone' => '12345']))->assertSessionHasErrors('phone');
 });
