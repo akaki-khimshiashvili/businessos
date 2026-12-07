@@ -94,7 +94,7 @@ it('shows the plans page in the shop currency', function () {
 
     $this->actingAs($owner)->get('/settings/plan')->assertOk()->assertInertia(fn ($page) => $page
         ->where('currency', 'EUR')
-        ->where('plans.0.monthly', 4500)
+        ->where('plans.1.monthly', 4500)
         ->where('customFrom', 19900)
         ->where('topUp.price', 900));
 });

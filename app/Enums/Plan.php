@@ -8,12 +8,15 @@ use App\Support\Tenancy\CurrentShop;
 
 /**
  * The shop's subscription plan. Every plan has the whole app (orders, products, chats, finances, team, website) and the
- * AI that sorts chats and drafts sales; they differ in how many chats the AI assistant may answer each month, how many
- * people may join the team and how much AI ads advice the shop gets. Prices and limits live in config('businessos.plans').
+ * AI that sorts chats and drafts sales; they differ in how many chats the AI assistant may answer each month (none on
+ * Lite), how many people may join the team and how much AI ads advice the shop gets. Prices and limits live in config('businessos.plans').
  */
 enum Plan: string
 {
-    /** The entry plan, shown as "Starter". */
+    /** Everything Starter has except AI replies to buyers: the AI sorts the chats, the team answers them. */
+    case Lite = 'lite';
+
+    /** The entry plan with AI replies, shown as "Starter". */
     case Start = 'start';
 
     /** Shown as the most popular. */
@@ -113,12 +116,12 @@ enum Plan: string
     }
 
     /**
-     * Whether the AI may write to buyers on this plan: answer chats on its own, or suggest replies to the team. Every
-     * plan does today; a plan without AI replies would return false here.
+     * Whether the AI may write to buyers on this plan: answer chats on its own, or suggest replies to the team.
+     * Sorting chats, drafting sales and the ads advice work on every plan.
      */
     public function answersChats(): bool
     {
-        return true;
+        return $this !== self::Lite;
     }
 
     public function isPopular(): bool
@@ -132,6 +135,7 @@ enum Plan: string
     public function label(): string
     {
         return match ($this) {
+            self::Lite => 'Lite',
             self::Start => 'Starter',
             self::Business => 'Business',
             self::Pro => 'Pro',
@@ -144,6 +148,7 @@ enum Plan: string
     public function pitch(): string
     {
         return match ($this) {
+            self::Lite => 'For a shop that answers its own chats.',
             self::Start => 'For a shop that is just starting.',
             self::Business => 'For a shop that sells every day.',
             self::Pro => 'For busy shops with a big team.',

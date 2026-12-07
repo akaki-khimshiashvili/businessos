@@ -1,0 +1,107 @@
+import { ChartColumn, Globe, MessagesSquare, ShoppingBag, Smartphone, Sparkles, Tag, Wallet, type LucideIcon } from "lucide-react";
+import { useT } from "@/lib/i18n";
+
+interface IncludedGroup {
+    title: string;
+    icon: LucideIcon;
+    items: string[];
+    /** Set when the group is not on every plan: says from which plan it is. */
+    from?: string;
+}
+
+/**
+ * Everything the app does, grouped. Every plan has all of it except the AI assistant's replies (not on Lite), so the
+ * list sits once under the plan cards. The same list, wording and look (ka and en) is on the landing site's pricing
+ * section (businessos-website, src/components/Pricing.astro and src/i18n/*.ts `pricing.included`): change both together.
+ */
+const GROUPS: IncludedGroup[] = [
+    {
+        title: "AI assistant",
+        icon: Sparkles,
+        from: "From Starter",
+        items: [
+            "Answers Instagram and Facebook buyers in seconds, day and night",
+            "Collects the whole order, even from a photo or screenshot",
+            "Follows up with buyers who did not finish an order",
+        ],
+    },
+    {
+        title: "Chats",
+        icon: MessagesSquare,
+        items: ["Instagram and Facebook in one inbox, WhatsApp can be pasted in", "Every chat sorted into orders, questions and returns"],
+    },
+    {
+        title: "Orders and customers",
+        icon: ShoppingBag,
+        items: ["Turn a chat into an order in one tap", "Every buyer saved, with their order history", "Blacklist for buyers who refuse orders"],
+    },
+    {
+        title: "Products",
+        icon: Tag,
+        items: ["Import from Excel or CSV", "Two-way sync with Shopify"],
+    },
+    {
+        title: "Your website",
+        icon: Globe,
+        items: ["A ready shop website, designed for your type of shop", "Product and price changes show up right away"],
+    },
+    {
+        title: "Marketing",
+        icon: ChartColumn,
+        items: ["AI ads advisor: what works and what to fix", "Ready ad campaigns and post ideas"],
+    },
+    {
+        title: "Money",
+        icon: Wallet,
+        items: ["Revenue, profit and best sellers", "Expenses, with bill reminders", "A short summary every morning"],
+    },
+    {
+        title: "App",
+        icon: Smartphone,
+        items: ["Works on your phone like an app", "Instant notifications about new chats"],
+    },
+];
+
+/** "Every plan includes": the whole app in groups, so owners see what they get without asking. */
+export function PlanIncludes() {
+    const t = useT();
+
+    return (
+        <section className="flex flex-col gap-6" aria-labelledby="plan-includes-title">
+            <div className="flex max-w-2xl flex-col gap-1.5 px-1">
+                <h2 id="plan-includes-title" className="font-display text-[clamp(1.5rem,1.2rem+1.2vw,2.1rem)] leading-tight font-medium tracking-[-0.02em] text-fg">
+                    {t("Every plan includes")}
+                </h2>
+                <p className="text-callout text-pretty text-fg-2">{t("The whole app, on every plan. The AI assistant that answers buyers comes with Starter and up; bigger plans add AI chats, team members and ads advice.")}</p>
+            </div>
+
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16.5rem),1fr))] gap-4 lg:gap-5">
+                {GROUPS.map(({ title, icon: Icon, items, from }) => (
+                    <li key={title} className="flex flex-col gap-3.5 rounded-xl bg-surface p-6 shadow-[inset_0_0_0_1px_var(--line)]">
+                        <div className="flex flex-col items-start gap-2">
+                            {/* The icon is pinned to the title's first line, so it sits at the same height on every card even when a title wraps. */}
+                            <h3 className="flex items-start gap-2.5 text-callout leading-[1.3] font-semibold text-fg">
+                                <span className="flex h-[1.3em] shrink-0 items-center text-accent" aria-hidden="true">
+                                    <Icon className="size-5" />
+                                </span>
+                                {t(title)}
+                            </h3>
+                            {/* Not on every plan: said on a line of its own, so the title keeps its full width. */}
+                            {from && <span className="ml-7.5 rounded-full bg-surface-2 px-2 py-0.5 text-caption font-medium text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]">{t(from)}</span>}
+                        </div>
+                        <ul className="flex flex-col gap-2">
+                            {items.map((item) => (
+                                <li
+                                    key={item}
+                                    className="relative pl-3.5 text-footnote leading-[1.5] text-pretty text-fg-2 before:absolute before:top-[0.62em] before:left-0 before:size-1.5 before:rounded-full before:bg-fg-3"
+                                >
+                                    {t(item)}
+                                </li>
+                            ))}
+                        </ul>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}

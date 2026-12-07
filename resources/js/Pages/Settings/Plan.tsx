@@ -2,6 +2,7 @@ import { router } from "@inertiajs/react";
 import { Briefcase, Building2, CalendarClock, Check, CircleAlert, CircleCheck, CircleMinus, CreditCard, Crown, Flame, Gift, ListChecks, Lock, PauseCircle, Plus, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { PageHeader } from "@/Components/PageHeader";
+import { PlanIncludes } from "@/Components/plan/PlanIncludes";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
 import { Button } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
@@ -212,7 +213,11 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                     />
                 </div>
 
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] items-stretch gap-4 lg:gap-5">
+                {/* Four plans: two by two, then all in one row on wide screens (never three and one). Each card spans four
+                    rows of this grid (header, price, features, button) through subgrid, so the prices, lists and buttons
+                    of cards side by side line up even when a name, pitch or badge takes more lines. pt-3 leaves room for
+                    the "Most popular" flag on the top edge. */}
+                <div className="grid grid-cols-1 gap-x-4 gap-y-8 pt-3 md:grid-cols-2 lg:gap-x-5 2xl:grid-cols-4">
                     {plans.map((plan, index) => {
                         const action = actionFor(plan);
 
@@ -286,6 +291,11 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                     )}
                 </div>
             </section>
+
+            {/* Every plan has the whole app: what it does, listed once under the cards. */}
+            <div className="mt-10">
+                <PlanIncludes />
+            </div>
 
             {/* Below the plans: where the shop stands now, extra chats and payments. */}
             <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-x-10">
@@ -377,6 +387,15 @@ function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: stri
     const t = useT();
     const chats = (count: number) => count.toLocaleString("en").replace(/,/g, " ");
 
+    const team = (lead: boolean): Feature => ({
+        text: plan.teamSeats === null ? t("Unlimited team members") : t("Up to :count team members", { count: plan.teamSeats }),
+        lead,
+    });
+    const advice = (lead: boolean): Feature => ({
+        text: plan.aiAdvice === 1 ? t("1 AI ads advice a month") : t(":count AI ads advice a month", { count: plan.aiAdvice }),
+        lead,
+    });
+
     if (!plan.answersChats) {
         return {
             intro: null,
@@ -385,6 +404,8 @@ function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: stri
                 { text: t("Instagram and Facebook chats in one inbox") },
                 { text: t("Orders, products and stock") },
                 { text: t("Finances and expenses") },
+                team(false),
+                advice(false),
                 { text: t("No AI replies: your team answers the buyers"), excluded: true },
             ],
         };
@@ -399,11 +420,13 @@ function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: stri
         features.push({ text: t("AI answers buyers in seconds, day and night") }, { text: t("AI reply suggestions in every chat") });
     }
 
-    // The team and the ads advice grow with the plan: each card says its own numbers.
-    features.push(
-        { text: plan.teamSeats === null ? t("Unlimited team members") : t("Up to :count team members", { count: plan.teamSeats }), lead: previous !== null },
-        { text: plan.aiAdvice === 1 ? t("1 AI ads advice a month") : t(":count AI ads advice a month", { count: plan.aiAdvice }), lead: previous !== null },
-    );
+    // The team and the ads advice grow with the plan: a card names them when they differ from the plan before it.
+    if (previous === null || previous.teamSeats !== plan.teamSeats) {
+        features.push(team(previous !== null));
+    }
+    if (previous === null || previous.aiAdvice !== plan.aiAdvice) {
+        features.push(advice(previous !== null));
+    }
 
     return { intro: previous ? t("Everything in :plan, plus:", { plan: previous.name }) : null, features };
 }
@@ -441,13 +464,21 @@ function PlanCard({
             aria-label={plan.name}
             className={cn(
                 // Hover: the card rises 2px and its shadow deepens, easing in and out both ways (Tailwind moves it with the `translate` property, so that is what transitions).
-                "group relative flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6",
+                "group relative row-span-4 grid grid-rows-subgrid gap-y-4 rounded-xl bg-surface p-5 shadow-card sm:p-6",
                 "transition-[translate,box-shadow] duration-500 ease-[cubic-bezier(0.37,0,0.63,1)] hover:-translate-y-0.5 hover:shadow-raised motion-reduce:hover:translate-y-0",
                 plan.popular && "shadow-raised ring-2 ring-accent",
                 isCurrent && !plan.popular && "ring-2 ring-success/60",
             )}
         >
-            {/* Icon, name and badges on one line, the pitch under them: compact, so the card stays short. */}
+            {/* "Most popular" sits on the card's top edge, centered, so it never crowds the name. */}
+            {plan.popular && (
+                <span className="absolute top-0 left-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-accent px-3 py-1 text-footnote font-semibold whitespace-nowrap text-accent-fg shadow-card">
+                    <Flame className="size-3.5" aria-hidden="true" />
+                    {t("Most popular")}
+                </span>
+            )}
+
+            {/* Icon, name and pitch; the shop's own badges (active, trial, starts on) on a line of their own under them. */}
             <div className="flex items-start gap-3.5">
                 <span
                     className={cn(
@@ -460,34 +491,30 @@ function PlanCard({
                     <Icon className="size-5" />
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <h3 className="text-title text-fg">{plan.name}</h3>
-                        {plan.popular && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#ff9f0a]/15 px-2.5 py-0.5 text-footnote font-semibold text-[#c2620a] dark:text-[#ffb340]">
-                                <Flame className="size-3.5" aria-hidden="true" />
-                                {t("Most popular")}
-                            </span>
-                        )}
-                        {isCurrent && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2.5 py-0.5 text-footnote font-semibold text-success">
-                                <Check className="size-3.5" aria-hidden="true" />
-                                {t("Active")}
-                            </span>
-                        )}
-                        {isTrial && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-footnote font-semibold text-accent">
-                                <Gift className="size-3.5" aria-hidden="true" />
-                                {t("Free trial")}
-                            </span>
-                        )}
-                        {startsOn && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-footnote font-semibold text-accent">
-                                <CalendarClock className="size-3.5" aria-hidden="true" />
-                                {t("Starts :date", { date: startsOn })}
-                            </span>
-                        )}
-                    </div>
-                    <p className="text-footnote leading-relaxed text-fg-3">{plan.pitch}</p>
+                    <h3 className="text-title text-fg">{plan.name}</h3>
+                    <p className="text-footnote leading-relaxed text-pretty text-fg-3">{plan.pitch}</p>
+                    {(isCurrent || isTrial || startsOn) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            {isCurrent && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2.5 py-0.5 text-footnote font-semibold text-success">
+                                    <Check className="size-3.5" aria-hidden="true" />
+                                    {t("Active")}
+                                </span>
+                            )}
+                            {isTrial && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-footnote font-semibold text-accent">
+                                    <Gift className="size-3.5" aria-hidden="true" />
+                                    {t("Free trial")}
+                                </span>
+                            )}
+                            {startsOn && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-footnote font-semibold text-accent">
+                                    <CalendarClock className="size-3.5" aria-hidden="true" />
+                                    {t("Starts :date", { date: startsOn })}
+                                </span>
+                            )}
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -498,23 +525,26 @@ function PlanCard({
                         {money(price.now)}
                     </span>
                     <span className="text-footnote text-fg-2">/ {period === "yearly" ? t("a year") : t("a month")}</span>
-                    {price.was !== null && price.was > price.now && <s className="text-footnote text-fg-3 tabular-nums">{money(price.was)}</s>}
                 </div>
+                {/* The crossed-out price goes on this line, not beside the price, so every card's price row reads the same. */}
                 <p className="text-footnote leading-relaxed text-fg-3 tabular-nums">
                     {period === "yearly" ? t("That is :price a month", { price: money(price.perMonth, { whole: true }) }) : t("Billed monthly, change any time")}
+                    {price.was !== null && price.was > price.now && <s className="ml-2">{money(price.was)}</s>}
                 </p>
             </div>
 
-            <div className="flex flex-1 flex-col gap-3 border-t border-separator pt-4">
+            <div className="flex flex-col gap-3 border-t border-separator pt-4">
                 <p className="text-footnote leading-relaxed text-fg-2">{intro ?? t("What’s included:")}</p>
                 <ul className="flex flex-col gap-2.5">
                     {features.map((feature) => (
-                        <li key={feature.text} className={cn("flex items-start gap-2.5 text-footnote leading-relaxed text-pretty", feature.excluded ? "text-fg-3" : "text-fg")}>
-                            {feature.excluded ? (
-                                <CircleMinus className="mt-px size-4 shrink-0 text-fg-3" aria-hidden="true" />
-                            ) : (
-                                <CircleCheck className={cn("mt-px size-4 shrink-0", feature.lead ? "text-accent" : "text-success")} aria-hidden="true" />
-                            )}
+                        <li
+                            key={feature.text}
+                            className={cn("flex items-start gap-2.5 text-footnote leading-relaxed text-pretty", feature.excluded ? "text-fg-3" : "text-fg", feature.lead && "font-semibold")}
+                        >
+                            {/* The icon is pinned to the first line's height, so it stays level with the text when a line wraps. */}
+                            <span className="flex h-[1.625em] shrink-0 items-center" aria-hidden="true">
+                                {feature.excluded ? <CircleMinus className="size-4 text-fg-3" /> : <CircleCheck className="size-4 text-success" />}
+                            </span>
                             {feature.text}
                         </li>
                     ))}
