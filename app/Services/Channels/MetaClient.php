@@ -876,14 +876,14 @@ class MetaClient
      * One page of what is on the account, newest first: every post, whether it was made here or in Meta's own apps.
      * `next` is the cursor for the page after this one, null at the end.
      *
-     * @return array{items: list<array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null}>, next: string|null}
+     * @return array{items: list<array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, imageUrls: list<string>, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null}>, next: string|null}
      *
      * @throws MetaApiException
      */
     public function accountPosts(ChannelConnection $connection, ?string $after = null, int $limit = 10): array
     {
         $query = array_filter(['limit' => $limit, 'after' => $after]);
-        $facebookFields = 'id,message,permalink_url,full_picture,created_time,attachments{type,subattachments.limit(20){type}},shares';
+        $facebookFields = 'id,message,permalink_url,full_picture,created_time,attachments{type,media{image{src}},subattachments.limit(20){type,media{image{src}}}},shares';
         // Reaction and comment counts need pages_read_user_content; a Page connected before it was asked for has the
         // posts without them, so the feed still loads (and stops asking for them for a while).
         $countsKey = "meta.no-post-counts.{$connection->id}";
@@ -892,7 +892,7 @@ class MetaClient
         try {
             if ($connection->provider === ChannelProvider::Instagram) {
                 $response = $this->graph($connection)->get("{$connection->external_id}/media", $query + [
-                    'fields' => 'id,caption,permalink,media_type,media_url,thumbnail_url,timestamp,like_count,comments_count,children{id}',
+                    'fields' => 'id,caption,permalink,media_type,media_url,thumbnail_url,timestamp,like_count,comments_count,children{media_type,media_url,thumbnail_url}',
                 ]);
             } else {
                 $response = $this->graph($connection)->get("{$connection->external_id}/published_posts", $query + [
@@ -1034,18 +1034,34 @@ class MetaClient
 
     /**
      * @param  array<string, mixed>  $row
-     * @return array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null}
+     * @return array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, imageUrls: list<string>, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null}
      */
     private function instagramPost(array $row): array
     {
         $video = in_array($row['media_type'] ?? null, ['VIDEO', 'REELS'], true);
         $children = data_get($row, 'children.data');
+        $imageUrl = ($video ? ($row['thumbnail_url'] ?? null) : null) ?? $row['media_url'] ?? null;
+        $imageUrls = [];
+
+        foreach (is_array($children) ? $children : [] as $child) {
+            $isVideo = is_array($child) && in_array($child['media_type'] ?? null, ['VIDEO', 'REELS'], true);
+            $url = is_array($child) ? ($isVideo ? ($child['thumbnail_url'] ?? null) : ($child['media_url'] ?? null)) : null;
+
+            if (is_string($url) && $url !== '') {
+                $imageUrls[] = $url;
+            }
+        }
+
+        if ($imageUrls === [] && is_string($imageUrl) && $imageUrl !== '') {
+            $imageUrls = [$imageUrl];
+        }
 
         return [
             'id' => (string) $row['id'],
             'caption' => is_string($row['caption'] ?? null) ? $row['caption'] : null,
             'permalink' => is_string($row['permalink'] ?? null) ? $row['permalink'] : null,
-            'imageUrl' => ($video ? ($row['thumbnail_url'] ?? null) : null) ?? $row['media_url'] ?? null,
+            'imageUrl' => $imageUrl,
+            'imageUrls' => $imageUrls,
             'photos' => is_array($children) ? max(1, count($children)) : 1,
             'video' => $video,
             'publishedAt' => is_string($row['timestamp'] ?? null) ? Carbon::parse($row['timestamp'])->toIso8601String() : null,
@@ -1057,18 +1073,32 @@ class MetaClient
 
     /**
      * @param  array<string, mixed>  $row
-     * @return array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null}
+     * @return array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, imageUrls: list<string>, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null}
      */
     private function facebookPost(array $row): array
     {
         $type = (string) data_get($row, 'attachments.data.0.type', '');
         $parts = data_get($row, 'attachments.data.0.subattachments.data');
+        $imageUrls = [];
+
+        foreach (is_array($parts) ? $parts : [] as $part) {
+            $url = is_array($part) ? data_get($part, 'media.image.src') : null;
+
+            if (is_string($url) && $url !== '') {
+                $imageUrls[] = $url;
+            }
+        }
+
+        if ($imageUrls === [] && is_string($row['full_picture'] ?? null)) {
+            $imageUrls = [$row['full_picture']];
+        }
 
         return [
             'id' => (string) $row['id'],
             'caption' => is_string($row['message'] ?? null) ? $row['message'] : null,
             'permalink' => is_string($row['permalink_url'] ?? null) ? $row['permalink_url'] : null,
             'imageUrl' => is_string($row['full_picture'] ?? null) ? $row['full_picture'] : null,
+            'imageUrls' => $imageUrls,
             'photos' => is_array($parts) ? max(1, count($parts)) : (isset($row['full_picture']) ? 1 : 0),
             'video' => str_contains($type, 'video'),
             'publishedAt' => is_string($row['created_time'] ?? null) ? Carbon::parse($row['created_time'])->toIso8601String() : null,

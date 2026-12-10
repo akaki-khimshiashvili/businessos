@@ -172,11 +172,36 @@ it('asks for the reply in the buyer’s language', function (string $text, strin
 
     buyerSends($connection, $text);
 
-    expect(collect(claudeRequest($requests)['messages'])->last())->toBe(['role' => 'system', 'content' => "Write the reply in {$language}."]);
+    expect(collect(claudeRequest($requests)['messages'])->last())->toBe(['role' => 'system', 'content' => "Write the reply in {$language}."])
+        ->and(claudeRequest($requests)['output_config']['format']['schema']['required'][0])->toBe('language');
 })->with([
-    'russian' => ['Сколько стоит черное платье?', 'Russian'],
+    'russian' => ['Сколько стоит черное платье?', "the language of the buyer's latest message, the same language they wrote in (English only if they wrote English)"],
+    'turkish, with words that look like Georgian in Latin letters' => ['Siyah elbise var mı ki, fiyatı ne kadar?', "the language of the buyer's latest message, the same language they wrote in (English only if they wrote English)"],
+    'armenian' => ['Սև զգեստը ինչ արժե՞', "the language of the buyer's latest message, the same language they wrote in (English only if they wrote English)"],
     'georgian in latin letters' => ['gamarjoba, shavi kaba ra girs?', 'Georgian (Georgian letters only, no Latin letters inside words)'],
 ]);
+
+it('asks once more when a buyer writing in another alphabet gets a reply in English', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        ['language' => 'English', 'reply' => 'The black dress costs 120 ₾.', 'handoff' => 'none', 'order' => null],
+        ['language' => 'Armenian', 'reply' => 'Սև զգեստն արժե 120 ₾։', 'handoff' => 'none', 'order' => null],
+    ]);
+
+    buyerSends($connection, 'Սև զգեստը ինչ արժե՞');
+
+    expect($requests)->toHaveCount(2)
+        ->and(repliesSent()[0])->toEndWith('Սև զգեստն արժե 120 ₾։')->not->toContain('The black dress');
+});
+
+it('adds the total in the buyer’s language when it is neither Georgian nor English', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([['language' => 'Russian', ...finishedDressOrder('Черное вечернее платье, M, 1 шт.')]]);
+
+    buyerSends($connection, 'Черное платье M, 592159966, Тбилиси, Чавчавадзе 12, переводом');
+
+    expect(repliesSent()[0])->toContain("Черное вечернее платье, M, 1 шт.\nИтого к оплате: 125 ₾");
+});
 
 it('only records a way to pay that the shop accepts', function () {
     [$shop, $connection] = shopForClaude();

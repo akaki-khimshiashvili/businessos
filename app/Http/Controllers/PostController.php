@@ -74,11 +74,13 @@ class PostController extends Controller
         $data = $request->validate([
             'account' => ['required', 'integer'],
             'after' => ['nullable', 'string', 'max:500'],
+            // The post picker for "products from your posts" shows bigger pages.
+            'limit' => ['nullable', 'integer', 'min:1', 'max:25'],
         ]);
         $connection = ChannelConnection::query()->where('status', ChannelConnection::STATUS_ACTIVE)->whereNot('provider', ChannelProvider::Whatsapp)->findOrFail($data['account']);
 
         try {
-            return response()->json($feed->page($connection, $data['after'] ?? null));
+            return response()->json($feed->page($connection, $data['after'] ?? null, (int) ($data['limit'] ?? AccountFeed::PER_PAGE)));
         } catch (MetaApiException $exception) {
             Log::info('The account posts were not loaded', ['account' => $connection->id, 'error' => $exception->getMessage()]);
 

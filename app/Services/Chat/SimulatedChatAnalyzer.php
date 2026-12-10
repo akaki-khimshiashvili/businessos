@@ -448,6 +448,11 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
             return 'ka';
         }
 
+        // Turkish, Azerbaijani or another language with its own Latin letters: short words like "ki" or "ara" are not Georgian there.
+        if (preg_match('/[şğıəçöüñßäàéèêáíóúãõ]/iu', $text) === 1) {
+            return 'en';
+        }
+
         return preg_match('/(?<![a-z])(gamarjoba|minda|zoma|fasi|girs|gaqvt|ramdeni|madloba|kargi|ki |ara |rogor)/u', $lower) === 1 ? 'ka' : 'en';
     }
 }

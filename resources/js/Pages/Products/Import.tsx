@@ -8,13 +8,14 @@ import {
     LoaderCircle,
     PackagePlus,
     RefreshCw,
+    ScanSearch,
     ShieldCheck,
     Upload,
     type LucideIcon,
 } from "lucide-react";
 import { useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { PageHeader } from "@/Components/PageHeader";
-import { Button } from "@/Components/ui/Button";
+import { Button, LinkButton } from "@/Components/ui/Button";
 import { GLOSS, type GlossTone } from "@/Components/ui/Glass";
 import { Group, Row } from "@/Components/ui/Group";
 import { useCatalog } from "@/lib/catalog";
@@ -120,6 +121,17 @@ export default function ProductImport({ recent }: { recent: RecentImport[] }) {
             />
 
             <div className="flex flex-col gap-6">
+                {/* The quickest start for a new shop: no file needed. */}
+                <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <h2 className="text-headline text-pretty text-fg">{t("Starting out? Build your catalog from your posts")}</h2>
+                        <p className="text-callout text-pretty text-fg-2">{t("We read your latest Instagram or Facebook posts and suggest your products.")}</p>
+                    </div>
+                    <LinkButton href={route("products.from-posts.create")} icon={<ScanSearch className="size-4.5" />} className="max-sm:w-full">
+                        {t("From your posts")}
+                    </LinkButton>
+                </section>
+
                 {/* 1–2–3: the whole process at a glance. */}
                 <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
                     <Step number={1} title={t("Prepare the file")} text={t("One row per product, or per size/color of a product. Use our template if you like.")} />

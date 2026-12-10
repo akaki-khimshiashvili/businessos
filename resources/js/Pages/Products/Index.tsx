@@ -8,6 +8,7 @@ import {
     Package,
     PackageMinus,
     PackageX,
+    ScanSearch,
     Plus,
     SearchX,
     Tags,
@@ -167,6 +168,16 @@ export default function ProductsIndex({
             {shopifyButton}
             {canImport && (
                 <LinkButton
+                    href={route("products.from-posts.create")}
+                    variant="secondary"
+                    size="sm"
+                    icon={<ScanSearch className="size-4" />}
+                >
+                    <span className="max-sm:sr-only">{t("From your posts")}</span>
+                </LinkButton>
+            )}
+            {canImport && (
+                <LinkButton
                     href={route("products.import.create")}
                     variant="secondary"
                     size="sm"
@@ -203,6 +214,15 @@ export default function ProductsIndex({
                             >
                                 {t("Add product")}
                             </LinkButton>
+                            {canImport && (
+                                <LinkButton
+                                    href={route("products.from-posts.create")}
+                                    variant="secondary"
+                                    icon={<ScanSearch className="size-4.5" />}
+                                >
+                                    {t("From your posts")}
+                                </LinkButton>
+                            )}
                             {canImport && (
                                 <LinkButton
                                     href={route("products.import.create")}
