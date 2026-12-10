@@ -16,6 +16,7 @@ use App\Models\Customer;
 use App\Models\SavedReply;
 use App\Models\Shop;
 use App\Services\Assistant\AssistantAllowance;
+use App\Services\Channels\ChannelMessageIngestor;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Services\Chat\ChatIntake;
@@ -468,6 +469,8 @@ class ChatInboxController extends Controller
     {
         Gate::authorize('delete', $conversation);
 
+        // Meta may deliver the last minutes of this thread again: they must not rebuild the chat.
+        ChannelMessageIngestor::rememberCleared($conversation);
         $conversation->delete();
 
         Inertia::flash('success', __('Chat deleted.'));

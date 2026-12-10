@@ -71,8 +71,10 @@ class MetaInboxPoller
                     continue;
                 }
 
-                $this->ingestor->ingest($message);
-                $added++;
+                // Nothing is added for a message of a chat that was deleted meanwhile.
+                if ($this->ingestor->ingest($message) !== null) {
+                    $added++;
+                }
             }
         }
 

@@ -307,6 +307,49 @@ class MetaClient
     }
 
     /**
+     * Sends a picture into the buyer's thread; Meta downloads it from the public link. Returns Meta's message id.
+     *
+     * @throws MetaApiException
+     */
+    public function sendImage(ChannelConnection $connection, string $buyerId, string $imageUrl): string
+    {
+        if ($connection->provider === ChannelProvider::Whatsapp) {
+            $response = $this->graph($connection)->post($connection->external_id.'/messages', [
+                'messaging_product' => 'whatsapp',
+                'recipient_type' => 'individual',
+                'to' => $buyerId,
+                'type' => 'image',
+                'image' => ['link' => $imageUrl],
+            ]);
+
+            $id = $response->json('messages.0.id');
+
+            if ($response->failed() || ! is_string($id)) {
+                throw MetaApiException::fromResponse($response, 'send the WhatsApp photo');
+            }
+
+            return $id;
+        }
+
+        $payload = [
+            'recipient' => ['id' => $buyerId],
+            'message' => ['attachment' => ['type' => 'image', 'payload' => ['url' => $imageUrl, 'is_reusable' => false]]],
+        ];
+
+        if ($connection->provider === ChannelProvider::Facebook) {
+            $payload['messaging_type'] = 'RESPONSE';
+        }
+
+        $response = $this->graph($connection)->post($connection->external_id.'/messages', $payload);
+
+        if ($response->failed() || ! is_string($response->json('message_id'))) {
+            throw MetaApiException::fromResponse($response, 'send the photo');
+        }
+
+        return $response->json('message_id');
+    }
+
+    /**
      * A photo, video, voice note or file a buyer sent on WhatsApp: Meta gives its id, then a short-lived link that only
      * opens with the account's token. Null when too big or gone.
      *

@@ -6,6 +6,7 @@ use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Events\ChatUpdated;
 use App\Models\ChatConversation;
+use App\Models\Product;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Notifications\ChatHandoffNotification;
@@ -136,6 +137,8 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 if ($offer !== null) {
                     $stockRequests->markOffered($offer['requests']);
                 }
+
+                $this->sendPhotos($conversation, $sender, $decision);
             }
 
             if ($decision->handoff !== null) {
@@ -157,6 +160,20 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             && $conversation->assistantMayAnswer()
             && $last !== null
             && ! $last['fromShop'];
+    }
+
+    /**
+     * The photos the buyer asked for, after the reply. They are not counted as replies, and one that fails does not hand the chat over.
+     */
+    private function sendPhotos(ChatConversation $conversation, ChannelReplySender $sender, AssistantDecision $decision): void
+    {
+        foreach (Product::query()->whereIn('id', $decision->photos)->whereNotNull('image_path')->get() as $product) {
+            try {
+                $sender->sendPhoto($conversation, $product);
+            } catch (MetaApiException $exception) {
+                Log::warning('Assistant photo could not be sent', ['conversation' => $conversation->id, 'product' => $product->id, 'error' => $exception->getMessage()]);
+            }
+        }
     }
 
     /**
@@ -205,12 +222,13 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
         if ($reply !== null && ! $introduced) {
             $parts[] = $this->introduction($shop, $language);
-            // The introduction already says hello: drop the answer's own greeting ("გამარჯობა!", "Hi Nino,"), on its own
-            // line or at the start of the first sentence.
-            $reply = preg_replace('/^\s*(გამარჯობა|გაგიმარჯოთ|სალამი|hello|hi|hey|здравствуйте|привет)(?![\p{L}])[^\n!.?,]{0,25}[!.,]?\s*/iu', '', $reply, 1) ?? $reply;
+            // The introduction already says hello: drop the answer's own greeting ("გამარჯობა!", "Hi Nino,"). A name after it
+            // goes too, but only when punctuation closes the greeting; otherwise only the greeting word itself, so the rest
+            // of the sentence ("გამარჯობა რით შემიძლია დაგეხმაროთ?") is never cut in the middle of a word.
+            $reply = preg_replace('/^\s*(გამარჯობა|გაგიმარჯოთ|სალამი|hello|hi|hey|здравствуйте|привет)(?![\p{L}])(?:\s+[\p{L}\-]{1,20}\s*[!.,]|\s*[!.,]?)\s*/iu', '', $reply, 1) ?? $reply;
         }
 
-        $parts[] = $reply;
+        $parts[] = $reply !== null ? self::tidyEmoji($reply) : null;
 
         // Said once: the buyer already heard it when the chat was handed over for this reason.
         if ($decision->handoff?->buyerMessage() !== null && $decision->handoff !== $conversation->handoff_reason) {
@@ -218,6 +236,17 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         }
 
         return trim(implode("\n\n", array_filter($parts, fn (?string $part): bool => $part !== null && trim($part) !== '')));
+    }
+
+    /**
+     * Emojis only at the end of a line, and only the friendly ones the shop uses: 🙂 reads as cold, so it becomes 😊, and an
+     * emoji at the start of a line (often left over after the greeting is dropped) is removed.
+     */
+    public static function tidyEmoji(string $text): string
+    {
+        $text = str_replace('🙂', '😊', $text);
+
+        return (string) preg_replace('/^[ \t]*[\p{Extended_Pictographic}\x{FE0F}\x{200D}][\p{Extended_Pictographic}\x{FE0F}\x{200D} \t]*(?=\S)/mu', '', $text);
     }
 
     /**

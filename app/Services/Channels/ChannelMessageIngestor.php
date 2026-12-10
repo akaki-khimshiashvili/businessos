@@ -21,6 +21,7 @@ use App\Services\Chat\LeadCapture;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -31,6 +32,9 @@ use Illuminate\Support\Facades\Notification;
  *   Only the current request is analysed, so a question today is not sorted by an order from last week.
  * - The shop's own messages (written in the Meta apps, or sent from here) are kept too, so the thread is complete.
  * - Meta may deliver a message twice: a message already in the chat (same id) is skipped.
+ * - After config businessos.assistant.session_idle_hours with no messages, a buyer writing again starts a new request, and
+ *   the assistant does not carry the old messages or order into it. A conversation that keeps going is never cut.
+ * - A chat the team deleted is not rebuilt from the messages Meta re-delivers: only messages written after it was deleted count.
  * - The team is notified when a request starts; every change refreshes open screens live.
  * - With the AI assistant on: it answers the buyer's direct messages (a few seconds later, so a burst gets one reply) and the
  *   team is only notified when it hands the chat over. Comments under posts are never answered automatically: they go to
@@ -47,8 +51,37 @@ class ChannelMessageIngestor
     ) {}
 
     /**
+     * Remembers the moment a chat was deleted, so what Meta delivers again afterwards (the last minutes of the thread, a
+     * webhook sent twice) is not put back into a new chat. Without it the assistant's own earlier replies would come back
+     * as messages "typed by a person" and the assistant would stop answering.
+     */
+    public static function rememberCleared(ChatConversation $conversation): void
+    {
+        if ($conversation->channel_connection_id === null || $conversation->external_thread_id === null) {
+            return;
+        }
+
+        Cache::put(self::clearedKey($conversation->channel_connection_id, $conversation->external_thread_id), now()->format('Y-m-d\\TH:i:s.uP'), now()->addDays(2));
+    }
+
+    private static function clearedKey(int $connectionId, string $buyerId): string
+    {
+        return 'chat-cleared:'.$connectionId.':'.$buyerId;
+    }
+
+    /**
+     * Whether the message was written before its chat was deleted (so it belongs to the deleted chat).
+     */
+    private function writtenBeforeCleared(ChannelConnection $connection, IncomingMessage $incoming): bool
+    {
+        $clearedAt = Cache::get(self::clearedKey($connection->id, $incoming->buyerId));
+
+        return is_string($clearedAt) && $incoming->sentAt->lte(Carbon::parse($clearedAt));
+    }
+
+    /**
      * @param  array{name: string|null, username: string|null}|null  $profile  Known buyer details (the simulator); otherwise asked from Meta for a new chat
-     * @return ChatConversation|null The chat, or null when the account is not connected to any shop
+     * @return ChatConversation|null The chat, or null when the account is not connected to any shop or the message belongs to a chat that was deleted
      */
     public function ingest(IncomingMessage $incoming, ?array $profile = null): ?ChatConversation
     {
@@ -63,7 +96,7 @@ class ChannelMessageIngestor
 
         $shop = Shop::query()->findOrFail($connection->shop_id);
 
-        return $this->currentShop->runAs($shop, function () use ($shop, $connection, $incoming, $profile): ChatConversation {
+        return $this->currentShop->runAs($shop, function () use ($shop, $connection, $incoming, $profile): ?ChatConversation {
             try {
                 return $this->ingestInShop($shop, $connection, $incoming, $profile);
             } catch (UniqueConstraintViolationException) {
@@ -76,8 +109,12 @@ class ChannelMessageIngestor
     /**
      * @param  array{name: string|null, username: string|null}|null  $profile
      */
-    private function ingestInShop(Shop $shop, ChannelConnection $connection, IncomingMessage $incoming, ?array $profile): ChatConversation
+    private function ingestInShop(Shop $shop, ChannelConnection $connection, IncomingMessage $incoming, ?array $profile): ?ChatConversation
     {
+        if ($this->writtenBeforeCleared($connection, $incoming)) {
+            return null;
+        }
+
         $exists = ChatConversation::query()
             ->where('channel_connection_id', $connection->id)
             ->where('external_thread_id', $incoming->buyerId)
@@ -108,8 +145,14 @@ class ChannelMessageIngestor
                 return [$conversation, false, false, false];
             }
 
-            $startsRequest = ! $incoming->fromShop && (! $conversation->exists || $conversation->status === ChatStatus::Done);
+            $sessionExpired = ! $incoming->fromShop && $conversation->exists && $this->sessionExpired($conversation, $incoming);
+            $startsRequest = ! $incoming->fromShop && (! $conversation->exists || $conversation->status === ChatStatus::Done || $sessionExpired);
             $this->append($conversation, $connection, $incoming, $startsRequest, $extras);
+
+            // A new session after an order was handed to the team: the buyer's new message is the assistant's again.
+            if ($sessionExpired && $aiEnabled && $conversation->handoff_reason === HandoffReason::OrderReady) {
+                $conversation->handBackToAi();
+            }
 
             // Typed by someone in the Meta apps (not sent from here): a person is talking to this buyer, so the assistant
             // stays out of it. Also when the owner writes first (a chat we have not seen yet) or into a handled chat.
@@ -168,6 +211,20 @@ class ChannelMessageIngestor
         }
 
         return $conversation;
+    }
+
+    /**
+     * Whether the chat was quiet for longer than config businessos.assistant.session_idle_hours before this message (read
+     * before the message is added, so last_message_at is still the previous message).
+     */
+    private function sessionExpired(ChatConversation $conversation, IncomingMessage $incoming): bool
+    {
+        $hours = (int) config('businessos.assistant.session_idle_hours');
+        $lastActivity = $conversation->last_message_at ?? $conversation->request_started_at;
+
+        return $hours >= 1
+            && $lastActivity !== null
+            && $incoming->sentAt->gt($lastActivity->copy()->addHours($hours));
     }
 
     /**
@@ -410,7 +467,9 @@ class ChannelMessageIngestor
             $conversation->intent = ChatIntent::Stock;
             $conversation->tags = $hinted === [] ? [] : [ChatIntent::Price->value];
             $conversation->confidence = $hinted === [] ? 0 : 60;
-            $conversation->extracted = [...$conversation->extracted, 'items' => $hinted];
+            // A new request starts from nothing: nothing of the previous order (or of what the assistant understood) is kept.
+            $base = $startsRequest ? ['phone' => null, 'city' => null, 'address' => null, 'items' => []] : $conversation->extracted;
+            $conversation->extracted = [...$base, 'items' => $hinted];
 
             return;
         }

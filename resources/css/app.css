@@ -217,6 +217,15 @@
         transition: background-color 200ms ease;
         /* Reserve the scrollbar's lane so pages never shift sideways when content grows or a sheet locks scroll. */
         scrollbar-gutter: stable;
+        /* No blinking text cursor on ordinary text (the browser's caret browsing, F7): only where you can type. */
+        caret-color: transparent;
+    }
+
+    input,
+    textarea,
+    select,
+    [contenteditable]:not([contenteditable='false']) {
+        caret-color: auto;
     }
 
     /* Small phones: every size in the app is in rem, so a slightly smaller root scales text and spacing together and

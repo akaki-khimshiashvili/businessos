@@ -1,8 +1,10 @@
 <?php
 
 use Anthropic\Client;
+use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Enums\PromotionType;
+use App\Http\Controllers\ChatPhotoController;
 use App\Jobs\AnswerChatAutomatically;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
@@ -14,14 +16,19 @@ use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\ChatHandoffNotification;
 use App\Services\Assistant\ChatAssistant;
+use App\Services\Assistant\GeorgianEditor;
 use App\Services\Assistant\OrderCheck;
+use App\Services\Channels\MetaClient;
+use App\Services\Chat\ChatPresenter;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 
 /*
@@ -747,4 +754,330 @@ it('tells Claude the shop sells in the United States in dollars, with no Georgia
 
 it('reads amounts written in dollars, euros and lari in a reply', function () {
     expect(OrderCheck::amounts('Total $1,250.50 and 99 USD, 12,5 € or 20 EUR'))->toBe([125050, 9900, 1250, 2000]);
+});
+
+/**
+ * The shop of these tests with a demo account (nothing goes to Meta) and some products with a photo.
+ *
+ * @param  list<string>  $withPhoto  Names of products that get a photo
+ * @param  list<string>  $withoutPhoto  Names of products without one
+ * @return array{0: Shop, 1: ChannelConnection, 2: array<string, int>} The products' ids by name
+ */
+function demoShopWithPhotos(array $withPhoto, array $withoutPhoto = []): array
+{
+    [$shop, $connection] = shopForClaude();
+    $connection->update(['is_demo' => true, 'access_token' => null]);
+
+    $ids = inShop($shop, function () use ($shop, $withPhoto, $withoutPhoto): array {
+        $ids = [];
+
+        foreach ([...$withPhoto, ...$withoutPhoto] as $name) {
+            $ids[$name] = Product::factory()->create(['shop_id' => $shop->id, 'name' => $name, 'image_path' => in_array($name, $withPhoto, true) ? 'products/'.md5($name).'.jpg' : null])->id;
+        }
+
+        return $ids;
+    });
+
+    return [$shop, $connection, $ids];
+}
+
+/**
+ * @return list<array<string, mixed>> The photos the assistant put into the chat
+ */
+function photosInChat(Shop $shop): array
+{
+    return collect(inShop($shop, fn () => ChatConversation::sole())->messages)->where('attachment', 'image')->values()->all();
+}
+
+it('sends the photo of a product the buyer asks to see, and notes it in the chat', function () {
+    [$shop, $connection, $ids] = demoShopWithPhotos(['ტყავის ჩანთა']);
+    $requests = claudeAnswers([['reply' => 'აი ჩანთა 😊', 'handoff' => 'none', 'order' => null, 'photos' => ['ტყავის ჩანთა']]]);
+
+    buyerSends($connection, 'ჩანთის ფოტო მაჩვენეთ');
+
+    $photos = photosInChat($shop);
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($photos)->toHaveCount(1)
+        ->and($photos[0])->toMatchArray(['fromShop' => true, 'text' => '', 'productIds' => [$ids['ტყავის ჩანთა']], 'byAssistant' => true])
+        ->and($photos[0]['mid'])->toStartWith('demo-')
+        // The photo is not an extra reply.
+        ->and($chat->ai_replies)->toBe(1)
+        ->and(claudeRequest($requests)['output_config']['format']['schema']['properties']['photos']['items'])->toBe(['type' => 'string'])
+        ->and(claudeRequest($requests)['output_config']['format']['schema']['required'])->toContain('photos')
+        ->and(claudeRequest($requests)['system'][0]['text'])->toContain('- ტყავის ჩანთა: ')->toContain(' [photo]');
+});
+
+it('shows the inbox which product a photo from the assistant was', function () {
+    [$shop, $connection] = demoShopWithPhotos(['ტყავის ჩანთა']);
+    claudeAnswers([['reply' => 'აი ჩანთა 😊', 'handoff' => 'none', 'order' => null, 'photos' => ['ტყავის ჩანთა']]]);
+    buyerSends($connection, 'ჩანთის ფოტო მაჩვენეთ');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    $messages = inShop($shop, fn () => app(ChatPresenter::class)->detail($chat)['messages']);
+
+    $photo = collect($messages)->firstWhere('attachment', 'image');
+    expect($photo['text'])->toBe('ტყავის ჩანთა')->and($photo['recognised'])->toBeNull();
+});
+
+it('ignores a product without a photo or unknown to the shop when Claude asks for photos', function () {
+    [$shop, $connection] = demoShopWithPhotos([], ['ტყავის ჩანთა']);
+    claudeAnswers([['reply' => 'ამ ჩანთის ფოტო ჯერ არ გვაქვს', 'handoff' => 'none', 'order' => null, 'photos' => ['ტყავის ჩანთა', 'არარსებული ნივთი']]]);
+
+    buyerSends($connection, 'ჩანთის ფოტო მაჩვენეთ');
+
+    expect(photosInChat($shop))->toBe([])
+        ->and(repliesSent())->toBe([]);
+});
+
+it('sends at most three photos', function () {
+    $names = ['ჩანთა 1', 'ჩანთა 2', 'ჩანთა 3', 'ჩანთა 4'];
+    [$shop, $connection] = demoShopWithPhotos($names);
+    claudeAnswers([['reply' => 'აი', 'handoff' => 'none', 'order' => null, 'photos' => [...$names, 'ჩანთა 1']]]);
+
+    buyerSends($connection, 'ყველა ჩანთის ფოტო მაჩვენეთ');
+
+    expect(photosInChat($shop))->toHaveCount(3);
+});
+
+it('does not mind a Claude answer without photos', function () {
+    [$shop, $connection] = demoShopWithPhotos(['ტყავის ჩანთა']);
+    claudeAnswers([['reply' => 'კი', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'ჩანთა გაქვთ?');
+
+    expect(photosInChat($shop))->toBe([]);
+});
+
+it('does not hand the chat over when a photo cannot be sent', function () {
+    [$shop, $connection, $ids] = demoShopWithPhotos(['ტყავის ჩანთა']);
+    $connection->update(['is_demo' => false, 'access_token' => 'test-token']);
+    Http::swap(new HttpFactory);
+    Http::fake([
+        'graph.facebook.com/*/messages' => fn ($request) => isset($request['message']['attachment'])
+            ? Http::response(['error' => ['message' => 'Cannot download the image', 'code' => 100]], 400)
+            : Http::response(['recipient_id' => 'igsid-1', 'message_id' => 'm_'.uniqid()]),
+        'graph.facebook.com/*' => Http::response(['name' => 'Nino', 'username' => 'nino.b_92']),
+    ]);
+    claudeAnswers([['reply' => 'აი ჩანთა', 'handoff' => 'none', 'order' => null, 'photos' => ['ტყავის ჩანთა']]]);
+
+    buyerSends($connection, 'ჩანთის ფოტო მაჩვენეთ');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->handoff_reason)->toBeNull()
+        ->and($chat->isAnsweredByAi())->toBeTrue()
+        ->and(photosInChat($shop))->toBe([]);
+});
+
+it('sends a picture to Instagram, Facebook and WhatsApp buyers the way Meta expects', function () {
+    Http::swap(new HttpFactory);
+    Http::fake([
+        'graph.facebook.com/*' => fn ($request) => isset($request['messaging_product'])
+            ? Http::response(['messages' => [['id' => 'wamid.1']]])
+            : Http::response(['recipient_id' => 'b1', 'message_id' => 'm_img']),
+    ]);
+    $instagram = ChannelConnection::factory()->create();
+    $facebook = ChannelConnection::factory()->facebook()->create();
+    $whatsapp = ChannelConnection::factory()->whatsapp()->create();
+    $client = app(MetaClient::class);
+
+    expect($client->sendImage($instagram, 'b1', 'https://shop.test/photo.jpg'))->toBe('m_img')
+        ->and($client->sendImage($facebook, 'b1', 'https://shop.test/photo.jpg'))->toBe('m_img')
+        ->and($client->sendImage($whatsapp, '995555111222', 'https://shop.test/photo.jpg'))->toBe('wamid.1');
+
+    $attachment = ['attachment' => ['type' => 'image', 'payload' => ['url' => 'https://shop.test/photo.jpg', 'is_reusable' => false]]];
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), "/{$instagram->external_id}/messages")
+        && $request->data() === ['recipient' => ['id' => 'b1'], 'message' => $attachment]);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), "/{$facebook->external_id}/messages")
+        && $request->data() === ['recipient' => ['id' => 'b1'], 'message' => $attachment, 'messaging_type' => 'RESPONSE']);
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), "/{$whatsapp->external_id}/messages")
+        && $request->data() === ['messaging_product' => 'whatsapp', 'recipient_type' => 'individual', 'to' => '995555111222', 'type' => 'image', 'image' => ['link' => 'https://shop.test/photo.jpg']]);
+});
+
+it('serves a product photo through its signed link, and refuses an unsigned one', function () {
+    Storage::fake(config('filesystems.default'));
+    [$shop] = shopForClaude();
+    $image = imagecreatetruecolor(4, 4);
+    ob_start();
+    imagepng($image);
+    Storage::disk(config('filesystems.default'))->put('products/bag.png', (string) ob_get_clean());
+    $product = inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'image_path' => 'products/bag.png']));
+
+    $link = ChatPhotoController::url($product);
+
+    expect($link)->toContain('/chat-photos/'.$product->id.'?');
+    $this->get($link)->assertOk()->assertHeader('Content-Type', 'image/png');
+    $this->get('/chat-photos/'.$product->id)->assertForbidden();
+
+    $this->travel(2)->hours();
+    $this->get($link)->assertForbidden();
+});
+
+it('keeps a conversation that keeps going, and starts fresh after 12 quiet hours, forgetting the old messages and order', function () {
+    [$shop, $connection] = shopForClaude();
+    $order = ['items' => [['product' => 'შავი საღამოს კაბა', 'size' => 'M', 'color' => null, 'quantity' => 1]], 'phone' => null, 'city' => null, 'address' => null, 'delivery' => null, 'payment' => null];
+    $requests = claudeAnswers([
+        ['reply' => 'M ზომა გვაქვს', 'handoff' => 'none', 'order' => $order, 'photos' => []],
+        ['reply' => 'კი, ჯერ კიდევ გვაქვს', 'handoff' => 'none', 'order' => $order, 'photos' => []],
+        ['reply' => 'მომწერეთ მისამართი', 'handoff' => 'none', 'order' => $order, 'photos' => []],
+        ['reply' => 'გმადლობთ', 'handoff' => 'none', 'order' => $order, 'photos' => []],
+        ['reply' => 'ჩანთა გვაქვს', 'handoff' => 'none', 'order' => null, 'photos' => []],
+    ]);
+
+    buyerSends($connection, 'შავი კაბა მინდა, M ზომა');
+    $startedAt = inShop($shop, fn () => ChatConversation::sole())->request_started_at;
+
+    // Writing every 10 hours, past a whole day: still the same conversation, never cut in the middle.
+    foreach (['ჯერ კიდევ გაქვთ?', 'ნომერი 555123456', 'თბილისი, ვაკე'] as $text) {
+        $this->travel(10)->hours();
+        buyerSends($connection, $text);
+    }
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->request_from)->toBe(0)
+        ->and($chat->request_started_at->equalTo($startedAt))->toBeTrue()
+        ->and($chat->extracted['source'])->toBe('assistant')
+        ->and(claudeRequest($requests, 3)['messages'])->toHaveCount(8);
+
+    // After 12 quiet hours the assistant starts from nothing.
+    $this->travel(12)->hours();
+    $this->travel(1)->minutes();
+    buyerSends($connection, 'ჩანთა გაქვთ?');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $request = claudeRequest($requests, 4);
+    expect($chat->request_from)->toBe(8)
+        ->and($chat->extracted)->not->toHaveKey('source')
+        ->and($chat->extracted['items'])->toBe([])
+        ->and($request['messages'])->toHaveCount(2)
+        ->and($request['messages'][0])->toBe(['role' => 'user', 'content' => 'ჩანთა გაქვთ?'])
+        ->and($request['messages'][1]['content'])->not->toContain('Order so far')
+        ->and($chat->ai_replies)->toBe(1)
+        // Not introduced again.
+        ->and(repliesSent()[4])->not->toContain('ოპერატორი');
+});
+
+it('gives an order handed to the team back to the assistant when the buyer writes after the session ended', function () {
+    [$shop, $connection] = shopForClaude();
+    inShop($shop, fn () => ChatConversation::factory()->create([
+        'shop_id' => $shop->id,
+        'channel_connection_id' => $connection->id,
+        'external_thread_id' => 'igsid-1',
+        'status' => ChatStatus::Open,
+        'handler' => ChatConversation::HANDLER_PERSON,
+        'handoff_reason' => HandoffReason::OrderReady,
+        'handoff_at' => now()->subHours(25),
+        'request_started_at' => now()->subHours(25),
+        'last_message_at' => now()->subHours(25),
+        'last_buyer_message_at' => now()->subHours(25),
+        'messages' => [['author' => 'Nino', 'fromShop' => false, 'text' => 'შავი კაბა მინდა', 'time' => null, 'mid' => 'm_old', 'at' => now()->subHours(25)->toIso8601String()]],
+    ]));
+    claudeAnswers([['reply' => 'გამარჯობა, რით დაგეხმაროთ?', 'handoff' => 'none', 'order' => null, 'photos' => []]]);
+
+    buyerSends($connection, 'ჩანთა გაქვთ?');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->handoff_reason)->toBeNull()
+        ->and($chat->isAnsweredByAi())->toBeTrue()
+        ->and($chat->request_from)->toBe(1)
+        ->and(repliesSent())->toHaveCount(1);
+});
+
+it('keeps a chat a person took over with the person when the buyer writes after the session ended', function () {
+    [$shop, $connection] = shopForClaude();
+    inShop($shop, fn () => ChatConversation::factory()->create([
+        'shop_id' => $shop->id,
+        'channel_connection_id' => $connection->id,
+        'external_thread_id' => 'igsid-1',
+        'status' => ChatStatus::Open,
+        'handler' => ChatConversation::HANDLER_PERSON,
+        'handoff_reason' => HandoffReason::Return,
+        'handoff_at' => now()->subHours(25),
+        'request_started_at' => now()->subHours(25),
+        'last_message_at' => now()->subHours(25),
+        'messages' => [['author' => 'Nino', 'fromShop' => false, 'text' => 'დავაბრუნებ', 'time' => null, 'mid' => 'm_old', 'at' => now()->subHours(25)->toIso8601String()]],
+    ]));
+    claudeAnswers([['reply' => 'კი', 'handoff' => 'none', 'order' => null, 'photos' => []]]);
+
+    buyerSends($connection, 'ჩანთა გაქვთ?');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->handoff_reason)->toBe(HandoffReason::Return)
+        ->and($chat->isAnsweredByAi())->toBeFalse()
+        ->and($chat->request_from)->toBe(1)
+        ->and(repliesSent())->toBe([]);
+});
+
+it('does not take the assistant’s own replies from an earlier session for something the shop wrote first', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => 'კი', 'handoff' => 'none', 'order' => null, 'photos' => []], ['reply' => 'ჩანთა გვაქვს', 'handoff' => 'none', 'order' => null, 'photos' => []]]);
+
+    buyerSends($connection, 'კაბა გაქვთ?');
+    $this->travel(13)->hours();
+    buyerSends($connection, 'ჩანთა გაქვთ?');
+
+    $content = claudeRequest($requests, 1)['messages'][0]['content'];
+    expect($content)->toBe('ჩანთა გაქვთ?');
+});
+
+it('drops only the greeting word from the first answer, never part of the sentence after it', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([['reply' => 'გამარჯობა რით შემიძლია დაგეხმაროთ?', 'handoff' => 'none', 'order' => null, 'photos' => []]]);
+
+    buyerSends($connection, 'გამარჯობა');
+
+    expect(repliesSent()[0])->toEndWith("\n\nრით შემიძლია დაგეხმაროთ?");
+});
+
+it('never starts a line with an emoji and swaps 🙂 for 😊', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([['reply' => 'გამარჯობა 🙂 რით შემიძლია დაგეხმაროთ?', 'handoff' => 'none', 'order' => null, 'photos' => []]]);
+
+    buyerSends($connection, 'გამარჯობა');
+
+    expect(repliesSent()[0])->toEndWith("\n\nრით შემიძლია დაგეხმაროთ?")
+        ->and(AnswerChatAutomatically::tidyEmoji('კი, გვაქვს 🙂'))->toBe('კი, გვაქვს 😊');
+});
+
+it('corrects adjective endings and English calques in Georgian replies', function (string $draft, string $fixed) {
+    expect(GeorgianEditor::polish($draft))->toBe($fixed);
+})->with([
+    ['გვაქვს კეტები თეთრი ფერში.', 'გვაქვს კეტები თეთრ ფერში.'],
+    ['შავი, თეთრი და ნაცრისფერი ფერებში გვაქვს.', 'შავ, თეთრ და ნაცრისფერ ფერებში გვაქვს.'],
+    ['ორი ზომაში გვაქვს.', 'ორ ზომაში გვაქვს.'],
+    ['თეთრი გვაქვს, შავი საღამოს კაბაც, თეთრი ფერით.', 'თეთრი გვაქვს, შავი საღამოს კაბაც, თეთრი ფერით.'],
+    ['შესანიშნავი! ხელმისაწვდომია M ზომა. გადახდის ხერხს ვაირჩევთ.', 'კარგი! გვაქვს M ზომა. გადახდის ფორმას ავირჩევთ.'],
+]);
+
+it('proofreads a Georgian reply, and keeps the draft when the correction changes a fact', function () {
+    config(['businessos.assistant.proofread_georgian' => true]);
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        ['reply' => 'ბამბის მაისური 25 ₾-ად. ხელმისაწვდომია M ზომა.', 'handoff' => 'none', 'order' => null, 'photos' => []],
+        ['text' => 'ბამბის მაისური 25 ₾ ღირს. M ზომა გვაქვს.'],
+        ['reply' => 'ფასი 30 ₾-ია.', 'handoff' => 'none', 'order' => null, 'photos' => []],
+        ['text' => 'ფასი 35 ₾-ია.'],
+    ]);
+
+    buyerSends($connection, 'მაისური რა ღირს?');
+    buyerSends($connection, 'ჰუდი?');
+
+    expect(repliesSent()[0])->toEndWith('ბამბის მაისური 25 ₾ ღირს. M ზომა გვაქვს.')
+        ->and(repliesSent()[1])->toBe('ფასი 30 ₾-ია.')
+        ->and(claudeRequest($requests, 1)['system'])->toContain('native Georgian editor');
+});
+
+it('turns a price "for 25 ₾" into the plain price', function () {
+    expect(GeorgianEditor::polish('კი, გვაქვს ბამბის მაისური 25 ₾-ად.'))->toBe('კი, გვაქვს ბამბის მაისური 25 ₾.');
+});
+
+it('never asks how the buyer wants to get it when the shop only delivers by courier, and records courier itself', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => 'მომწერეთ მისამართი, გთხოვთ.', 'handoff' => 'none', 'order' => ['items' => [], 'phone' => null, 'city' => null, 'address' => null, 'delivery' => null, 'payment' => null], 'photos' => []]]);
+
+    buyerSends($connection, 'კაბა მინდა');
+
+    $system = claudeRequest($requests, 0)['system'][0]['text'];
+    expect($system)->toContain('the shop only delivers by courier: never ask how they want to get it')
+        ->not->toContain('collecting it themselves')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->extracted['delivery'])->toBe('courier');
 });

@@ -27,6 +27,10 @@ return [
     ],
 
     'assistant' => [
+        /* Hours of silence after which a buyer's next message starts a fresh AI conversation: the assistant forgets the old
+           messages and order (it must not bring up an earlier order). A conversation that keeps going is never cut. */
+        'session_idle_hours' => (int) env('ASSISTANT_SESSION_IDLE_HOURS', 12),
+
         /* Seconds after the buyer's message the AI assistant waits before answering, so a burst of messages gets one reply. */
         'reply_delay' => (int) env('ASSISTANT_REPLY_DELAY', 3),
 
@@ -53,6 +57,12 @@ return [
         /* A chat session only counts as one of the shop's AI chats from this AI reply on: a buyer who just says "hi" or
            "thanks" (one or two AI replies) does not use up the owner's chats. */
         'count_from_reply' => (int) env('ASSISTANT_COUNT_FROM_REPLY', 3),
+
+        /* A second call to the same quick model that only corrects the Georgian of each reply (grammar, word forms, calques).
+           It catches the last few slips, but its instructions are too short to be cached, so it roughly doubles what a
+           Georgian reply costs. Off: the Georgian rules and example chats in the (cached) instructions plus the fixed
+           corrections in GeorgianEditor::polish, which cost nothing extra. */
+        'proofread_georgian' => (bool) env('ASSISTANT_PROOFREAD_GEORGIAN', false),
 
         /* An AI chat with more replies than this in one session goes to "Might need help", where the owner can check it,
            let the assistant carry on, take over, or block the buyer from AI replies. */
@@ -212,6 +222,8 @@ return [
     'advisor' => [
         'model' => env('ADVISOR_MODEL', 'claude-opus-5-5'),
         'effort' => env('ADVISOR_EFFORT', 'medium'),
+        // Puts the advice into the app's other language (see AdviceTranslator): the small model, a fraction of a cent each.
+        'translation_model' => env('ADVISOR_TRANSLATION_MODEL', 'claude-haiku-5-5'),
     ],
 
     /*

@@ -1,6 +1,7 @@
 import { Link, router, usePage } from "@inertiajs/react";
 import {
     ArrowUpRight,
+    CalendarDays,
     Check,
     CircleCheck,
     CircleX,
@@ -12,9 +13,9 @@ import {
     Smartphone,
     Target,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/Components/ui/Button";
-import { PanelHeader } from "@/Components/ui/Glass";
+import { GlassPanel } from "@/Components/ui/Glass";
 import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
 import { cn } from "@/lib/cn";
@@ -75,6 +76,70 @@ export interface AdvisorSettings {
     budget: number | null;
     note: string | null;
     goals: string[];
+}
+
+/* Sections ------------------------------------------------------------------------------------------------------ */
+
+/**
+ * One area of a marketing view: a large heading above its panels, so each area reads as its own part of the page.
+ * The count shows how many things the area holds; trailing holds an action for the whole area.
+ */
+export function PageSection({
+    icon,
+    title,
+    count,
+    description,
+    trailing,
+    children,
+    className,
+}: {
+    icon: ReactNode;
+    title: string;
+    count?: number;
+    description?: string;
+    trailing?: ReactNode;
+    children: ReactNode;
+    className?: string;
+}) {
+    const headingId = useId();
+
+    return (
+        <section
+            aria-labelledby={headingId}
+            className={cn("flex min-w-0 flex-col gap-3 sm:gap-4", className)}
+        >
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+                <div className="flex min-w-0 items-start gap-3">
+                    <span
+                        className="glass-well mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg text-fg-2 [&_svg]:size-4.5"
+                        aria-hidden="true"
+                    >
+                        {icon}
+                    </span>
+                    <div className="min-w-0">
+                        <h3
+                            id={headingId}
+                            className="flex flex-wrap items-baseline gap-x-2.5 text-title text-pretty text-fg"
+                        >
+                            {title}
+                            {count !== undefined && (
+                                <span className="font-sans text-callout font-semibold text-fg-3 tabular-nums">
+                                    {count}
+                                </span>
+                            )}
+                        </h3>
+                        {description && (
+                            <p className="mt-0.5 max-w-[60ch] text-callout text-pretty text-fg-3">
+                                {description}
+                            </p>
+                        )}
+                    </div>
+                </div>
+                {trailing}
+            </div>
+            {children}
+        </section>
+    );
 }
 
 /* Your goal ----------------------------------------------------------------------------------------------------- */
@@ -282,64 +347,76 @@ export function WorkedCards({
     }
 
     return (
-        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 [&>*]:min-w-0">
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-2 lg:gap-5 [&>*]:min-w-0">
             {worked.length > 0 && (
-                <section className="rounded-xl glass-well px-4 py-4 sm:px-5">
-                    <h3 className="text-footnote font-semibold text-fg-3">
-                        {t("What worked")}
-                    </h3>
-                    <ul className="mt-3 flex flex-col gap-4">
-                        {worked.map((entry, index) => (
-                            <li key={index} className="flex gap-2.5">
-                                <CircleCheck
-                                    className="mt-[0.2em] size-4 shrink-0 text-success"
-                                    aria-hidden="true"
-                                />
-                                <div className="min-w-0">
-                                    <p className="text-callout font-semibold text-pretty text-fg">
-                                        {entry.title}
-                                    </p>
-                                    <p className="mt-0.5 text-callout leading-relaxed text-pretty text-fg-2">
-                                        {entry.evidence}
-                                    </p>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
+                <PageSection
+                    icon={<CircleCheck />}
+                    title={t("What worked")}
+                    count={worked.length}
+                >
+                    <GlassPanel as="div">
+                        <ul className="flex flex-col divide-y divide-separator">
+                            {worked.map((entry, index) => (
+                                <li
+                                    key={index}
+                                    className="flex gap-3 py-4 first:pt-0 last:pb-0"
+                                >
+                                    <CircleCheck
+                                        className="mt-[0.15em] size-5 shrink-0 text-success"
+                                        aria-hidden="true"
+                                    />
+                                    <div className="min-w-0">
+                                        <h4 className="text-headline text-pretty text-fg">
+                                            {entry.title}
+                                        </h4>
+                                        <p className="mt-1 max-w-[68ch] text-callout leading-relaxed text-pretty text-fg-2">
+                                            {entry.evidence}
+                                        </p>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </GlassPanel>
+                </PageSection>
             )}
             {notWorking.length > 0 && (
-                <section className="rounded-xl glass-well px-4 py-4 sm:px-5">
-                    <h3 className="text-footnote font-semibold text-fg-3">
-                        {t("What's not working")}
-                    </h3>
-                    <ul className="mt-3 flex flex-col gap-4">
-                        {notWorking.map((entry, index) => (
-                            <li key={index} className="flex gap-2.5">
-                                <CircleX
-                                    className="mt-[0.2em] size-4 shrink-0 text-danger"
-                                    aria-hidden="true"
-                                />
-                                <div className="min-w-0">
-                                    <p className="text-callout font-semibold text-pretty text-fg">
-                                        {entry.title}
-                                    </p>
-                                    <p className="mt-0.5 text-callout leading-relaxed text-pretty text-fg-2">
-                                        {entry.evidence}
-                                    </p>
-                                    {entry.fix && (
-                                        <p className="mt-1.5 text-callout leading-relaxed text-pretty text-fg">
-                                            <span className="font-semibold">
-                                                {t("Fix:")}
-                                            </span>{" "}
-                                            {entry.fix}
+                <PageSection
+                    icon={<CircleX />}
+                    title={t("What's not working")}
+                    count={notWorking.length}
+                >
+                    <GlassPanel as="div">
+                        <ul className="flex flex-col divide-y divide-separator">
+                            {notWorking.map((entry, index) => (
+                                <li
+                                    key={index}
+                                    className="flex gap-3 py-4 first:pt-0 last:pb-0"
+                                >
+                                    <CircleX
+                                        className="mt-[0.15em] size-5 shrink-0 text-danger"
+                                        aria-hidden="true"
+                                    />
+                                    <div className="min-w-0">
+                                        <h4 className="text-headline text-pretty text-fg">
+                                            {entry.title}
+                                        </h4>
+                                        <p className="mt-1 max-w-[68ch] text-callout leading-relaxed text-pretty text-fg-2">
+                                            {entry.evidence}
                                         </p>
-                                    )}
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
+                                        {entry.fix && (
+                                            <p className="mt-3 rounded-lg glass-well px-3.5 py-2.5 text-callout leading-relaxed text-pretty text-fg">
+                                                <span className="font-semibold">
+                                                    {t("Fix:")}
+                                                </span>{" "}
+                                                {entry.fix}
+                                            </p>
+                                        )}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </GlassPanel>
+                </PageSection>
             )}
         </div>
     );
@@ -430,14 +507,14 @@ function CampaignCard({ plan }: { plan: CampaignPlan }) {
         formatMoney(amount * 100, locale, { whole: true });
 
     return (
-        <article className="flex min-w-0 flex-col gap-4 rounded-xl border border-separator px-4 py-4 sm:px-5">
+        <article className="glass flex min-w-0 flex-col gap-5 rounded-xl p-5 sm:p-6">
             <header>
-                <p className="text-footnote font-semibold text-fg-3">
+                <p className="text-footnote font-semibold text-accent">
                     {t(CAMPAIGN_GOALS[plan.goal] ?? plan.goal)}
                 </p>
-                <h3 className="mt-0.5 text-headline text-pretty text-fg">
+                <h4 className="mt-1 text-title text-pretty text-fg">
                     {plan.name}
-                </h3>
+                </h4>
             </header>
 
             <div className="stat-strip grid-cols-3">
@@ -450,7 +527,7 @@ function CampaignCard({ plan }: { plan: CampaignPlan }) {
                         <p className="text-caption text-pretty text-fg-3">
                             {label}
                         </p>
-                        <p className="mt-0.5 text-headline text-fg tabular-nums">
+                        <p className="mt-0.5 text-title text-fg tabular-nums">
                             {value}
                         </p>
                     </div>
@@ -482,17 +559,17 @@ export function CampaignPlans({ campaigns }: { campaigns: CampaignPlan[] }) {
     }
 
     return (
-        <section className="flex flex-col gap-3">
-            <PanelHeader
-                icon={<Megaphone />}
-                title={t("Ad campaigns to launch")}
-            />
-            <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2 [&>*]:min-w-0">
+        <PageSection
+            icon={<Megaphone />}
+            title={t("Ad campaigns to launch")}
+            count={campaigns.length}
+        >
+            <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-2 *:min-w-0">
                 {campaigns.map((plan, index) => (
                     <CampaignCard key={index} plan={plan} />
                 ))}
             </div>
-        </section>
+        </PageSection>
     );
 }
 
@@ -516,42 +593,46 @@ export function ContentPlan({ ideas }: { ideas: ContentIdea[] }) {
     }
 
     return (
-        <section className="flex flex-col gap-1">
-            <PanelHeader
-                icon={<Clapperboard />}
-                title={t("Posts for this week")}
-            />
-            <ul className="mt-2">
-                {ideas.map((idea, index) => {
-                    const format = FORMATS[idea.format] ?? FORMATS.photo;
+        <PageSection
+            icon={<CalendarDays />}
+            title={t("Posts for this week")}
+            count={ideas.length}
+        >
+            <GlassPanel as="div">
+                <ul>
+                    {ideas.map((idea, index) => {
+                        const format = FORMATS[idea.format] ?? FORMATS.photo;
 
-                    return (
-                        <li
-                            key={index}
-                            className="grid grid-cols-1 gap-x-4 gap-y-1.5 border-t border-separator py-3.5 first:border-t-0 sm:grid-cols-[7rem_minmax(0,1fr)]"
-                        >
-                            <p className="text-callout font-semibold text-fg tabular-nums">
-                                {idea.day}
-                                <span className="block text-footnote font-normal text-fg-3">
-                                    {idea.time}
-                                </span>
-                            </p>
-                            <div className="flex min-w-0 flex-col items-start gap-2">
-                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-footnote font-medium text-fg-2 [&_svg]:size-4">
-                                    {format.icon}
-                                    {t(format.label)}
-                                </span>
-                                <p className="text-callout leading-relaxed text-pretty text-fg">
-                                    {idea.idea}
+                        return (
+                            <li
+                                key={index}
+                                className="grid grid-cols-1 gap-x-5 gap-y-2 border-t border-separator py-4 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[8rem_minmax(0,1fr)]"
+                            >
+                                <p className="text-headline text-fg tabular-nums">
+                                    {idea.day}
+                                    <span className="block text-footnote font-normal text-fg-3">
+                                        {idea.time}
+                                    </span>
                                 </p>
-                                {idea.product && (
-                                    <ProductLinks products={[idea.product]} />
-                                )}
-                            </div>
-                        </li>
-                    );
-                })}
-            </ul>
-        </section>
+                                <div className="flex min-w-0 flex-col items-start gap-2">
+                                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-footnote font-medium text-fg-2 [&_svg]:size-4">
+                                        {format.icon}
+                                        {t(format.label)}
+                                    </span>
+                                    <p className="text-callout leading-relaxed text-pretty text-fg">
+                                        {idea.idea}
+                                    </p>
+                                    {idea.product && (
+                                        <ProductLinks
+                                            products={[idea.product]}
+                                        />
+                                    )}
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            </GlassPanel>
+        </PageSection>
     );
 }

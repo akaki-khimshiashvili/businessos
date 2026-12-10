@@ -3,8 +3,10 @@
 namespace App\Services\Channels;
 
 use App\Events\ChatUpdated;
+use App\Http\Controllers\ChatPhotoController;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
+use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -121,6 +123,65 @@ class ChannelReplySender
                 $conversation->personWrote($conversation->shop?->aiRepliesEnabled() === true);
             }
 
+            $conversation->save();
+        });
+
+        ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+    }
+
+    /**
+     * Sends a product's photo into the buyer's thread (the assistant only) and adds it to the chat as a message with no
+     * words. Meta echoes a picture back with no text, so that echo is recognised as ours too.
+     *
+     * @throws MetaApiException When Meta refuses (expired login, closed 24-hour window, missing permission)
+     */
+    public function sendPhoto(ChatConversation $conversation, Product $product): void
+    {
+        $connection = $conversation->channelConnection;
+
+        if ($connection === null || ! $conversation->canReplyInApp(byPerson: false)) {
+            throw new MetaApiException(__('This chat cannot be answered from here right now.'));
+        }
+
+        Cache::put(self::sentKey($conversation->id, '[photo:'.$product->id.']'), true, now()->addMinutes(5));
+        Cache::put(self::sentKey($conversation->id, ''), true, now()->addMinutes(5));
+
+        try {
+            $mid = $connection->is_demo
+                ? 'demo-'.Str::uuid()->toString()
+                : $this->meta->sendImage($connection, (string) $conversation->external_thread_id, ChatPhotoController::url($product));
+        } catch (MetaApiException $exception) {
+            if ($exception->isExpiredLogin()) {
+                $connection->markLoginExpired($exception->getMessage());
+            }
+
+            throw $exception;
+        }
+
+        DB::transaction(function () use ($conversation, $connection, $product, $mid): void {
+            $conversation = ChatConversation::query()->lockForUpdate()->findOrFail($conversation->id);
+            $messages = $conversation->messages;
+            $details = ['byAssistant' => true, 'productIds' => [$product->id]];
+            $echoed = collect($messages)->search(fn (array $message): bool => MetaMessageId::same($message['mid'] ?? null, $mid));
+
+            if ($echoed !== false) {
+                $messages[$echoed] = [...$messages[$echoed], ...$details];
+            } else {
+                $messages[] = [
+                    'author' => $connection->name,
+                    'fromShop' => true,
+                    'text' => '',
+                    'time' => null,
+                    'mid' => $mid,
+                    'at' => now()->toIso8601String(),
+                    'attachment' => 'image',
+                    ...$details,
+                ];
+                $conversation->transcript = ltrim($conversation->transcript."\n".$connection->name.': [image]');
+            }
+
+            $conversation->messages = $messages;
+            $conversation->last_message_at = now();
             $conversation->save();
         });
 

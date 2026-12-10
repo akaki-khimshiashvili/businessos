@@ -104,11 +104,32 @@ class ShopAdvisor
                 'report' => $answer['report'] ?? null,
                 'source' => $source,
                 'locale' => $locale,
+                // The rules write every language for free; the AI's advice is translated afterwards (AdviceTranslator).
+                'translations' => $source === 'rules' ? $this->rulesInOtherLanguages($facts, $locale) : null,
                 'generated_at' => $now,
                 'ai_month' => $month,
                 'ai_used' => $used + ($source === 'ai' ? 1 : 0),
             ],
         );
+    }
+
+    /**
+     * The rules' advice in the app's other languages.
+     *
+     * @param  array<string, mixed>  $facts
+     * @return array<string, array{summary: null, items: list<array<string, mixed>>, report: null}>
+     */
+    private function rulesInOtherLanguages(array $facts, string $locale): array
+    {
+        $translations = [];
+
+        foreach (array_keys(AdviceTranslator::LANGUAGES) as $other) {
+            if ($other !== $locale) {
+                $translations[$other] = ['summary' => null, 'items' => $this->rules($facts, $other), 'report' => null];
+            }
+        }
+
+        return $translations;
     }
 
     /**

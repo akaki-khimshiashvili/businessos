@@ -13,8 +13,9 @@ final readonly class AssistantDecision
     /**
      * @param  string|null  $tag  What the reply is for (e.g. "which_item"), remembered on the message so it is not asked twice
      * @param  array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}|null  $order  The order as the assistant understood it; replaces what the chat analyzer guessed
+     * @param  list<int>  $photos  Ids of the products whose photo is sent to the buyer after the reply
      */
-    public function __construct(public ?string $reply, public ?HandoffReason $handoff = null, public ?string $tag = null, public ?array $order = null) {}
+    public function __construct(public ?string $reply, public ?HandoffReason $handoff = null, public ?string $tag = null, public ?array $order = null, public array $photos = []) {}
 
     public static function answer(string $reply): self
     {

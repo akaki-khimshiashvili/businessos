@@ -475,7 +475,7 @@ it('tells the owner at 80% of the month’s AI chats and when they are used up',
 
     expect($sent)->toHaveCount(2)
         ->and($sent[0]['title'])->toBe('4 of 5 AI chats used this month')
-        ->and($sent[0]['body'])->toBe('When they run out, new chats come to you until 1 December. Business gives 1 200 AI chats a month for 249 ₾.')
+        ->and($sent[0]['body'])->toBe('When they run out, new chats come to you until '.now()->addMonthNoOverflow()->startOfMonth()->translatedFormat('j F').'. Business gives 1 200 AI chats a month for 249 ₾.')
         ->and($sent[1]['title'])->toBe('AI chats for this month are used up')
         ->and($sent[1]['body'])->toEndWith('Business gives 1 200 AI chats a month for 249 ₾.')
         ->and($sent[1]['url'])->toBe(route('settings.plan'));
@@ -492,7 +492,7 @@ it('shows the owner how many AI chats are used this month', function () {
     $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn (Assert $page) => $page
         ->where('aiUsage.used', 2)
         ->where('aiUsage.allowance', 500)
-        ->where('aiUsage.resetsOn', '1 December'));
+        ->where('aiUsage.resetsOn', now()->addMonthNoOverflow()->startOfMonth()->translatedFormat('j F')));
 });
 
 it('uses the extra chats only after the month’s chats run out, and keeps them across months', function () {
@@ -1025,4 +1025,38 @@ it('pauses AI reply suggestions once the month’s AI chats are used up', functi
     // Extra chats bring the suggestions back.
     $shop->update(['settings' => [...$shop->fresh()->settings, 'ai_chat_credits' => 10]]);
     $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")->assertOk();
+});
+
+it('keeps answering after a chat is deleted, when Meta delivers the old thread again', function () {
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $assistantText = collect($chat->messages)->last()['text'];
+    $assistantSentAt = now()->subSecond()->getTimestampMs();
+
+    $this->actingAs($owner)->delete("/inbox/{$chat->id}")->assertRedirect();
+    $this->travel(2)->seconds();
+
+    // The assistant's own earlier reply comes back first, then the buyer writes again.
+    ProcessMetaWebhook::dispatchSync([
+        'object' => 'instagram',
+        'entry' => [['id' => $connection->external_id, 'messaging' => [[
+            'sender' => ['id' => $connection->external_id], 'recipient' => ['id' => 'igsid-1'], 'timestamp' => $assistantSentAt,
+            'message' => ['mid' => 'm_old_echo', 'text' => $assistantText, 'is_echo' => true],
+        ]]]],
+    ]);
+    expect(inShop($shop, fn () => ChatConversation::count()))->toBe(0);
+
+    buyerWrites($connection, 'M ზომა გაქვთ?');
+
+    $back = inShop($shop, fn () => ChatConversation::sole());
+    // Only the new buyer message was added; the assistant (not a person) answered it.
+    expect(array_column(array_filter($back->messages, fn (array $message): bool => ! $message['fromShop']), 'text'))->toBe(['M ზომა გაქვთ?'])
+        ->and(collect($back->messages)->where('fromShop', true)->every(fn (array $message): bool => ($message['byAssistant'] ?? false) === true))->toBeTrue()
+        ->and($back->status)->toBe(ChatStatus::Open)
+        ->and($back->handoff_reason)->toBeNull()
+        ->and($back->isAnsweredByAi())->toBeTrue()
+        ->and(sentToBuyer())->toHaveCount(2);
 });

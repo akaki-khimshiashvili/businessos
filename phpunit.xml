@@ -36,6 +36,7 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="ANTHROPIC_API_KEY" value=""/>
+        <env name="ASSISTANT_PROOFREAD_GEORGIAN" value="false" force="true"/>
         <env name="SHOPIFY_CLIENT_ID" value=""/>
         <env name="SHOPIFY_CLIENT_SECRET" value=""/>
         <env name="FLITT_MERCHANT_ID" value=""/>

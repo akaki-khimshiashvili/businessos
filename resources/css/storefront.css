@@ -78,6 +78,8 @@ html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
     overflow-x: clip;
+    /* No blinking text cursor on ordinary text (the browser's caret browsing, F7): only where you can type. */
+    caret-color: transparent;
     /* The scrollbar's room is kept even when a panel stops the page scrolling, so nothing shifts sideways. */
     scrollbar-gutter: stable;
     /* Scrollbars in the site's own colors (light or dark, with its accent): a thin thumb on the page itself. */
@@ -95,6 +97,13 @@ html {
 }
 
 /* A panel is open: the page under it holds still. */
+input,
+textarea,
+select,
+[contenteditable]:not([contenteditable='false']) {
+    caret-color: auto;
+}
+
 html[data-locked] {
     overflow: hidden;
 }

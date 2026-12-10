@@ -235,8 +235,15 @@ class ChatPresenter
                 ];
             }
 
+            // A photo the assistant sent has no words: it shows which product it was.
+            $sentPhoto = ($message['fromShop'] ?? false) && ($message['byAssistant'] ?? false) && ($message['text'] ?? '') === '' && isset($message['productIds']);
+
+            if ($sentPhoto) {
+                $message['text'] = implode(', ', array_filter(array_map(fn (int $id): ?string => $productNames[$id] ?? null, $message['productIds'])));
+            }
+
             // What the photo or post was recognised as.
-            $message['recognised'] = isset($message['productIds'])
+            $message['recognised'] = ! $sentPhoto && isset($message['productIds'])
                 ? ['by' => $message['matchedBy'] ?? 'post', 'names' => array_values(array_filter(array_map(fn (int $id): ?string => $productNames[$id] ?? null, $message['productIds'])))]
                 : null;
 

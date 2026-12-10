@@ -1,14 +1,18 @@
 import { Link, router } from "@inertiajs/react";
 import {
+    ArrowRight,
     ArrowUpRight,
     Ban,
+    ChartColumn,
     ChevronDown,
     Clapperboard,
     CircleAlert,
     CircleCheck,
     Coins,
     Flame,
+    Languages,
     Lightbulb,
+    ListChecks,
     Megaphone,
     MessageCircle,
     MousePointerClick,
@@ -22,11 +26,12 @@ import {
     Unplug,
     Users,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/Components/ui/Button";
+import { EmptyState } from "@/Components/ui/EmptyState";
+import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import {
     GlassPanel,
-    GlossIcon,
     PanelHeader,
     ToneDot,
     type GlossTone,
@@ -38,6 +43,7 @@ import {
     AdvisorGoal,
     CampaignPlans,
     ContentPlan,
+    PageSection,
     WorkedCards,
     type AdviceItem,
     type AdviceKind,
@@ -114,8 +120,10 @@ export interface AdsPageProps {
     advice: {
         /** The main diagnosis: where the shop loses the most sales right now (AI only). */
         summary: string | null;
-        /** The language the advice was written in. */
+        /** The language the advice is shown in: the page's, or the one it was written in while it is translated. */
         locale: string;
+        /** It is being put into the page's language in the background; the page looks again until it is. */
+        translating: boolean;
         items: AdviceItem[];
         worked?: { title: string; evidence: string }[];
         notWorking?: { title: string; evidence: string; fix: string }[];
@@ -140,29 +148,149 @@ const KINDS: Record<AdviceKind, { label: string; icon: ReactNode }> = {
     channel: { label: "Channels", icon: <Share2 /> },
 };
 
+type AdsView = "overview" | "advice" | "plans" | "ads";
+
+/** The view in the address (`#advice`), so a refresh or a shared link opens the same view. */
+function viewFromHash(views: AdsView[], fallback: AdsView): AdsView {
+    if (typeof window === "undefined") {
+        return fallback;
+    }
+    const hash = window.location.hash.replace(/^#/, "");
+
+    return views.find((view) => view === hash) ?? fallback;
+}
+
 /**
  * The shop's Meta ads: what they cost and what they brought (messages, then orders from those chats), the ads worth a
- * look, and the AI's advice on what to do next. Without an ad account: connect one, or try it with demo ads.
+ * look, and the AI's advice on what to do next, in views. Without an ad account: connect one, or try it with demo ads.
  */
 export function AdsTab({ data }: { data: AdsPageProps }) {
+    const t = useT();
+    const locale = useLocale();
     const { report } = data;
+    const advice = useAdviceWriting(data.advice, report !== null);
+    const switcher = useRef<HTMLDivElement>(null);
+
+    const views: AdsView[] = [
+        ...(report ? (["overview"] as const) : []),
+        ...(data.adviceHidden ? [] : (["advice", "plans"] as const)),
+        ...(report ? (["ads"] as const) : []),
+    ];
+    const fallback: AdsView = views[0] ?? "overview";
+    const [chosen, setChosen] = useState<AdsView>(() =>
+        viewFromHash(views, fallback),
+    );
+    const view = views.includes(chosen) ? chosen : fallback;
+
+    const show = (next: AdsView) => {
+        setChosen(next);
+        window.history.replaceState(
+            window.history.state,
+            "",
+            `${window.location.pathname}${window.location.search}${next === "overview" ? "" : `#${next}`}`,
+        );
+        const top = switcher.current?.getBoundingClientRect().top ?? 0;
+        if (top < 0) {
+            switcher.current?.scrollIntoView({ block: "start" });
+        }
+    };
+
+    const labels: Record<AdsView, string> = {
+        overview: t("Overview"),
+        advice: t("Advice"),
+        plans: t("Plans"),
+        ads: t("Your ads"),
+    };
 
     return (
-        <div className="flex flex-col gap-4 sm:gap-5">
-            {data.choose && <ChooseAccount accounts={data.choose} />}
-            {report ? (
-                <AdReportView report={report} />
-            ) : (
-                !data.choose && <ConnectAds configured={data.configured} />
+        <div className="flex flex-col">
+            <div className="flex flex-col gap-4 sm:gap-5">
+                {data.choose && <ChooseAccount accounts={data.choose} />}
+                {!report && !data.choose && (
+                    <ConnectAds configured={data.configured} />
+                )}
+            </div>
+
+            {views.length > 1 && (
+                <div ref={switcher} className="mt-5 scroll-mt-4">
+                    <SegmentedControl
+                        className="mb-5 w-full sm:w-auto"
+                        label={t("View")}
+                        value={view}
+                        onChange={show}
+                        options={views.map((value) => ({
+                            value,
+                            label: labels[value],
+                        }))}
+                    />
+                </div>
             )}
-            {!data.adviceHidden && (
-                <AdvicePanel
-                    advice={data.advice}
-                    settings={data.advisorSettings ?? null}
-                    expected={report !== null}
+
+            {data.advice && view !== "ads" && (
+                <AdviceLanguageNote
+                    translating={advice.translating}
+                    otherLanguage={data.advice.locale !== locale}
                 />
             )}
-            {report && <AdLists report={report} />}
+
+            <div
+                key={view}
+                className={cn("enter-fade", views.length <= 1 && "mt-5")}
+            >
+                {view === "overview" && report && (
+                    <>
+                        <ViewHeading
+                            title={t("Overview")}
+                            description={t(
+                                "How your ads did in this period, at a glance.",
+                            )}
+                        />
+                        <div className="flex flex-col gap-10 sm:gap-12">
+                            <PageSection
+                                icon={<ChartColumn />}
+                                title={t("Results")}
+                            >
+                                <AdReportView report={report} />
+                            </PageSection>
+                            <AdHighlights report={report} />
+                            {!data.adviceHidden && (
+                                <OverviewAdvice
+                                    advice={data.advice}
+                                    writing={advice.writing}
+                                    onOpenAdvice={() => show("advice")}
+                                />
+                            )}
+                        </div>
+                    </>
+                )}
+                {view === "advice" && (
+                    <AdviceView
+                        advice={data.advice}
+                        settings={data.advisorSettings ?? null}
+                        state={advice}
+                    />
+                )}
+                {view === "plans" && (
+                    <PlansView
+                        advice={data.advice}
+                        writing={advice.writing}
+                        onOpenAdvice={() => show("advice")}
+                    />
+                )}
+                {view === "ads" && report && (
+                    <>
+                        <ViewHeading
+                            title={t("Your ads")}
+                            description={t(
+                                "Every ad and campaign, with what it cost and what it brought.",
+                            )}
+                        />
+                        <div className="flex flex-col gap-10 sm:gap-12">
+                            <AdLists report={report} />
+                        </div>
+                    </>
+                )}
+            </div>
         </div>
     );
 }
@@ -525,7 +653,10 @@ function AdReportView({ report }: { report: AdReport }) {
                     label={t("Back per 1 spent")}
                     value={
                         summary.returnOnSpend !== null
-                            ? formatMoney(Math.round(summary.returnOnSpend * 100), locale)
+                            ? formatMoney(
+                                  Math.round(summary.returnOnSpend * 100),
+                                  locale,
+                              )
                             : "—"
                     }
                     valueTone={
@@ -537,8 +668,12 @@ function AdReportView({ report }: { report: AdReport }) {
                     footer={
                         <Hint>
                             {summary.returnOnSpend !== null
-                                ? localizeCurrency(t("Sales for every 1 ₾ of ads"))
-                                : t("Shown when ads are paid in your shop's currency")}
+                                ? localizeCurrency(
+                                      t("Sales for every 1 ₾ of ads"),
+                                  )
+                                : t(
+                                      "Shown when ads are paid in your shop's currency",
+                                  )}
                         </Hint>
                     }
                 />
@@ -547,7 +682,7 @@ function AdReportView({ report }: { report: AdReport }) {
     );
 }
 
-function AdLists({ report }: { report: AdReport }) {
+function AdHighlights({ report }: { report: AdReport }) {
     const t = useT();
     const locale = useLocale();
     const money = useMoney(report.account.currency);
@@ -612,198 +747,220 @@ function AdLists({ report }: { report: AdReport }) {
         },
     ];
 
+    if (!highlights.some((item) => item.ad)) {
+        return null;
+    }
+
+    return (
+        <PageSection icon={<Trophy />} title={t("Standout ads")}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
+                {highlights.map(
+                    (item) =>
+                        item.ad && (
+                            <GlassPanel key={item.key} className="gap-3">
+                                <PanelHeader
+                                    tone={item.tone}
+                                    icon={item.icon}
+                                    title={item.title}
+                                />
+                                <div className="flex items-center gap-3">
+                                    <ProductThumb
+                                        url={item.ad.imageUrl}
+                                        name={item.ad.name}
+                                        className="size-12 rounded-lg"
+                                    />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="line-clamp-2 text-callout font-semibold text-fg">
+                                            {item.ad.name}
+                                        </span>
+                                        <span className="block text-footnote text-fg-3">
+                                            {item.detail(item.ad)}
+                                        </span>
+                                    </span>
+                                </div>
+                            </GlassPanel>
+                        ),
+                )}
+            </div>
+        </PageSection>
+    );
+}
+
+function AdLists({ report }: { report: AdReport }) {
+    const t = useT();
+    const locale = useLocale();
+    const money = useMoney(report.account.currency);
+
     return (
         <>
-            {highlights.some((item) => item.ad) && (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
-                    {highlights.map(
-                        (item) =>
-                            item.ad && (
-                                <GlassPanel key={item.key} className="gap-3">
-                                    <PanelHeader
-                                        tone={item.tone}
-                                        icon={item.icon}
-                                        title={item.title}
-                                    />
-                                    <div className="flex items-center gap-3">
-                                        <ProductThumb
-                                            url={item.ad.imageUrl}
-                                            name={item.ad.name}
-                                            className="size-12 rounded-lg"
-                                        />
-                                        <span className="min-w-0 flex-1">
-                                            <span className="line-clamp-2 text-callout font-semibold text-fg">
-                                                {item.ad.name}
-                                            </span>
-                                            <span className="block text-footnote text-fg-3">
-                                                {item.detail(item.ad)}
-                                            </span>
-                                        </span>
-                                    </div>
-                                </GlassPanel>
-                            ),
-                    )}
-                </div>
-            )}
-
-            <GlassPanel>
-                <PanelHeader
-                    tone="blue"
-                    icon={<Megaphone />}
-                    title={t("Ads, best first")}
-                />
-                {report.ads.length === 0 ? (
-                    <p className="mt-5 text-footnote text-fg-3">
-                        {t("No ads ran in this period.")}
-                    </p>
-                ) : (
-                    <ol className="mt-3">
-                        {report.ads.map((ad, index) => (
-                            <li
-                                key={ad.id}
-                                className="flex items-center gap-3 border-t border-separator py-3 first:border-t-0"
-                            >
-                                <span className="glass-well flex size-7 shrink-0 items-center justify-center rounded-lg text-footnote font-semibold text-fg-2 tabular-nums">
-                                    {index + 1}
-                                </span>
-                                <ProductThumb
-                                    url={ad.imageUrl}
-                                    name={ad.name}
-                                    className="size-11 rounded-lg"
-                                />
-                                <span className="min-w-0 flex-1">
-                                    <span className="flex items-center gap-2">
-                                        <span className="line-clamp-1 text-callout text-fg">
-                                            {ad.name}
-                                        </span>
-                                        {ad.status === "ACTIVE" && (
-                                            <ToneDot
-                                                tone="green"
-                                                className="size-2 shrink-0"
-                                            />
-                                        )}
-                                    </span>
-                                    <span className="block truncate text-footnote text-fg-3">
-                                        {[ad.campaign, ad.product?.name]
-                                            .filter(Boolean)
-                                            .join(" · ")}
-                                    </span>
-                                    <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-footnote text-fg-2 tabular-nums md:hidden">
-                                        <span>{money(ad.spend, true)}</span>
-                                        <span>
-                                            {t(":count messages", {
-                                                count: ad.messages,
-                                            })}
-                                        </span>
-                                        <span>
-                                            {t(":count orders", {
-                                                count: ad.orders,
-                                            })}
-                                        </span>
-                                    </span>
-                                </span>
-                                <Stat
-                                    value={money(ad.spend, true)}
-                                    hint={t("spent")}
-                                />
-                                <Stat
-                                    value={String(ad.messages)}
-                                    hint={
-                                        ad.costPerMessage !== null
-                                            ? t(":amount each", {
-                                                  amount: money(
-                                                      ad.costPerMessage,
-                                                  ),
-                                              })
-                                            : t("messages")
-                                    }
-                                />
-                                <Stat
-                                    value={String(ad.clicks.toLocaleString())}
-                                    hint={
-                                        ad.clickRate !== null
-                                            ? t(":rate% tapped", {
-                                                  rate: ad.clickRate,
-                                              })
-                                            : t("taps")
-                                    }
-                                />
-                                <Stat
-                                    value={String(ad.orders)}
-                                    hint={
-                                        ad.orders > 0
-                                            ? formatMoney(ad.revenue, locale, {
-                                                  whole: true,
-                                              })
-                                            : t("orders")
-                                    }
-                                    strong={ad.orders > 0}
-                                />
-                            </li>
-                        ))}
-                    </ol>
-                )}
-            </GlassPanel>
-
-            <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 [&>*]:min-w-0">
-                <GlassPanel>
-                    <PanelHeader
-                        tone="steel"
-                        icon={<MousePointerClick />}
-                        title={t("Spending and messages by day")}
-                    />
-                    <DailyBars days={report.daily} money={money} />
-                </GlassPanel>
-
-                <GlassPanel>
-                    <PanelHeader
-                        tone="amber"
-                        icon={<Megaphone />}
-                        title={t("Campaigns")}
-                    />
-                    {report.campaigns.length === 0 ? (
-                        <p className="mt-5 text-footnote text-fg-3">
+            <PageSection
+                icon={<Megaphone />}
+                title={t("Ads, best first")}
+                count={report.ads.length}
+            >
+                <GlassPanel as="div">
+                    {report.ads.length === 0 ? (
+                        <p className="text-footnote text-fg-3">
                             {t("No ads ran in this period.")}
                         </p>
                     ) : (
-                        <ul className="mt-3">
-                            {report.campaigns.map((campaign) => (
+                        <ol className="-my-3">
+                            {report.ads.map((ad, index) => (
                                 <li
-                                    key={campaign.name}
-                                    className="flex items-center gap-3 border-t border-separator py-2.5 first:border-t-0"
+                                    key={ad.id}
+                                    className="flex items-center gap-3 border-t border-separator py-3 first:border-t-0"
                                 >
-                                    <ToneDot
-                                        tone={
-                                            campaign.running ? "green" : "slate"
-                                        }
-                                        className="size-2 shrink-0"
+                                    <span className="glass-well flex size-7 shrink-0 items-center justify-center rounded-lg text-footnote font-semibold text-fg-2 tabular-nums">
+                                        {index + 1}
+                                    </span>
+                                    <ProductThumb
+                                        url={ad.imageUrl}
+                                        name={ad.name}
+                                        className="size-11 rounded-lg"
                                     />
                                     <span className="min-w-0 flex-1">
-                                        <span className="line-clamp-1 text-callout text-fg">
-                                            {campaign.name}
+                                        <span className="flex items-center gap-2">
+                                            <span className="line-clamp-1 text-callout text-fg">
+                                                {ad.name}
+                                            </span>
+                                            {ad.status === "ACTIVE" && (
+                                                <ToneDot
+                                                    tone="green"
+                                                    className="size-2 shrink-0"
+                                                />
+                                            )}
                                         </span>
-                                        <span className="block text-footnote text-fg-3">
-                                            {[
-                                                t(":count ads", {
-                                                    count: campaign.ads,
-                                                }),
-                                                t(":count messages", {
-                                                    count: campaign.messages,
-                                                }),
-                                                t(":count orders", {
-                                                    count: campaign.orders,
-                                                }),
-                                            ].join(" · ")}
+                                        <span className="block truncate text-footnote text-fg-3">
+                                            {[ad.campaign, ad.product?.name]
+                                                .filter(Boolean)
+                                                .join(" · ")}
+                                        </span>
+                                        <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-footnote text-fg-2 tabular-nums md:hidden">
+                                            <span>{money(ad.spend, true)}</span>
+                                            <span>
+                                                {t(":count messages", {
+                                                    count: ad.messages,
+                                                })}
+                                            </span>
+                                            <span>
+                                                {t(":count orders", {
+                                                    count: ad.orders,
+                                                })}
+                                            </span>
                                         </span>
                                     </span>
-                                    <span className="text-callout font-semibold text-fg tabular-nums">
-                                        {money(campaign.spend, true)}
-                                    </span>
+                                    <Stat
+                                        value={money(ad.spend, true)}
+                                        hint={t("spent")}
+                                    />
+                                    <Stat
+                                        value={String(ad.messages)}
+                                        hint={
+                                            ad.costPerMessage !== null
+                                                ? t(":amount each", {
+                                                      amount: money(
+                                                          ad.costPerMessage,
+                                                      ),
+                                                  })
+                                                : t("messages")
+                                        }
+                                    />
+                                    <Stat
+                                        value={String(
+                                            ad.clicks.toLocaleString(),
+                                        )}
+                                        hint={
+                                            ad.clickRate !== null
+                                                ? t(":rate% tapped", {
+                                                      rate: ad.clickRate,
+                                                  })
+                                                : t("taps")
+                                        }
+                                    />
+                                    <Stat
+                                        value={String(ad.orders)}
+                                        hint={
+                                            ad.orders > 0
+                                                ? formatMoney(
+                                                      ad.revenue,
+                                                      locale,
+                                                      {
+                                                          whole: true,
+                                                      },
+                                                  )
+                                                : t("orders")
+                                        }
+                                        strong={ad.orders > 0}
+                                    />
                                 </li>
                             ))}
-                        </ul>
+                        </ol>
                     )}
                 </GlassPanel>
+            </PageSection>
+
+            <div className="grid grid-cols-1 items-start gap-10 sm:gap-12 lg:grid-cols-2 lg:gap-5 *:min-w-0">
+                <PageSection
+                    icon={<MousePointerClick />}
+                    title={t("Spending and messages by day")}
+                >
+                    <GlassPanel as="div">
+                        <DailyBars days={report.daily} money={money} />
+                    </GlassPanel>
+                </PageSection>
+
+                <PageSection
+                    icon={<Megaphone />}
+                    title={t("Campaigns")}
+                    count={report.campaigns.length}
+                >
+                    <GlassPanel as="div">
+                        {report.campaigns.length === 0 ? (
+                            <p className="text-footnote text-fg-3">
+                                {t("No ads ran in this period.")}
+                            </p>
+                        ) : (
+                            <ul className="-my-2.5">
+                                {report.campaigns.map((campaign) => (
+                                    <li
+                                        key={campaign.name}
+                                        className="flex items-center gap-3 border-t border-separator py-2.5 first:border-t-0"
+                                    >
+                                        <ToneDot
+                                            tone={
+                                                campaign.running
+                                                    ? "green"
+                                                    : "slate"
+                                            }
+                                            className="size-2 shrink-0"
+                                        />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="line-clamp-1 text-callout text-fg">
+                                                {campaign.name}
+                                            </span>
+                                            <span className="block text-footnote text-fg-3">
+                                                {[
+                                                    t(":count ads", {
+                                                        count: campaign.ads,
+                                                    }),
+                                                    t(":count messages", {
+                                                        count: campaign.messages,
+                                                    }),
+                                                    t(":count orders", {
+                                                        count: campaign.orders,
+                                                    }),
+                                                ].join(" · ")}
+                                            </span>
+                                        </span>
+                                        <span className="text-callout font-semibold text-fg tabular-nums">
+                                            {money(campaign.spend, true)}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </GlassPanel>
+                </PageSection>
             </div>
 
             <p className="px-1 text-footnote text-pretty text-fg-3">
@@ -887,17 +1044,8 @@ function DailyBars({
 
 /* Advice -------------------------------------------------------------------------------------------------------- */
 
-function AdvicePanel({
-    advice,
-    settings,
-    expected,
-}: {
-    advice: AdsPageProps["advice"];
-    settings: AdvisorSettings | null;
-    expected: boolean;
-}) {
-    const t = useT();
-    const locale = useLocale();
+/** Writing new advice happens in the background: lives in AdsTab so it survives switching views. */
+function useAdviceWriting(advice: AdsPageProps["advice"], expected: boolean) {
     const [waitingSince, setWaitingSince] = useState<string | null>(null);
     const [gaveUp, setGaveUp] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -928,6 +1076,28 @@ function AdvicePanel({
         };
     }, [writing]);
 
+    // Advice written in the other language is translated in the background: look again until it is (at most 2.5 minutes).
+    const translating = !writing && (advice?.translating ?? false);
+
+    useEffect(() => {
+        if (!translating) {
+            return;
+        }
+        const poll = window.setInterval(
+            () => router.reload({ only: ["ads"] }),
+            4000,
+        );
+        const giveUp = window.setTimeout(
+            () => window.clearInterval(poll),
+            150000,
+        );
+
+        return () => {
+            window.clearInterval(poll);
+            window.clearTimeout(giveUp);
+        };
+    }, [translating]);
+
     const refresh = () => {
         setBusy(true);
         router.post(
@@ -940,6 +1110,171 @@ function AdvicePanel({
             },
         );
     };
+
+    return { writing, translating, busy, refresh };
+}
+
+type AdviceState = ReturnType<typeof useAdviceWriting>;
+
+/** Shown while the advice is put into the page's language, or when it could not be. */
+function AdviceLanguageNote({
+    translating,
+    otherLanguage,
+}: {
+    translating: boolean;
+    otherLanguage: boolean;
+}) {
+    const t = useT();
+
+    if (!translating && !otherLanguage) {
+        return null;
+    }
+
+    return (
+        <p
+            role="status"
+            className="mb-5 flex gap-2 rounded-xl glass-well px-4 py-3 text-footnote text-pretty text-fg-2"
+        >
+            {translating ? (
+                <Languages className="mt-px size-4 shrink-0 animate-pulse text-fg-3" />
+            ) : (
+                <CircleAlert className="mt-px size-4 shrink-0 text-fg-3" />
+            )}
+            {translating
+                ? t("Translating the advice into your language…")
+                : t(
+                      "This advice was written in another language. Ask for new advice to get it in yours.",
+                  )}
+        </p>
+    );
+}
+
+/** The title of a view, what it shows, and (right) what can be done on it. */
+function ViewHeading({
+    title,
+    description,
+    actions,
+}: {
+    title: string;
+    description: string;
+    actions?: ReactNode;
+}) {
+    return (
+        <header className="mb-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-10">
+            <div className="min-w-0">
+                <h2 className="text-large-title text-pretty text-fg">
+                    {title}
+                </h2>
+                <p className="mt-2 max-w-[60ch] text-body text-pretty text-fg-3">
+                    {description}
+                </p>
+            </div>
+            {actions}
+        </header>
+    );
+}
+
+/** The advisor's summary, set larger than anything else in the view: it is the one thing to read first. */
+function MainFinding({
+    summary,
+    action,
+}: {
+    summary: string;
+    action?: ReactNode;
+}) {
+    const t = useT();
+
+    return (
+        <PageSection
+            icon={<Lightbulb />}
+            title={t("The main finding")}
+            trailing={action}
+        >
+            <GlassPanel as="div">
+                <p className="max-w-[62ch] text-[clamp(1.0625rem,1rem+0.35vw,1.25rem)] leading-[1.65] text-pretty text-fg">
+                    {summary}
+                </p>
+            </GlassPanel>
+        </PageSection>
+    );
+}
+
+/** Overview: the advice in one card, so the owner sees the main point without leaving the numbers. */
+function OverviewAdvice({
+    advice,
+    writing,
+    onOpenAdvice,
+}: {
+    advice: AdsPageProps["advice"];
+    writing: boolean;
+    onOpenAdvice: () => void;
+}) {
+    const t = useT();
+
+    if (writing) {
+        return (
+            <PageSection icon={<Lightbulb />} title={t("Marketing advisor")}>
+                <GlassPanel as="div">
+                    <AdviceSkeleton />
+                </GlassPanel>
+            </PageSection>
+        );
+    }
+
+    if (advice?.summary) {
+        return (
+            <MainFinding
+                summary={advice.summary}
+                action={
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={<ArrowRight />}
+                        onClick={onOpenAdvice}
+                    >
+                        {t("See the advice")}
+                    </Button>
+                }
+            />
+        );
+    }
+
+    if (advice) {
+        return null;
+    }
+
+    return (
+        <PageSection icon={<Lightbulb />} title={t("Marketing advisor")}>
+            <GlassPanel as="div" className="gap-4">
+                <p className="max-w-[68ch] text-body text-pretty text-fg-2">
+                    {t("Ask the AI advisor what to do next.")}
+                </p>
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<ArrowRight />}
+                    className="self-start"
+                    onClick={onOpenAdvice}
+                >
+                    {t("Get advice")}
+                </Button>
+            </GlassPanel>
+        </PageSection>
+    );
+}
+
+function AdviceView({
+    advice,
+    settings,
+    state,
+}: {
+    advice: AdsPageProps["advice"];
+    settings: AdvisorSettings | null;
+    state: AdviceState;
+}) {
+    const t = useT();
+    const locale = useLocale();
+    const { writing, busy, refresh } = state;
 
     const generated = advice
         ? new Date(advice.generatedAt).toLocaleString(
@@ -965,129 +1300,167 @@ function AdvicePanel({
             notWorking.length > 0);
 
     return (
-        <GlassPanel className="gap-5 sm:gap-6">
-            <header className="flex flex-wrap items-start gap-x-3 gap-y-3">
-                <GlossIcon tone="amber" size="sm" className="mt-0.5">
-                    <Lightbulb />
-                </GlossIcon>
-                <div className="min-w-[12rem] flex-1">
-                    <h2 className="text-headline text-pretty text-fg">
-                        {t("Marketing advisor")}
-                    </h2>
-                    {advice && (
-                        <p className="mt-0.5 text-footnote text-pretty text-fg-3">
-                            {advice.source === "ai"
-                                ? t(
-                                      "Written by AI from the last 30 days · :time",
-                                      {
-                                          time: generated ?? "",
-                                      },
-                                  )
-                                : t("From the last 30 days · :time", {
-                                      time: generated ?? "",
-                                  })}
-                        </p>
-                    )}
-                </div>
-                <div className="flex flex-col items-end gap-1">
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        icon={<Sparkles />}
-                        loading={busy || writing}
-                        disabled={
-                            busy ||
-                            writing ||
-                            (advice !== null && !advice.canRefresh)
-                        }
-                        onClick={refresh}
-                    >
-                        {advice ? t("New advice") : t("Get advice")}
-                    </Button>
-                    {advice && (
-                        <span className="text-caption text-fg-3 tabular-nums">
-                            {advice.left > 0
-                                ? t(
-                                      ":left of :limit AI advice left this month",
-                                      {
-                                          left: advice.left,
-                                          limit: advice.limit,
-                                      },
-                                  )
-                                : t(
-                                      "All :limit AI advice used this month, more on the 1st",
-                                      { limit: advice.limit },
-                                  )}
-                        </span>
-                    )}
-                </div>
-            </header>
-
-            {settings && <AdvisorGoal settings={settings} />}
-
-            {writing ? (
-                <AdviceSkeleton />
-            ) : !hasItems ? (
-                <p className="max-w-[68ch] text-callout text-pretty text-fg-3">
-                    {advice
-                        ? t(
-                              "Nothing stands out right now. Ask again after a few more sales.",
-                          )
+        <>
+            <ViewHeading
+                title={t("Marketing advisor")}
+                description={
+                    advice
+                        ? advice.source === "ai"
+                            ? t("Written by AI from the last 30 days · :time", {
+                                  time: generated ?? "",
+                              })
+                            : t("From the last 30 days · :time", {
+                                  time: generated ?? "",
+                              })
                         : t(
                               "The AI reads your sales, chats, posts, offers and ads, and tells you what worked, what didn't, and what to do next.",
-                          )}
-                </p>
-            ) : (
-                <>
-                    {advice.locale !== locale && (
-                        <p className="flex gap-2 rounded-xl glass-well px-4 py-3 text-footnote text-pretty text-fg-2">
-                            <CircleAlert className="mt-px size-4 shrink-0 text-fg-3" />
-                            {t(
-                                "This advice was written in another language. Ask for new advice to get it in yours.",
-                            )}
+                          )
+                }
+                actions={
+                    <div className="flex flex-col items-start gap-1 sm:items-end">
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<Sparkles />}
+                            loading={busy || writing}
+                            disabled={
+                                busy ||
+                                writing ||
+                                (advice !== null && !advice.canRefresh)
+                            }
+                            onClick={refresh}
+                        >
+                            {advice ? t("New advice") : t("Get advice")}
+                        </Button>
+                        {advice && (
+                            <span className="text-caption text-fg-3 tabular-nums sm:text-right">
+                                {advice.left > 0
+                                    ? t(
+                                          ":left of :limit AI advice left this month",
+                                          {
+                                              left: advice.left,
+                                              limit: advice.limit,
+                                          },
+                                      )
+                                    : t(
+                                          "All :limit AI advice used this month, more on the 1st",
+                                          { limit: advice.limit },
+                                      )}
+                            </span>
+                        )}
+                    </div>
+                }
+            />
+
+            <div className="flex flex-col gap-10 sm:gap-12">
+                {settings && <AdvisorGoal settings={settings} />}
+
+                {writing ? (
+                    <GlassPanel>
+                        <AdviceSkeleton />
+                    </GlassPanel>
+                ) : !hasItems ? (
+                    <GlassPanel>
+                        <p className="max-w-[68ch] text-callout text-pretty text-fg-3">
+                            {advice
+                                ? t(
+                                      "Nothing stands out right now. Ask again after a few more sales.",
+                                  )
+                                : t("Ask the AI advisor what to do next.")}
                         </p>
-                    )}
+                    </GlassPanel>
+                ) : (
+                    <>
+                        {advice.summary && (
+                            <MainFinding summary={advice.summary} />
+                        )}
 
-                    {advice.summary && (
-                        <div className="rounded-xl glass-well px-4 py-4 sm:px-5">
-                            <p className="text-footnote font-semibold text-fg-3">
-                                {t("The main finding")}
-                            </p>
-                            <p className="mt-1.5 max-w-[68ch] text-body leading-relaxed text-pretty text-fg">
-                                {advice.summary}
-                            </p>
-                        </div>
-                    )}
+                        <WorkedCards worked={worked} notWorking={notWorking} />
 
-                    <WorkedCards worked={worked} notWorking={notWorking} />
-
-                    {advice.items.length > 0 && (
-                        <section className="flex flex-col gap-3">
-                            <h3 className="text-headline text-pretty text-fg">
-                                {t("What to do next")}
-                            </h3>
-                            <ol
-                                key={advice.generatedAt}
-                                className="flex flex-col divide-y divide-separator"
+                        {advice.items.length > 0 && (
+                            <PageSection
+                                icon={<ListChecks />}
+                                title={t("What to do next")}
+                                count={advice.items.length}
                             >
-                                {advice.items.map((item, index) => (
-                                    <AdviceStep
-                                        key={index}
-                                        item={item}
-                                        number={index + 1}
-                                        first={index === 0}
-                                    />
-                                ))}
-                            </ol>
-                        </section>
-                    )}
+                                <GlassPanel as="div">
+                                    <ol
+                                        key={advice.generatedAt}
+                                        className="flex flex-col divide-y divide-separator"
+                                    >
+                                        {advice.items.map((item, index) => (
+                                            <AdviceStep
+                                                key={index}
+                                                item={item}
+                                                number={index + 1}
+                                                first={index === 0}
+                                            />
+                                        ))}
+                                    </ol>
+                                </GlassPanel>
+                            </PageSection>
+                        )}
+                    </>
+                )}
+            </div>
+        </>
+    );
+}
 
-                    <CampaignPlans campaigns={campaigns} />
+function PlansView({
+    advice,
+    writing,
+    onOpenAdvice,
+}: {
+    advice: AdsPageProps["advice"];
+    writing: boolean;
+    onOpenAdvice: () => void;
+}) {
+    const t = useT();
+    const campaigns = advice?.campaigns ?? [];
+    const contentPlan = advice?.contentPlan ?? [];
 
-                    <ContentPlan ideas={contentPlan} />
-                </>
-            )}
-        </GlassPanel>
+    return (
+        <>
+            <ViewHeading
+                title={t("Plans")}
+                description={t(
+                    "Ready-made ad campaigns and a week of posts from the advisor.",
+                )}
+            />
+
+            <div className="flex flex-col gap-10 sm:gap-12">
+                {writing ? (
+                    <GlassPanel>
+                        <AdviceSkeleton />
+                    </GlassPanel>
+                ) : campaigns.length === 0 && contentPlan.length === 0 ? (
+                    <GlassPanel>
+                        <EmptyState
+                            icon={<Lightbulb />}
+                            title={t("Plans")}
+                            description={t(
+                                "Ask the advisor for advice first: it writes the plans.",
+                            )}
+                            action={
+                                <Button
+                                    variant="secondary"
+                                    icon={<ArrowRight />}
+                                    onClick={onOpenAdvice}
+                                >
+                                    {t("Go to advice")}
+                                </Button>
+                            }
+                        />
+                    </GlassPanel>
+                ) : (
+                    <>
+                        <CampaignPlans campaigns={campaigns} />
+                        <ContentPlan ideas={contentPlan} />
+                    </>
+                )}
+            </div>
+        </>
     );
 }
 
@@ -1110,10 +1483,10 @@ function AdviceStep({
     const stepsId = `advice-steps-${number}`;
 
     return (
-        <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 py-5 first:pt-1 last:pb-1 sm:gap-x-5">
+        <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 py-6 first:pt-0 last:pb-0 sm:gap-x-5">
             <span
                 className={cn(
-                    "mt-0.5 flex size-8 items-center justify-center rounded-full text-footnote font-semibold tabular-nums",
+                    "flex size-9 items-center justify-center rounded-full text-callout font-semibold tabular-nums",
                     first ? "text-white" : "glass-well text-fg-2",
                 )}
                 style={first ? { background: GLOSS_FIRST } : undefined}
@@ -1140,11 +1513,11 @@ function AdviceStep({
                     )}
                 </p>
 
-                <h3 className="mt-1 text-headline text-pretty text-fg">
+                <h4 className="mt-1 text-[clamp(1.0625rem,1rem+0.3vw,1.25rem)] leading-snug font-semibold tracking-[-0.01em] text-pretty text-fg">
                     {item.title}
-                </h3>
+                </h4>
 
-                <p className="mt-1.5 max-w-[68ch] text-callout leading-relaxed text-pretty text-fg-2">
+                <p className="mt-2 max-w-[68ch] text-callout leading-relaxed text-pretty text-fg-2">
                     {item.detail}
                 </p>
 

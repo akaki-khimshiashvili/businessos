@@ -22,6 +22,7 @@ use App\Http\Controllers\CatalogTranslationController;
 use App\Http\Controllers\ChannelConnectionController;
 use App\Http\Controllers\ChatImportController;
 use App\Http\Controllers\ChatInboxController;
+use App\Http\Controllers\ChatPhotoController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
@@ -129,6 +130,11 @@ Route::prefix('admin')->name('admin.')->middleware(UseConsoleLocale::class)->gro
  * no sign-in (Meta's servers fetch it).
  */
 Route::get('/post-media/{post}/{index}', [PostMediaController::class, 'show'])->whereNumber(['post', 'index'])->middleware('signed:relative')->name('posts.media');
+
+/*
+ * A product's photo the AI assistant sends to a buyer: signed, valid for an hour, no sign-in (Meta's servers fetch it).
+ */
+Route::get('/chat-photos/{product}', [ChatPhotoController::class, 'show'])->whereNumber('product')->middleware('signed:relative')->name('chat.photo');
 
 /*
 |--------------------------------------------------------------------------

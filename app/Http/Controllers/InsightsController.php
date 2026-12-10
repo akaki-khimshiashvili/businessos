@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Enums\MarketingGoal;
+use App\Jobs\TranslateShopAdvice;
 use App\Models\AdAccount;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ShopAdvice;
+use App\Services\Ads\AdviceTranslator;
 use App\Services\Ads\MetaAdsClient;
 use App\Services\Ads\ShopAdvisor;
 use App\Services\Reports\AdInsights;
@@ -47,7 +49,7 @@ class InsightsController extends Controller
     /**
      * The shop's Meta ads, ranked by what they brought, and the AI's advice on what to do next. Owners only (money).
      */
-    public function ads(Request $request, CurrentShop $currentShop, AdInsights $insights, ShopAdvisor $advisor, MetaAdsClient $meta): Response
+    public function ads(Request $request, CurrentShop $currentShop, AdInsights $insights, ShopAdvisor $advisor, AdviceTranslator $translator, MetaAdsClient $meta): Response
     {
         $shop = $currentShop->get();
         Gate::authorize('manageAds', $shop);
@@ -70,19 +72,35 @@ class InsightsController extends Controller
                 'adviceHidden' => ! $adviceVisible,
                 'choose' => is_array($pending) && $pending['shop'] === $shop?->id ? $pending['accounts'] : null,
                 'advisorSettings' => $adviceVisible ? [...$shop->marketingSettings(), 'goals' => MarketingGoal::values()] : null,
-                'advice' => $advice !== null ? $this->adviceProps($advice, $advisor, $now) : null,
+                'advice' => $advice !== null ? $this->adviceProps($advice, $advisor, $translator, $now) : null,
             ],
         ]);
     }
 
     /**
-     * The advice for the page: actions with product links, what worked and did not, campaigns and the week of posts.
+     * The advice for the page, in the page's language: actions with product links, what worked and did not, campaigns
+     * and the week of posts. Advice not yet in this language is shown as written while it is translated in the background.
      *
      * @return array<string, mixed>
      */
-    private function adviceProps(ShopAdvice $advice, ShopAdvisor $advisor, CarbonImmutable $now): array
+    private function adviceProps(ShopAdvice $advice, ShopAdvisor $advisor, AdviceTranslator $translator, CarbonImmutable $now): array
     {
-        $report = $advice->report ?? [];
+        $locale = app()->getLocale();
+        $content = $advice->inLocale($locale);
+        $translating = false;
+
+        if ($content === null) {
+            $translating = $translator->mayTry($advice, $locale);
+
+            if ($translating) {
+                TranslateShopAdvice::dispatch($advice->shop_id, $locale);
+            }
+
+            $content = $advice->inLocale($advice->locale);
+            $locale = $advice->locale;
+        }
+
+        $report = $content['report'] ?? [];
         $campaigns = collect($report['campaigns'] ?? []);
         $plan = collect($report['contentPlan'] ?? []);
         $ids = $campaigns->pluck('productIds')->flatten()->merge($plan->pluck('productId'))->filter()->unique()->values();
@@ -90,9 +108,10 @@ class InsightsController extends Controller
         $link = fn (mixed $id): ?array => $products->has($id) ? ['id' => $products[$id]->id, 'name' => $products[$id]->name, 'url' => route('products.edit', $id)] : null;
 
         return [
-            'summary' => $advice->summary,
-            'locale' => $advice->locale,
-            'items' => collect($advice->items)->map(fn (array $item): array => [
+            'summary' => $content['summary'],
+            'locale' => $locale,
+            'translating' => $translating,
+            'items' => collect($content['items'])->map(fn (array $item): array => [
                 ...$item,
                 'steps' => $item['steps'] ?? [],
                 'impact' => $item['impact'] ?? null,
