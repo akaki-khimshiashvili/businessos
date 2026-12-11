@@ -25,6 +25,7 @@ import {
     RevenueChart,
     type RevenuePoint,
 } from "@/Components/charts/RevenueChart";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { LinkButton, buttonClasses } from "@/Components/ui/Button";
 import {
@@ -143,7 +144,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
         report.range === "year" ? t("Revenue by month") : t("Revenue by day");
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <Ambient />
             <PageHeader
                 title={t("Money")}
@@ -285,7 +286,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                                 </div>
                             )}
                             <p className="mt-4 text-footnote text-fg-3">{t("Open orders")}</p>
-                            <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4" aria-label={t("Open orders")}>
+                            <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-2" aria-label={t("Open orders")}>
                                 <PipelineChip status="new" label={t("New")} value={report.pipeline.new} />
                                 <PipelineChip status="confirmed" label={t("Confirmed")} value={report.pipeline.confirmed} />
                                 <PipelineChip status="packed" label={t("Packed")} value={report.pipeline.packed} />
@@ -419,7 +420,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                     "Revenue counts orders on the day they were delivered. Profit = revenue − product cost − delivery lost on returns − expenses.",
                 )}
             </p>
-        </div>
+        </Page>
     );
 }
 
@@ -661,7 +662,8 @@ function PipelineChip({ status, label, value }: { status: "new" | "confirmed" | 
                     <StatusDot status={status} />
                     <span className="text-headline text-fg tabular-nums">{value}</span>
                 </span>
-                <span className="truncate text-caption text-fg-2" title={label}>
+                {/* Wraps instead of cutting: "დადასტურებული" did not fit a quarter of a half-width panel. */}
+                <span className="text-caption text-pretty break-words text-fg-2">
                     {label}
                 </span>
             </Link>

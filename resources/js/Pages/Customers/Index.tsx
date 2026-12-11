@@ -9,6 +9,7 @@ import {
     Users,
 } from "lucide-react";
 import { ChannelLabel, type ChatChannel } from "@/Components/inbox/shared";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { SearchField } from "@/Components/SearchField";
@@ -131,7 +132,7 @@ export default function CustomersIndex({
 
     if (!hasAnyCustomers) {
         return (
-            <>
+            <Page>
                 <PageHeader title={t("Customers")} />
                 <SectionTabs section="customers" />
                 <EmptyState
@@ -149,12 +150,12 @@ export default function CustomersIndex({
                         </LinkButton>
                     }
                 />
-            </>
+            </Page>
         );
     }
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <PageHeader title={t("Customers")} actions={addButton} />
             <SectionTabs section="customers" />
 
@@ -163,7 +164,7 @@ export default function CustomersIndex({
                     value={filters.q}
                     onSearch={(q) => visit({ q })}
                     placeholder={t("Search by phone, name or Instagram")}
-                    className="sm:flex-1"
+                    className="sm:flex-1 lg:max-w-md"
                 />
                 <div
                     role="radiogroup"
@@ -389,7 +390,7 @@ export default function CustomersIndex({
                     </div>
                 </InfiniteScroll>
             )}
-        </div>
+        </Page>
     );
 }
 

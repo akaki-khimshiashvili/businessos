@@ -130,3 +130,25 @@ it('asks for the names to be translated after a Shopify import, when translation
 
     Queue::assertPushed(TranslateCatalog::class, fn (TranslateCatalog $job) => $job->shopId === $shop->id);
 });
+
+it('marks only the products it renamed into Georgian, so the owner sees the name was translated', function () {
+    [, $shop] = ownerWithShop();
+    [$boots, $brand] = inShop($shop, fn () => [
+        Product::factory()->create(['shop_id' => $shop->id, 'name' => 'Ankle boots', 'name_en' => null, 'category' => null]),
+        Product::factory()->create(['shop_id' => $shop->id, 'name' => 'Nike Air Max 90', 'name_en' => null, 'category' => null]),
+    ]);
+
+    claudeNamesInGeorgian([
+        [
+            ['source' => 'Ankle boots', 'georgian' => 'ტერფზევითი ფეხსაცმელი', 'english' => 'Ankle boots'],
+            ['source' => 'Nike Air Max 90', 'georgian' => 'Nike Air Max 90', 'english' => 'Nike Air Max 90'],
+        ],
+    ]);
+
+    (new TranslateCatalog($shop->id))->handle(app(CurrentShop::class), app(CatalogTranslator::class));
+
+    inShop($shop, function () use ($boots, $brand) {
+        expect($boots->fresh())->name->toBe('ტერფზევითი ფეხსაცმელი')->name_translated_at->not->toBeNull();
+        expect($brand->fresh()->name_translated_at)->toBeNull();
+    });
+});

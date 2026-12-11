@@ -1,5 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { Check, ChevronRight } from 'lucide-react';
+import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { LanguageSwitcher } from '@/Components/Preferences';
 import { SETUP_STEPS, type SetupStepKey } from '@/Components/setup/steps';
@@ -22,7 +23,7 @@ export default function StartIndex({ steps, hidden, shopName }: Props) {
     const finished = next === null;
 
     return (
-        <div className="mx-auto w-full max-w-2xl">
+        <Page narrow>
             <PageHeader
                 title={t('First steps')}
                 subtitle={finished ? t('Your shop is ready to sell. You can come back here any time from More.') : t(':shop: a few steps to start selling. Each takes a few minutes.', { shop: shopName })}
@@ -101,6 +102,6 @@ export default function StartIndex({ steps, hidden, shopName }: Props) {
                     </LinkButton>
                 )}
             </div>
-        </div>
+        </Page>
     );
 }

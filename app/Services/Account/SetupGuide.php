@@ -17,8 +17,8 @@ use App\Support\Tenancy\CurrentShop;
  */
 class SetupGuide
 {
-    /** The steps, in the order the guide shows them. */
-    public const STEPS = ['shop', 'products', 'delivery', 'channels', 'website', 'answers'];
+    /** The steps, in the order the guide shows them. "assistant" only on plans where the AI answers buyers. */
+    public const STEPS = ['shop', 'products', 'delivery', 'channels', 'assistant', 'website', 'answers'];
 
     public function __construct(private CurrentShop $currentShop) {}
 
@@ -34,11 +34,15 @@ class SetupGuide
             'products' => Product::query()->exists(),
             'delivery' => array_key_exists('delivery_fee', $shop->settings ?? []) || $shop->deliveryZones() !== [] || $shop->deliverySlots() !== [],
             'channels' => ChannelConnection::query()->where('is_demo', false)->exists(),
+            // The assistant starts switched off: without this step new owners connected Instagram and nothing answered.
+            'assistant' => ($shop->settings['ai_replies'] ?? false) === true,
             'website' => ShopWebsite::query()->whereNotNull('published_at')->exists(),
             'answers' => $shop->faq() !== null || $shop->returnPolicy() !== null,
         ]);
 
-        return array_map(fn (string $key): array => ['key' => $key, 'done' => $done[$key]], self::STEPS);
+        $keys = array_values(array_filter(self::STEPS, fn (string $key): bool => $key !== 'assistant' || $shop->aiAnswersInPlan()));
+
+        return array_map(fn (string $key): array => ['key' => $key, 'done' => $done[$key]], $keys);
     }
 
     /**

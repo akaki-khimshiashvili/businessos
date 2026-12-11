@@ -14,6 +14,7 @@ import {
     Tags,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import type { FontChoice } from "@/Components/website/FontPicker";
@@ -69,7 +70,7 @@ export default function WebsiteIndex(props: Props) {
 
     if (props.shopify) {
         return (
-            <div className="mx-auto w-full max-w-6xl">
+            <Page>
                 <PageHeader
                     back={{
                         href: route("more"),
@@ -98,13 +99,13 @@ export default function WebsiteIndex(props: Props) {
                         </a>
                     }
                 />
-            </div>
+            </Page>
         );
     }
 
     if (props.website === null) {
         return (
-            <div className="mx-auto w-full max-w-6xl">
+            <Page>
                 <PageHeader
                     back={{
                         href: route("more"),
@@ -121,7 +122,7 @@ export default function WebsiteIndex(props: Props) {
                         "The shop's website is not set up yet. The owner can create it here.",
                     )}
                 />
-            </div>
+            </Page>
         );
     }
 
@@ -178,7 +179,7 @@ function Manage({
         .map((channel) => CHANNEL_INFO[channel].label);
 
     return (
-        <div className="mx-auto w-full max-w-6xl pb-16">
+        <Page className="pb-16">
             <PageHeader
                 title={t("Marketing")}
                 subtitle={t(
@@ -362,7 +363,7 @@ function Manage({
                     </div>
                 </section>
             </div>
-        </div>
+        </Page>
     );
 }
 

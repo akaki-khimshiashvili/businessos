@@ -2,6 +2,7 @@ import { Link, router, useForm, usePoll } from "@inertiajs/react";
 import { BookOpen, Bot, ChevronRight, CircleAlert, CircleCheck, Clock, Hand, MessageSquareText, MessagesSquare, Plug, RotateCcw, Send, Settings2, Unplug } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BrandIcon, type Brand } from "@/Components/icons/BrandIcon";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
 import { Badge } from "@/Components/ui/Badge";
@@ -73,7 +74,7 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
     const t = useT();
 
     return (
-        <div className="mx-auto w-full max-w-4xl">
+        <Page narrow>
             <PageHeader
                 back={{ href: route("more"), label: t("More") }}
                 title={t("Connected accounts")}
@@ -92,7 +93,7 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
 
             <div className="flex flex-col gap-6">
                 {/* One small card per platform: its logo, whether it is connected, and one button. */}
-                <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4">
                     <ProviderWidget provider="instagram" title="Instagram" connections={connections.filter((connection) => connection.provider === "instagram")} configured={configured.instagram} />
                     <ProviderWidget provider="facebook" title="Facebook" connections={connections.filter((connection) => connection.provider === "facebook")} configured={configured.facebook} />
                     <ProviderWidget provider="whatsapp" title="WhatsApp" connections={connections.filter((connection) => connection.provider === "whatsapp")} configured={configured.whatsapp} />
@@ -131,7 +132,7 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
                     </Fact>
                 </section>
             </div>
-        </div>
+        </Page>
     );
 }
 
@@ -141,31 +142,60 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
 function AssistantCard({ enabled, hasConnections, intro, introDefault, usage }: { enabled: boolean; hasConnections: boolean; intro: string | null; introDefault: string; usage: AiUsage }) {
     const t = useT();
 
-    const toggle = (next: boolean) => router.put(route("settings.channels.assistant"), { enabled: next }, { preserveScroll: true });
+    const [isOn, setIsOn] = useState(enabled);
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        setIsOn(enabled);
+    }, [enabled]);
+
+    /** Flip at once and save in the background; a failed save puts the switch back. */
+    const toggle = (next: boolean) => {
+        if (saving) {
+            return;
+        }
+
+        const previous = isOn;
+        setIsOn(next);
+        setSaving(true);
+        router.put(
+            route("settings.channels.assistant"),
+            { enabled: next },
+            {
+                preserveScroll: true,
+                onError: () => setIsOn(previous),
+                onHttpException: () => setIsOn(previous),
+                onNetworkError: () => setIsOn(previous),
+                onFinish: () => setSaving(false),
+            },
+        );
+    };
 
     return (
-        <section className="flex flex-col gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6">
+        <section id="assistant" className="flex scroll-mt-24 flex-col gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-start gap-3.5">
                 <span
                     className={cn(
                         "flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-200",
-                        enabled ? "sheen bg-accent text-accent-fg" : "bg-surface-2 text-fg-3",
+                        isOn ? "sheen bg-accent text-accent-fg" : "bg-surface-2 text-fg-3",
                     )}
                     aria-hidden="true"
                 >
                     <Bot className="size-5.5" />
                 </span>
-                <Toggle
-                    className="min-w-0 flex-1"
-                    checked={enabled}
-                    onChange={toggle}
-                    label={<span className="text-headline">{t("AI assistant answers buyers")}</span>}
-                    description={
-                        hasConnections
-                            ? t("It replies to new Instagram and Facebook messages in a few seconds, any time of day.")
-                            : t("Connect Instagram or Facebook first: the assistant answers the messages that arrive there.")
-                    }
-                />
+                <fieldset disabled={saving} aria-busy={saving} className="contents">
+                    <Toggle
+                        className="min-w-0 flex-1"
+                        checked={isOn}
+                        onChange={toggle}
+                        label={<span className="text-headline">{t("AI assistant answers buyers")}</span>}
+                        description={
+                            hasConnections
+                                ? t("It replies to new Instagram and Facebook messages in a few seconds, any time of day.")
+                                : t("Connect Instagram or Facebook first: the assistant answers the messages that arrive there.")
+                        }
+                    />
+                </fieldset>
             </div>
 
             <UsageMeter usage={usage} planLink />

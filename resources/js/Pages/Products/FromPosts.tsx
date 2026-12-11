@@ -3,6 +3,7 @@ import { Check, ChevronDown, CircleAlert, ExternalLink, FileSpreadsheet, ImageIc
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { BrandIcon } from "@/Components/icons/BrandIcon";
 import type { FeedPost } from "@/Components/posts/AccountFeed";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Badge } from "@/Components/ui/Badge";
 import { Button, LinkButton } from "@/Components/ui/Button";
@@ -125,7 +126,7 @@ export default function FromPosts({ accounts, recent = null, scan }: Props) {
     }, [reading, start, stop]);
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <PageHeader
                 back={{ href: route("products.index"), label: t("Products") }}
                 title={t("Products from your posts")}
@@ -143,7 +144,7 @@ export default function FromPosts({ accounts, recent = null, scan }: Props) {
             ) : (
                 <Suggestions key={scan.id} scan={scan} />
             )}
-        </div>
+        </Page>
     );
 }
 

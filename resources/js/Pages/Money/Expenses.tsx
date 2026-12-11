@@ -7,6 +7,7 @@ import {
     type FormEvent,
     type ReactNode,
 } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
@@ -135,7 +136,7 @@ export default function Expenses({
     const isEmpty = schedules.length === 0 && history.data.length === 0;
 
     return (
-        <>
+        <Page>
                     <PageHeader
                 back={{ href: route("money.index"), label: t("Money") }}
                 title={t("Expenses")}
@@ -533,7 +534,7 @@ export default function Expenses({
                 today={today}
                 onClose={() => setSheet(null)}
             />
-        </>
+        </Page>
     );
 }
 

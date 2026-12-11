@@ -28,7 +28,7 @@ it('lists active orders newest first with a count per status', function () {
     [$owner, $shop] = ownerWithShop();
     $older = boardOrder($shop, ['number' => 1, 'status' => OrderStatus::Confirmed, 'created_at' => now()->subDay()]);
     $newer = boardOrder($shop, ['number' => 2, 'status' => OrderStatus::New]);
-    boardOrder($shop, ['number' => 3, 'status' => OrderStatus::Delivered, 'delivered_at' => now()]);
+    boardOrder($shop, ['number' => 3, 'status' => OrderStatus::Delivered, 'payment_status' => PaymentStatus::CodReceived, 'delivered_at' => now()]);
 
     $this->actingAs($owner)->get('/orders')->assertInertia(fn (Assert $page) => $page
         ->component('Orders/Index')
@@ -38,7 +38,29 @@ it('lists active orders newest first with a count per status', function () {
         ->where('list.data.0.summary', 'შავი კაბა (M)')
         ->where('counts.active', 2)
         ->where('counts.all', 3)
-        ->where('counts.delivered', 1));
+        ->where('counts.delivered', 0)
+        ->where('counts.history', 1));
+});
+
+it('keeps delivered orders in the list until their money arrives, then moves them to history', function () {
+    [$owner, $shop] = ownerWithShop();
+    $open = boardOrder($shop, ['status' => OrderStatus::Packed]);
+    $cashWithCourier = boardOrder($shop, ['status' => OrderStatus::Delivered, 'payment_status' => PaymentStatus::CodCollectedByCourier, 'delivered_at' => now()]);
+    $cashReceived = boardOrder($shop, ['status' => OrderStatus::Delivered, 'payment_status' => PaymentStatus::CodReceived, 'delivered_at' => now()]);
+    $transferPaid = boardOrder($shop, ['status' => OrderStatus::Delivered, 'payment_type' => PaymentType::BankTransfer, 'payment_status' => PaymentStatus::Paid, 'delivered_at' => now()]);
+
+    $ids = fn (string $query): array => array_column($this->actingAs($owner)->get('/orders?'.$query)->viewData('page')['props']['list']['data'], 'id');
+
+    expect($ids(''))->toEqualCanonicalizing([$open->id, $cashWithCourier->id])
+        ->and($ids('status=delivered'))->toBe([$cashWithCourier->id])
+        ->and($ids('status=history'))->toEqualCanonicalizing([$cashReceived->id, $transferPaid->id])
+        ->and($ids('status=all'))->toHaveCount(4);
+
+    $this->actingAs($owner)->get('/orders')->assertInertia(fn (Assert $page) => $page
+        ->where('counts.active', 2)
+        ->where('counts.delivered', 1)
+        ->where('counts.history', 2)
+        ->where('counts.all', 4));
 });
 
 it('finds orders by number, phone or buyer name', function () {
@@ -83,6 +105,32 @@ it('filters by status, payment, courier and period', function () {
         ->and(array_column($ids('status=all&courier=manual'), 'id'))->toBe([$waiting->id])
         ->and(array_column($ids('status=sent'), 'id'))->toBe([$old->id])
         ->and(array_column($ids('status=all&period=month'), 'id'))->toEqualCanonicalizing([$waiting->id, $withCourier->id]);
+});
+
+it('sorts the list by a column in either direction', function () {
+    [$owner, $shop] = ownerWithShop();
+    $customer = fn (string $name): Customer => inShop($shop, fn () => Customer::factory()->create(['shop_id' => $shop->id, 'name' => $name]));
+    $cheap = boardOrder($shop, ['number' => 3, 'total' => 1000, 'status' => OrderStatus::Packed, 'created_at' => now()->subDays(2)], $customer('ბექა'));
+    $pricey = boardOrder($shop, ['number' => 1, 'total' => 9000, 'status' => OrderStatus::New, 'created_at' => now()], $customer('ანა'));
+    $middle = boardOrder($shop, ['number' => 2, 'total' => 5000, 'status' => OrderStatus::Sent, 'created_at' => now()->subDay()], $customer('გია'));
+    inShop($shop, fn () => OrderItem::factory()->create(['order_id' => $middle->id, 'shop_id' => $shop->id, 'qty' => 4]));
+
+    $ids = fn (string $query): array => array_column($this->actingAs($owner)->get('/orders?'.$query)->viewData('page')['props']['list']['data'], 'id');
+
+    expect($ids(''))->toBe([$pricey->id, $middle->id, $cheap->id])
+        ->and($ids('sort=date&dir=asc'))->toBe([$cheap->id, $middle->id, $pricey->id])
+        ->and($ids('sort=number&dir=asc'))->toBe([$pricey->id, $middle->id, $cheap->id])
+        ->and($ids('sort=total&dir=desc'))->toBe([$pricey->id, $middle->id, $cheap->id])
+        ->and($ids('sort=total&dir=asc'))->toBe([$cheap->id, $middle->id, $pricey->id])
+        ->and($ids('sort=customer&dir=asc'))->toBe([$pricey->id, $cheap->id, $middle->id])
+        ->and($ids('sort=items&dir=desc'))->toBe([$middle->id, $pricey->id, $cheap->id])
+        // Along the order's path, not alphabetically: new, packed, sent.
+        ->and($ids('sort=status&dir=asc'))->toBe([$pricey->id, $cheap->id, $middle->id]);
+
+    $this->actingAs($owner)->get('/orders?sort=total&dir=asc')->assertInertia(fn (Assert $page) => $page
+        ->where('filters.sort', 'total')
+        ->where('filters.dir', 'asc'));
+    $this->actingAs($owner)->get('/orders?sort=password')->assertSessionHasErrors('sort');
 });
 
 it('shows profit to the owner only', function () {

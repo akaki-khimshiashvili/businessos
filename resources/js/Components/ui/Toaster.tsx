@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { Bell, CircleAlert, CircleCheck } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { spring } from '@/lib/motion';
 
 interface Toast {
@@ -11,6 +11,8 @@ interface Toast {
     /** Notifications: a second line, and where tapping the toast goes. */
     detail?: string;
     href?: string;
+    /** Bumped when the same message arrives again, so its timer starts over. */
+    shownAt: number;
 }
 
 export interface NotificationToast {
@@ -28,6 +30,29 @@ export function showToast(toast: NotificationToast) {
 
 const DURATION_MS = 3500;
 
+/** At most this many toasts on screen; a newer one pushes the oldest out. */
+const MAX_VISIBLE = 2;
+
+/**
+ * Adds toasts to the stack. A toast with the same kind and text as the newest one replaces it
+ * (and restarts its timer) instead of stacking a copy.
+ */
+function pushToasts(current: Toast[], incoming: Toast[]): Toast[] {
+    let next = current;
+
+    for (const toast of incoming) {
+        const newest = next[next.length - 1];
+
+        if (newest && newest.kind === toast.kind && newest.message === toast.message && newest.detail === toast.detail) {
+            next = [...next.slice(0, -1), { ...newest, href: toast.href, shownAt: Math.max(toast.shownAt, newest.shownAt + 1) }];
+        } else {
+            next = [...next, toast];
+        }
+    }
+
+    return next.slice(-MAX_VISIBLE);
+}
+
 /**
  * Shows one-time flash messages from the server. Toasts enter from the top and leave the same way,
  * and the timer pauses while the tab is hidden so nobody misses one.
@@ -43,15 +68,15 @@ export function Toaster() {
             const incoming: Toast[] = [];
 
             if (flash.success) {
-                incoming.push({ id: nextId.current++, kind: 'success', message: flash.success });
+                incoming.push({ id: nextId.current++, kind: 'success', message: flash.success, shownAt: Date.now() });
             }
 
             if (flash.error) {
-                incoming.push({ id: nextId.current++, kind: 'error', message: flash.error });
+                incoming.push({ id: nextId.current++, kind: 'error', message: flash.error, shownAt: Date.now() });
             }
 
             if (incoming.length > 0) {
-                setToasts((current) => [...current, ...incoming].slice(-3));
+                setToasts((current) => pushToasts(current, incoming));
             }
         });
     }, []);
@@ -59,7 +84,7 @@ export function Toaster() {
     useEffect(() => {
         const onToast = (event: Event) => {
             const { message, detail, href } = (event as CustomEvent<NotificationToast>).detail;
-            setToasts((current) => [...current, { id: nextId.current++, kind: 'notification' as const, message, detail, href }].slice(-3));
+            setToasts((current) => pushToasts(current, [{ id: nextId.current++, kind: 'notification', message, detail, href, shownAt: Date.now() }]));
         };
 
         window.addEventListener(TOAST_EVENT, onToast);
@@ -67,20 +92,23 @@ export function Toaster() {
         return () => window.removeEventListener(TOAST_EVENT, onToast);
     }, []);
 
-    const dismiss = (id: number) => setToasts((current) => current.filter((toast) => toast.id !== id));
+    const dismiss = useCallback((id: number) => setToasts((current) => current.filter((toast) => toast.id !== id)), []);
 
     return (
         <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-0 z-[60] flex flex-col items-center gap-2 px-4 pt-[max(0.75rem,var(--safe-top))]">
             <AnimatePresence initial={false}>
                 {toasts.map((toast) => (
-                    <ToastItem key={toast.id} toast={toast} onDismiss={() => dismiss(toast.id)} reduceMotion={reduceMotion ?? false} />
+                    <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} reduceMotion={reduceMotion ?? false} />
                 ))}
             </AnimatePresence>
         </div>
     );
 }
 
-function ToastItem({ toast, onDismiss, reduceMotion }: { toast: Toast; onDismiss: () => void; reduceMotion: boolean }) {
+function ToastItem({ toast, onDismiss: dismissById, reduceMotion }: { toast: Toast; onDismiss: (id: number) => void; reduceMotion: boolean }) {
+    const { id, shownAt } = toast;
+    const onDismiss = useCallback(() => dismissById(id), [dismissById, id]);
+
     useEffect(() => {
         let remaining = DURATION_MS;
         let startedAt = Date.now();
@@ -102,7 +130,7 @@ function ToastItem({ toast, onDismiss, reduceMotion }: { toast: Toast; onDismiss
             window.clearTimeout(timer);
             document.removeEventListener('visibilitychange', onVisibility);
         };
-    }, [onDismiss]);
+    }, [onDismiss, shownAt]);
 
     const offscreen = reduceMotion ? { opacity: 0 } : { opacity: 0, y: -24, scale: 0.96 };
 

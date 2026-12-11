@@ -8,6 +8,7 @@ import {
     Plus,
 } from "lucide-react";
 import { useState } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import {
@@ -63,7 +64,7 @@ export default function SalesIndex({ promotions, counts, canManage }: Props) {
     const others = promotions.filter((sale) => sale.state !== "running");
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <PageHeader
                 back={{
                     href: route("more"),
@@ -131,7 +132,7 @@ export default function SalesIndex({ promotions, counts, canManage }: Props) {
                     </>
                 )}
             </div>
-        </div>
+        </Page>
     );
 }
 

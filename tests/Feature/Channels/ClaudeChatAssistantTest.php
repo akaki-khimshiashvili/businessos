@@ -602,6 +602,43 @@ it('sends a small catalog whole, without the index', function () {
         ->and($request['output_config']['format']['schema']['required'])->not->toContain('lookup');
 });
 
+it('keeps taking the order when the shop has not set a delivery fee, and notes a day the buyer asks for', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => collect($shop->settings)->except('delivery_fee')->all()]);
+    $requests = claudeAnswers([['reply' => 'მიწოდების ფასს გუნდი დაგიზუსტებთ.', 'handoff' => 'none', 'order' => null]]);
+
+    buyerSends($connection, 'რა ღირს მიწოდება ბათუმში? შაბათს მინდა');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('the team tells the buyer the delivery fee and day when it confirms the order')
+        ->toContain('use "none", never "unsure", for this')
+        ->toContain('When the buyer asks for a particular day or time, do not promise it and do not ignore it');
+});
+
+it('does not add the missing-fee rule when the shop has a delivery fee', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => 'მიწოდება 5 ₾-ია.', 'handoff' => 'none', 'order' => null]]);
+
+    buyerSends($connection, 'მიწოდება რა ღირს?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])->not->toContain('never "unsure", for this');
+});
+
+it('tells Claude a product without sizes or colors has none, so it does not confirm one', function () {
+    [$shop, $connection] = shopForClaude();
+    inShop($shop, function () use ($shop): void {
+        $scarf = Product::factory()->create(['shop_id' => $shop->id, 'name' => 'აბრეშუმის შარფი', 'sell_price' => 4500]);
+        ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $scarf->id, 'size' => null, 'color' => null, 'stock_qty' => 3]);
+    });
+    $requests = claudeAnswers([['reply' => 'შარფი 45 ₾ ღირს.', 'handoff' => 'none', 'order' => null]]);
+
+    buyerSends($connection, 'შარფი M ზომაში გაქვთ?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('- აბრეშუმის შარფი: 45 ₾ — in stock (one version: no Size or Color to choose; never offer or confirm one)')
+        ->not->toContain('შავი საღამოს კაბა: 120 ₾ — Size M: in stock; Size L: sold out (one version');
+});
+
 it('asks Claude once more when its reply comes back in the wrong language', function () {
     [, $connection] = shopForClaude();
     $requests = claudeAnswers([

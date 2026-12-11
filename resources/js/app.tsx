@@ -65,6 +65,19 @@ router.on('finish', (event) => {
     }
 });
 
+// The server sets <html lang> only on a full load: keep it in step when the language is switched inside the app,
+// for screen readers, the browser's translate offer and the loading card (which reads it).
+// The switch saves with a PATCH and comes back as a new page, which fires `success`, not `navigate`.
+const followLocale = (props: unknown) => {
+    const locale = (props as { app?: { locale?: string } }).app?.locale;
+
+    if (locale && document.documentElement.lang !== locale) {
+        document.documentElement.lang = locale;
+    }
+};
+router.on('navigate', (event) => followLocale(event.detail.page.props));
+router.on('success', (event) => followLocale(event.detail.page.props));
+
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch(() => {

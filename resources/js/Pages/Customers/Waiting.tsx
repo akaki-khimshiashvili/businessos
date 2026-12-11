@@ -1,5 +1,6 @@
 import { Link, router } from "@inertiajs/react";
 import { BellRing, ChevronRight, Package } from "lucide-react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import {
@@ -41,7 +42,7 @@ export default function Waiting({ filter, groups, counts }: Props) {
         );
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <PageHeader title={t("Customers")} />
             <SectionTabs section="customers" />
 
@@ -129,6 +130,6 @@ export default function Waiting({ filter, groups, counts }: Props) {
                     ))}
                 </div>
             )}
-        </div>
+        </Page>
     );
 }

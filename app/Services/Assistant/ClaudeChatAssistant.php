@@ -895,13 +895,19 @@ class ClaudeChatAssistant implements ChatAssistant
     {
         $country = ShopMarket::country($shop);
         $zones = collect($shop->deliveryZones())->map(fn (array $zone): string => $zone['name'].' '.Money::format($zone['fee'], 'en', $shop->currency()))->implode(', ');
-        $elsewhere = $fee !== null ? "anywhere else {$fee}" : 'anywhere else the team tells the buyer the fee';
+        $elsewhere = $fee !== null ? "anywhere else {$fee}" : 'anywhere else the team tells the buyer the fee when it confirms the order';
 
         $lines = [match (true) {
             $zones !== '' => "- Courier delivery [courier]: the fee depends on where it goes: {$zones}; {$elsewhere}. Use the fee for the buyer's city or district, and add it to every courier order.",
             $fee !== null => "- Courier delivery [courier]: all over {$country}; the delivery fee is {$fee} and is added to every courier order.",
-            default => "- Courier delivery [courier]: all over {$country}; the team tells the buyer the delivery fee and day.",
+            default => "- Courier delivery [courier]: all over {$country}; the team tells the buyer the delivery fee and day when it confirms the order.",
         }];
+
+        // A fee the owner has not set is not a reason to stop: an English chat handed the buyer over at "how much is
+        // delivery to Batumi?" and then left them unanswered while they sent the whole order.
+        if ($fee === null) {
+            $lines[] = '- When a delivery fee is not given above, it is not something you are unsure of: say in a few words that the team will tell them the delivery fee when it confirms the order, and keep taking the order (use "none", never "unsure", for this). In the order summary give the items total and say delivery is added by the team.';
+        }
 
         $slots = $shop->deliverySlots();
         $sameDay = $shop->sameDayUntil();
@@ -913,6 +919,11 @@ class ClaudeChatAssistant implements ChatAssistant
             $lines[] = "- Same-day delivery for orders placed before {$sameDay}; later ones go the next day. The team confirms the exact time.";
         } elseif ($fee !== null || $zones !== '') {
             $lines[] = '- The team confirms the delivery day.';
+        }
+
+        if ($slots === []) {
+            // A bakery buyer's "for Saturday" was silently ignored.
+            $lines[] = '- When the buyer asks for a particular day or time, do not promise it and do not ignore it: say the team will confirm whether that day works, repeat the day they asked for in the order summary, and keep taking the order.';
         }
 
         if ($this->offersPickup($shop)) {
@@ -1059,8 +1070,12 @@ class ClaudeChatAssistant implements ChatAssistant
             });
 
             $about = filled($product->description) ? ' — about it: "'.Str::limit(preg_replace('/\s+/u', ' ', (string) $product->description), self::MAX_DESCRIPTION_CHARS).'"' : '';
+            // Without this a clothing shop's dress with no sizes listed was "in stock in M" for whoever asked for M.
+            $oneVersion = $product->variants->every(fn ($variant): bool => $variant->size === null && $variant->color === null)
+                ? " (one version: no {$firstOption} or {$secondOption} to choose; never offer or confirm one)"
+                : '';
 
-            return '- '.self::catalogName($product).': '.$this->priceText($product).' — '.$variants->implode('; ').$about.self::photoMark($product);
+            return '- '.self::catalogName($product).': '.$this->priceText($product).' — '.$variants->implode('; ').$oneVersion.$about.self::photoMark($product);
         })->implode("\n");
     }
 

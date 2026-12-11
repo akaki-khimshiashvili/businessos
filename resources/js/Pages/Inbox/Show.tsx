@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
 import { SavedRepliesSheet, type SavedReplies } from '@/Components/inbox/SavedRepliesSheet';
 import { StatusBadge, type OrderStatus } from '@/Components/orders/shared';
+import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Badge } from '@/Components/ui/Badge';
 import { Button, LinkButton } from '@/Components/ui/Button';
@@ -149,7 +150,7 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
     };
 
     return (
-        <>
+        <Page>
             <PageHeader
                 back={{ href: route('inbox.index', { section: conversation.section }), label: t('Chats') }}
                 title={conversation.buyerName ?? t('Chat')}
@@ -198,7 +199,7 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
                     )}
                 </div>
             </div>
-        </>
+        </Page>
     );
 }
 

@@ -1,6 +1,6 @@
-import { CircleHelp, Globe, MessagesSquare, Package, Store, Truck, type LucideIcon } from 'lucide-react';
+import { Bot, CircleHelp, Globe, MessagesSquare, Package, Store, Truck, type LucideIcon } from 'lucide-react';
 
-export type SetupStepKey = 'shop' | 'products' | 'delivery' | 'channels' | 'website' | 'answers';
+export type SetupStepKey = 'shop' | 'products' | 'delivery' | 'channels' | 'assistant' | 'website' | 'answers';
 
 export interface SetupStepInfo {
     icon: LucideIcon;
@@ -43,6 +43,13 @@ export const SETUP_STEPS: Record<SetupStepKey, SetupStepInfo> = {
         action: 'Connect',
         href: () => route('settings.channels'),
         extra: { label: 'Step-by-step guide', href: () => route('guide') },
+    },
+    assistant: {
+        icon: Bot,
+        title: 'Turn on the AI assistant',
+        text: 'It starts switched off. Once on, it answers buyers in Instagram and Facebook chats day and night and collects their orders for you to confirm.',
+        action: 'Turn it on',
+        href: () => `${route('settings.channels')}#assistant`,
     },
     website: {
         icon: Globe,

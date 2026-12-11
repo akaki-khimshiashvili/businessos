@@ -2,6 +2,7 @@ import { Link, useForm, useHttp } from "@inertiajs/react";
 import { CalendarClock, Check, CircleAlert, ImagePlus, Images, Send, Sparkles, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChannelLabel } from "@/Components/inbox/shared";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
 import { MenuSelect } from "@/Components/ui/MenuSelect";
@@ -83,7 +84,7 @@ export default function PostCreate({ accounts, products, product, limits }: Prop
         .map(([, message]) => message);
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <PageHeader title={t("New post")} back={{ href: route("posts.index"), label: t("Posts") }} subtitle={t("Publish on your Instagram and Facebook from here, now or at a time you pick.")} />
 
             <form onSubmit={submit} noValidate className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-8">
@@ -179,7 +180,7 @@ export default function PostCreate({ accounts, products, product, limits }: Prop
                     </Button>
                 </div>
             </form>
-        </div>
+        </Page>
     );
 }
 

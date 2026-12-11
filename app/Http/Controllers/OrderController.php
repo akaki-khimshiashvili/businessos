@@ -60,8 +60,11 @@ class OrderController extends Controller
 
         /** @var array<string, int> $counts */
         $counts = $base()->selectRaw('status, count(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status')->map(fn ($count): int => (int) $count)->all();
-        $counts['active'] = array_sum(array_intersect_key($counts, array_flip(array_map(fn (OrderStatus $open): string => $open->value, OrderStatus::open()))));
         $counts['all'] = array_sum(array_intersect_key($counts, array_flip(OrderStatus::values())));
+        // Delivered and paid orders leave the list for "history"; delivered ones still waiting for money stay active.
+        $counts['history'] = OrderListFilters::applyStatus($base(), 'history')->count();
+        $counts['delivered'] = ($counts['delivered'] ?? 0) - $counts['history'];
+        $counts['active'] = array_sum(array_intersect_key($counts, array_flip(array_map(fn (OrderStatus $open): string => $open->value, OrderStatus::open())))) + $counts['delivered'];
         // Open orders paid by transfer or link whose money has not arrived: the ones to chase.
         $counts['awaiting'] = $base()
             ->whereIn('status', OrderStatus::open())
@@ -71,8 +74,7 @@ class OrderController extends Controller
 
         $orders = OrderListFilters::applyStatus($base(), $status)
             ->with(['customer', 'items'])
-            ->latest()
-            ->latest('id')
+            ->tap(fn (Builder $query) => OrderListFilters::applySort($query, $filters['sort'] ?? null, $filters['dir'] ?? null))
             ->paginate(self::PER_PAGE)
             ->withQueryString();
 
@@ -83,6 +85,8 @@ class OrderController extends Controller
                 'courier' => $filters['courier'] ?? null,
                 'payment' => $filters['payment'] ?? null,
                 'q' => $search,
+                'sort' => $filters['sort'] ?? 'date',
+                'dir' => $filters['dir'] ?? 'desc',
             ],
             'counts' => $counts,
             'hasAnyOrders' => $counts['all'] > 0 || Order::query()->exists(),
@@ -238,10 +242,12 @@ class OrderController extends Controller
                 ->with('variants:id,product_id,size,color,stock_qty')
                 ->orderBy('name')
                 ->limit(1000)
-                ->get(['id', 'name', 'sku', 'sell_price'])
+                ->get(['id', 'name', 'name_en', 'sku', 'sell_price'])
                 ->map(fn (Product $product): array => [
                     'id' => $product->id,
                     'name' => $product->name,
+                    // Found by the name the owner typed too, when the shop renamed it into Georgian.
+                    'nameEn' => $product->name_en,
                     'sku' => $product->sku,
                     // The price now: a running sale lowers it (multi-buy deals are worked out on orders from chats).
                     'price' => $this->pricer->unitPrice($product),
@@ -268,7 +274,7 @@ class OrderController extends Controller
 
         return [
             'customer' => $customer !== null ? $this->customerDraft($customer) : null,
-            'channel' => $customer?->source_channel->value ?? OrderChannel::Instagram->value,
+            'channel' => $customer?->source_channel->value ?? $this->lastManualChannel()->value,
             'items' => [],
             'deliveryFee' => Money::toInput($shop?->deliveryFeeFor($customer?->city)),
             'discount' => '',
@@ -279,6 +285,16 @@ class OrderController extends Controller
             'address' => $customer->address ?? '',
             'note' => '',
         ];
+    }
+
+    /**
+     * Where this shop's most recent order (not a Shopify one) came from, so typed-in orders default to the shop's usual channel.
+     */
+    private function lastManualChannel(): OrderChannel
+    {
+        $channel = Order::query()->where('channel', '!=', OrderChannel::Shopify)->latest('id')->value('channel');
+
+        return $channel instanceof OrderChannel ? $channel : OrderChannel::Instagram;
     }
 
     /**

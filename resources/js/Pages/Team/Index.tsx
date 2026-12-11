@@ -1,6 +1,7 @@
 import { router, useForm, usePage } from "@inertiajs/react";
 import { ArrowUpRight, Check, ChevronRight, Copy, Mail, Phone, Send, UserPlus, Users } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Badge } from "@/Components/ui/Badge";
 import { Button, LinkButton } from "@/Components/ui/Button";
@@ -93,7 +94,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
     };
 
     return (
-        <>
+        <Page>
             <PageHeader
                 back={{ href: route("more"), label: t("More") }}
                 title={t("Team")}
@@ -299,7 +300,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                 list={permissionList}
                 onClose={() => setOpenMemberId(null)}
             />
-        </>
+        </Page>
     );
 }
 

@@ -2,6 +2,7 @@ import { useForm, usePage } from "@inertiajs/react";
 import { FileText, LogOut, MonitorSmartphone, Shield, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { ConfirmDeletionSheet } from "@/Components/legal/ConfirmDeletionSheet";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
@@ -22,7 +23,7 @@ export default function Account() {
     };
 
     return (
-        <>
+        <Page>
             <PageHeader
                 title={t("Account and security")}
                 back={{ href: route("more"), label: t("More") }}
@@ -104,6 +105,6 @@ export default function Account() {
                     </Button>
                 </form>
             </Sheet>
-        </>
+        </Page>
     );
 }

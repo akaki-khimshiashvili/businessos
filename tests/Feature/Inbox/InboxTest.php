@@ -235,3 +235,14 @@ it('shares how many chats of the current shop are still open on every page', fun
 
     $this->actingAs($owner)->get('/orders')->assertInertia(fn (Assert $page) => $page->where('openChats', 2));
 });
+
+it('reminds the owner, not staff, that the assistant is off while the plan includes it', function () {
+    [$owner, $shop] = ownerWithShop();
+    $staff = staffOf($shop);
+
+    $this->actingAs($owner)->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('assistantSwitchedOff', true));
+    $this->actingAs($staff)->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('assistantSwitchedOff', false));
+
+    $this->actingAs($owner)->put('/settings/channels/assistant', ['enabled' => true])->assertRedirect();
+    $this->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('assistantSwitchedOff', false));
+});

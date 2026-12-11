@@ -3,6 +3,7 @@ import {
     ProductAnalytics,
     type ProductReport,
 } from "@/Components/insights/Reports";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { Ambient } from "@/Components/ui/Glass";
@@ -19,7 +20,7 @@ export default function ProductAnalyticsPage({
     const t = useT();
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <Ambient />
             <PageHeader title={t("Products")} />
             <SectionTabs
@@ -37,6 +38,6 @@ export default function ProductAnalyticsPage({
                 }
             />
             <ProductAnalytics report={products} />
-        </div>
+        </Page>
     );
 }

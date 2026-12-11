@@ -17,6 +17,7 @@ import {
     type FeedAccount,
     type FeedProduct,
 } from "@/Components/posts/AccountFeed";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { Button, LinkButton } from "@/Components/ui/Button";
@@ -115,7 +116,7 @@ export default function PostsIndex({
     }, [publishing, start, stop]);
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <PageHeader
                 back={{
                     href: route("more"),
@@ -127,12 +128,14 @@ export default function PostsIndex({
                     "Publish on your Instagram and Facebook from here, now or at a time you pick.",
                 )}
                 actions={
-                    <LinkButton
-                        href={route("posts.create")}
-                        icon={<Plus className="size-4.5" />}
-                    >
-                        {t("New post")}
-                    </LinkButton>
+                    hasAccounts ? (
+                        <LinkButton
+                            href={route("posts.create")}
+                            icon={<Plus className="size-4.5" />}
+                        >
+                            {t("New post")}
+                        </LinkButton>
+                    ) : undefined
                 }
             />
             <SectionTabs section="marketing" />
@@ -227,7 +230,7 @@ export default function PostsIndex({
                     </section>
                 </div>
             )}
-        </div>
+        </Page>
     );
 }
 

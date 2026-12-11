@@ -3,6 +3,7 @@ import { Apple, Download, Gem, Lamp, LayoutGrid, Footprints, Plus, Shirt, Smartp
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { PaymentType } from "@/Components/orders/shared";
 import { ConfirmDeletionSheet } from "@/Components/legal/ConfirmDeletionSheet";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Group, Row } from "@/Components/ui/Group";
 import { MenuSelect } from "@/Components/ui/MenuSelect";
@@ -166,7 +167,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
     const [deleteOpen, setDeleteOpen] = useState(false);
 
     return (
-        <div className="mx-auto w-full max-w-4xl">
+        <Page narrow>
             <PageHeader back={{ href: route("more"), label: t("More") }} title={t("Shop details")} subtitle={t("Used on delivery lists and messages to buyers.")} />
 
             <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
@@ -299,7 +300,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                         <fieldset className="flex flex-col gap-2.5 lg:col-span-2">
                             <legend className="text-footnote font-semibold text-fg">{t("How buyers can pay")}</legend>
                             <p className="mt-0.5 text-footnote text-fg-2">{t("The AI assistant offers buyers exactly these, and gives the details of the one they pick.")}</p>
-                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                                 {PAYMENT_CHOICES.map((choice) => {
                                     const selected = form.data.payment_methods.includes(choice.value);
 
@@ -561,7 +562,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                 action={route("settings.shop.destroy")}
                 confirmLabel={t("Delete the shop")}
             />
-        </div>
+        </Page>
     );
 }
 

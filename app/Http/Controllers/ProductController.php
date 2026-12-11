@@ -127,6 +127,7 @@ class ProductController extends Controller
             'showCost' => $this->canSeeCost($request),
             'categories' => $this->categorySuggestions(),
             'canTranslate' => app(CatalogTranslator::class)->available(),
+            'otherNames' => $this->otherNames(),
         ]);
     }
 
@@ -158,6 +159,8 @@ class ProductController extends Controller
                 'id' => $product->id,
                 'name' => $product->name,
                 'nameEn' => $product->name_en,
+                // The translator named it in Georgian (from nameEn) and the owner has not renamed it since.
+                'nameTranslated' => $product->name_translated_at !== null,
                 'description' => $product->description,
                 'category' => $product->category,
                 'sku' => $product->sku,
@@ -178,6 +181,7 @@ class ProductController extends Controller
             'categories' => $this->categorySuggestions(),
             'canTranslate' => app(CatalogTranslator::class)->available(),
             'canDelete' => $request->user()?->can('delete', $product) ?? false,
+            'otherNames' => $this->otherNames($product),
             // Buyers who asked for a sold-out size of it, from still waiting to told it is back (see StockRequests::present).
             'waiting' => $stockRequests->present(StockRequest::query()
                 ->where('product_id', $product->id)
@@ -189,6 +193,8 @@ class ProductController extends Controller
 
     public function update(SaveProductRequest $request, Product $product, ProductService $products): RedirectResponse
     {
+        $originalName = $product->name;
+
         $products->save(
             $product,
             $request->productAttributes($this->canSeeCost($request)),
@@ -197,11 +203,39 @@ class ProductController extends Controller
             $request->boolean('remove_image'),
         );
         $products->syncPhotos($product, $request->uploadedPhotos(), $request->removedPhotoIds());
+        $this->keepOwnersName($product, $originalName);
         $this->translateIfMissing($product);
 
         Inertia::flash('success', __('Saved.'));
 
         return redirect()->route('products.index');
+    }
+
+    /**
+     * The owner renamed a product the translator had named in Georgian: the name is theirs now, so the
+     * "we named it in Georgian" notice goes away.
+     */
+    private function keepOwnersName(Product $product, string $originalName): void
+    {
+        if ($product->name_translated_at !== null && $product->name !== $originalName) {
+            $product->forceFill(['name_translated_at' => null])->saveQuietly();
+        }
+    }
+
+    /**
+     * Other products of the shop, so the form can warn when the typed name is already taken.
+     *
+     * @return list<array{id: int, name: string, nameEn: string|null}>
+     */
+    private function otherNames(?Product $except = null): array
+    {
+        return Product::query()
+            ->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except->id))
+            ->orderByDesc('id')
+            ->limit(2000)
+            ->get(['id', 'name', 'name_en'])
+            ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name, 'nameEn' => $product->name_en])
+            ->all();
     }
 
     /**
@@ -289,6 +323,8 @@ class ProductController extends Controller
         return [
             'id' => $product->id,
             'name' => $product->name,
+            'nameEn' => $product->name_en,
+            'nameTranslated' => $product->name_translated_at !== null,
             'sku' => $product->sku,
             'category' => filled($product->category) ? $product->category : null,
             'sellPrice' => $product->sell_price,

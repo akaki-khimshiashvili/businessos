@@ -156,6 +156,14 @@ it('searches products by name or SKU', function () {
     $this->actingAs($owner)->get('/products?q=jn-7')->assertInertia(fn (Assert $page) => $page->has('products.data', 1)->where('products.data.0.sku', 'JN-77'));
 });
 
+it('finds a product renamed into Georgian by the English name the owner typed', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'name' => 'თეთრი კეტები', 'name_en' => 'White sneakers']));
+
+    $this->actingAs($owner)->get('/products?q=white')->assertInertia(fn (Assert $page) => $page->has('products.data', 1)->where('products.data.0.name', 'თეთრი კეტები'));
+    $this->actingAs($owner)->get('/orders/new')->assertInertia(fn (Assert $page) => $page->where('products.0.nameEn', 'White sneakers'));
+});
+
 it('lets only the owner delete products', function () {
     [$owner, $shop] = ownerWithShop();
     $staff = staffOf($shop);

@@ -1,6 +1,7 @@
 import { useForm } from "@inertiajs/react";
 import { CircleAlert, CircleCheck, Globe, Loader } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
 import { Toggle } from "@/Components/ui/Toggle";
@@ -75,7 +76,7 @@ export default function WebsiteAddress({ current, isPublic, suggestion, shopName
     };
 
     return (
-        <div className="mx-auto w-full max-w-2xl">
+        <Page narrow>
             <PageHeader
                 title={isNew ? t("Your website") : t("Website address")}
                 back={isNew ? { href: route("more"), label: t("More") } : { href: route("website.index"), label: t("Website") }}
@@ -193,6 +194,6 @@ export default function WebsiteAddress({ current, isPublic, suggestion, shopName
                     {isNew ? t("Continue") : t("Save address")}
                 </Button>
             </form>
-        </div>
+        </Page>
     );
 }

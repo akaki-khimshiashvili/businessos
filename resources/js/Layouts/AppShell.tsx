@@ -26,6 +26,8 @@ import { useT } from "@/lib/i18n";
 interface NavItem {
     key: string;
     label: string;
+    /** A shorter name for the phone tab bar, where a fifth of the screen cannot fit the full one. */
+    tabLabel?: string;
     href: string;
     icon: LucideIcon;
     active: boolean;
@@ -85,6 +87,8 @@ function useNavItems(): NavItem[] {
         {
             key: "customers",
             label: t("Customers"),
+            // "მომხმარებლები" was cut to "მომხმარებ…" on every phone width.
+            tabLabel: t("Buyers"),
             href: route("customers.index"),
             icon: Users,
             active: is("customers.*"),
@@ -284,7 +288,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </aside>
 
             <main className="min-w-0 flex-1 pb-[calc(var(--tabbar-height)+var(--safe-bottom)+2.75rem)] lg:pb-14">
-                <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-10 2xl:px-16">
+                <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10">
                     <TrialBanner />
                     {children}
                 </div>
@@ -351,7 +355,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                             />
                                         </span>
                                         <span className="max-w-full truncate">
-                                            {item.label}
+                                            {item.tabLabel ?? item.label}
                                         </span>
                                     </Link>
                                 )}

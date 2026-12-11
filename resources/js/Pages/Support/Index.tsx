@@ -1,6 +1,7 @@
 import { Head, useForm } from "@inertiajs/react";
 import { Bug, CreditCard, LifeBuoy, Lightbulb, MessageCircle, Send, type LucideIcon } from "lucide-react";
 import type { FormEvent } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Badge } from "@/Components/ui/Badge";
 import { Button } from "@/Components/ui/Button";
@@ -62,7 +63,7 @@ export default function SupportIndex({ categories, requests }: Props) {
     };
 
     return (
-        <div className="mx-auto w-full max-w-5xl">
+        <Page>
             <Head title={t("Help and ideas")} />
             <PageHeader back={{ href: route("more"), label: t("More") }} title={t("Help and ideas")} subtitle={t("Tell us what you need. We read every message and answer here.")} />
 
@@ -156,6 +157,6 @@ export default function SupportIndex({ categories, requests }: Props) {
                     )}
                 </section>
             </div>
-        </div>
+        </Page>
     );
 }

@@ -144,6 +144,8 @@ class ChatInboxController extends Controller
             'hasAnyChats' => array_sum(array_intersect_key($counts, array_flip(self::SECTIONS))) > 0,
             'aiEnabled' => $aiEnabled,
             'hasConnections' => ChannelConnection::query()->exists(),
+            // The plan includes AI answers but the owner has not switched them on: chats wait for a person.
+            'assistantSwitchedOff' => $this->assistantSwitchedOff($request),
         ]);
     }
 
@@ -476,5 +478,18 @@ class ChatInboxController extends Controller
         Inertia::flash('success', __('Chat deleted.'));
 
         return redirect()->route('inbox.index');
+    }
+
+    /**
+     * Whether to remind the owner that the AI could answer these chats but is switched off.
+     */
+    private function assistantSwitchedOff(Request $request): bool
+    {
+        $shop = app(CurrentShop::class)->get();
+
+        return $shop !== null
+            && ($request->user()?->can('update', $shop) ?? false)
+            && $shop->aiAnswersInPlan()
+            && ($shop->settings['ai_replies'] ?? false) !== true;
     }
 }

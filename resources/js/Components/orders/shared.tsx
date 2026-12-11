@@ -67,6 +67,14 @@ export const PAYMENT_TYPES: Record<PaymentType, string> = {
     cash: 'Cash',
 };
 
+/** The same, short enough for a table column. */
+export const PAYMENT_TYPES_SHORT: Record<PaymentType, string> = {
+    cod: 'On delivery',
+    bank_transfer: 'Transfer',
+    prepaid_link: 'By link',
+    cash: 'Cash',
+};
+
 export const PAYMENT_STATUSES: Record<PaymentStatus, { label: string; tone: 'neutral' | 'success' | 'warning' | 'accent' }> = {
     unpaid: { label: 'Not paid', tone: 'warning' },
     paid: { label: 'Paid', tone: 'success' },

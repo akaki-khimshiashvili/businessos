@@ -1,5 +1,6 @@
 import { useForm } from "@inertiajs/react";
 import type { FormEvent } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
 import { TextArea } from "@/Components/ui/TextArea";
@@ -52,7 +53,7 @@ export default function CustomerEdit({
     };
 
     return (
-        <>
+        <Page>
             <PageHeader
                 back={
                     customer
@@ -137,6 +138,6 @@ export default function CustomerEdit({
                     </Button>
                 </div>
             </form>
-        </>
+        </Page>
     );
 }

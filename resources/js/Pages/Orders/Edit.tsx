@@ -3,6 +3,7 @@ import { Ban, Check, MessageSquareText, PackagePlus, PenLine, Plus, Search, Spar
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ImportChatSheet } from '@/Components/inbox/ImportChatSheet';
 import { CHANNELS, COURIERS, PAYMENT_TYPES, type Courier, type OrderChannel, type OrderStatus, type PaymentType } from '@/Components/orders/shared';
+import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/Button';
 import { MenuSelect } from '@/Components/ui/MenuSelect';
@@ -21,6 +22,8 @@ import { useCatalog } from '@/lib/catalog';
 interface CatalogProduct {
     id: number;
     name: string;
+    /** The English name, so a product renamed into Georgian is still found by what the owner typed. */
+    nameEn: string | null;
     sku: string | null;
     price: number;
     variants: { id: number; size: string | null; color: string | null; stock: number }[];
@@ -237,7 +240,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
     };
 
     return (
-        <>
+        <Page>
             <PageHeader
                 back={isNew ? { href: route('orders.index'), label: t('Orders') } : { href: route('orders.show', order.id), label: t('Order #:number', { number: order.number }) }}
                 title={isNew ? t('New order') : t('Edit order #:number', { number: order.number })}
@@ -404,7 +407,8 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                     </Section>
 
                     <Section title={t('Payment')}>
-                        <div role="radiogroup" aria-label={t('How do they pay?')} className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                        {/* Two per row: four in a row squeezed "cash on delivery" onto three lines while the others took one. */}
+                        <div role="radiogroup" aria-label={t('How do they pay?')} className="grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-2 sm:gap-3">
                             {(Object.keys(PAYMENT_TYPES) as PaymentType[]).map((type) => (
                                 <button
                                     key={type}
@@ -413,7 +417,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                     aria-checked={form.data.payment_type === type}
                                     onClick={() => form.setData('payment_type', type)}
                                     className={cn(
-                                        'pressable flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-3 text-center text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset',
+                                        'pressable flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-center text-footnote font-semibold text-balance ring-1 transition-colors duration-150 ring-inset',
                                         form.data.payment_type === type ? 'bg-fg text-canvas ring-transparent' : 'text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg',
                                     )}
                                 >
@@ -428,6 +432,8 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                         <TextField
                             label={t('Discount')}
                             inputMode="decimal"
+                            // As wide as the delivery price above: a short amount needs no full-width field.
+                            className="sm:max-w-[calc(50%-0.5rem)]"
                             value={form.data.discount}
                             onChange={(event) => form.setData('discount', event.target.value)}
                             error={errors.discount}
@@ -477,7 +483,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
 
             <ProductPicker open={pickerOpen} onOpenChange={setPickerOpen} catalog={productList} onPick={addProduct} onCustom={addCustom} />
             {isNew && <ImportChatSheet open={importOpen} onOpenChange={setImportOpen} forOrder />}
-        </>
+        </Page>
     );
 }
 
@@ -749,7 +755,7 @@ function ProductPicker({
     }, [open]);
 
     const term = search.trim().toLocaleLowerCase();
-    const matches = term === '' ? catalog : catalog.filter((product) => product.name.toLocaleLowerCase().includes(term) || (product.sku ?? '').toLocaleLowerCase().includes(term));
+    const matches = term === '' ? catalog : catalog.filter((product) => [product.name, product.nameEn, product.sku].some((value) => (value ?? '').toLocaleLowerCase().includes(term)));
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange} title={t('Add an item')}>

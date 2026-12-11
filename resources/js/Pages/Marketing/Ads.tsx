@@ -1,5 +1,6 @@
 import { AdsTab, type AdsPageProps } from "@/Components/insights/AdsTab";
 import { PeriodSwitch } from "@/Components/insights/Reports";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { Ambient } from "@/Components/ui/Glass";
@@ -12,7 +13,7 @@ export default function AdsPage({ ads }: { ads: AdsPageProps }) {
     const t = useT();
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <Ambient />
             <PageHeader
                 back={{
@@ -38,6 +39,6 @@ export default function AdsPage({ ads }: { ads: AdsPageProps }) {
                 }
             />
             <AdsTab data={ads} />
-        </div>
+        </Page>
     );
 }

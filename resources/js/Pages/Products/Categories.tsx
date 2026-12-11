@@ -11,6 +11,7 @@ import {
     Trash2,
 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { Button } from "@/Components/ui/Button";
@@ -92,7 +93,7 @@ export default function ProductCategories({
     };
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <PageHeader
                 title={t("Products")}
                 subtitle={t("The shelves your website groups products on")}
@@ -273,7 +274,7 @@ export default function ProductCategories({
                 suggestions={suggestions}
                 canTranslate={canTranslate}
             />
-        </div>
+        </Page>
     );
 }
 

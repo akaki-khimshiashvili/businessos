@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $shop_id
  * @property string $name
  * @property string|null $name_en The name in English (the website's English version, buyers writing in English)
+ * @property Carbon|null $name_translated_at When the catalog translator renamed it into Georgian (cleared once the owner renames it)
  * @property string|null $description What buyers should know (material, fit, care); shown on the website, used by the assistant
  * @property string|null $category The shelf it sits on, e.g. "Dresses" (see ProductCategories)
  * @property string|null $sku
@@ -48,6 +49,7 @@ class Product extends Model
             'cost_price' => 'integer',
             'sell_price' => 'integer',
             'is_active' => 'boolean',
+            'name_translated_at' => 'datetime',
         ];
     }
 
@@ -85,7 +87,7 @@ class Product extends Model
         $like = '%'.addcslashes(mb_strtolower($term), '%_\\').'%';
 
         $query->where(function (Builder $query) use ($like): void {
-            $query->whereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(sku) like ?', [$like]);
+            $query->whereRaw('lower(name) like ?', [$like])->orWhereRaw('lower(name_en) like ?', [$like])->orWhereRaw('lower(sku) like ?', [$like]);
         });
     }
 }

@@ -1,6 +1,7 @@
 import { router } from "@inertiajs/react";
 import { Briefcase, Building2, CalendarClock, Check, CircleAlert, CircleCheck, CircleMinus, CreditCard, Crown, Flame, Gift, ListChecks, Lock, PauseCircle, Plus, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { PlanIncludes } from "@/Components/plan/PlanIncludes";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
@@ -190,12 +191,75 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
     };
 
     return (
-        <div className="mx-auto w-full max-w-7xl">
+        <Page>
             <PageHeader back={{ href: route("more"), label: t("More") }} title={t("Plan")} />
 
             {returnedPayment && <ReturnedPayment key={returnedPayment.status} payment={returnedPayment} />}
 
-            {/* The plans first, as cards side by side: each says who it is for, its price, and everything it includes. */}
+            {/* Where the shop stands now, extra chats and payments: first, above the plans to choose from. */}
+            <div className="mb-10 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-x-10">
+                <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
+                    <div className="flex flex-col gap-0.5">
+                        <span className="text-footnote font-semibold text-fg-2">{t("Your plan")}</span>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                            <h2 className="text-title text-fg">
+                                {trial ? (trial.ended ? t("No plan yet") : t(":plan free trial", { plan: trial.plan })) : current.isCustom ? t("Custom") : currentPlan?.name}
+                            </h2>
+                            {currentPlan && !current.isCustom && !trial && (
+                                <span className="text-callout text-fg-2 tabular-nums">
+                                    {current.period === "yearly"
+                                        ? t(":price a year", { price: money(currentPlan.yearly) })
+                                        : t(":price a month", { price: money(currentPlan.monthly) })}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                    {trial && <TrialStatus trial={trial} />}
+                    {trial?.ended ? null : current.answersChats ? (
+                        <UsageMeter usage={usage} />
+                    ) : (
+                        <p className="text-callout text-pretty text-fg-2">{t("Your team answers the chats. The AI sorts every new message and helps you create sales.")}</p>
+                    )}
+                    {subscription && <SubscriptionStatus subscription={subscription} />}
+                </section>
+
+                <aside className="flex flex-col gap-8">
+                    <Group title={t("More AI chats")}>
+                        {current.answersChats && !trial && (
+                            <Row
+                                icon={<Plus />}
+                                iconTint="bg-accent"
+                                label={t("+:count AI chats", { count: topUp.aiChats })}
+                                detail={t("They do not expire: used only after your monthly chats run out.")}
+                                trailing={<TopUpButton price={topUp.price} selfServe={selfServe} viaFlitt={viaFlitt} />}
+                            />
+                        )}
+                        <Row
+                            icon={<Building2 />}
+                            iconTint="bg-[#8e8e93]"
+                            label={t("Bigger shop?")}
+                            detail={t("From :price a month. Write to us.", { price: money(customFrom, { whole: true }) })}
+                        />
+                    </Group>
+
+                    {payments.length > 0 && (
+                        <Group title={t("Payment history")}>
+                            {payments.map((payment) => (
+                                <Row
+                                    key={payment.id}
+                                    icon={<Receipt />}
+                                    iconTint="bg-[#34c759]"
+                                    label={payment.description}
+                                    detail={[payment.paidOn, payment.card].filter(Boolean).join(" · ")}
+                                    value={<span className="tabular-nums">{formatMoney(payment.amount, locale, { currency: payment.currency })}</span>}
+                                />
+                            ))}
+                        </Group>
+                    )}
+                </aside>
+            </div>
+
+            {/* The plans, as cards side by side: each says who it is for, its price, and everything it includes. */}
             <section className="flex flex-col gap-5" aria-label={t("Choose a plan")}>
                 <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between">
                     <div className="flex min-w-0 flex-col gap-1">
@@ -296,70 +360,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
             <div className="mt-10">
                 <PlanIncludes />
             </div>
-
-            {/* Below the plans: where the shop stands now, extra chats and payments. */}
-            <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-x-10">
-                <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
-                    <div className="flex flex-col gap-0.5">
-                        <span className="text-footnote font-semibold text-fg-2">{t("Your plan")}</span>
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                            <h2 className="text-title text-fg">
-                                {trial ? (trial.ended ? t("No plan yet") : t(":plan free trial", { plan: trial.plan })) : current.isCustom ? t("Custom") : currentPlan?.name}
-                            </h2>
-                            {currentPlan && !current.isCustom && !trial && (
-                                <span className="text-callout text-fg-2 tabular-nums">
-                                    {current.period === "yearly"
-                                        ? t(":price a year", { price: money(currentPlan.yearly) })
-                                        : t(":price a month", { price: money(currentPlan.monthly) })}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                    {trial && <TrialStatus trial={trial} />}
-                    {trial?.ended ? null : current.answersChats ? (
-                        <UsageMeter usage={usage} />
-                    ) : (
-                        <p className="text-callout text-pretty text-fg-2">{t("Your team answers the chats. The AI sorts every new message and helps you create sales.")}</p>
-                    )}
-                    {subscription && <SubscriptionStatus subscription={subscription} />}
-                </section>
-
-                <aside className="flex flex-col gap-8">
-                    <Group title={t("More AI chats")}>
-                        {current.answersChats && !trial && (
-                            <Row
-                                icon={<Plus />}
-                                iconTint="bg-accent"
-                                label={t("+:count AI chats", { count: topUp.aiChats })}
-                                detail={t("They do not expire: used only after your monthly chats run out.")}
-                                trailing={<TopUpButton price={topUp.price} selfServe={selfServe} viaFlitt={viaFlitt} />}
-                            />
-                        )}
-                        <Row
-                            icon={<Building2 />}
-                            iconTint="bg-[#8e8e93]"
-                            label={t("Bigger shop?")}
-                            detail={t("From :price a month. Write to us.", { price: money(customFrom, { whole: true }) })}
-                        />
-                    </Group>
-
-                    {payments.length > 0 && (
-                        <Group title={t("Payment history")}>
-                            {payments.map((payment) => (
-                                <Row
-                                    key={payment.id}
-                                    icon={<Receipt />}
-                                    iconTint="bg-[#34c759]"
-                                    label={payment.description}
-                                    detail={[payment.paidOn, payment.card].filter(Boolean).join(" · ")}
-                                    value={<span className="tabular-nums">{formatMoney(payment.amount, locale, { currency: payment.currency })}</span>}
-                                />
-                            ))}
-                        </Group>
-                    )}
-                </aside>
-            </div>
-        </div>
+        </Page>
     );
 }
 

@@ -1,4 +1,4 @@
-import { router, useForm } from "@inertiajs/react";
+import { Link, router, useForm } from "@inertiajs/react";
 import { ImagePlus, Plus, Trash2, X } from "lucide-react";
 import {
     useEffect,
@@ -8,6 +8,7 @@ import {
     type FormEvent,
     type ReactNode,
 } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { EnglishNameField } from "@/Components/products/EnglishNameField";
 import { PostThisProduct, WaitingBuyers, type WaitingBuyer } from "@/Components/products/ProductExtras";
@@ -26,6 +27,8 @@ interface EditableProduct {
     id: number;
     name: string;
     nameEn: string | null;
+    /** AI named it in Georgian from nameEn, and the owner has not renamed it since. */
+    nameTranslated?: boolean;
     description: string | null;
     category: string | null;
     sku: string | null;
@@ -50,6 +53,8 @@ interface Props {
     canTranslate?: boolean;
     /** Buyers who asked for a sold-out size of it (existing products only). */
     waiting?: WaitingBuyer[];
+    /** The shop's other products, to warn when the typed name is already taken. */
+    otherNames?: { id: number; name: string; nameEn: string | null }[];
 }
 
 interface VariantRow {
@@ -88,6 +93,7 @@ export default function ProductEdit({
     canDelete = false,
     canTranslate = false,
     waiting = [],
+    otherNames = [],
 }: Props) {
     const t = useT();
     const locale = useLocale();
@@ -121,6 +127,20 @@ export default function ProductEdit({
     });
 
     const errors = form.errors as Record<string, string | undefined>;
+
+    // Another product already called what is typed (its Georgian or English name): a hint, saving still works.
+    const typedName = form.data.name.trim().toLocaleLowerCase();
+    const duplicate = useMemo(
+        () =>
+            typedName === ""
+                ? undefined
+                : otherNames.find(
+                      (other) =>
+                          other.name.trim().toLocaleLowerCase() === typedName ||
+                          (other.nameEn ?? "").trim().toLocaleLowerCase() === typedName,
+                  ),
+        [otherNames, typedName],
+    );
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -311,7 +331,7 @@ export default function ProductEdit({
     );
 
     return (
-        <>
+        <Page>
             <PageHeader
                 title={isNew ? t("New product") : t("Edit product")}
                 back={{ href: route("products.index"), label: t("Products") }}
@@ -361,6 +381,24 @@ export default function ProductEdit({
                                     placeholder={t("e.g. Summer dress")}
                                     autoFocus={isNew}
                                 />
+                                {product?.nameTranslated && form.data.name === product.name && product.nameEn && (
+                                    <p className="-mt-2 text-footnote text-pretty text-fg-3">
+                                        {t("We named it in Georgian from “:original”. Change it if it doesn't fit.", {
+                                            original: product.nameEn,
+                                        })}
+                                    </p>
+                                )}
+                                {duplicate && (
+                                    <p className="-mt-2 text-footnote text-pretty text-warning">
+                                        {t("You already have “:name”.", { name: duplicate.name })}{" "}
+                                        <Link
+                                            href={route("products.edit", duplicate.id)}
+                                            className="font-medium underline underline-offset-2"
+                                        >
+                                            {t("Open it")}
+                                        </Link>
+                                    </p>
+                                )}
                                 <EnglishNameField
                                     source={form.data.name}
                                     value={form.data.name_en}
@@ -523,7 +561,7 @@ export default function ProductEdit({
                     <PostThisProduct productId={product.id} imageDownloadUrl={product.imageDownloadUrl} />
                 </div>
             )}
-        </>
+        </Page>
     );
 }
 

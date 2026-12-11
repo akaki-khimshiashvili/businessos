@@ -2,6 +2,7 @@ import { BadgeCheck, ChevronDown, KeyRound, Link2, Monitor, MonitorSmartphone, P
 import { useEffect, useState, type ReactNode } from "react";
 import { PressPath, type GuideStep } from "@/Components/guide/GuideStep";
 import { MockScreen } from "@/Components/guide/MockScreen";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { LinkButton } from "@/Components/ui/Button";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
@@ -426,7 +427,7 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
     ];
 
     return (
-        <div className="mx-auto w-full max-w-5xl">
+        <Page>
             <PageHeader back={{ href: route("more"), label: t("More") }} title={t("Setup guide")} subtitle={t("Connect Instagram and Facebook so messages arrive in Chats by themselves.")} />
 
             <div className="flex flex-col gap-8">
@@ -528,7 +529,7 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
                     </div>
                 </section>
             </div>
-        </div>
+        </Page>
     );
 }
 

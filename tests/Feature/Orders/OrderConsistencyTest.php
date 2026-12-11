@@ -224,10 +224,11 @@ it('updates the order lists, the customer page and the order page as an order mo
     moveTracked($owner, $order, OrderStatus::Sent);
     moveTracked($owner, $order, OrderStatus::Delivered);
 
+    // Delivered, but the courier still holds the cash: it stays in the list until the money arrives.
     $this->actingAs($owner)->get('/orders')->assertInertia(fn (Assert $page) => $page
-        ->where('counts.active', 0)
+        ->where('counts.active', 1)
         ->where('counts.delivered', 1)
-        ->has('list.data', 0));
+        ->where('list.data.0.status', 'delivered'));
 
     $this->actingAs($owner)->get("/customers/{$tracked['customer']->id}")->assertInertia(fn (Assert $page) => $page
         ->where('customer.totalSpent', 9600)
@@ -239,6 +240,15 @@ it('updates the order lists, the customer page and the order page as an order mo
         ->where('order.timeline.0.status', 'delivered')
         ->where('order.messages.ka.2.key', 'thanks')
         ->where('order.messages.ka.2.suggested', true));
+
+    // Once the cash is in the shop's hands the order is finished and moves to history.
+    $this->actingAs($owner)->patch("/orders/{$order->id}/payment", ['payment_status' => 'cod_received'])->assertSessionHasNoErrors();
+
+    $this->actingAs($owner)->get('/orders')->assertInertia(fn (Assert $page) => $page
+        ->where('counts.active', 0)
+        ->where('counts.delivered', 0)
+        ->where('counts.history', 1)
+        ->has('list.data', 0));
 });
 
 it('tells the team when confirming an order leaves a size running low or sold out', function () {

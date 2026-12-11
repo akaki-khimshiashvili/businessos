@@ -3,6 +3,7 @@ import {
     PeriodSwitch,
     type CustomerReport,
 } from "@/Components/insights/Reports";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { Ambient } from "@/Components/ui/Glass";
@@ -19,7 +20,7 @@ export default function CustomerAnalyticsPage({
     const t = useT();
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <Ambient />
             <PageHeader title={t("Customers")} />
             <SectionTabs
@@ -37,6 +38,6 @@ export default function CustomerAnalyticsPage({
                 }
             />
             <CustomerAnalytics report={customers} />
-        </div>
+        </Page>
     );
 }

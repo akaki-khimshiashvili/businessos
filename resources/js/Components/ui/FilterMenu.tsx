@@ -25,6 +25,8 @@ interface FilterMenuProps<T extends string> {
     /** Text on the pill instead of the selected option's label. */
     display?: ReactNode;
     align?: 'start' | 'end';
+    /** Never tint the pill: for a choice that is always set, like the sort order, which is not a filter. */
+    quiet?: boolean;
     className?: string;
 }
 
@@ -32,9 +34,9 @@ interface FilterMenuProps<T extends string> {
  * A pill that opens a designed menu: the filter's name while unset, the choice once set (tinted).
  * Fills its grid cell on phones, sizes to its text on wider screens.
  */
-export function FilterMenu<T extends string>({ label, value, options, onChange, anyLabel, active = false, display, align = 'start', className }: FilterMenuProps<T>) {
+export function FilterMenu<T extends string>({ label, value, options, onChange, anyLabel, active = false, display, align = 'start', quiet = false, className }: FilterMenuProps<T>) {
     const selected = options.find((option) => option.value === value);
-    const isSet = selected !== undefined || active;
+    const isSet = !quiet && (selected !== undefined || active);
 
     return (
         <DropdownMenu.Root modal={false}>

@@ -3,6 +3,7 @@
 use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
 use App\Enums\CustomerStage;
+use App\Enums\OrderChannel;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\ChatConversation;
@@ -247,4 +248,33 @@ it('marks a transfer as paid when the order is saved as paid', function () {
     $this->actingAs($owner)->post('/orders', orderPayload(['payment_type' => 'cod', 'paid' => true]));
 
     expect(inShop($shop, fn () => Order::orderBy('number')->pluck('payment_status')->all()))->toBe([PaymentStatus::Paid, PaymentStatus::Unpaid]);
+});
+
+it('defaults a typed-in order to the channel of the shop\'s last order', function () {
+    [$owner, $shop] = ownerWithShop();
+    $otherShop = Shop::factory()->create();
+    inShop($shop, fn () => Order::factory()->create(['shop_id' => $shop->id, 'channel' => OrderChannel::Instagram]));
+    inShop($shop, fn () => Order::factory()->create(['shop_id' => $shop->id, 'channel' => OrderChannel::Phone]));
+    inShop($shop, fn () => Order::factory()->create(['shop_id' => $shop->id, 'channel' => OrderChannel::Shopify]));
+    inShop($otherShop, fn () => Order::factory()->create(['shop_id' => $otherShop->id, 'channel' => OrderChannel::Viber]));
+
+    $this->actingAs($owner)->get('/orders/new')->assertInertia(fn (Assert $page) => $page
+        ->component('Orders/Edit')
+        ->where('draft.channel', 'phone'));
+});
+
+it('defaults to instagram when the shop has no orders yet', function () {
+    [$owner] = ownerWithShop();
+
+    $this->actingAs($owner)->get('/orders/new')->assertInertia(fn (Assert $page) => $page->where('draft.channel', 'instagram'));
+});
+
+it('keeps the buyer\'s own channel when the order is for a known buyer', function () {
+    [$owner, $shop] = ownerWithShop();
+    $customer = inShop($shop, fn () => Customer::factory()->create(['shop_id' => $shop->id, 'source_channel' => OrderChannel::Facebook]));
+    inShop($shop, fn () => Order::factory()->create(['shop_id' => $shop->id, 'channel' => OrderChannel::Phone]));
+
+    $this->actingAs($owner)->get("/orders/new?customer={$customer->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('draft.customer.id', $customer->id)
+        ->where('draft.channel', 'facebook'));
 });

@@ -158,9 +158,12 @@ class CatalogTranslator
                         continue;
                     }
 
+                    $georgian = mb_substr($names[$original]['georgian'], 0, 160);
+
                     $product->forceFill([
-                        'name' => mb_substr($names[$original]['georgian'], 0, 160),
+                        'name' => $georgian,
                         'name_en' => mb_substr($product->shopify_id !== null ? $original : $names[$original]['english'], 0, 160),
+                        'name_translated_at' => $georgian !== $original ? now() : null,
                     ])->saveQuietly();
                     $filled['products']++;
                 }

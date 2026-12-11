@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { ShopifyIcon } from "@/Components/icons/ShopifyIcon";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { SearchField } from "@/Components/SearchField";
@@ -32,6 +33,9 @@ import { useCatalog } from "@/lib/catalog";
 export interface ProductListItem {
     id: number;
     name: string;
+    nameEn?: string | null;
+    /** AI named it in Georgian from nameEn, and the owner has not renamed it since. */
+    nameTranslated?: boolean;
     sku: string | null;
     category: string | null;
     sellPrice: number;
@@ -198,7 +202,7 @@ export default function ProductsIndex({
 
     if (!hasAnyProducts) {
         return (
-            <>
+            <Page>
                 <PageHeader title={t("Products")} />
                 <EmptyState
                     icon={<Package />}
@@ -237,7 +241,7 @@ export default function ProductsIndex({
                         </div>
                     }
                 />
-            </>
+            </Page>
         );
     }
 
@@ -246,7 +250,7 @@ export default function ProductsIndex({
     );
 
     return (
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <PageHeader title={t("Products")} actions={actions} />
             <SectionTabs section="products" />
 
@@ -449,7 +453,7 @@ export default function ProductsIndex({
                     })}
                 </p>
             )}
-        </div>
+        </Page>
     );
 }
 
@@ -548,10 +552,22 @@ function ProductRow({
                             <span className="text-callout font-semibold text-pretty text-fg">
                                 {product.name}
                             </span>
+                            {product.nameTranslated && product.nameEn && (
+                                <span
+                                    className="inline-flex shrink-0 text-fg-3"
+                                    title={t("Translated from “:original”", { original: product.nameEn })}
+                                >
+                                    <Languages className="size-3.5" aria-hidden="true" />
+                                    <span className="sr-only">
+                                        {t("Translated from “:original”", { original: product.nameEn })}
+                                    </span>
+                                </span>
+                            )}
                             {!product.isActive && <Badge>{t("Hidden")}</Badge>}
                         </span>
                         <span className="truncate text-footnote text-fg-3">
-                            {[product.category, product.sku ?? t("No SKU")]
+                            {/* A missing SKU is the norm for small shops: saying so on every row was noise. */}
+                            {[product.category, product.sku]
                                 .filter(Boolean)
                                 .join(" · ")}
                         </span>

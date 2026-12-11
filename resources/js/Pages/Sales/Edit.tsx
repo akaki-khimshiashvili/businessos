@@ -1,6 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
 import { Check, CircleAlert, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { DescribeSale, SALE_TYPES, type PromotionType } from '@/Components/sales/shared';
 import { Button } from '@/Components/ui/Button';
@@ -119,7 +120,7 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
     const setDates = (starts: string, ends: string) => form.setData((current) => ({ ...current, starts_on: starts, ends_on: ends }));
 
     return (
-        <>
+        <Page>
             <PageHeader title={isNew ? t('New sale') : t('Edit sale')} back={{ href: route('sales.index'), label: t('Promotions') }} />
 
             <div className="mb-6 flex flex-col gap-3 lg:max-w-3xl">
@@ -289,7 +290,7 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
                     </Card>
                 </div>
             </form>
-        </>
+        </Page>
     );
 }
 

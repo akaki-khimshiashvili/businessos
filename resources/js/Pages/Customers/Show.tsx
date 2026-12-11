@@ -14,6 +14,7 @@ import {
     UserCheck,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Badge } from "@/Components/ui/Badge";
 import { Button, LinkButton } from "@/Components/ui/Button";
@@ -153,7 +154,7 @@ export default function CustomerShow({
     };
 
     return (
-        <>
+        <Page>
             <PageHeader
                 back={{ href: route("customers.index"), label: t("Customers") }}
                 title={customer.name}
@@ -497,7 +498,7 @@ export default function CustomerShow({
                     </section>
                 </div>
             </div>
-        </>
+        </Page>
     );
 }
 

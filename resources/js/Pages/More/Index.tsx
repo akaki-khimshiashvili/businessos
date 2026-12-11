@@ -16,6 +16,7 @@ import {
     Users,
     Wallet,
 } from "lucide-react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { Group, Row } from "@/Components/ui/Group";
@@ -32,7 +33,7 @@ export default function MoreIndex() {
         .toUpperCase();
 
     return (
-        <>
+        <Page narrow>
             <PageHeader title={t("More")} />
 
             {/* One column at a readable width, aligned left: rows this short look lost stretched across a wide screen. */}
@@ -218,6 +219,6 @@ export default function MoreIndex() {
                     />
                 </Group>
             </div>
-        </>
+        </Page>
     );
 }

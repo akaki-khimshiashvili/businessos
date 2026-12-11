@@ -14,6 +14,7 @@ import {
     type LucideIcon,
 } from "lucide-react";
 import { useRef, useState, type CSSProperties, type DragEvent } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { GLOSS, type GlossTone } from "@/Components/ui/Glass";
@@ -113,7 +114,7 @@ export default function ProductImport({ recent }: { recent: RecentImport[] }) {
     };
 
     return (
-        <div className="mx-auto w-full max-w-5xl">
+        <Page>
             <PageHeader
                 back={{ href: route("products.index"), label: t("Products") }}
                 title={t("Import products")}
@@ -280,7 +281,7 @@ export default function ProductImport({ recent }: { recent: RecentImport[] }) {
                     </Group>
                 )}
             </div>
-        </div>
+        </Page>
     );
 }
 

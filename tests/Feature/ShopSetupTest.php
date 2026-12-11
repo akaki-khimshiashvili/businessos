@@ -147,19 +147,30 @@ it('walks a new owner through the first steps, ticking them off from what the sh
 
     $this->actingAs($owner)->get('/start')->assertInertia(fn (Assert $page) => $page
         ->component('Start/Index')
-        ->where('steps', collect(['shop', 'products', 'delivery', 'channels', 'website', 'answers'])->map(fn (string $key) => ['key' => $key, 'done' => false])->all())
+        ->where('steps', collect(['shop', 'products', 'delivery', 'channels', 'assistant', 'website', 'answers'])->map(fn (string $key) => ['key' => $key, 'done' => false])->all())
         ->where('hidden', false));
 
-    $this->get('/orders')->assertInertia(fn (Assert $page) => $page->where('setup', ['done' => 0, 'total' => 6, 'next' => 'shop']));
+    $this->get('/orders')->assertInertia(fn (Assert $page) => $page->where('setup', ['done' => 0, 'total' => 7, 'next' => 'shop']));
 
-    $shop->update(['phone' => '+995555000111', 'city' => 'თბილისი', 'settings' => ['delivery_fee' => 500, 'faq' => 'Yes.']]);
+    $shop->update(['phone' => '+995555000111', 'city' => 'თბილისი', 'settings' => [...$shop->settings, 'delivery_fee' => 500, 'faq' => 'Yes.']]);
     inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id]));
     ChannelConnection::factory()->create(['shop_id' => $shop->id]);
 
-    $this->get('/orders')->assertInertia(fn (Assert $page) => $page->where('setup', ['done' => 5, 'total' => 6, 'next' => 'website']));
+    $this->get('/orders')->assertInertia(fn (Assert $page) => $page->where('setup', ['done' => 5, 'total' => 7, 'next' => 'assistant']));
+
+    $this->put('/settings/channels/assistant', ['enabled' => true])->assertRedirect();
+    $this->get('/orders')->assertInertia(fn (Assert $page) => $page->where('setup', ['done' => 6, 'total' => 7, 'next' => 'website']));
 
     ShopWebsite::factory()->live()->create(['shop_id' => $shop->id]);
     $this->get('/orders')->assertInertia(fn (Assert $page) => $page->where('setup', null));
+});
+
+it('leaves out the assistant step on a plan where the AI does not answer buyers', function () {
+    [$owner, $shop] = ownerWithShop();
+    $shop->update(['settings' => [...collect($shop->settings)->except('trial')->all(), 'plan' => 'lite']]);
+
+    $this->actingAs($owner)->get('/start')->assertInertia(fn (Assert $page) => $page
+        ->where('steps', fn ($steps) => collect($steps)->pluck('key')->all() === ['shop', 'products', 'delivery', 'channels', 'website', 'answers']));
 });
 
 it('lets the owner hide the guide and bring it back from More, and keeps it from staff', function () {

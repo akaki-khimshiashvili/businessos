@@ -13,6 +13,7 @@ import {
 } from '@/Components/inbox/shared';
 import { NOTIFICATION_EVENT } from '@/Components/notifications/useLiveNotifications';
 import { ImportChatSheet } from '@/Components/inbox/ImportChatSheet';
+import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { SearchField } from '@/Components/SearchField';
 import { Button, LinkButton } from '@/Components/ui/Button';
@@ -82,6 +83,8 @@ interface Props {
     hasConnections: boolean;
     /** Whether the AI assistant answers buyers (the owner's switch). */
     aiEnabled: boolean;
+    /** The plan has AI answers but the owner has not switched them on (owners only). */
+    assistantSwitchedOff?: boolean;
 }
 
 const MISSING_LABELS: Record<MissingField, string> = {
@@ -100,7 +103,7 @@ const INBOX_PROPS = ['conversations', 'filters', 'periodCounts', 'counts', 'open
 
 const QUESTION_TOPICS = INTENTS.filter((intent) => intent.value !== 'order' && intent.value !== 'return');
 
-export default function InboxIndex({ conversations, filters, periodCounts, counts, openCount, hasAnyChats, resultCount, hasConnections, aiEnabled }: Props) {
+export default function InboxIndex({ conversations, filters, periodCounts, counts, openCount, hasAnyChats, resultCount, hasConnections, aiEnabled, assistantSwitchedOff = false }: Props) {
     const t = useT();
     const [importOpen, setImportOpen] = useState(false);
     const { shop, can } = usePage().props;
@@ -172,7 +175,7 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
 
     if (!hasAnyChats) {
         return (
-            <>
+            <Page>
                 <PageHeader back={{ href: route('more'), label: t('More'), mobileOnly: true }} title={t('Chats')} />
                 <EmptyState
                     icon={<MessagesSquare />}
@@ -196,12 +199,12 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
                     }
                 />
                 {sheet}
-            </>
+            </Page>
         );
     }
 
     return (
-        <>
+        <Page>
             <PageHeader
                 back={{ href: route('more'), label: t('More'), mobileOnly: true }}
                 title={t('Chats')}
@@ -213,6 +216,8 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
                 }
             />
 
+            {assistantSwitchedOff && hasConnections && <AssistantOffNote />}
+
             <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[18rem_minmax(0,1fr)]">
                 <SectionNav current={searching ? null : filters.section} counts={counts} aiEnabled={aiEnabled} onSelect={(section) => visit(section)} />
 
@@ -223,6 +228,7 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
                         value={filters.q}
                         onSearch={(q) => visit(filters.section, searching ? null : filters.topic, q)}
                         placeholder={t('Search by name, phone or message')}
+                        className="lg:max-w-md"
                     />
 
                     {searching && (
@@ -298,7 +304,7 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
             </div>
 
             {sheet}
-        </>
+        </Page>
     );
 }
 
@@ -698,5 +704,25 @@ function SectionEmpty({ section, onImport }: { section: InboxSection; onImport: 
                 )
             }
         />
+    );
+}
+
+/** Chats come in but nobody answers until the owner switches the assistant on: say so where the chats are. */
+function AssistantOffNote() {
+    const t = useT();
+
+    return (
+        <div className="mb-6 flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:gap-4 sm:p-5">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-2">
+                <Bot className="size-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+                <p className="text-callout font-semibold text-fg">{t('The AI assistant is off')}</p>
+                <p className="text-footnote text-pretty text-fg-2">{t('Buyers wait for your team to answer. Turn it on and it replies in seconds, day and night.')}</p>
+            </div>
+            <LinkButton href={`${route('settings.channels')}#assistant`} size="sm" className="shrink-0">
+                {t('Turn it on')}
+            </LinkButton>
+        </div>
     );
 }

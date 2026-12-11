@@ -30,6 +30,7 @@ import {
     type PaymentStatus,
 } from '@/Components/orders/shared';
 import { OrderProgress } from '@/Components/orders/OrderProgress';
+import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button, LinkButton } from '@/Components/ui/Button';
 import { GLOSS } from '@/Components/ui/Glass';
@@ -100,7 +101,7 @@ export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails
 
     return (
         // A comfortable reading width instead of stretching across a wide monitor.
-        <div className="mx-auto w-full max-w-6xl">
+        <Page>
             <PageHeader
                 back={{ href: route('orders.index'), label: t('Orders') }}
                 title={t('Order #:number', { number: order.number })}
@@ -169,7 +170,7 @@ export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails
                     </div>
                 </div>
             </div>
-        </div>
+        </Page>
     );
 }
 

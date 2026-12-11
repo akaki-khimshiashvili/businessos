@@ -7,6 +7,7 @@ import {
     ShieldCheck,
 } from "lucide-react";
 import { useEffect, type FormEvent } from "react";
+import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
@@ -42,7 +43,7 @@ export default function ImportMapping({ import: data, fields }: Props) {
     const t = useT();
 
     return (
-        <>
+        <Page>
             <PageHeader
                 back={{ href: route("products.import.create"), label: t("Import products") }}
                 title={t("Import products")}
@@ -61,7 +62,7 @@ export default function ImportMapping({ import: data, fields }: Props) {
             ) : (
                 <ProgressStep data={data} />
             )}
-        </>
+        </Page>
     );
 }
 
