@@ -46,7 +46,8 @@ class UnfinishedOrderNudger
             ->whereNull('ai_blocked_at')
             ->whereNotNull('channel_connection_id')
             ->whereBetween('last_buyer_message_at', [now()->subHours(self::LATEST_HOURS), now()->subHours($after)])
-            ->with('channelConnection')
+            // The shop too: a buyer writing Georgian in Latin letters is told in the shop's language (see buyerLocale()).
+            ->with(['channelConnection', 'shop'])
             ->get()
             ->filter(fn (ChatConversation $conversation): bool => $this->isDue($conversation));
 

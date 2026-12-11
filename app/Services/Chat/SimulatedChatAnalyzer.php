@@ -100,6 +100,22 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
     /** Outside Georgia: any run of 8-15 digits with the usual separators, checked later by the phone normalizer. */
     private const INTERNATIONAL_PHONE_PATTERN = '/\+?\d(?:[\s\-().]?\d){7,14}/u';
 
+    /** Georgian (Mkhedruli) letters in Latin, so a brand typed in Georgian ("რალფ ლაურენი") meets its Latin name. */
+    private const GEORGIAN_TO_LATIN = [
+        'ა' => 'a', 'ბ' => 'b', 'გ' => 'g', 'დ' => 'd', 'ე' => 'e', 'ვ' => 'v', 'ზ' => 'z', 'თ' => 't', 'ი' => 'i', 'კ' => 'k',
+        'ლ' => 'l', 'მ' => 'm', 'ნ' => 'n', 'ო' => 'o', 'პ' => 'p', 'ჟ' => 'zh', 'რ' => 'r', 'ს' => 's', 'ტ' => 't', 'უ' => 'u',
+        'ფ' => 'p', 'ქ' => 'k', 'ღ' => 'gh', 'ყ' => 'k', 'შ' => 'sh', 'ჩ' => 'ch', 'ც' => 'ts', 'ძ' => 'dz', 'წ' => 'ts', 'ჭ' => 'ch',
+        'ხ' => 'kh', 'ჯ' => 'j', 'ჰ' => 'h',
+    ];
+
+    /** Spellings that sound alike reduced to one, so "ralph", "ralf" and "რალფ" all read "ralp". */
+    private const SOUND_ALIKE = [
+        'ph' => 'p', 'th' => 't', 'kh' => 'k', 'ck' => 'k', 'f' => 'p', 'c' => 'k', 'q' => 'k', 'w' => 'v', 'y' => 'i', 'x' => 'ks',
+    ];
+
+    /** Shortest Latin skeleton that may match the start of a buyer's word; shorter ones would match too much. */
+    private const MIN_SKELETON_LENGTH = 4;
+
     public function __construct(
         private TranscriptParser $parser,
         private CurrentShop $currentShop,
@@ -127,13 +143,14 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
     public function analyzeMessages(array $messages): ChatAnalysis
     {
         $buyerMessages = array_values(array_filter($messages, fn (array $message): bool => ! $message['fromShop']));
+        $shopMessages = array_values(array_filter($messages, fn (array $message): bool => $message['fromShop']));
         $buyerText = implode("\n", array_column($buyerMessages, 'text'));
         $lower = mb_strtolower($buyerText);
 
         $phone = $this->findPhone($buyerText);
         $address = $this->findAddress($buyerMessages);
         $city = $this->findCity($lower);
-        $items = $this->findItems($lower);
+        $items = $this->findItems($lower, $shopMessages);
 
         $scores = $this->score($lower);
 
@@ -284,28 +301,48 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
     /**
      * Products from the shop's catalog that the buyer names, with size, color and quantity when given.
      *
+     * No item is better than a wrong one: a product counts only when the buyer names it unambiguously, by its SKU or by
+     * words that together fit no other product as well ("რალფ ლაურენის მაისური" is the one Ralph Lauren shirt, while
+     * "Ralph Lauren" alone fits every Ralph Lauren item). Words every shirt has ("მაისური") pick nothing on their own,
+     * unless the shop itself just named one of the products they fit.
+     *
+     * @param  list<array{author: string|null, fromShop: bool, text: string, time: string|null}>  $shopMessages
      * @return list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>
      */
-    private function findItems(string $lower): array
+    private function findItems(string $lower, array $shopMessages): array
     {
         /** @var Collection<int, Product> $products */
         $products = Product::query()->where('is_active', true)->with('variants')->get();
 
-        $matches = [];
+        $buyerSkeletons = array_map(
+            fn (string $word): string => $this->skeleton($word),
+            array_values(array_filter(preg_split('/[^\p{L}\d]+/u', $lower) ?: [], fn (string $word): bool => $word !== '')),
+        );
+
+        /** @var list<array{product: Product, score: float, keys: list<string>, sku: bool}> $hits */
+        $hits = [];
 
         foreach ($products as $product) {
-            $score = $this->productScore($product, $lower);
+            $match = $this->productScore($product, $lower, $buyerSkeletons);
 
-            if ($score !== null) {
-                $matches[] = ['product' => $product, 'score' => $score];
+            if ($match !== null) {
+                $hits[] = ['product' => $product, ...$match];
             }
         }
 
-        usort($matches, fn (array $a, array $b): int => $b['score'] <=> $a['score']);
+        // A product whose matched words another product also has (all of them) is not the one the buyer means for sure.
+        $matches = array_values(array_filter($hits, fn (array $hit): bool => $hit['sku'] || collect($hits)->doesntContain(
+            fn (array $other): bool => $other['product']->id !== $hit['product']->id && $this->coversKeys($other['keys'], $hit['keys']),
+        )));
+        $candidates = array_column($hits, 'product');
 
         if ($matches === []) {
-            return [];
+            $named = $this->namedByShop($candidates, $shopMessages);
+
+            return $named === null ? [] : [$this->describeItem($named, $lower, true)];
         }
+
+        usort($matches, fn (array $a, array $b): int => $b['score'] <=> $a['score']);
 
         // The best match, plus any other product named almost as clearly (a buyer ordering two things).
         $best = $matches[0]['score'];
@@ -315,33 +352,133 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
     }
 
     /**
-     * How clearly the text names this product: matched name words (colors excluded) plus their share of the name.
-     * A SKU in the text is an exact match.
+     * How clearly the text names this product: matched name words (colors excluded) plus their share of the name, and
+     * the matched words as Latin skeletons. A SKU in the text is an exact match.
+     *
+     * A name word matches when the text contains it (without a Georgian ending), or when its Latin skeleton starts one
+     * of the buyer's words, so "რალფ ლაურენის" names "Ralph Lauren".
+     *
+     * @param  list<string>  $buyerSkeletons
+     * @return array{score: float, keys: list<string>, sku: bool}|null
      */
-    private function productScore(Product $product, string $lower): ?float
+    private function productScore(Product $product, string $lower, array $buyerSkeletons): ?array
     {
         if ($product->sku !== null && $product->sku !== '' && str_contains($lower, mb_strtolower($product->sku))) {
-            return 10.0;
+            return ['score' => 10.0, 'keys' => [], 'sku' => true];
         }
 
-        $words = array_values(array_filter(
-            preg_split('/[\s\-–,]+/u', mb_strtolower($product->name)) ?: [],
-            fn (string $word): bool => mb_strlen($word) >= 3 && $this->colorIn($word) === null,
-        ));
+        $words = $this->nameWords($product);
 
         if ($words === []) {
             return null;
         }
 
-        $hits = 0;
+        $keys = [];
 
         foreach ($words as $word) {
-            if (str_contains($lower, $this->stem($word))) {
-                $hits++;
+            $skeleton = $this->skeleton($word);
+
+            if (str_contains($lower, $this->stem($word)) || $this->startsBuyerWord($skeleton, $buyerSkeletons)) {
+                $keys[] = $skeleton;
             }
         }
 
-        return $hits === 0 ? null : $hits + $hits / count($words);
+        $hits = count($keys);
+
+        return $hits === 0 ? null : ['score' => $hits + $hits / count($words), 'keys' => array_values(array_unique($keys)), 'sku' => false];
+    }
+
+    /**
+     * The words of a product's name that can name it: three letters or more, colors left out.
+     *
+     * @return list<string>
+     */
+    private function nameWords(Product $product): array
+    {
+        return array_values(array_filter(
+            preg_split('/[\s\-–,]+/u', mb_strtolower($product->name)) ?: [],
+            fn (string $word): bool => mb_strlen($word) >= 3 && $this->colorIn($word) === null,
+        ));
+    }
+
+    /**
+     * @param  list<string>  $buyerSkeletons
+     */
+    private function startsBuyerWord(string $skeleton, array $buyerSkeletons): bool
+    {
+        if (mb_strlen($skeleton) < self::MIN_SKELETON_LENGTH) {
+            return false;
+        }
+
+        foreach ($buyerSkeletons as $buyerSkeleton) {
+            if (str_starts_with($buyerSkeleton, $skeleton)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether every matched word of one product is also a matched word of the other.
+     *
+     * @param  list<string>  $otherKeys
+     * @param  list<string>  $keys
+     */
+    private function coversKeys(array $otherKeys, array $keys): bool
+    {
+        foreach ($keys as $key) {
+            if (! collect($otherKeys)->contains(fn (string $otherKey): bool => $this->sameWord($otherKey, $key))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The same word, also spelled in the other alphabet or with an ending ("მაისური", "მაისურის", "maisuri").
+     */
+    private function sameWord(string $first, string $second): bool
+    {
+        $shorter = min(mb_strlen($first), mb_strlen($second));
+
+        return $first === $second || ($shorter >= self::MIN_SKELETON_LENGTH && (str_starts_with($first, $second) || str_starts_with($second, $first)));
+    }
+
+    /**
+     * The product the shop itself last named in full, when only one of the candidates is named in that message.
+     * "მაისური გაქვთ?" — "Ralph Lauren Custom Fit პოლო მაისური გვაქვს" — "კარგი, 1 მაისური" is that shirt.
+     *
+     * @param  list<Product>  $candidates
+     * @param  list<array{author: string|null, fromShop: bool, text: string, time: string|null}>  $shopMessages
+     */
+    private function namedByShop(array $candidates, array $shopMessages): ?Product
+    {
+        if ($candidates === []) {
+            return null;
+        }
+
+        foreach (array_reverse($shopMessages) as $message) {
+            $text = mb_strtolower($message['text']);
+            $named = array_values(array_filter($candidates, fn (Product $product): bool => str_contains($text, mb_strtolower($product->name))));
+
+            if (count($named) === 1) {
+                return $named[0];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A word in Latin letters with look-alike spellings merged: "Ralph" and "რალფ" both give "ralp", "Tommy" and "ტომი" "tomi".
+     */
+    private function skeleton(string $word): string
+    {
+        $latin = strtr(mb_strtolower($word), self::GEORGIAN_TO_LATIN);
+
+        return (string) preg_replace('/(.)\1+/u', '$1', strtr($latin, self::SOUND_ALIKE));
     }
 
     /**
@@ -453,6 +590,7 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
             return 'en';
         }
 
-        return preg_match('/(?<![a-z])(gamarjoba|minda|zoma|fasi|girs|gaqvt|ramdeni|madloba|kargi|ki |ara |rogor)/u', $lower) === 1 ? 'ka' : 'en';
+        // Word stems, so inflections match too ("zomebia", "fasebi", "momitant").
+        return preg_match('/(?<![a-z])(gamarjob|mind(a|o)|zom(a|eb|is)|fas(i|ad|eb)|girs|gaqv|gvaqv|ramden|madlob|kargi|rogor|shav|tetr|lurj|fer(i|eb|shi)|mashin|avigeb|miwodeb|mitan|momitan|kurier|qesh|nagd|gtxov|rodis|sheidzleb|momwer|dges|ki |ara )/u', $lower) === 1 ? 'ka' : 'en';
     }
 }

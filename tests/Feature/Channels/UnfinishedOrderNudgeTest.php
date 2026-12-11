@@ -71,6 +71,17 @@ it('reminds a quiet buyer once about the item they wanted, in their language', f
     expect(nudgesIn($cyrillic)->first()['text'])->toContain('Hi again!');
 });
 
+it('reminds buyers who write Georgian in Latin letters too, without stopping the run', function () {
+    $shop = shopWithAi();
+    $first = quietOrderChat($shop, buyerText: 'shavi kaba minda M zoma');
+    $second = quietOrderChat($shop, buyerText: 'shavi kaba M');
+
+    $this->artisan('chats:nudge')->assertSuccessful();
+
+    expect(nudgesIn($first))->toHaveCount(1)
+        ->and(nudgesIn($second))->toHaveCount(1);
+});
+
 it('leaves buyers alone too early, too late, after they answered, or with nothing picked', function () {
     $shop = shopWithAi();
     $tooEarly = quietOrderChat($shop, quietHours: 1);

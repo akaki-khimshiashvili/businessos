@@ -265,7 +265,7 @@ it('recognises the product a video shows from the product photos, free, and answ
     expect($requests)->toHaveCount(1);
     $reply = sentToClaude($requests, 0);
     expect($reply['messages'][0]['content'])->toContain('[recognised product: Black evening dress]')
-        ->and($reply['system'][0]['text'])->toContain('Black evening dress: 120 ₾ — Size M: in stock');
+        ->and($reply['system'][0]['text'])->toContain('Black evening dress: 120 ₾ — Size M (only 3 left) in stock');
 });
 
 it('asks which one the buyer wants when a video shows several products', function () {

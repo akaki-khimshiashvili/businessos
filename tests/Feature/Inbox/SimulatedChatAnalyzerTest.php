@@ -123,3 +123,75 @@ it('only looks at the current shop catalog', function () {
 
     expect(analyze($shop, 'ნინო: ოვერსაიზ ჰუდი რა ღირს?')->items)->toBe([]);
 });
+
+/**
+ * @return array{0: Shop, 1: Product, 2: Product}
+ */
+function shopWithTwoShirts(): array
+{
+    [, $shop] = ownerWithShop();
+    $shop->update(['name' => 'ნინოს ბუტიკი']);
+    $ralph = catalogProduct($shop, 'Ralph Lauren Custom Fit პოლო მაისური', 18900, [['M', null, 2]]);
+    $tommy = catalogProduct($shop, 'Tommy Hilfiger ლოგოიანი მაისური', 15900, [['M', null, 2]]);
+
+    return [$shop, $ralph, $tommy];
+}
+
+it('picks no product when the buyer only names a word several products share', function () {
+    [$shop] = shopWithTwoShirts();
+
+    expect(analyze($shop, 'ანა: მაისური გაქვთ?')->items)->toBe([]);
+});
+
+it('recognises a brand the buyer writes in Georgian letters', function (string $text, string $expected) {
+    [$shop, $ralph, $tommy] = shopWithTwoShirts();
+    $product = $expected === 'ralph' ? $ralph : $tommy;
+
+    expect(array_column(analyze($shop, "ანა: {$text}")->items, 'productId'))->toBe([$product->id]);
+})->with([
+    'ralph lauren' => ['რალფ ლაურენის მაისურები თუ გაქვთ?', 'ralph'],
+    'tommy hilfiger' => ['ტომი ჰილფიგერის მაისური', 'tommy'],
+]);
+
+it('takes the product the shop just named when the buyer only uses a shared word', function () {
+    [$shop, $ralph] = shopWithTwoShirts();
+
+    $analysis = analyze($shop, <<<'TXT'
+        ანა: მაისური გაქვთ?
+        ნინოს ბუტიკი: გვაქვს Ralph Lauren Custom Fit პოლო მაისური, 189 ლარი
+        ანა: კარგი, 1 მაისური
+        TXT);
+
+    expect(array_column($analysis->items, 'productId'))->toBe([$ralph->id]);
+});
+
+it('keeps the shirt the buyer chose when the same brand has other items and they ask about another product', function () {
+    [$shop, $ralph] = shopWithTwoShirts();
+    catalogProduct($shop, 'Ralph Lauren ნაქსოვი სვიტერი', 25900, [['M', null, 2]]);
+    catalogProduct($shop, 'Adidas Samba OG კედი', 29900, [['42', null, 2]]);
+
+    $analysis = analyze($shop, <<<'TXT'
+        ანა: რალფ ლაურენის მაისურებუ თუ გაქვთ?
+        ნინოს ბუტიკი: კი, გვაქვს Ralph Lauren Custom Fit პოლო მაისური
+        ანა: კარგით მაშინ 1 მაისური იყოს ეგ ადიდასის ფეხსაცმელი გაქვთ?
+        TXT);
+
+    expect(array_column($analysis->items, 'productId'))->toBe([$ralph->id]);
+});
+
+it('picks no product when the buyer only names a brand several items share', function () {
+    [$shop] = shopWithTwoShirts();
+    catalogProduct($shop, 'Ralph Lauren ნაქსოვი სვიტერი', 25900, [['M', null, 2]]);
+
+    expect(analyze($shop, 'ანა: რალფ ლაურენი გაქვთ?')->items)->toBe([]);
+});
+
+it('reads Georgian typed in Latin letters as Georgian, English as English', function (string $text, string $expected) {
+    [, $shop] = ownerWithShop();
+
+    expect(analyze($shop, "ანა: {$text}")->language)->toBe($expected);
+})->with([
+    ['ra zomebia?', 'ka'],
+    ['ramden dgeshi momitant?', 'ka'],
+    ['how much is it?', 'en'],
+]);

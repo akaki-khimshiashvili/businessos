@@ -958,6 +958,7 @@
     "The assistant is off. Your team answers every chat.": "ასისტენტი გამორთულია. ყველა ჩატს თქვენი გუნდი პასუხობს.",
     "You are answering this chat now. The assistant will not reply to it.": "ამ ჩატს ახლა თქვენ პასუხობთ. ასისტენტი მას აღარ უპასუხებს.",
     "Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.": "გამარჯობა! გწერთ მაღაზია „:shop“-ის ავტომატური ასისტენტი. ადამიანთან სასაუბროდ ნებისმიერ დროს მომწერეთ „ოპერატორი“.",
+    "I am the automatic assistant of :shop and I will continue this chat. Write “operator” any time to talk to a person.": "გწერთ „:shop“-ის ავტომატური ასისტენტი, საუბარს მე გავაგრძელებ. ადამიანთან სასაუბროდ ნებისმიერ დროს მომწერეთ „ოპერატორი“.",
     ":name needs a person": ":name ადამიანს ითხოვს",
     "A buyer needs a person": "მყიდველი ადამიანს ითხოვს",
     "Asked for a person": "ადამიანი მოითხოვა",

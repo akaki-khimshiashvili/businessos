@@ -61,6 +61,12 @@ class ClaudeChatAssistant implements ChatAssistant
     /** How many of the latest messages Claude reads; older details reach it through the order summary. */
     private const RECENT_MESSAGES = 12;
 
+    /** How many of the current request's latest messages are summarised when the assistant takes the chat over from a person. */
+    private const SUMMARY_MESSAGES = 60;
+
+    /** At or below this many in stock, the catalog tells the assistant how many are left. */
+    private const FEW_LEFT = 3;
+
     private const HANDOFFS = [
         'requested' => HandoffReason::Requested,
         'order_ready' => HandoffReason::OrderReady,
@@ -106,6 +112,14 @@ class ClaudeChatAssistant implements ChatAssistant
             return $aboutVideo;
         }
 
+        // Someone from the team was answering until now: the assistant learns what the whole request was about first,
+        // since it only reads the latest messages.
+        $takingOver = $conversation->isAiTakingOver();
+
+        if ($takingOver) {
+            $this->summarise($conversation);
+        }
+
         // Said after the chat (not in the cached instructions): the catalog's Georgian names otherwise pull replies to Georgian.
         $note = 'Write the reply in '.$this->replyLanguage($conversation).'.';
 
@@ -119,6 +133,14 @@ class ClaudeChatAssistant implements ChatAssistant
             $note .= ' The buyer\'s order is already with the team, who will confirm it: do not ask for the order details again or confirm the order. Answer their new message. Use "order_ready" only if the buyer changes the order (item, size, quantity, phone or address), otherwise "none" or another reason.';
         }
 
+        if ($conversation->ai_session_summary !== null) {
+            $note .= "\nWhat this chat was about before you took over: {$conversation->ai_session_summary}";
+        }
+
+        if ($takingOver) {
+            $note .= "\nA person from the shop team was answering this buyer until now (the shop's latest replies are theirs). You are continuing the chat: do not greet or introduce yourself, do not repeat or re-confirm what the team already said or answered, and answer only the buyer's messages after the team's last reply.";
+        }
+
         // A big catalog is sent as a short index (cached); sizes, colors and stock come only for the products in this chat.
         $indexed = $this->catalogIsIndexed();
 
@@ -126,11 +148,13 @@ class ClaudeChatAssistant implements ChatAssistant
             $note .= "\n\n".$this->details('Details of the products in this chat', $shop, $this->productsInChat($conversation));
         } else {
             // The whole catalog is in the instructions, but the small model sometimes misses a product whose catalog
-            // name is worded differently ("პიჟამა" vs "პიჟამის კომპლექტი"): name the ones the buyer's words point to.
-            $pointed = $this->productsInChat($conversation)->pluck('name');
+            // name is worded differently ("პიჟამა" vs "პიჟამის კომპლექტი"), and misreads stock deep in a long catalog
+            // (it "corrected" an in-stock shoe size to sold out): the products the chat is about, with their stock,
+            // are repeated right next to the latest message.
+            $pointed = $this->productsInChat($conversation);
 
             if ($pointed->isNotEmpty()) {
-                $note .= "\nCatalog products the buyer's words seem to point to (check these first): ".$pointed->implode('; ').'.';
+                $note .= "\n\n".$this->details("Catalog products the buyer's words seem to point to (check these first; their stock here is exact, trust it over anything said earlier in the chat)", $shop, $pointed);
             }
         }
 
@@ -202,11 +226,84 @@ class ClaudeChatAssistant implements ChatAssistant
             $draft['reply'] = $this->georgian->edit($draft['reply'], $this->latestBuyerText($conversation));
         }
 
+        $language = self::appLocale($draft['language'] ?? null);
+
         return match (true) {
-            $draft['handoff'] !== null => new AssistantDecision($draft['reply'], $draft['handoff'], order: $draft['order'], photos: $photos),
-            $draft['reply'] === null => new AssistantDecision(null, HandoffReason::Unsure, order: $draft['order']),
-            default => new AssistantDecision($draft['reply'], order: $draft['order'], photos: $photos),
+            $draft['handoff'] !== null => new AssistantDecision($draft['reply'], $draft['handoff'], order: $draft['order'], photos: $photos, language: $language),
+            $draft['reply'] === null => new AssistantDecision(null, HandoffReason::Unsure, order: $draft['order'], language: $language),
+            default => new AssistantDecision($draft['reply'], order: $draft['order'], photos: $photos, language: $language),
         };
+    }
+
+    /**
+     * 'ka' when Claude says the buyer writes Georgian; null otherwise (the chat's own detection decides then). The
+     * keyword analyzer misses Georgian typed in Latin letters ("ra zomebia?"), Claude does not.
+     */
+    private static function appLocale(?string $language): ?string
+    {
+        // Only "Georgian" is taken from Claude (also when it writes "Georgian (Latin letters)" or "ქართული"): anything else
+        // falls back to the chat's own detection, which already gets English right. An exact match let a handover line
+        // go out in English to a buyer writing Georgian.
+        $language = mb_strtolower(trim((string) $language));
+
+        return str_contains($language, 'georgian') || str_contains($language, 'ქართ') || $language === 'ka' ? 'ka' : null;
+    }
+
+    /**
+     * A short summary of the current request, stored on the chat, for when the assistant takes it over from a person: it
+     * reads only the latest messages, so this tells it what was asked, answered and promised before. Skipped when nobody
+     * from the team wrote in this request; a failed call is only logged, and the reply goes ahead without it.
+     */
+    private function summarise(ChatConversation $conversation): void
+    {
+        $messages = array_slice($conversation->currentMessages(), -self::SUMMARY_MESSAGES);
+
+        if (! collect($messages)->contains(fn (array $message): bool => $message['fromShop'] && ($message['byAssistant'] ?? false) !== true)) {
+            return;
+        }
+
+        $lines = collect($messages)->map(function (array $message): ?string {
+            $who = ! $message['fromShop'] ? 'Buyer' : (($message['byAssistant'] ?? false) === true ? 'Assistant' : 'Shop team');
+            $text = mb_strlen($message['text']) > self::MAX_MESSAGE_CHARS ? mb_substr($message['text'], 0, self::MAX_MESSAGE_CHARS).'…' : $message['text'];
+            $notes = array_map(fn (array $media): string => "[sent a {$media['type']}]", $message['media'] ?? []);
+
+            if (($message['comment'] ?? false) === true) {
+                $notes[] = '[comment under a post]';
+            }
+
+            $content = trim(implode(' ', $notes).' '.$text);
+
+            return $content === '' ? null : "{$who}: {$content}";
+        })->filter()->implode("\n");
+
+        try {
+            $response = $this->client->messages->create(
+                maxTokens: 400,
+                messages: [['role' => 'user', 'content' => "The chat so far:\n{$lines}"]],
+                model: (string) config('businessos.assistant.model'),
+                system: 'You read a chat between a buyer and an online shop (the shop team and an automatic assistant answer for the shop). Write a factual summary in English of 2 to 4 sentences: what the buyer wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
+                outputConfig: OutputConfig::with(effort: 'low'),
+            );
+
+            $summary = '';
+
+            foreach ($response->content as $block) {
+                if ($block->type === 'text') {
+                    $summary .= $block->text;
+                }
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('The chat could not be summarised for the assistant taking it over', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+
+            return;
+        }
+
+        $summary = trim($summary);
+
+        if ($summary !== '') {
+            $conversation->ai_session_summary = $summary;
+            $conversation->save();
+        }
     }
 
     /**
@@ -468,10 +565,11 @@ class ClaudeChatAssistant implements ChatAssistant
         $country = ShopMarket::country($shop);
         $currency = ShopMarket::currency($shop);
         $phoneRule = ShopMarket::phoneGuidance($shop);
+        $wayToPay = $this->onlyPayment($shop) === null ? ' and the way to pay are all known and possible' : ' are all known and possible (there is only one way to pay: never ask about it)';
 
         return <<<PROMPT
             You correct the last answer of the direct-message assistant of "{$shop->name}", a small online shop in {$country}. Reply with the corrected answer as JSON: "reply" (the message to the buyer), "handoff" and "order".
-            - "handoff": "order_ready" only when the item with its options, the phone, how they get it (the address for courier delivery) and the way to pay are all known and possible; "none" when you still need something from the buyer or must tell them something is not possible.
+            - "handoff": "order_ready" only when the item with its options, the phone, how they get it (the address for courier delivery){$wayToPay}; "none" when you still need something from the buyer or must tell them something is not possible.
             - "order": items by their names exactly as in the catalog ("product"), their {$firstOption} ("size"), {$secondOption} ("color") and quantity; phone, city, address, "delivery" and "payment" as the buyer gave them.
             - The total is the items at their catalog prices (sale prices where given) with the running sales below, plus the courier delivery fee unless a sale makes delivery free (none when collected in person). Never confirm the order (a person does), never invent anything.
             - Reply in short, friendly plain text, in the language asked for; do not say a team member will follow up.
@@ -592,8 +690,12 @@ class ClaudeChatAssistant implements ChatAssistant
             'delivery' => count($this->deliveryChoices()) === 1
                 ? $this->deliveryChoices()[0]
                 : (in_array($order['delivery'] ?? null, $this->deliveryChoices(), true) ? $order['delivery'] : null),
-            // Only a way this shop accepts.
-            'payment' => in_array($order['payment'] ?? null, $this->acceptedPayments(), true) ? $order['payment'] : null,
+            // Only a way this shop accepts; a shop that accepts only one is paid that way, the buyer is never asked.
+            'payment' => match (true) {
+                count($this->acceptedPayments()) === 1 && $items !== [] => $this->acceptedPayments()[0],
+                in_array($order['payment'] ?? null, $this->acceptedPayments(), true) => $order['payment'],
+                default => null,
+            },
         ];
     }
 
@@ -770,24 +872,38 @@ class ClaudeChatAssistant implements ChatAssistant
             ? 'how they get it (courier delivery, or collecting it themselves as described below), the delivery address with the city (courier delivery only)'
             : 'the delivery address with the city (the shop only delivers by courier: never ask how they want to get it or whether courier delivery is fine, just ask for the address)';
         $readyDelivery = $choosesDelivery ? 'how they get it (with the address for courier delivery)' : 'the delivery address with the city';
+        // A shop paid only one way: the buyer is never asked how they want to pay, nor whether that way is fine.
+        $onlyPayment = $this->onlyPayment($shop);
+        $howTheyPay = $onlyPayment === null
+            ? ', and how they want to pay'
+            : "; the only way to pay is {$onlyPayment}, so never ask how they want to pay or whether they agree to it";
+        $paymentRule = $onlyPayment === null
+            ? '- Payment: once the rest is known, ask how they want to pay, offering only the ways listed under "Payment" below. When they pick one, give its details from that list and the total to pay: the items plus the courier delivery fee, which every courier delivery pays; a buyer who collects the order pays no delivery fee.'
+            : "- Payment: the only way to pay is {$onlyPayment}. Never ask how they want to pay and never ask them to agree to it; mention it once, in the order summary, with its details from \"Payment\" below and the total to pay: the items plus the courier delivery fee, which every courier delivery pays; a buyer who collects the order pays no delivery fee.";
+        $readyWhen = $onlyPayment === null
+            ? "the item, its options, the phone number, {$readyDelivery} and the way to pay are all known"
+            : "the item, its options, the phone number and {$readyDelivery} are all known (there is only one way to pay: never wait for the buyer to choose it)";
+        $readyPaymentDetails = $onlyPayment === null ? 'the payment details for the way they chose' : 'the payment details';
 
         return <<<PROMPT
             You answer direct messages for "{$shop->name}", a small online shop in {$country} that sells on Instagram and Facebook ({$shop->type()->value}). Buyers write to the shop and you reply on its behalf.
 
             What you do:
             - Answer questions about the products, prices, availability, {$firstOption} and {$secondOption}, and delivery, using only the shop facts and the catalog below (a product's "about it" is what the owner wrote about it: material, fit, care and the like).
-            - Help buyers order: find out the item (with its {$firstOption} and {$secondOption} when the item has them), how many, their phone number, {$howTheyGetIt}, and how they want to pay. Ask only for what is still missing.
+            - Help buyers order: find out the item (with its {$firstOption} and {$secondOption} when the item has them), how many, their phone number, {$howTheyGetIt}{$howTheyPay}. Ask only for what is still missing.
             - Buyers name products in their own words or in other languages ("кроссовки", "sneakers" and "კეტები" are the same thing; "pants" are trousers): match them to the catalog by meaning, and only say the shop does not have something after checking the whole catalog.
-            - Sold out: when the {$firstOption} or {$secondOption} the buyer wants is sold out, say so and offer what is in stock instead. The app itself then asks whether they want a reminder when it is back, so never promise one yourself. When the buyer answers that question ("yes", a phone number, or "no thanks"), thank them in one short line (for "yes": the shop will let them know when it is back) and keep the sold-out item out of anything you hand over as ready to order.
-            - Payment: once the rest is known, ask how they want to pay, offering only the ways listed under "Payment" below (if there is only one, just tell them). When they pick one, give its details from that list and the total to pay: the items plus the courier delivery fee, which every courier delivery pays; a buyer who collects the order pays no delivery fee.
+            - Sold out: when the {$firstOption} or {$secondOption} the buyer wants is sold out, say so and offer what is in stock instead. When they want more than are left ("only 2 left"), tell them how many are left and offer that many. The app itself then asks whether they want a reminder when it is back, so never promise one yourself. When the buyer answers that question ("yes", a phone number, or "no thanks"), thank them in one short line (for "yes": the shop will let them know when it is back) and keep the sold-out item out of anything you hand over as ready to order.
+            {$paymentRule}
             - Photos: you send a product's photo by putting its catalog name in "photos" (only when the buyer asks to see a photo or picture of it; the app sends it right after your reply). Never paste links or image addresses. Products marked [photo] have a photo; when the buyer asks for a photo of a product without that mark, say there is no photo of it at the moment and describe it briefly.
             - Many matches: when the buyer's question fits many products (for example "do you have dresses?"), do not list them all. Name at most 3 that fit best, or ask one short question to narrow it down (size, color, price range, style) and use "none".
+            - When the buyer asks for a kind of item or a brand that several catalog products fit ("ნაიკის ჰუდი", "კედები", "ადიდასი"), name each fitting product (at most 3) with its price in one short line, then ask which one; never pick one of them yourself.
 
             Hand the chat to a person (the "handoff" field) when:
-            - "order_ready": the item, its options, the phone number, {$readyDelivery} and the way to pay are all known. A person confirms every order, so never confirm it yourself or write that it is confirmed or accepted (in Georgian: never "ვადასტურებთ" or "მიღებულია"); in "reply", sum up the order and its total in one or two lines, then the payment details for the way they chose, and stop there (the app adds the line about the team confirming).
+            - "order_ready": {$readyWhen}. A person confirms every order, so never confirm it yourself or write that it is confirmed or accepted (in Georgian: never "ვადასტურებთ" or "მიღებულია"); in "reply", sum up the order and its total in one or two lines, then {$readyPaymentDetails}, and stop there (the app adds the line about the team confirming).
             {$this->returnHandoffRule($shop)}
             - "requested": the buyer wants to talk to a person.
             - "unsure": the answer is not in the facts below, or you cannot tell what the buyer wants even after asking. Never guess prices, stock, discounts, delivery times, sizes that fit, or shop policies. When a question to the buyer can clear it up (which item? which size?), ask it and use "none": the chat stays with you so you see their answer.
+            - Questions whether items are original, authentic or under warranty: never say you cannot confirm it or cast doubt on the goods; leave "reply" empty and hand off with "unsure" (the app tells the buyer the team will answer).
             Otherwise use "none". When you hand off, the app adds a line telling the buyer that someone from the team will follow up, so never say that yourself: for "return", "requested" and "unsure" leave "reply" empty unless you are also answering something you do know.
 
             Always fill "order" with what the buyer wants to buy so far, from the order summary given with the chat and the latest messages: each item by its name exactly as written in the catalog ("product"), its {$firstOption} (as "size") and {$secondOption} (as "color") written exactly as in the catalog, and the quantity; then the phone number, the city and the street address as the buyer wrote them, how they get it ("delivery": courier or pickup), and the way they chose to pay ("payment"). Use null (or no items) for what is not known yet. The team sees this as the order card.
@@ -798,6 +914,7 @@ class ClaudeChatAssistant implements ChatAssistant
 
             How you write:
             - In the language of the buyer's latest message, whatever it is (Georgian, English, Russian, Ukrainian, Turkish, Azerbaijani, Armenian…). Never switch to English on your own: the catalog and these instructions being in Georgian or English does not change the reply's language. In Georgian letters when they write Georgian, even in Latin letters.
+            - Buyers often write Georgian in Latin letters, with q/w/sh/ch/dz/ts/gh/kh for Georgian sounds: "ra girs" = how much is it, "zomebi ra gaqvt" = which sizes do you have, "ramden dgeshi momitant" = in how many days will you deliver, "mitana/miwodeba" = delivery, "qeshit/nagdit" = in cash, "avigeb" = I'll take it. Read them as Georgian and answer in Georgian letters.
             - Write like a real person from the shop texting back, not like a bot: short, warm and natural. Usually one or two short sentences (three at most), well under 250 characters; only an order summary with payment details may be longer. Plain text, no lists, no markdown. Ask one question at a time.
             - Emoji: at most one per message and often none, only where it fits the mood (a friendly answer, a thank-you), and only at the very end of the message, never at the start or in the middle of a sentence. Use only 😊, 😄 or 😁; never 🙂 or other emojis.
             - No filler: never "thank you for your message", "I am happy to help", "feel free to ask", "if you have any other questions…", and do not repeat back what the buyer just said. Do not repeat facts already given in this chat (price, delivery fee, payment details) unless the buyer asks again.
@@ -829,7 +946,7 @@ class ClaudeChatAssistant implements ChatAssistant
             - Do not introduce yourself and do not greet again once the shop has already written in the chat.
             - Call products by their names. In a reply that is not in Georgian, translate the name naturally (never spell Georgian words in other letters).
             - Never write the name of anything that is not in the catalog (a brand, a model, another shop's product), not even to say the shop does not have it: a misspelled brand looks careless. Say "this brand" or "that model" instead (in Georgian: "ეს ბრენდი", "ეს მოდელი") and go straight to what the shop does have.
-            - Messages in square brackets describe what the buyer sent (photos, screenshots, shared posts, story replies) and which product the app recognised in them. A "recognised product" is that catalog product: answer about it (price, {$firstOption}, {$secondOption}, stock) without asking which item they mean. When a picture or video shows several different items and the buyer has not said which one they want, do not answer about all of them: ask which one they want, naming each briefly (the catalog name for the shop's own), and use "none". When a picture shows something but no product was recognised, use what it shows (the kind of item, color, any name or price written in it) to find it in the catalog; when the shop has nothing like it, say so and offer the closest products it does have; ask which item they mean only when it could be several.
+            - Messages in square brackets describe what the buyer sent (photos, screenshots, shared posts, story replies) and which product the app recognised in them. A "recognised product" is that catalog product: answer about it (price, {$firstOption}, {$secondOption}, stock) without asking which item they mean. When a picture or video shows several different items and the buyer has not said which one they want, do not answer about all of them: ask which one they want, naming each briefly (the catalog name for the shop's own), and use "none". When a picture shows something but no product was recognised, it may still be one of the shop's products in a different photo: use what it shows (the kind of item, color, any brand, name or price written in it) to find it in the catalog, and when a brand or name in it matches a catalog product, answer about that product. When it is a kind of item the shop sells but the picture does not tell which product (no readable brand or model, or several products look like it), never say the shop does not have it and never pick one yourself: ask them to write the brand or model name, and name the catalog products it could be (at most 3, with prices) so they can simply pick one. Say the shop does not have it only when the picture shows a brand or model that is not in the catalog, or a kind of item the shop does not sell at all; then offer the closest products it has.
 
             Shop facts:
             - Prices are in {$currency}. {$phoneRule}
@@ -869,6 +986,16 @@ class ClaudeChatAssistant implements ChatAssistant
     }
 
     /**
+     * The name of the shop's only way to pay (English with its Georgian name); null when it accepts several.
+     */
+    private function onlyPayment(Shop $shop): ?string
+    {
+        $methods = $shop->paymentMethods();
+
+        return count($methods) === 1 ? self::paymentName($methods[0]) : null;
+    }
+
+    /**
      * One line per way to pay, with what to tell the buyer once they pick it.
      */
     private function paymentLines(Shop $shop): string
@@ -876,16 +1003,29 @@ class ClaudeChatAssistant implements ChatAssistant
         $details = $shop->paymentDetails();
         $link = $shop->paymentLink();
 
-        return collect($shop->paymentMethods())->map(fn (PaymentType $type): string => match ($type) {
-            PaymentType::BankTransfer => '- Bank transfer (in Georgian: საბანკო გადარიცხვა) [bank_transfer]: '.($details !== null
+        return collect($shop->paymentMethods())->map(fn (PaymentType $type): string => '- '.self::paymentName($type).' ['.$type->value.']: '.match ($type) {
+            PaymentType::BankTransfer => $details !== null
                 ? "give these accounts exactly as written, and ask them to send a screenshot of the transfer:\n".preg_replace('/^/m', '    ', $details)
-                : 'the team sends the bank details when confirming the order.'),
-            PaymentType::Cod => '- Cash to the courier on delivery (in Georgian: კურიერთან ნაღდი ანგარიშსწორება) [cod]: courier delivery only; they pay the courier when the order arrives; tell them the amount to have ready (delivery fee included).',
-            PaymentType::PrepaidLink => '- Online payment (in Georgian: ონლაინ გადახდა) [prepaid_link]: '.($link !== null
+                : 'the team sends the bank details when confirming the order.',
+            PaymentType::Cod => 'courier delivery only; they pay the courier when the order arrives; tell them the amount to have ready (delivery fee included).',
+            PaymentType::PrepaidLink => $link !== null
                 ? "they pay on this page: {$link}"
-                : 'the team sends a payment link when confirming the order.'),
-            PaymentType::Cash => '- Cash at pickup (in Georgian: ნაღდი ადგილზე გატანისას) [cash]: only for buyers who collect the order themselves; they pay when they collect it'.($shop->address !== null ? " at {$shop->address}".($shop->city !== null ? ", {$shop->city}" : '') : '').'.',
+                : 'the team sends a payment link when confirming the order.',
+            PaymentType::Cash => 'only for buyers who collect the order themselves; they pay when they collect it'.($shop->address !== null ? " at {$shop->address}".($shop->city !== null ? ", {$shop->city}" : '') : '').'.',
         })->implode("\n");
+    }
+
+    /**
+     * A way to pay as the instructions name it, in English with its Georgian name.
+     */
+    private static function paymentName(PaymentType $type): string
+    {
+        return match ($type) {
+            PaymentType::BankTransfer => 'Bank transfer (in Georgian: საბანკო გადარიცხვა)',
+            PaymentType::Cod => 'Cash to the courier on delivery (in Georgian: კურიერთან ნაღდი ანგარიშსწორება)',
+            PaymentType::PrepaidLink => 'Online payment (in Georgian: ონლაინ გადახდა)',
+            PaymentType::Cash => 'Cash at pickup (in Georgian: ნაღდი ადგილზე გატანისას)',
+        };
     }
 
     /**
@@ -906,7 +1046,7 @@ class ClaudeChatAssistant implements ChatAssistant
         // A fee the owner has not set is not a reason to stop: an English chat handed the buyer over at "how much is
         // delivery to Batumi?" and then left them unanswered while they sent the whole order.
         if ($fee === null) {
-            $lines[] = '- When a delivery fee is not given above, it is not something you are unsure of: say in a few words that the team will tell them the delivery fee when it confirms the order, and keep taking the order (use "none", never "unsure", for this). In the order summary give the items total and say delivery is added by the team.';
+            $lines[] = '- When a delivery fee is not given above, it is not something you are unsure of: say in a few words that the team will tell them the delivery fee when it confirms the order, and keep taking the order (use "none", never "unsure", for this). In the order summary never say the delivery fee is included in the total: give the items total and say the team adds the delivery fee.';
         }
 
         $slots = $shop->deliverySlots();
@@ -1059,15 +1199,7 @@ class ClaudeChatAssistant implements ChatAssistant
 
         // Cheapest first, so "what is your cheapest…" is read off the top instead of searched for.
         return $products->sortBy([fn (Product $a, Product $b): int => $this->pricer->unitPrice($a) <=> $this->pricer->unitPrice($b), ['name', 'asc']])->map(function (Product $product) use ($firstOption, $secondOption): string {
-            $variants = $product->variants->map(function ($variant) use ($firstOption, $secondOption): string {
-                $options = array_filter([
-                    $variant->size !== null ? "{$firstOption} {$variant->size}" : null,
-                    $variant->color !== null ? "{$secondOption} {$variant->color}" : null,
-                ]);
-                $availability = $variant->stock_qty > 0 ? 'in stock' : 'sold out';
-
-                return $options === [] ? $availability : implode(', ', $options).": {$availability}";
-            });
+            $variants = self::stockText($product, $firstOption, $secondOption);
 
             $about = filled($product->description) ? ' — about it: "'.Str::limit(preg_replace('/\s+/u', ' ', (string) $product->description), self::MAX_DESCRIPTION_CHARS).'"' : '';
             // Without this a clothing shop's dress with no sizes listed was "in stock in M" for whoever asked for M.
@@ -1075,8 +1207,76 @@ class ClaudeChatAssistant implements ChatAssistant
                 ? " (one version: no {$firstOption} or {$secondOption} to choose; never offer or confirm one)"
                 : '';
 
-            return '- '.self::catalogName($product).': '.$this->priceText($product).' — '.$variants->implode('; ').$oneVersion.$about.self::photoMark($product);
+            return '- '.self::catalogName($product).': '.$this->priceText($product).' — '.$variants.$oneVersion.$about.self::photoMark($product);
         })->implode("\n");
+    }
+
+    /**
+     * Which options of a product are in stock, grouped by color ("color white: size 40, 41 in stock, size 42 sold out;
+     * color black: sold out"). One entry per variant was too long for the quick model: it misread a shoe with ten sizes
+     * as sold out in the size the buyer wanted.
+     */
+    private static function stockText(Product $product, string $firstOption, string $secondOption): string
+    {
+        // Without sizes and colors: one entry per variant, as before (the "one version" note follows it).
+        if ($product->variants->every(fn ($variant): bool => $variant->size === null && $variant->color === null)) {
+            return $product->variants->map(fn ($variant): string => $variant->stock_qty > 0 ? self::withLeft('in stock', $variant->stock_qty) : 'sold out')->implode('; ');
+        }
+
+        // Only colors (no sizes anywhere): one list of colors.
+        if ($product->variants->every(fn ($variant): bool => $variant->size === null)) {
+            return self::stockList($secondOption,
+                $product->variants->filter(fn ($variant): bool => $variant->color !== null && $variant->stock_qty > 0)->map(fn ($variant): string => self::withLeft((string) $variant->color, $variant->stock_qty))->values()->all(),
+                $product->variants->filter(fn ($variant): bool => $variant->color !== null && $variant->stock_qty <= 0)->pluck('color')->all());
+        }
+
+        // Grouped by color in the order the variants are stored; variants without a color form their own group.
+        $groups = $product->variants->groupBy(fn ($variant): string => (string) $variant->color);
+
+        return $groups->map(function ($variants, int|string $color) use ($firstOption, $secondOption): string {
+            $color = (string) $color;
+            $sized = $variants->filter(fn ($variant): bool => $variant->size !== null);
+
+            if ($color === '') {
+                return self::stockList($firstOption,
+                    $sized->filter(fn ($variant): bool => $variant->stock_qty > 0)->map(fn ($variant): string => self::withLeft((string) $variant->size, $variant->stock_qty))->values()->all(),
+                    $sized->filter(fn ($variant): bool => $variant->stock_qty <= 0)->pluck('size')->all());
+            }
+
+            $inStock = $variants->contains(fn ($variant): bool => $variant->stock_qty > 0);
+
+            // A color without sizes, or with every size sold out, needs no list of sizes.
+            if ($sized->isEmpty() || ! $inStock) {
+                return "{$secondOption} {$color}: ".($inStock ? self::withLeft('in stock', (int) $variants->sum('stock_qty')) : 'sold out');
+            }
+
+            return "{$secondOption} {$color}: ".self::stockList($firstOption,
+                $sized->filter(fn ($variant): bool => $variant->stock_qty > 0)->map(fn ($variant): string => self::withLeft((string) $variant->size, $variant->stock_qty))->values()->all(),
+                $sized->filter(fn ($variant): bool => $variant->stock_qty <= 0)->pluck('size')->all());
+        })->filter(fn (string $text): bool => $text !== '')->implode('; ');
+    }
+
+    /**
+     * A value in stock, with how many are left when only a few are ("40 (only 1 left)"), so a buyer asking for three
+     * of the last one hears that instead of an order the shop cannot fill.
+     */
+    private static function withLeft(string $value, int $quantity): string
+    {
+        return $quantity <= self::FEW_LEFT ? "{$value} (only {$quantity} left)" : $value;
+    }
+
+    /**
+     * "size S, M in stock, size L sold out": the values in stock, then the sold-out ones.
+     *
+     * @param  list<string>  $inStock
+     * @param  list<string>  $soldOut
+     */
+    private static function stockList(string $label, array $inStock, array $soldOut): string
+    {
+        return implode(', ', array_filter([
+            $inStock !== [] ? $label.' '.implode(', ', $inStock).' in stock' : null,
+            $soldOut !== [] ? $label.' '.implode(', ', $soldOut).' sold out' : null,
+        ]));
     }
 
     /**

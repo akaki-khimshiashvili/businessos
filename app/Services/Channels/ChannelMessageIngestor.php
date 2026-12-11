@@ -415,6 +415,8 @@ class ChannelMessageIngestor
             // A new chat session: the assistant's replies are counted afresh (AI chat allowance, "Might need help").
             $conversation->ai_replies = 0;
             $conversation->review_cleared = false;
+            // What the assistant was told about the previous request when it took over from a person no longer applies.
+            $conversation->ai_session_summary = null;
         }
 
         $messages[] = array_filter([
@@ -499,7 +501,9 @@ class ChannelMessageIngestor
         }
 
         // Within the same request, what the AI assistant understood from the whole chat stays: the keyword analyzer
-        // only fills what it left blank (it would otherwise swap the order for whatever the latest words match).
+        // only fills contact details it left blank. Items never come from the keyword guess (it would swap the order
+        // for whatever the latest words match, and the AI would read that guess back as its own); only a product the
+        // buyer pointed at with a photo or a post fills an empty list.
         $previous = $conversation->extracted;
 
         if (! $startsRequest && ($previous['source'] ?? null) === 'assistant') {
@@ -507,7 +511,7 @@ class ChannelMessageIngestor
                 'phone' => $previous['phone'] ?? $extracted['phone'],
                 'city' => $previous['city'] ?? $extracted['city'],
                 'address' => $previous['address'] ?? $extracted['address'],
-                'items' => $previous['items'] !== [] ? $previous['items'] : $extracted['items'],
+                'items' => ($previous['items'] ?? []) !== [] ? $previous['items'] : $hinted,
                 'delivery' => $previous['delivery'] ?? null,
                 'payment' => $previous['payment'] ?? null,
                 'source' => 'assistant',

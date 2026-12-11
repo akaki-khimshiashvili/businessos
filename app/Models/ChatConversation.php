@@ -45,6 +45,7 @@ use Illuminate\Support\Facades\Storage;
  * @property Carbon|null $ai_blocked_at The owner blocked this buyer from AI replies: only people answer them
  * @property int|null $ai_blocked_by
  * @property Carbon|null $ai_resumed_at When someone from the team handed the chat back to the assistant ("Let AI answer")
+ * @property string|null $ai_session_summary What the current request was about when the assistant took it over from a person (written by Claude; cleared when a new request starts)
  * @property ChatIntent $intent Main topic (the inbox tab)
  * @property list<string> $tags Other topics the chat also touches
  * @property int $confidence 0–100
@@ -69,7 +70,7 @@ use Illuminate\Support\Facades\Storage;
  */
 #[ObservedBy(ChatConversationObserver::class)]
 #[Fillable([
-    'shop_id', 'customer_id', 'created_by', 'channel_connection_id', 'external_thread_id', 'channel', 'status', 'handler', 'handoff_reason', 'handoff_at', 'ai_replies', 'review_cleared', 'ai_blocked_at', 'ai_blocked_by', 'ai_resumed_at', 'intent', 'tags', 'confidence',
+    'shop_id', 'customer_id', 'created_by', 'channel_connection_id', 'external_thread_id', 'channel', 'status', 'handler', 'handoff_reason', 'handoff_at', 'ai_replies', 'review_cleared', 'ai_blocked_at', 'ai_blocked_by', 'ai_resumed_at', 'ai_session_summary', 'intent', 'tags', 'confidence',
     'analyzer', 'buyer_name', 'language', 'transcript', 'messages', 'request_from', 'request_started_at', 'last_message_at', 'last_buyer_message_at', 'pending_comment', 'extracted',
 ])]
 class ChatConversation extends Model
@@ -248,6 +249,23 @@ class ChatConversation extends Model
             if ($message['fromShop'] && ($message['byAssistant'] ?? false) !== true) {
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the assistant's next reply takes the chat over from a person: the latest message from the shop (comments
+     * under posts aside) was written by someone from the team, not by the assistant.
+     */
+    public function isAiTakingOver(): bool
+    {
+        foreach (array_reverse($this->messages) as $message) {
+            if (! $message['fromShop'] || ($message['comment'] ?? false) === true) {
+                continue;
+            }
+
+            return ($message['byAssistant'] ?? false) !== true;
         }
 
         return false;

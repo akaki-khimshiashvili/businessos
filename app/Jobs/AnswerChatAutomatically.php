@@ -210,11 +210,13 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
     /**
      * The words sent to the buyer, in their language: an introduction the first time the assistant speaks in this chat
-     * (buyers must know they are talking to an assistant, and how to reach a person), the answer, and the handover note.
+     * (buyers must know they are talking to an assistant, and how to reach a person), a short note when it takes the chat
+     * over from someone on the team (the buyer must know a person is no longer writing), the answer, and the handover note.
      */
     private function message(ChatConversation $conversation, Shop $shop, AssistantDecision $decision): string
     {
-        $language = $conversation->buyerLocale();
+        // The language Claude read in the buyer's message first: it knows Georgian typed in Latin letters is Georgian.
+        $language = $decision->language ?? $conversation->buyerLocale();
         $parts = [];
         $introduced = collect($conversation->messages)->contains(fn (array $message): bool => ($message['byAssistant'] ?? false) === true);
 
@@ -222,10 +224,11 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
         if ($reply !== null && ! $introduced) {
             $parts[] = $this->introduction($shop, $language);
-            // The introduction already says hello: drop the answer's own greeting ("გამარჯობა!", "Hi Nino,"). A name after it
-            // goes too, but only when punctuation closes the greeting; otherwise only the greeting word itself, so the rest
-            // of the sentence ("გამარჯობა რით შემიძლია დაგეხმაროთ?") is never cut in the middle of a word.
-            $reply = preg_replace('/^\s*(გამარჯობა|გაგიმარჯოთ|სალამი|hello|hi|hey|здравствуйте|привет)(?![\p{L}])(?:\s+[\p{L}\-]{1,20}\s*[!.,]|\s*[!.,]?)\s*/iu', '', $reply, 1) ?? $reply;
+            $reply = self::withoutGreeting($reply);
+        } elseif ($reply !== null && $conversation->isAiTakingOver()) {
+            // Always the built-in line: the owner's own introduction is written for a first contact.
+            $parts[] = __('I am the automatic assistant of :shop and I will continue this chat. Write “operator” any time to talk to a person.', ['shop' => $shop->name], $language);
+            $reply = self::withoutGreeting($reply);
         }
 
         $parts[] = $reply !== null ? self::tidyEmoji($reply) : null;
@@ -236,6 +239,16 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         }
 
         return trim(implode("\n\n", array_filter($parts, fn (?string $part): bool => $part !== null && trim($part) !== '')));
+    }
+
+    /**
+     * The reply without its own greeting ("გამარჯობა!", "Hi Nino,"), for when the line before it already introduces the
+     * assistant. A name after it goes too, but only when punctuation closes the greeting; otherwise only the greeting word
+     * itself, so the rest of the sentence ("გამარჯობა რით შემიძლია დაგეხმაროთ?") is never cut in the middle of a word.
+     */
+    private static function withoutGreeting(string $reply): string
+    {
+        return preg_replace('/^\s*(გამარჯობა|გაგიმარჯოთ|სალამი|hello|hi|hey|здравствуйте|привет)(?![\p{L}])(?:\s+[\p{L}\-]{1,20}\s*[!.,]|\s*[!.,]?)\s*/iu', '', $reply, 1) ?? $reply;
     }
 
     /**

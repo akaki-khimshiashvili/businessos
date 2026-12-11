@@ -133,7 +133,7 @@ it('sends Claude’s answer to the buyer, with the shop’s live catalog and the
         ->and($request['output_config']['effort'])->toBe('low')
         ->and($request['output_config']['format']['type'])->toBe('json_schema')
         ->and($request['system'][0]['text'])->toContain('ნინოს ბუტიკი')
-        ->toContain('- შავი საღამოს კაბა: 120 ₾ — Size M: in stock; Size L: sold out')
+        ->toContain('- შავი საღამოს კაბა: 120 ₾ — Size M in stock, Size L sold out')
         ->toContain('5 ₾')
         ->toContain('[bank_transfer]: give these accounts exactly as written')
         ->toContain('TBC: GE00TB0000000000000000')
@@ -145,7 +145,7 @@ it('sends Claude’s answer to the buyer, with the shop’s live catalog and the
         ->and($request['output_config']['format']['schema']['properties']['order']['properties']['payment']['anyOf'][0]['enum'])->toBe(['bank_transfer', 'cod'])
         ->and($request['messages'])->toBe([
             ['role' => 'user', 'content' => 'შავი კაბა რა ღირს?'],
-            ['role' => 'system', 'content' => "Write the reply in Georgian (Georgian letters only, no Latin letters inside words).\nCatalog products the buyer's words seem to point to (check these first): შავი საღამოს კაბა."],
+            ['role' => 'system', 'content' => "Write the reply in Georgian (Georgian letters only, no Latin letters inside words).\n\nCatalog products the buyer's words seem to point to (check these first; their stock here is exact, trust it over anything said earlier in the chat) (\"sold out\" means it cannot be ordered now):\n- შავი საღამოს კაბა: 120 ₾ — Size M in stock, Size L sold out"],
         ]);
 
     expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
@@ -172,7 +172,11 @@ it('asks for the reply in the buyer’s language', function (string $text, strin
 
     buyerSends($connection, $text);
 
-    expect(collect(claudeRequest($requests)['messages'])->last())->toBe(['role' => 'system', 'content' => "Write the reply in {$language}."])
+    // Latin-letter Georgian names the dress too ("kaba"), so the note may go on with the product it points to.
+    $note = collect(claudeRequest($requests)['messages'])->last();
+
+    expect($note['role'])->toBe('system')
+        ->and($note['content'])->toStartWith("Write the reply in {$language}.")
         ->and(claudeRequest($requests)['output_config']['format']['schema']['required'][0])->toBe('language');
 })->with([
     'russian' => ['Сколько стоит черное платье?', "the language of the buyer's latest message, the same language they wrote in (English only if they wrote English)"],
@@ -326,6 +330,54 @@ it('shows the team the order as Claude understood it, not the keyword guess', fu
     $chat = inShop($shop, fn () => ChatConversation::sole());
     expect($chat->extracted)->toBe($expected)
         ->and(array_column($chat->extracted['items'], 'productId'))->not->toContain($glasses->id);
+});
+
+/**
+ * A chat handed to the team a moment ago, with the order the AI assistant worked out.
+ *
+ * @param  list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>  $items
+ */
+function chatWithAssistantOrder(Shop $shop, ChannelConnection $connection, array $items): void
+{
+    inShop($shop, fn () => ChatConversation::factory()->create([
+        'shop_id' => $shop->id,
+        'channel_connection_id' => $connection->id,
+        'external_thread_id' => 'igsid-1',
+        'status' => ChatStatus::Open,
+        'handler' => ChatConversation::HANDLER_PERSON,
+        'handoff_reason' => HandoffReason::OrderReady,
+        'handoff_at' => now()->subMinutes(5),
+        'request_started_at' => now()->subMinutes(10),
+        'last_message_at' => now()->subMinutes(5),
+        'last_buyer_message_at' => now()->subMinutes(5),
+        'messages' => [['author' => 'Nino', 'fromShop' => false, 'text' => 'გამარჯობა', 'time' => null, 'mid' => 'm_old', 'at' => now()->subMinutes(10)->toIso8601String()]],
+        'extracted' => ['phone' => null, 'city' => null, 'address' => null, 'items' => $items, 'delivery' => null, 'payment' => null, 'source' => 'assistant'],
+    ]));
+}
+
+it('does not fill the assistant’s empty order with the keyword guess', function () {
+    [$shop, $connection] = shopForClaude();
+    chatWithAssistantOrder($shop, $connection, []);
+
+    buyerSends($connection, 'შავი საღამოს კაბა გაქვთ?');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->extracted['items'])->toBe([])
+        ->and($chat->extracted['source'])->toBe('assistant');
+});
+
+it('keeps the assistant’s product when the buyer’s new words name another one', function () {
+    [$shop, $connection] = shopForClaude();
+    inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'name' => 'ტყავის ჩანთა', 'sell_price' => 9000]));
+    $dress = inShop($shop, fn () => Product::query()->where('name', 'შავი საღამოს კაბა')->sole());
+    $items = [['productId' => $dress->id, 'name' => 'შავი საღამოს კაბა', 'size' => 'M', 'color' => null, 'quantity' => 1]];
+    chatWithAssistantOrder($shop, $connection, $items);
+
+    buyerSends($connection, 'ტყავის ჩანთაც გაქვთ?');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->extracted['items'])->toBe($items)
+        ->and($chat->extracted['source'])->toBe('assistant');
 });
 
 it('saves the assistant’s reply once when Meta echoes it back under another id', function () {
@@ -567,9 +619,9 @@ it('sends a big catalog as an index, with sizes and stock only for the products 
         ->toContain('Catalog index')
         ->toContain('- შავი საღამოს კაბა: 120 ₾')
         ->toContain('- ზამთრის ჩექმა: 219 ₾')
-        ->not->toContain('Size M: in stock')
+        ->not->toContain('Size M in stock')
         ->and($note)->toContain('Details of the products in this chat')
-        ->toContain('- შავი საღამოს კაბა: 120 ₾ — Size M: in stock; Size L: sold out')
+        ->toContain('- შავი საღამოს კაბა: 120 ₾ — Size M in stock, Size L sold out')
         ->not->toContain('ზამთრის ჩექმა')
         ->and($request['output_config']['format']['schema']['required'])->toContain('lookup');
 });
@@ -587,7 +639,7 @@ it('gives Claude the details of a product it looks up in the index, then sends i
     expect($requests)->toHaveCount(2)
         ->and(collect(claudeRequest($requests, 1)['messages'])->last()['content'])
         ->toContain('Details you asked for')
-        ->toContain('- ზამთრის ჩექმა: 219 ₾ — Size 38: in stock')
+        ->toContain('- ზამთრის ჩექმა: 219 ₾ — Size 38 (only 2 left) in stock')
         ->and(repliesSent()[0])->toContain('ზამთრის ჩექმა 38 ზომაში გვაქვს');
 });
 
@@ -635,8 +687,8 @@ it('tells Claude a product without sizes or colors has none, so it does not conf
     buyerSends($connection, 'შარფი M ზომაში გაქვთ?');
 
     expect(claudeRequest($requests)['system'][0]['text'])
-        ->toContain('- აბრეშუმის შარფი: 45 ₾ — in stock (one version: no Size or Color to choose; never offer or confirm one)')
-        ->not->toContain('შავი საღამოს კაბა: 120 ₾ — Size M: in stock; Size L: sold out (one version');
+        ->toContain('- აბრეშუმის შარფი: 45 ₾ — in stock (only 3 left) (one version: no Size or Color to choose; never offer or confirm one)')
+        ->not->toContain('შავი საღამოს კაბა: 120 ₾ — Size M in stock, Size L sold out (one version');
 });
 
 it('asks Claude once more when its reply comes back in the wrong language', function () {
@@ -1142,4 +1194,230 @@ it('never asks how the buyer wants to get it when the shop only delivers by cour
     expect($system)->toContain('the shop only delivers by courier: never ask how they want to get it')
         ->not->toContain('collecting it themselves')
         ->and(inShop($shop, fn () => ChatConversation::sole())->extracted['delivery'])->toBe('courier');
+});
+
+/**
+ * Claude's plain-text answer (the summary of a chat the assistant takes over).
+ */
+function claudeText(string $text): Response
+{
+    return new Response(200, ['Content-Type' => 'application/json'], json_encode([
+        'id' => 'msg_'.uniqid(),
+        'type' => 'message',
+        'role' => 'assistant',
+        'model' => 'claude-haiku-5-5',
+        'content' => [['type' => 'text', 'text' => $text]],
+        'stop_reason' => 'end_turn',
+        'stop_sequence' => null,
+        'usage' => ['input_tokens' => 300, 'output_tokens' => 60],
+    ], JSON_UNESCAPED_UNICODE));
+}
+
+/**
+ * A chat in which someone from the team answered the buyer (after the assistant, when $assistantSpoke), then pressed
+ * "Let AI answer", and the buyer wrote again. Returns the chat's id.
+ */
+function chatTakenOverFromTeam(Shop $shop, ChannelConnection $connection, bool $assistantSpoke = true): int
+{
+    $at = fn (int $minutes): string => now()->subMinutes($minutes)->toIso8601String();
+    $messages = array_values(array_filter([
+        ['author' => 'Nino', 'fromShop' => false, 'text' => 'შავი კაბა რა ღირს?', 'time' => null, 'mid' => 'm_1', 'at' => $at(60)],
+        $assistantSpoke ? ['author' => 'shop', 'fromShop' => true, 'text' => 'შავი საღამოს კაბა 120 ₾ ღირს.', 'time' => null, 'mid' => 'm_2', 'at' => $at(59), 'byAssistant' => true] : null,
+        ['author' => 'Nino', 'fromShop' => false, 'text' => 'M ზომა გაქვთ?', 'time' => null, 'mid' => 'm_3', 'at' => $at(40)],
+        ['author' => 'shop', 'fromShop' => true, 'text' => 'კი, M გვაქვს, ხვალ გამოგიგზავნით.', 'time' => null, 'mid' => 'm_4', 'at' => $at(35)],
+        ['author' => 'Nino', 'fromShop' => false, 'text' => 'მიტანა რამდენია?', 'time' => null, 'mid' => 'm_5', 'at' => $at(1)],
+    ]));
+
+    return inShop($shop, fn () => ChatConversation::factory()->create([
+        'shop_id' => $shop->id,
+        'channel_connection_id' => $connection->id,
+        'external_thread_id' => 'igsid-1',
+        'status' => ChatStatus::Open,
+        'handler' => ChatConversation::HANDLER_AI,
+        'ai_resumed_at' => now(),
+        'request_started_at' => now()->subMinutes(60),
+        'last_message_at' => now()->subMinute(),
+        'last_buyer_message_at' => now()->subMinute(),
+        'messages' => $messages,
+    ]))->id;
+}
+
+it('tells the buyer the assistant continues the chat when it takes over from the team, without greeting again', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([
+        claudeText('The buyer asked about the black evening dress (120 ₾) in size M. The team confirmed M is in stock and promised to send it tomorrow.'),
+        ['reply' => 'გამარჯობა! მიტანა 5 ₾ ღირს.', 'handoff' => 'none', 'order' => null],
+    ]);
+
+    AnswerChatAutomatically::dispatchSync(chatTakenOverFromTeam($shop, $connection));
+
+    expect(repliesSent())->toBe(["გწერთ „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი, საუბარს მე გავაგრძელებ. ადამიანთან სასაუბროდ ნებისმიერ დროს მომწერეთ „ოპერატორი“.\n\nმიტანა 5 ₾ ღირს."]);
+});
+
+it('summarises the chat when taking over from the team and tells Claude to carry on from the team’s last reply', function () {
+    [$shop, $connection] = shopForClaude();
+    $summary = 'The buyer asked about the black evening dress (120 ₾) in size M. The team confirmed M is in stock and promised to send it tomorrow.';
+    $requests = claudeAnswers([
+        claudeText($summary),
+        ['reply' => 'მიტანა 5 ₾ ღირს.', 'handoff' => 'none', 'order' => null],
+    ]);
+
+    AnswerChatAutomatically::dispatchSync(chatTakenOverFromTeam($shop, $connection));
+
+    $summaryRequest = claudeRequest($requests, 0);
+    expect($requests)->toHaveCount(2)
+        ->and($summaryRequest['model'])->toBe('claude-haiku-5-5')
+        ->and($summaryRequest['system'])->toContain('summary in English of 2 to 4 sentences')
+        ->and($summaryRequest['messages'][0]['content'])->toContain("Buyer: შავი კაბა რა ღირს?\nAssistant: შავი საღამოს კაბა 120 ₾ ღირს.\nBuyer: M ზომა გაქვთ?\nShop team: კი, M გვაქვს, ხვალ გამოგიგზავნით.\nBuyer: მიტანა რამდენია?");
+
+    $note = end(claudeRequest($requests, 1)['messages']);
+    expect($note['role'])->toBe('system')
+        ->and($note['content'])->toStartWith('Write the reply in Georgian')
+        ->toContain("What this chat was about before you took over: {$summary}")
+        ->toContain('A person from the shop team was answering this buyer until now')
+        ->toContain('do not greet or introduce yourself')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->ai_session_summary)->toBe($summary);
+});
+
+it('still answers when the chat cannot be summarised', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        new Response(500, ['Content-Type' => 'application/json'], json_encode(['type' => 'error', 'error' => ['type' => 'api_error', 'message' => 'Internal error']])),
+        ['reply' => 'მიტანა 5 ₾ ღირს.', 'handoff' => 'none', 'order' => null],
+    ]);
+
+    AnswerChatAutomatically::dispatchSync(chatTakenOverFromTeam($shop, $connection));
+
+    $note = end(claudeRequest($requests, 1)['messages']);
+    expect(repliesSent())->toHaveCount(1)
+        ->and(repliesSent()[0])->toEndWith('მიტანა 5 ₾ ღირს.')
+        ->and($note['content'])->toContain('A person from the shop team was answering this buyer until now')
+        ->not->toContain('What this chat was about')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->ai_session_summary)->toBeNull();
+});
+
+it('introduces the assistant only once, with no continuation line, when the team wrote before it ever spoke', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([
+        claudeText('The buyer asked about the black dress in size M; the team said M is in stock.'),
+        ['reply' => 'მიტანა 5 ₾ ღირს.', 'handoff' => 'none', 'order' => null],
+    ]);
+
+    AnswerChatAutomatically::dispatchSync(chatTakenOverFromTeam($shop, $connection, assistantSpoke: false));
+
+    expect(repliesSent()[0])->toStartWith('გამარჯობა! გწერთ მაღაზია „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი.')
+        ->not->toContain('გავაგრძელებ');
+});
+
+it('adds no continuation line to the assistant’s normal replies, and only the introduction to its first one', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        ['reply' => '120 ₾ ღირს.', 'handoff' => 'none'],
+        ['reply' => 'M ზომა გვაქვს.', 'handoff' => 'none'],
+    ]);
+
+    buyerSends($connection, 'რა ღირს შავი კაბა?');
+    buyerSends($connection, 'M ზომა გაქვთ?');
+
+    expect($requests)->toHaveCount(2)
+        ->and(repliesSent()[0])->toStartWith('გამარჯობა! გწერთ მაღაზია')->not->toContain('გავაგრძელებ')
+        ->and(repliesSent()[1])->toBe('M ზომა გვაქვს.')
+        ->and(end(claudeRequest($requests, 1)['messages'])['content'])->not->toContain('shop team was answering');
+});
+
+it('forgets the takeover summary when the buyer starts a new request', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([['reply' => '120 ₾ ღირს.', 'handoff' => 'none']]);
+    inShop($shop, fn () => ChatConversation::factory()->done()->create([
+        'shop_id' => $shop->id,
+        'channel_connection_id' => $connection->id,
+        'external_thread_id' => 'igsid-1',
+        'ai_session_summary' => 'The buyer ordered the black dress in size M.',
+        'messages' => [['author' => 'Nino', 'fromShop' => false, 'text' => 'გმადლობთ', 'time' => null, 'mid' => 'm_old', 'at' => now()->subDays(2)->toIso8601String()]],
+    ]));
+
+    buyerSends($connection, 'შავი კაბა რა ღირს?');
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->ai_session_summary)->toBeNull();
+});
+
+it('lists a product’s stock grouped by color, so the quick model does not misread a long list of sizes', function () {
+    [$shop, $connection] = shopForClaude();
+    inShop($shop, function () use ($shop): void {
+        $samba = Product::factory()->create(['shop_id' => $shop->id, 'name' => 'Adidas Samba OG კედი', 'sell_price' => 32900]);
+
+        foreach ([['40', 'თეთრი', 2], ['41', 'თეთრი', 1], ['42', 'თეთრი', 0], ['43', 'თეთრი', 5], ['44', 'თეთრი', 0], ['40', 'შავი', 3], ['41', 'შავი', 0], ['42', 'შავი', 1], ['40', 'წითელი', 0], ['41', 'წითელი', 0]] as [$size, $color, $stock]) {
+            ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $samba->id, 'size' => $size, 'color' => $color, 'stock_qty' => $stock]);
+        }
+    });
+    $requests = claudeAnswers([['reply' => '…', 'handoff' => 'none', 'order' => null]]);
+
+    buyerSends($connection, 'სამბა 43 თეთრი გაქვთ?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('- Adidas Samba OG კედი: 329 ₾ — Color თეთრი: Size 40 (only 2 left), 41 (only 1 left), 43 in stock, Size 42, 44 sold out; Color შავი: Size 40 (only 3 left), 42 (only 1 left) in stock, Size 41 sold out; Color წითელი: sold out')
+        ->not->toContain('Size 43, Color თეთრი');
+});
+
+it('lists the sizes of a product without colors in one line, and the colors of one without sizes', function () {
+    [$shop, $connection] = shopForClaude();
+    inShop($shop, function () use ($shop): void {
+        $shirt = Product::factory()->create(['shop_id' => $shop->id, 'name' => 'ბამბის მაისური', 'sell_price' => 4500]);
+        $scarf = Product::factory()->create(['shop_id' => $shop->id, 'name' => 'აბრეშუმის შარფი', 'sell_price' => 3500]);
+
+        foreach ([['S', 2], ['M', 0], ['L', 1]] as [$size, $stock]) {
+            ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $shirt->id, 'size' => $size, 'color' => null, 'stock_qty' => $stock]);
+        }
+
+        foreach ([['წითელი', 1], ['ლურჯი', 2], ['მწვანე', 0]] as [$color, $stock]) {
+            ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $scarf->id, 'size' => null, 'color' => $color, 'stock_qty' => $stock]);
+        }
+    });
+    $requests = claudeAnswers([['reply' => '…', 'handoff' => 'none', 'order' => null]]);
+
+    buyerSends($connection, 'მაისური გაქვთ?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('- ბამბის მაისური: 45 ₾ — Size S (only 2 left), L (only 1 left) in stock, Size M sold out')
+        ->toContain('- აბრეშუმის შარფი: 35 ₾ — Color წითელი (only 1 left), ლურჯი (only 2 left) in stock, Color მწვანე sold out');
+});
+
+it('never asks how to pay when the shop accepts only one way, and records that way itself', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'payment_methods' => ['cod']]]);
+    $requests = claudeAnswers([['reply' => 'მომწერეთ მისამართი, გთხოვთ.', 'handoff' => 'none', 'order' => ['items' => [['product' => 'შავი საღამოს კაბა', 'size' => 'M', 'color' => null, 'quantity' => 1]], 'phone' => null, 'city' => null, 'address' => null, 'delivery' => null, 'payment' => null], 'photos' => []]]);
+
+    buyerSends($connection, 'შავი კაბა M მინდა');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('- Payment: the only way to pay is Cash to the courier on delivery (in Georgian: კურიერთან ნაღდი ანგარიშსწორება). Never ask how they want to pay and never ask them to agree to it; mention it once, in the order summary')
+        ->toContain('the only way to pay is Cash to the courier on delivery (in Georgian: კურიერთან ნაღდი ანგარიშსწორება), so never ask how they want to pay or whether they agree to it. Ask only for what is still missing.')
+        ->toContain('"order_ready": the item, its options, the phone number and the delivery address with the city are all known (there is only one way to pay: never wait for the buyer to choose it)')
+        ->not->toContain('ask how they want to pay, offering')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->extracted['payment'])->toBe('cod');
+});
+
+it('asks how to pay when the shop accepts several ways', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => 'მომწერეთ მისამართი, გთხოვთ.', 'handoff' => 'none', 'order' => ['items' => [['product' => 'შავი საღამოს კაბა', 'size' => 'M', 'color' => null, 'quantity' => 1]], 'phone' => null, 'city' => null, 'address' => null, 'delivery' => null, 'payment' => null], 'photos' => []]]);
+
+    buyerSends($connection, 'შავი კაბა M მინდა');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('- Payment: once the rest is known, ask how they want to pay, offering only the ways listed under "Payment" below.')
+        ->toContain(', and how they want to pay. Ask only for what is still missing.')
+        ->toContain('the delivery address with the city and the way to pay are all known')
+        ->not->toContain('the only way to pay is')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->extracted['payment'])->toBeNull();
+});
+
+it('introduces the assistant in the language Claude read, even when the keyword guess missed Georgian in Latin letters', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([['language' => 'Georgian', 'reply' => 'კი, M ზომა გვაქვს.', 'handoff' => 'none', 'order' => null]]);
+
+    buyerSends($connection, 'dzalian lamazia, M aris?');
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->buyerLocale())->toBe('en')
+        ->and(repliesSent()[0])->toStartWith('გამარჯობა! გწერთ მაღაზია „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი.')
+        ->not->toContain('Hi! I am the automatic assistant');
 });
