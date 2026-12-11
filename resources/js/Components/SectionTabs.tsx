@@ -1,7 +1,12 @@
 import { Link, usePage } from "@inertiajs/react";
-import type { ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { spring } from "@/lib/motion";
+
+/** Where the pill last was. Each tab is its own page, so the bar remounts: the new one starts here and glides to its tab. */
+let lastPill: { section: Section; x: number; width: number } | null = null;
 
 export type Section = "products" | "customers" | "marketing";
 
@@ -55,7 +60,12 @@ const SECTIONS: Record<Section, Tab[]> = {
         },
     ],
     marketing: [
-        { label: "Posts", route: "posts.index", matches: ["posts.*"], permission: "posts" },
+        {
+            label: "Posts",
+            route: "posts.index",
+            matches: ["posts.*"],
+            permission: "posts",
+        },
         { label: "Promotions", route: "sales.index", matches: ["sales.*"] },
         {
             label: "Ads",
@@ -88,6 +98,35 @@ export function SectionTabs({
     const tabs = SECTIONS[section].filter(
         (tab) => !tab.permission || can[tab.permission],
     );
+    const reduceMotion = useReducedMotion();
+    const items = useRef(new Map<string, HTMLLIElement>());
+    const [pending, setPending] = useState<string | null>(null);
+    const current = tabs.find((tab) =>
+        tab.matches.some((name) => route().current(name)),
+    )?.route;
+    const selected = pending ?? current;
+    const [pill, setPill] = useState<{ x: number; width: number } | null>(
+        lastPill?.section === section ? lastPill : null,
+    );
+
+    useLayoutEffect(() => {
+        const measure = () => {
+            const item = selected ? items.current.get(selected) : undefined;
+
+            if (item) {
+                const next = { x: item.offsetLeft, width: item.offsetWidth };
+                lastPill = { section, ...next };
+                setPill(next);
+            }
+        };
+
+        measure();
+
+        const observer = new ResizeObserver(measure);
+        items.current.forEach((item) => observer.observe(item));
+
+        return () => observer.disconnect();
+    }, [selected, section, tabs.length]);
 
     return (
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -95,22 +134,42 @@ export function SectionTabs({
                 aria-label={t("Sections")}
                 className="glass -mx-1 overflow-x-auto rounded-xl p-1 sm:mx-0 [scrollbar-width:none]"
             >
-                <ul className="flex min-w-max gap-0.5">
+                <ul className="relative flex min-w-max gap-0.5">
+                    {pill && (
+                        <motion.span
+                            aria-hidden="true"
+                            initial={false}
+                            animate={{ x: pill.x, width: pill.width }}
+                            transition={
+                                reduceMotion ? { duration: 0 } : spring.default
+                            }
+                            className="absolute inset-y-0 left-0 rounded-lg bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.08),inset_0_0_0_1px_var(--glass-well-edge)] dark:bg-white/10"
+                        />
+                    )}
                     {tabs.map((tab) => {
-                        const active = tab.matches.some((name) =>
-                            route().current(name),
-                        );
+                        const active = tab.route === selected;
 
                         return (
-                            <li key={tab.route} className="flex-1">
+                            <li
+                                key={tab.route}
+                                className="flex-1"
+                                ref={(node) => {
+                                    if (node) {
+                                        items.current.set(tab.route, node);
+                                    } else {
+                                        items.current.delete(tab.route);
+                                    }
+                                }}
+                            >
                                 <Link
                                     href={route(tab.route)}
                                     prefetch="hover"
                                     aria-current={active ? "page" : undefined}
+                                    onClick={() => setPending(tab.route)}
                                     className={cn(
-                                        "flex h-10 items-center justify-center rounded-lg px-4 text-footnote font-semibold whitespace-nowrap transition-colors duration-150",
+                                        "relative flex h-10 items-center justify-center rounded-lg px-4 text-footnote font-semibold whitespace-nowrap transition-colors duration-150",
                                         active
-                                            ? "bg-surface text-fg shadow-[0_1px_2px_rgb(0_0_0/0.08),inset_0_0_0_1px_var(--glass-well-edge)] dark:bg-white/10"
+                                            ? "text-fg"
                                             : "text-fg-2 hover:text-fg",
                                     )}
                                 >

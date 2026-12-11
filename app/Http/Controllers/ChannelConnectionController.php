@@ -189,7 +189,13 @@ class ChannelConnectionController extends Controller
         Gate::authorize('update', $shop);
         $enabled = $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
 
-        $shop->update(['settings' => [...($shop->settings ?? []), 'ai_replies' => (bool) $enabled]]);
+        $settings = [...($shop->settings ?? []), 'ai_replies' => (bool) $enabled];
+
+        if ($enabled) {
+            $settings['ai_setup_done'] = true;
+        }
+
+        $shop->update(['settings' => $settings]);
         Inertia::flash('success', $enabled ? __('The assistant now answers new messages.') : __('The assistant is off. Your team answers every chat.'));
 
         return back();

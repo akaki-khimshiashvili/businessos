@@ -1,3 +1,4 @@
+import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Head, Link, router } from "@inertiajs/react";
 import { Bug, ChevronRight, CreditCard, Inbox, LifeBuoy, Lightbulb, MessageCircle, MessageSquareReply, type LucideIcon } from "lucide-react";
 import { Pager, Panel, Pill, plural, type Paginated } from "@/Components/admin/shared";
@@ -72,23 +73,7 @@ export default function AdminRequests({ requests, filters, categories, counts }:
             </nav>
 
             <div className="flex flex-col gap-3 rounded-lg border border-separator bg-surface p-3 lg:flex-row lg:items-center">
-                <div role="radiogroup" aria-label="State" className="flex h-9 shrink-0 overflow-x-auto rounded-lg bg-surface-2 p-0.5">
-                    {STATUSES.map((status) => (
-                        <button
-                            key={status.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={filters.status === status.value}
-                            onClick={() => visit({ status: status.value })}
-                            className={cn(
-                                "rounded-md px-2.5 text-footnote font-medium whitespace-nowrap transition-colors duration-100",
-                                filters.status === status.value ? "bg-surface font-semibold text-fg shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-fg-2 hover:text-fg",
-                            )}
-                        >
-                            {status.label}
-                        </button>
-                    ))}
-                </div>
+                <SegmentedControl label="State" value={filters.status} onChange={(status) => visit({ status: status as typeof filters.status })} options={STATUSES.map((status) => ({ value: status.value, label: status.label }))} className="shrink-0 overflow-x-auto" />
                 <select aria-label="Sort" value={filters.sort} onChange={(event) => visit({ sort: event.target.value as Props["filters"]["sort"] })} className="h-9 rounded-lg border border-separator bg-surface px-2.5 text-footnote text-fg">
                     <option value="newest">Newest first</option>
                     <option value="oldest">Oldest first</option>

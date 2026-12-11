@@ -1,3 +1,4 @@
+import { SegmentedControl } from '@/Components/ui/SegmentedControl';
 import { Link, router } from '@inertiajs/react';
 import {
     AtSign,
@@ -239,20 +240,7 @@ function MessageCard({ order, hasPaymentDetails, canEditShop }: { order: OrderDe
         <Card
             title={t('Message to the buyer')}
             aside={
-                <div role="radiogroup" aria-label={t('Language')} className="flex rounded-lg bg-surface-2 p-0.5">
-                    {(['ka', 'en'] as const).map((lang) => (
-                        <button
-                            key={lang}
-                            type="button"
-                            role="radio"
-                            aria-checked={language === lang}
-                            onClick={() => setLanguage(lang)}
-                            className={cn('hit-area h-8 rounded-lg px-3 text-caption font-semibold transition-colors', language === lang ? 'bg-surface text-fg shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-surface-3' : 'text-fg-2 hover:text-fg')}
-                        >
-                            {lang === 'ka' ? 'ქარ' : 'EN'}
-                        </button>
-                    ))}
-                </div>
+                <SegmentedControl<'ka' | 'en'> label={t('Language')} value={language} onChange={setLanguage} options={[{ value: 'ka', label: 'ქარ' }, { value: 'en', label: 'EN' }]} className="min-w-28" />
             }
             className="order-2 lg:order-0"
         >

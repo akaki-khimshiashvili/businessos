@@ -159,7 +159,7 @@ export function AccountFeed({
                 <div
                     role="tablist"
                     aria-label={t("Account")}
-                    className="flex gap-2 overflow-x-auto [scrollbar-width:none]"
+                    className="flex gap-2 overflow-x-auto [scrollbar-width:none] sm:flex-wrap sm:overflow-visible"
                 >
                     {accounts.map((item) => (
                         <button

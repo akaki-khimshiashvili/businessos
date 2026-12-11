@@ -35,7 +35,8 @@ class SetupGuide
             'delivery' => array_key_exists('delivery_fee', $shop->settings ?? []) || $shop->deliveryZones() !== [] || $shop->deliverySlots() !== [],
             'channels' => ChannelConnection::query()->where('is_demo', false)->exists(),
             // The assistant starts switched off: without this step new owners connected Instagram and nothing answered.
-            'assistant' => ($shop->settings['ai_replies'] ?? false) === true,
+            // Once turned on it stays done (setting "ai_setup_done"): switching it off later is a choice, not a missing step.
+            'assistant' => ($shop->settings['ai_replies'] ?? false) === true || ($shop->settings['ai_setup_done'] ?? false) === true,
             'website' => ShopWebsite::query()->whereNotNull('published_at')->exists(),
             'answers' => $shop->faq() !== null || $shop->returnPolicy() !== null,
         ]);

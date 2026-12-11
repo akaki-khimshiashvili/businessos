@@ -1,3 +1,4 @@
+import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Head, Link, router } from "@inertiajs/react";
 import { ChevronRight, X } from "lucide-react";
 import { useState } from "react";
@@ -185,23 +186,12 @@ function LogRow({ line, onRequest }: { line: LogLine; onRequest: (requestId: str
 
 function Segments<T extends string>({ label, options, value, onChange, suffix = "" }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (value: T) => void; suffix?: string }) {
     return (
-        <div role="radiogroup" aria-label={label} className="flex h-9 shrink-0 rounded-lg bg-surface-2 p-0.5">
-            {options.map((option) => (
-                <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === option.value}
-                    onClick={() => onChange(option.value)}
-                    className={cn(
-                        "rounded-md px-2.5 text-footnote font-medium transition-colors duration-100",
-                        value === option.value ? "bg-surface font-semibold text-fg shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-fg-2 hover:text-fg",
-                    )}
-                >
-                    {option.label}
-                    {value === option.value && suffix}
-                </button>
-            ))}
-        </div>
+        <SegmentedControl<T>
+            label={label}
+            value={value}
+            onChange={onChange}
+            options={options.map((option) => ({ value: option.value, label: option.value === value ? `${option.label}${suffix}` : option.label }))}
+            className="shrink-0"
+        />
     );
 }
