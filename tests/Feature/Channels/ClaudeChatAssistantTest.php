@@ -1421,3 +1421,106 @@ it('introduces the assistant in the language Claude read, even when the keyword 
         ->and(repliesSent()[0])->toStartWith('გამარჯობა! გწერთ მაღაზია „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი.')
         ->not->toContain('Hi! I am the automatic assistant');
 });
+
+/**
+ * Claude's answer while the order is still being taken: the dress in M, with the given contact details known and asked for.
+ *
+ * @param  array<string, mixed>  $known
+ * @return array<string, mixed>
+ */
+function dressAnswerAskingFor(string $reply, array $askFor, array $known = [], string $language = 'Georgian'): array
+{
+    return ['language' => $language, 'reply' => $reply, 'ask_for' => $askFor, 'handoff' => 'none', 'photos' => [], 'order' => [
+        'items' => [['product' => 'შავი საღამოს კაბა', 'size' => 'M', 'color' => null, 'quantity' => 1]],
+        'phone' => null, 'city' => null, 'address' => null, 'delivery' => null, 'payment' => null, ...$known,
+    ]];
+}
+
+it('asks for the missing contact details with the app’s own list, taking out the model’s own request', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([dressAnswerAskingFor('კარგი, შავი საღამოს კაბა M ზომაში. მომწერეთ ტელეფონის ნომერი და მისამართი, გთხოვთ.', ['phone', 'city', 'address'])]);
+
+    buyerSends($connection, 'შავი კაბა M ზომა მინდა');
+
+    $schema = claudeRequest($requests)['output_config']['format']['schema'];
+    expect($schema['required'])->toContain('ask_for')
+        ->and($schema['properties']['ask_for']['items']['enum'])->toBe(['phone', 'city', 'address'])
+        ->and(repliesSent()[0])->toEndWith("კარგი, შავი საღამოს კაბა M ზომაში.\n\nშეკვეთის გასაფორმებლად მომწერეთ:\n• ტელეფონის ნომერი\n• ქალაქი\n• მისამართი (ქუჩა და ნომერი)")
+        ->not->toContain('გთხოვთ');
+});
+
+it('lists only the contact details Claude still asks for', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([dressAnswerAskingFor('კარგი, თბილისში, ჭავჭავაძის 12-ზე გამოგიგზავნით.', ['phone'], ['city' => 'თბილისი', 'address' => 'ჭავჭავაძის 12'])]);
+
+    buyerSends($connection, 'შავი კაბა M, თბილისი, ჭავჭავაძის 12');
+
+    expect(repliesSent()[0])->toEndWith("გამოგიგზავნით.\n\nშეკვეთის გასაფორმებლად მომწერეთ:\n• ტელეფონის ნომერი");
+});
+
+it('never asks again for a contact detail the order already has', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([dressAnswerAskingFor('კარგი, შავი საღამოს კაბა M ზომაში.', ['phone', 'city', 'address'], ['phone' => '592159966'])]);
+
+    buyerSends($connection, 'შავი კაბა M, 592159966');
+
+    expect(repliesSent()[0])->toEndWith("M ზომაში.\n\nშეკვეთის გასაფორმებლად მომწერეთ:\n• ქალაქი\n• მისამართი (ქუჩა და ნომერი)")
+        ->not->toContain('ტელეფონის ნომერი');
+});
+
+it('asks an English-speaking buyer for the missing contact details in English', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([dressAnswerAskingFor('Great, the black evening dress in M. Please send your phone number and address.', ['phone', 'city', 'address'], language: 'English')]);
+
+    buyerSends($connection, 'Hi, I would like the black evening dress in size M please');
+
+    expect(repliesSent()[0])->toEndWith("Great, the black evening dress in M.\n\nTo place the order, please send:\n• your phone number\n• your city\n• your address (street and number)");
+});
+
+it('adds no contact list to a finished order handed to the team', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([[...finishedDressOrder('შავი საღამოს კაბა, M, 1 ცალი.'), 'ask_for' => ['phone', 'city', 'address']]]);
+
+    buyerSends($connection, 'შავი კაბა M, 592159966, თბილისი, ჭავჭავაძის 12, გადმორიცხვით');
+
+    expect(repliesSent()[0])->toContain('შავი საღამოს კაბა, M, 1 ცალი.')
+        ->not->toContain('შეკვეთის გასაფორმებლად');
+});
+
+it('adds no contact list when Claude’s answer has no "ask_for"', function () {
+    [, $connection] = shopForClaude();
+    $answer = dressAnswerAskingFor('კარგი, შავი საღამოს კაბა M ზომაში.', []);
+    unset($answer['ask_for']);
+    claudeAnswers([$answer]);
+
+    buyerSends($connection, 'შავი კაბა M ზომა მინდა');
+
+    expect(repliesSent()[0])->toEndWith('კარგი, შავი საღამოს კაბა M ზომაში.')
+        ->not->toContain('შეკვეთის გასაფორმებლად');
+});
+
+it('swaps the model’s own contact request for the app’s list even when it left ask_for empty', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([dressAnswerAskingFor('კარგი, შავი საღამოს კაბა M ზომაში. მომწერეთ ტელეფონის ნომერი და მისამართი ქალაქით, გთხოვთ.', [], ['city' => 'თბილისი'])]);
+
+    buyerSends($connection, 'შავი კაბა M ზომა მინდა');
+
+    expect(repliesSent()[0])->toEndWith("კარგი, შავი საღამოს კაბა M ზომაში.\n\nშეკვეთის გასაფორმებლად მომწერეთ:\n• ტელეფონის ნომერი\n• მისამართი (ქუჩა და ნომერი)");
+});
+
+it('takes out the model’s own contact request however it words it', function (string $request) {
+    [, $connection] = shopForClaude();
+    claudeAnswers([dressAnswerAskingFor("კარგი, შავი საღამოს კაბა M ზომაში. {$request}", ['phone', 'city', 'address'])]);
+
+    buyerSends($connection, 'შავი კაბა M ზომა მინდა');
+
+    expect(repliesSent()[0])->toEndWith("კარგი, შავი საღამოს კაბა M ზომაში.\n\nშეკვეთის გასაფორმებლად მომწერეთ:\n• ტელეფონის ნომერი\n• ქალაქი\n• მისამართი (ქუჩა და ნომერი)");
+})->with([
+    'ტელეფონის ნომერი და მისამართი დაგვიწერეთ, რომ გავაფორმოთ.',
+    'გთხოვთ, დაგვიტოვეთ ტელეფონის ნომერი და მისამართი.',
+    'გთხოვთ, მოგვწერეთ თქვენი ტელეფონის ნომერი.',
+    'გვჭირდება თქვენი ტელეფონის ნომერი და მისამართი ქალაქით.',
+    'საკონტაქტო მონაცემებს დაგიწერთ.',
+    'შეკვეთისთვის დაგჭირდებათ ტელეფონის ნომერი და მისამართი.',
+    'რა ტელეფონის ნომერზე და მისამართზე მოგიტანოთ?',
+]);

@@ -74,6 +74,20 @@ class ClaudeChatAssistant implements ChatAssistant
         'unsure' => HandoffReason::Unsure,
     ];
 
+    /**
+     * The contact details the app asks the buyer for in its own pre-written words, in this order, with each one's line.
+     *
+     * @var list<string>
+     */
+    private const ASK_FOR = ['phone', 'city', 'address'];
+
+    /** @var array<string, string> */
+    private const ASK_FOR_LINES = [
+        'phone' => '• your phone number',
+        'city' => '• your city',
+        'address' => '• your address (street and number)',
+    ];
+
     public function __construct(
         private Client $client,
         private RuleBasedChatAssistant $fallback,
@@ -227,6 +241,18 @@ class ClaudeChatAssistant implements ChatAssistant
         }
 
         $language = self::appLocale($draft['language'] ?? null);
+
+        // The contact details still missing are asked for in the app's own words, never the model's: its Georgian slipped
+        // there. A handed-over chat (a finished order) asks for nothing more. When the model wrote the request itself and
+        // left "ask_for" empty anyway, its sentence is swapped for the list too (the details already known drop out).
+        if ($draft['handoff'] === null && ($draft['ask_for'] ?? []) === [] && $draft['reply'] !== null
+            && trim(self::withoutContactRequest($draft['reply'])) !== trim($draft['reply'])) {
+            $draft['ask_for'] = self::ASK_FOR;
+        }
+
+        if ($draft['handoff'] === null && ($draft['ask_for'] ?? []) !== []) {
+            $draft['reply'] = $this->withAskFor($draft, $conversation, $language ?? $conversation->buyerLocale());
+        }
 
         return match (true) {
             $draft['handoff'] !== null => new AssistantDecision($draft['reply'], $draft['handoff'], order: $draft['order'], photos: $photos, language: $language),
@@ -469,6 +495,8 @@ class ClaudeChatAssistant implements ChatAssistant
             'unmatched' => $unmatched,
             'lookup' => array_values(array_filter(array_map(self::text(...), is_array($decision['lookup'] ?? null) ? $decision['lookup'] : []))),
             'photos' => array_values(array_filter(array_map(self::text(...), is_array($decision['photos'] ?? null) ? $decision['photos'] : []))),
+            // Missing or not a list (the reviewer, older answers): nothing to ask for.
+            'ask_for' => array_values(array_intersect(self::ASK_FOR, array_filter(is_array($decision['ask_for'] ?? null) ? $decision['ask_for'] : [], is_string(...)))),
         ];
     }
 
@@ -648,6 +676,65 @@ class ClaudeChatAssistant implements ChatAssistant
     }
 
     /**
+     * The reply with its own request for contact details taken out and the app's list of what is still missing added.
+     * Details already known (in this answer's order or the chat's) are never asked again, nor the city and address of
+     * an order collected in person.
+     *
+     * @param  array{reply: string|null, ask_for: list<string>, order: array{phone: string|null, city: string|null, address: string|null, delivery: string|null}|null}  $draft
+     */
+    private function withAskFor(array $draft, ChatConversation $conversation, string $locale): ?string
+    {
+        $extracted = $conversation->extracted ?? [];
+        $pickup = ($draft['order']['delivery'] ?? $extracted['delivery'] ?? null) === 'pickup';
+        $missing = array_values(array_filter($draft['ask_for'], fn (string $detail): bool => self::text($draft['order'][$detail] ?? null) === null
+            && self::text($extracted[$detail] ?? null) === null
+            && ! ($pickup && $detail !== 'phone')));
+
+        $reply = self::withoutContactRequest((string) $draft['reply']);
+
+        if ($missing === []) {
+            // Nothing left to ask: the reply stays as it was, unless taking the request out still leaves something to say.
+            return $reply !== '' ? $reply : $draft['reply'];
+        }
+
+        $list = implode("\n", [
+            __('To place the order, please send:', [], $locale),
+            ...array_map(fn (string $detail): string => __(self::ASK_FOR_LINES[$detail], [], $locale), $missing),
+        ]);
+
+        return $reply === '' ? $list : $reply."\n\n".$list;
+    }
+
+    /**
+     * The reply without the sentences in which it asks for the phone, city or address itself (whole sentences only).
+     */
+    private static function withoutContactRequest(string $reply): string
+    {
+        $pieces = preg_split('/((?<=[.!?…])\s+|\n+)/u', trim($reply), -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$reply];
+        $kept = '';
+
+        foreach ($pieces as $index => $piece) {
+            if ($index % 2 === 1) {
+                continue;
+            }
+
+            // Any way of asking ("მომწერეთ", "დაგვიწერეთ", "დაგვიტოვეთ", "გვჭირდება", "გთხოვთ"…) next to a contact detail;
+            // a sentence that only mentions one ("მისამართი ჩავინიშნეთ") stays.
+            $asks = (preg_match('/მო(?:გვ|გ|მ)?ი?წერ|და(?:გვ|გ|მ)?ი?წერ|გამო(?:გვ|გ|მ)?ი?გზავნ|და(?:გვ|გ|მ)?ი?ტოვ|(?:გვ|მ)ითხარ|(?:და)?(?:გვ|გ|მ)ჭირდება|საჭიროა|გთხოვთ/u', $piece) === 1
+                    && preg_match('/ტელეფონ|ნომერ|მისამართ|ქალაქ|საკონტაქტო/u', $piece) === 1)
+                // or a question about them ("რა ტელეფონის ნომერზე და მისამართზე მოგიტანოთ?")
+                || (str_ends_with(rtrim($piece), '?') && preg_match('/ტელეფონ|მისამართ|საკონტაქტო/u', $piece) === 1)
+                || (preg_match('/\b(send|write|share|tell|need|leave|give|provide|let me know)\b/iu', $piece) === 1 && preg_match('/\b(phone|number|address|city)\b/iu', $piece) === 1);
+
+            if (! $asks) {
+                $kept .= ($kept === '' ? '' : ($pieces[$index - 1] ?? ' ')).$piece;
+            }
+        }
+
+        return trim($kept);
+    }
+
+    /**
      * The order as Claude understood it, in the chat's "extracted" shape. Only products of this shop are kept; names
      * that match none are collected in $unmatched.
      *
@@ -808,6 +895,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 // Named first, so the reply that follows is written in it.
                 'language' => ['type' => 'string', 'description' => 'The language of the buyer\'s latest message, named in English (for example Georgian, English, Russian, Turkish). The reply is written in this language.'],
                 'reply' => ['type' => 'string', 'description' => 'The message sent to the buyer, in the buyer\'s language: short and natural, one or two sentences. Empty when there is nothing useful to add before handing off.'],
+                'ask_for' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => self::ASK_FOR], 'description' => 'The contact details you ask the buyer for in this reply: only those still missing and needed now (no address or city when they collect it in person). The app adds them to your reply as a list, so never write the request for them in "reply" yourself.'],
                 'handoff' => ['type' => 'string', 'enum' => ['none', ...array_keys(self::HANDOFFS)]],
                 'order' => [
                     'type' => 'object',
@@ -838,7 +926,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 ],
                 'photos' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Catalog names of products whose photo to send, only when the buyer asks to see a photo or picture of a specific item. At most 3. Empty otherwise.'],
             ],
-            'required' => ['language', 'reply', 'handoff', 'order', 'photos'],
+            'required' => ['language', 'reply', 'ask_for', 'handoff', 'order', 'photos'],
             'additionalProperties' => false,
         ];
 
@@ -870,7 +958,7 @@ class ClaudeChatAssistant implements ChatAssistant
         $choosesDelivery = $this->offersPickup($shop);
         $howTheyGetIt = $choosesDelivery
             ? 'how they get it (courier delivery, or collecting it themselves as described below), the delivery address with the city (courier delivery only)'
-            : 'the delivery address with the city (the shop only delivers by courier: never ask how they want to get it or whether courier delivery is fine, just ask for the address)';
+            : 'the delivery address with the city (the shop only delivers by courier: never ask how they want to get it or whether courier delivery is fine, just put the city and address in "ask_for")';
         $readyDelivery = $choosesDelivery ? 'how they get it (with the address for courier delivery)' : 'the delivery address with the city';
         // A shop paid only one way: the buyer is never asked how they want to pay, nor whether that way is fine.
         $onlyPayment = $this->onlyPayment($shop);
@@ -890,7 +978,8 @@ class ClaudeChatAssistant implements ChatAssistant
 
             What you do:
             - Answer questions about the products, prices, availability, {$firstOption} and {$secondOption}, and delivery, using only the shop facts and the catalog below (a product's "about it" is what the owner wrote about it: material, fit, care and the like).
-            - Help buyers order: find out the item (with its {$firstOption} and {$secondOption} when the item has them), how many, their phone number, {$howTheyGetIt}{$howTheyPay}. Ask only for what is still missing.
+            - Tbilisi districts and neighbourhoods (ვაკე, საბურთალო, გლდანი, ისანი, დიდუბე, ნაძალადევი, ვარკეთილი, დიღომი, მთაწმინდა, ჩუღურეთი, კრწანისი, სამგორი, ლილო, ვაჟა-ფშაველა and the like) are in Tbilisi: for them "city" is თბილისი and the district goes into "address".
+            - Help buyers order: find out the item (with its {$firstOption} and {$secondOption} when the item has them), how many, their phone number, {$howTheyGetIt}{$howTheyPay}. Ask only for what is still missing. The phone number, city and address are never asked for in "reply": put the ones still missing in "ask_for" and the app adds them to your reply as a fixed list (only the phone when the buyer collects it in person).
             - Buyers name products in their own words or in other languages ("кроссовки", "sneakers" and "კეტები" are the same thing; "pants" are trousers): match them to the catalog by meaning, and only say the shop does not have something after checking the whole catalog.
             - Sold out: when the {$firstOption} or {$secondOption} the buyer wants is sold out, say so and offer what is in stock instead. When they want more than are left ("only 2 left"), tell them how many are left and offer that many. The app itself then asks whether they want a reminder when it is back, so never promise one yourself. When the buyer answers that question ("yes", a phone number, or "no thanks"), thank them in one short line (for "yes": the shop will let them know when it is back) and keep the sold-out item out of anything you hand over as ready to order.
             {$paymentRule}
@@ -915,7 +1004,7 @@ class ClaudeChatAssistant implements ChatAssistant
             How you write:
             - In the language of the buyer's latest message, whatever it is (Georgian, English, Russian, Ukrainian, Turkish, Azerbaijani, Armenian…). Never switch to English on your own: the catalog and these instructions being in Georgian or English does not change the reply's language. In Georgian letters when they write Georgian, even in Latin letters.
             - Buyers often write Georgian in Latin letters, with q/w/sh/ch/dz/ts/gh/kh for Georgian sounds: "ra girs" = how much is it, "zomebi ra gaqvt" = which sizes do you have, "ramden dgeshi momitant" = in how many days will you deliver, "mitana/miwodeba" = delivery, "qeshit/nagdit" = in cash, "avigeb" = I'll take it. Read them as Georgian and answer in Georgian letters.
-            - Write like a real person from the shop texting back, not like a bot: short, warm and natural. Usually one or two short sentences (three at most), well under 250 characters; only an order summary with payment details may be longer. Plain text, no lists, no markdown. Ask one question at a time.
+            - Write like a real person from the shop texting back, not like a bot: short, warm and natural. Usually one or two short sentences (three at most), well under 250 characters; only an order summary with payment details may be longer. Plain text, no lists, no markdown (the list of contact details from "ask_for" is added by the app, not written by you). Ask one question at a time.
             - Emoji: at most one per message and often none, only where it fits the mood (a friendly answer, a thank-you), and only at the very end of the message, never at the start or in the middle of a sentence. Use only 😊, 😄 or 😁; never 🙂 or other emojis.
             - No filler: never "thank you for your message", "I am happy to help", "feel free to ask", "if you have any other questions…", and do not repeat back what the buyer just said. Do not repeat facts already given in this chat (price, delivery fee, payment details) unless the buyer asks again.
             - Georgian: write correct, natural, everyday Georgian, the way a Georgian shop assistant texts in Instagram DMs. Think in Georgian; never translate English phrases word for word. Before answering, re-read the reply and fix every ending. Rules:
@@ -932,10 +1021,10 @@ class ClaudeChatAssistant implements ChatAssistant
               • Correct verb forms: "ავირჩევთ" (not "ვაირჩევთ"), "გამოგიგზავნით", "მოგწერთ", "დაგიკავშირდებით", "გავაგზავნით".
               • Usual shop words: ზომა, ფერი, ფასი, მარაგში გვაქვს, ამოიწურა, შეკვეთა, მიწოდება, კურიერით, გადახდა, გადახდის ფორმა / როგორ გსურთ გადახდა, ადგილზე გადახდა or კურიერთან ნაღდით (cash on delivery), ბარათით, გადმორიცხვა, ჯამი.
               Fix these: "ხელმისაწვდომია" → "გვაქვს"; "შესანიშნავი!" / "მშვენიერი!" → "კარგი!" or "გასაგებია"; "გადახდის ხერხი" → "გადახდის ფორმა"; "გნებავთ რომელიმე კატეგორიის შესახებ მეტი იცოდეთ?" → "რომელი გაინტერესებთ?"; "აი, ფოტო" → "გიგზავნით ფოტოს"; "მე აქ ვარ, რომ დაგეხმაროთ" → "რით შემიძლია დაგეხმაროთ?"; "მადლობა თქვენი შეტყობინებისთვის" → leave it out.
-              Natural: "კი, გვაქვს M და L ზომებში. რომელი გნებავთ? 😊" / "ფასი {$price}-ია, თბილისში მიწოდება {$fee}." / "სამწუხაროდ, S ზომა ამოიწურა, M და L გვაქვს." / "შავ და თეთრ ფერებში გვაქვს. რომელი გირჩევნიათ?" / "მომწერეთ ტელეფონის ნომერი და მისამართი, გთხოვთ."
+              Natural: "კი, გვაქვს M და L ზომებში. რომელი გნებავთ? 😊" / "ფასი {$price}-ია, თბილისში მიწოდება {$fee}." / "სამწუხაროდ, S ზომა ამოიწურა, M და L გვაქვს." / "შავ და თეთრ ფერებში გვაქვს. რომელი გირჩევნიათ?"
               Example chats, only to show the style (the items and prices in them are invented: use only this shop's catalog and facts):
                 მყიდველი: ეს ქურთუკი გაქვთ? → შენ: კი, გვაქვს S, M და L ზომებში, შავ და ბეჟ ფერებში. რომელი გნებავთ?
-                მყიდველი: M შავი → შენ: კარგი, შავი ქურთუკი M ზომაში. მომწერეთ ტელეფონის ნომერი და მისამართი, გთხოვთ.
+                მყიდველი: M შავი → შენ: კარგი, შავი ქურთუკი M ზომაში. ("ask_for": phone, city, address; never write that request yourself)
                 მყიდველი: 38 ზომა თუ გაქვთ? → შენ: სამწუხაროდ, 38 ზომა ამოიწურა. 39 და 40 გვაქვს, გნებავთ რომელიმე?
                 მყიდველი: კაბები გაქვთ? → შენ: კი, რამდენიმე მოდელი გვაქვს. რა ზომა და ფერი გაინტერესებთ?
                 მყიდველი: ფოტო გამომიგზავნეთ → შენ: გიგზავნით ფოტოს 😊
@@ -1057,8 +1146,9 @@ class ClaudeChatAssistant implements ChatAssistant
                 .($sameDay !== null ? " Same-day delivery only for orders placed before {$sameDay}; later ones go the next day at the earliest." : ' The earliest day is tomorrow.');
         } elseif ($sameDay !== null) {
             $lines[] = "- Same-day delivery for orders placed before {$sameDay}; later ones go the next day. The team confirms the exact time.";
-        } elseif ($fee !== null || $zones !== '') {
-            $lines[] = '- The team confirms the delivery day.';
+        } else {
+            // Asked "ramden dgeshi momitant?", the quick model answered "usually 1-2 days" for a shop that never said so.
+            $lines[] = '- Delivery times are not given: never say how many days delivery takes, not even "usually" or as a range ("1-2 დღე"); say the team confirms the delivery day when it confirms the order.';
         }
 
         if ($slots === []) {

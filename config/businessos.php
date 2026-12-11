@@ -99,10 +99,10 @@ return [
      */
     'plans' => [
         /* No AI replies (Plan::answersChats): the AI sorts chats, drafts sales and gives ads advice; the team answers buyers. */
-        'lite' => ['price' => ['GEL' => 4900, 'USD' => 1900, 'EUR' => 1700], 'regular' => ['GEL' => null, 'USD' => null, 'EUR' => null], 'ai_chats' => 0, 'team' => 2, 'ai_advice' => 1],
-        'start' => ['price' => ['GEL' => 12900, 'USD' => 4900, 'EUR' => 4500], 'regular' => ['GEL' => null, 'USD' => null, 'EUR' => null], 'ai_chats' => 400, 'team' => 2, 'ai_advice' => 1],
-        'business' => ['price' => ['GEL' => 24900, 'USD' => 9900, 'EUR' => 8900], 'regular' => ['GEL' => null, 'USD' => null, 'EUR' => null], 'ai_chats' => 1200, 'team' => 5, 'ai_advice' => 4],
-        'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => null, 'USD' => null, 'EUR' => null], 'ai_chats' => 2800, 'team' => null, 'ai_advice' => 8],
+        'lite' => ['price' => ['GEL' => 4900, 'USD' => 1900, 'EUR' => 1700], 'regular' => ['GEL' => 7000, 'USD' => 2700, 'EUR' => 2400], 'ai_chats' => 0, 'team' => 2, 'ai_advice' => 1],
+        'start' => ['price' => ['GEL' => 12900, 'USD' => 4900, 'EUR' => 4500], 'regular' => ['GEL' => 18400, 'USD' => 7000, 'EUR' => 6400], 'ai_chats' => 400, 'team' => 2, 'ai_advice' => 1],
+        'business' => ['price' => ['GEL' => 24900, 'USD' => 9900, 'EUR' => 8900], 'regular' => ['GEL' => 35600, 'USD' => 14100, 'EUR' => 12700], 'ai_chats' => 1200, 'team' => 5, 'ai_advice' => 4],
+        'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => 71300, 'USD' => 28400, 'EUR' => 25600], 'ai_chats' => 2800, 'team' => null, 'ai_advice' => 8],
     ],
 
     'billing' => [

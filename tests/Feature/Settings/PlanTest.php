@@ -21,8 +21,8 @@ it('shows the owner the plans with prices, AI chats and the current plan', funct
         ->where('current.plan', 'start')
         ->where('current.period', 'monthly')
         ->has('plans', 4)
-        ->where('plans.0', ['id' => 'lite', 'name' => 'Lite', 'pitch' => 'For a shop that answers its own chats.', 'monthly' => 4900, 'regular' => null, 'yearly' => 49000, 'aiChats' => 0, 'teamSeats' => 2, 'aiAdvice' => 1, 'answersChats' => false, 'change' => ['mode' => 'now', 'opensOn' => null], 'popular' => false])
-        ->where('plans.1', ['id' => 'start', 'name' => 'Starter', 'pitch' => 'For a shop that is just starting.', 'monthly' => 12900, 'regular' => null, 'yearly' => 129000, 'aiChats' => 400, 'teamSeats' => 2, 'aiAdvice' => 1, 'answersChats' => true, 'change' => ['mode' => 'now', 'opensOn' => null], 'popular' => false])
+        ->where('plans.0', ['id' => 'lite', 'name' => 'Lite', 'pitch' => 'For a shop that answers its own chats.', 'monthly' => 4900, 'regular' => 7000, 'yearly' => 49000, 'aiChats' => 0, 'teamSeats' => 2, 'aiAdvice' => 1, 'answersChats' => false, 'change' => ['mode' => 'now', 'opensOn' => null], 'popular' => false])
+        ->where('plans.1', ['id' => 'start', 'name' => 'Starter', 'pitch' => 'For a shop that is just starting.', 'monthly' => 12900, 'regular' => 18400, 'yearly' => 129000, 'aiChats' => 400, 'teamSeats' => 2, 'aiAdvice' => 1, 'answersChats' => true, 'change' => ['mode' => 'now', 'opensOn' => null], 'popular' => false])
         ->where('plans.2.id', 'business')
         ->where('plans.2.monthly', 24900)
         ->where('plans.2.yearly', 249000)
@@ -40,7 +40,7 @@ it('shows the owner the plans with prices, AI chats and the current plan', funct
         ->where('usage.allowance', 400)
         ->where('topUp', ['aiChats' => 100, 'price' => 2500])
         ->where('customFrom', 59000)
-        ->where('sale', null)
+        ->where('sale', ['endsOn' => null, 'label' => 'Launch price'])
         ->where('freeMonths', 2)
         ->where('selfServe', true));
 });

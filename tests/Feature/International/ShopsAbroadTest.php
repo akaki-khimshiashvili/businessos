@@ -82,7 +82,7 @@ it('prices the plans in each currency', function () {
         ->and(Plan::Start->monthlyPrice(Currency::Usd))->toBe(4900)
         ->and(Plan::Business->monthlyPrice(Currency::Eur))->toBe(8900)
         ->and(Plan::Pro->yearlyPrice(Currency::Usd))->toBe(199000)
-        ->and(Plan::Pro->regularPrice(Currency::Usd))->toBeNull();
+        ->and(Plan::Pro->regularPrice(Currency::Usd))->toBe(28400);
 
     config(['businessos.plans.start.price' => 12900]);
     expect(Plan::Start->monthlyPrice(Currency::Gel))->toBe(12900)->and(Plan::Start->monthlyPrice(Currency::Usd))->toBe(0);
