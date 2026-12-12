@@ -13,6 +13,9 @@ use Inertia\Response;
  */
 class AppPagesController extends Controller
 {
+    /** The help center's sections; their questions are in resources/js/lib/help/sections. */
+    public const HELP_SECTIONS = ['getting-started', 'accounts', 'chats', 'orders', 'products', 'customers', 'website', 'marketing', 'money', 'plan', 'team-account'];
+
     public function home(CurrentShop $currentShop): RedirectResponse
     {
         return redirect()->route($currentShop->homeRoute());
@@ -32,6 +35,16 @@ class AppPagesController extends Controller
             // Only someone who manages the shop can connect accounts; others read the guide and pass it on.
             'canConnect' => $request->user()?->can('update', $currentShop->get()) ?? false,
         ]);
+    }
+
+    public function help(): Response
+    {
+        return Inertia::render('Help/Index');
+    }
+
+    public function helpSection(string $section): Response
+    {
+        return Inertia::render('Help/Section', ['slug' => $section]);
     }
 
     public function account(): Response

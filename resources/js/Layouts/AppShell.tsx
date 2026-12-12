@@ -3,6 +3,7 @@ import { setMoneyCurrency } from "@/lib/money";
 import {
     ClipboardList,
     Ellipsis,
+    LifeBuoy,
     Megaphone,
     MessagesSquare,
     Package,
@@ -113,6 +114,15 @@ function useNavItems(): NavItem[] {
             tone: "green",
         },
         {
+            key: "help",
+            label: t("Help"),
+            href: route("help.index"),
+            icon: LifeBuoy,
+            active: is("help.*", "guide", "support.*"),
+            desktopOnly: true,
+            tone: "blue",
+        },
+        {
             key: "more",
             label: t("More"),
             href: route("more"),
@@ -126,6 +136,9 @@ function useNavItems(): NavItem[] {
                 "team.*",
                 "settings.*",
                 "account",
+                "help.*",
+                "guide",
+                "support.*",
             ),
             tone: "slate",
         },

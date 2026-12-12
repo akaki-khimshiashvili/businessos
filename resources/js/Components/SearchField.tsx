@@ -10,6 +10,8 @@ interface SearchFieldProps {
     className?: string;
     /** Phone-number searches open the numeric keypad. */
     inputMode?: 'search' | 'tel';
+    /** How long typing pauses before searching; 0 for searches done in the browser. */
+    delayMs?: number;
 }
 
 /** How long typing must pause before searching. Enter searches immediately. */
@@ -18,7 +20,7 @@ const SEARCH_DELAY_MS = 700;
 /**
  * Filters as you type. The input updates instantly; the server request waits for a pause in typing.
  */
-export function SearchField({ value, onSearch, placeholder, className, inputMode = 'search' }: SearchFieldProps) {
+export function SearchField({ value, onSearch, placeholder, className, inputMode = 'search', delayMs = SEARCH_DELAY_MS }: SearchFieldProps) {
     const t = useT();
     const [text, setText] = useState(value);
     const timer = useRef<number | undefined>(undefined);
@@ -43,7 +45,7 @@ export function SearchField({ value, onSearch, placeholder, className, inputMode
         }
 
         // Clearing the field resets at once; otherwise wait until typing pauses (people type slowly on phones).
-        timer.current = window.setTimeout(() => latest.current(next), next.trim() === '' ? 0 : SEARCH_DELAY_MS);
+        timer.current = window.setTimeout(() => latest.current(next), next.trim() === '' ? 0 : delayMs);
     };
 
     return (

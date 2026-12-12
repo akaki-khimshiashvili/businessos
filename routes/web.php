@@ -290,6 +290,8 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/more', [AppPagesController::class, 'more'])->name('more');
             Route::get('/guide', [AppPagesController::class, 'guide'])->name('guide');
+            Route::get('/help', [AppPagesController::class, 'help'])->name('help.index');
+            Route::get('/help/{section}', [AppPagesController::class, 'helpSection'])->whereIn('section', AppPagesController::HELP_SECTIONS)->name('help.show');
             Route::get('/start', [SetupGuideController::class, 'show'])->name('start');
             Route::post('/start/hide', [SetupGuideController::class, 'hide'])->name('start.hide');
             Route::post('/start/restart', [SetupGuideController::class, 'restart'])->name('start.restart');

@@ -1,6 +1,7 @@
 import { usePage } from "@inertiajs/react";
 import {
     BookOpen,
+    CircleHelp,
     FileText,
     Gauge,
     LifeBuoy,
@@ -162,6 +163,12 @@ export default function MoreIndex() {
                 </Group>
 
                 <Group title={t("Help")}>
+                    <Row
+                        icon={<CircleHelp />}
+                        label={t("Help center")}
+                        detail={t("Answers to common questions, step by step.")}
+                        href={route("help.index")}
+                    />
                     <Row
                         icon={<BookOpen />}
                         iconTint="bg-[#34c759]"

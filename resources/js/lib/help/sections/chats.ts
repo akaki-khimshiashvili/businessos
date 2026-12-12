@@ -1,0 +1,116 @@
+import type { HelpSection } from '../types';
+
+const section: HelpSection = {
+    slug: 'chats',
+    title: { en: 'Chats and the AI assistant', ka: 'ჩატები და AI ასისტენტი' },
+    summary: { en: 'When the AI answers, taking over, blocking, replying', ka: 'როდის პასუხობს AI, ჩატის აღება, დაბლოკვა, პასუხი' },
+    articles: [
+        {
+            id: 'turn-on',
+            q: { en: 'How do I turn the AI assistant on or off?', ka: 'როგორ ჩავრთო ან გავთიშო AI ასისტენტი?' },
+            a: { en: 'It is one switch. It answers prices, sizes, stock and delivery from your products, and asks buyers for what an order needs. When off, your team answers everything and the AI still sorts chats.', ka: 'ეს ერთი გადამრთველია. ასისტენტი თქვენი პროდუქტების მიხედვით პასუხობს ფასს, ზომას, მარაგსა და მიწოდებაზე და მყიდველს სთხოვს შეკვეთისთვის საჭირო მონაცემებს. გათიშულზე ყველაფერს თქვენი გუნდი პასუხობს, AI კი მაინც ახარისხებს ჩატებს.' },
+            steps: { en: ['Open {Connected accounts}.', 'Switch {AI assistant answers buyers} on or off.'], ka: ['გახსენით {Connected accounts}.', 'ჩართეთ ან გათიშეთ {AI assistant answers buyers}.'] },
+            link: { route: 'settings.channels', label: 'Connected accounts', can: 'manageShop' },
+        },
+        {
+            id: 'not-answering',
+            q: { en: 'Why is the AI not answering a buyer?', ka: 'რატომ არ პასუხობს AI მყიდველს?' },
+            a: { en: 'Go through these in order. One of them is nearly always the reason.', ka: 'გადაამოწმეთ თანმიმდევრობით. მიზეზი თითქმის ყოველთვის ერთ-ერთი მათგანია.' },
+            steps: {
+                en: [
+                    'The switch {AI assistant answers buyers} is on, in {Connected accounts}.',
+                    'Your plan has AI replies (Lite does not) and this month’s AI chats are not used up. Check {Plan}.',
+                    'The account is connected and does not say {Needs attention}.',
+                    'Nobody from your team wrote in that chat in the last 30 minutes.',
+                    'The chat was not taken over or handed to a person. If it was, press {Let AI answer} in the chat.',
+                    'The buyer is not blocked or on the blacklist.',
+                    'It is a direct message. Comments under posts are answered by your team.',
+                ],
+                ka: [
+                    'გადამრთველი {AI assistant answers buyers} ჩართულია გვერდზე {Connected accounts}.',
+                    'თქვენს გეგმას აქვს AI პასუხები (Lite-ს არ აქვს) და ამ თვის AI ჩატები არ ამოწურულა. შეამოწმეთ {Plan}.',
+                    'ანგარიში დაკავშირებულია და არ აწერია {Needs attention}.',
+                    'ბოლო 30 წუთში გუნდის არავის მიუწერია ამ ჩატში.',
+                    'ჩატი არ არის აღებული ან ადამიანისთვის გადაცემული. თუ არის, ჩატში დააჭირეთ {Let AI answer}.',
+                    'მყიდველი არ არის დაბლოკილი ან შავ სიაში.',
+                    'ეს პირადი შეტყობინებაა. პოსტის კომენტარებს თქვენი გუნდი პასუხობს.',
+                ],
+            },
+            link: { route: 'inbox.index', label: 'Chats', can: 'chats' },
+        },
+        {
+            id: 'needs-person',
+            q: { en: 'Why was a chat handed to me?', ka: 'რატომ გადმომეცა ჩატი მე?' },
+            a: { en: 'The assistant hands a chat to your team when the buyer asks for a person, an order is ready to confirm, there is a return or problem, the AI is not sure, or a reply limit is reached. Those chats stay with you until you give them back.', ka: 'ასისტენტი ჩატს გუნდს გადასცემს, როცა მყიდველი ადამიანს ითხოვს, შეკვეთა დასადასტურებლად მზადაა, არის დაბრუნება ან პრობლემა, AI დარწმუნებული არ არის, ან პასუხების ლიმიტი ამოიწურა. ასეთი ჩატი თქვენთან რჩება, სანამ არ დაუბრუნებთ.' },
+            steps: { en: ['Open the chat.', 'Answer the buyer, or create the order.', 'Press {Finished} when done, or {Let AI answer} to give it back.'], ka: ['გახსენით ჩატი.', 'უპასუხეთ მყიდველს ან შექმენით შეკვეთა.', 'დასრულებისას დააჭირეთ {Finished}, ან {Let AI answer}, რომ დაუბრუნოთ.'] },
+            link: { route: 'inbox.index', label: 'Chats', can: 'chats' },
+        },
+        {
+            id: 'take-over',
+            q: { en: 'How do I answer a chat myself while the AI is replying?', ka: 'AI პასუხობს, მე კი თავად მინდა პასუხი. როგორ მოვიქცე?' },
+            a: { en: 'Take the chat over. The assistant stays quiet until you let it answer again. Writing a reply in the chat also takes it over.', ka: 'აიღეთ ჩატი. ასისტენტი გაჩუმდება, სანამ ისევ არ მისცემთ პასუხის ნებას. ჩატში პასუხის გაგზავნაც ჩატს თქვენზე გადმოიტანს.' },
+            steps: { en: ['Open the chat.', 'Press {Take over}.', 'Write in {Write a reply…} and send.'], ka: ['გახსენით ჩატი.', 'დააჭირეთ {Take over}.', 'ჩაწერეთ ველში {Write a reply…} და გაგზავნეთ.'] },
+        },
+        {
+            id: 'might-need-help',
+            q: { en: 'What does “Might need help” mean?', ka: 'რას ნიშნავს „შეიძლება დახმარება სჭირდებოდეს“?' },
+            a: { en: 'The assistant has answered that buyer many times. Check the buyer is not going in circles. After 20 replies in one chat (30 in a day) it goes to you.', ka: 'ასისტენტმა ამ მყიდველს ბევრჯერ უპასუხა. შეამოწმეთ, რომ საუბარი წრეზე არ ტრიალებს. ერთ საუბარში 20 (დღეში 30) პასუხის შემდეგ ჩატი თქვენ გადმოგეცემათ.' },
+            steps: { en: ['Read the chat.', 'If all is well, press {Looks fine}.', 'If not, press {Take over}.'], ka: ['წაიკითხეთ ჩატი.', 'თუ ყველაფერი რიგზეა, დააჭირეთ {Looks fine}.', 'თუ არა, დააჭირეთ {Take over}.'] },
+        },
+        {
+            id: 'ai-wrong',
+            q: { en: 'The AI gave a wrong answer. How do I fix it?', ka: 'AI-მ არასწორი პასუხი გასცა. როგორ გამოვასწორო?' },
+            a: { en: 'It answers from what is saved in the app, so correct the source and tell the buyer yourself.', ka: 'ის აპში შენახული ინფორმაციით პასუხობს, ამიტომ შეასწორეთ წყარო და მყიდველს თავად მიწერეთ.' },
+            steps: {
+                en: ['Press {Take over} and correct the answer to the buyer.', 'Check the product’s price, sizes, stock and description.', 'Check delivery, payment and return texts in {Shop details}.', 'Add the question and its right answer to {Questions buyers often ask}.', 'Tell us on {Help and ideas} if it keeps happening.'],
+                ka: ['დააჭირეთ {Take over} და მყიდველს სწორი პასუხი მიწერეთ.', 'შეამოწმეთ პროდუქტის ფასი, ზომები, მარაგი და აღწერა.', 'შეამოწმეთ მიწოდების, გადახდისა და დაბრუნების ტექსტები გვერდზე {Shop details}.', 'დაამატეთ კითხვა სწორი პასუხით განყოფილებაში {Questions buyers often ask}.', 'თუ მეორდება, მოგვწერეთ გვერდზე {Help and ideas}.'],
+            },
+        },
+        {
+            id: 'greeting',
+            q: { en: 'How do I change the assistant’s first message?', ka: 'როგორ შევცვალო ასისტენტის პირველი შეტყობინება?' },
+            a: { en: 'Write your own text, or leave it empty to use the built-in one.', ka: 'ჩაწერეთ თქვენი ტექსტი, ან დატოვეთ ცარიელი და ჩაშენებული გამოიყენება.' },
+            steps: { en: ['Open {Connected accounts}.', 'Edit {First message to buyers}.', 'Press {Save message}.'], ka: ['გახსენით {Connected accounts}.', 'შეცვალეთ {First message to buyers}.', 'დააჭირეთ {Save message}.'] },
+            link: { route: 'settings.channels', label: 'Connected accounts', can: 'manageShop' },
+        },
+        {
+            id: 'block',
+            q: { en: 'A buyer is wasting my AI replies. How do I stop it?', ka: 'მყიდველი ტყუილად ხარჯავს AI პასუხებს. როგორ შევაჩერო?' },
+            a: { en: 'Block them from the AI: the assistant never answers them again, and they are put on the blacklist. You can still write to them yourself.', ka: 'დაბლოკეთ AI-სთვის: ასისტენტი მას აღარ უპასუხებს და ის შავ სიაში მოხვდება. თქვენ კვლავ შეგიძლიათ მიწერა.' },
+            steps: { en: ['Open the chat.', 'Press {Block from AI}.', 'To undo it, press {Unblock}, then {Let AI answer}.'], ka: ['გახსენით ჩატი.', 'დააჭირეთ {Block from AI}.', 'გასაუქმებლად დააჭირეთ {Unblock}, შემდეგ {Let AI answer}.'] },
+        },
+        {
+            id: 'window',
+            q: { en: 'I cannot send a reply from BusinessOS. Why?', ka: 'BusinessOS-იდან პასუხს ვერ ვაგზავნი. რატომ?' },
+            a: { en: 'Meta limits when a business may write. Apps may reply for 24 hours after the buyer’s last message; a person’s reply on Instagram and Messenger is allowed for 7 days; WhatsApp only for 24 hours. Also, a pasted-in chat is not linked to an account.', ka: 'Meta ზღუდავს, როდის შეიძლება ბიზნესმა მისწეროს. აპს პასუხის უფლება აქვს მყიდველის ბოლო შეტყობინებიდან 24 საათში; ადამიანის პასუხი Instagram-სა და Messenger-ში 7 დღემდე დასაშვებია; WhatsApp-ში მხოლოდ 24 საათი. ასევე, ჩასმული ჩატი ანგარიშთან დაკავშირებული არ არის.' },
+            steps: { en: ['Press {Copy reply} or {Copy the reply}.', 'Open Instagram, Messenger or WhatsApp.', 'Paste and send it there.'], ka: ['დააჭირეთ {Copy reply} ან {Copy the reply}.', 'გახსენით Instagram, Messenger ან WhatsApp.', 'ჩასვით და იქიდან გაგზავნეთ.'] },
+        },
+        {
+            id: 'import-chat',
+            q: { en: 'How do I bring in old chats from before I connected?', ka: 'როგორ შემოვიტანო ძველი ჩატები, დაკავშირებამდე რომ იყო?' },
+            a: { en: 'New messages arrive by themselves. Older ones can be imported one conversation at a time.', ka: 'ახალი შეტყობინებები თავისით მოდის. ძველი საუბრები სათითაოდ შეგიძლიათ შემოიტანოთ.' },
+            steps: { en: ['Open {Chats}.', 'Press {Import a chat}.', 'Search and pick the conversation, then press {Import}.'], ka: ['გახსენით {Chats}.', 'დააჭირეთ {Import a chat}.', 'მოძებნეთ საუბარი და დააჭირეთ {Import}.'] },
+            link: { route: 'inbox.index', label: 'Chats', can: 'chats' },
+        },
+        {
+            id: 'saved-replies',
+            q: { en: 'I type the same answers again and again. Can I save them?', ka: 'ერთსა და იმავე პასუხებს ხშირად ვწერ. შეიძლება შევინახო?' },
+            a: { en: 'Yes, as saved replies. Tap one to put it into your reply and change it before sending.', ka: 'დიახ, შენახულ პასუხებად. შეეხეთ, ჩაისმება პასუხის ველში და გაგზავნამდე შეცვლით.' },
+            steps: { en: ['Open a chat and open {Saved replies}.', 'Press {New saved reply}.', 'Give it a {Name} and {Text}, then {Save}.'], ka: ['გახსენით ჩატი და {Saved replies}.', 'დააჭირეთ {New saved reply}.', 'შეავსეთ {Name} და {Text}, შემდეგ {Save}.'] },
+        },
+        {
+            id: 'chat-order',
+            q: { en: 'How do I turn a chat into an order?', ka: 'როგორ ვაქციო ჩატი შეკვეთად?' },
+            a: { en: 'The app reads the items, phone and address from the chat and fills in the order for you.', ka: 'აპი ჩატიდან კითხულობს ნივთებს, ტელეფონსა და მისამართს და შეკვეთას თავად ავსებს.' },
+            steps: { en: ['Open the chat.', 'Press {Create order}.', 'Check everything, then press {Save order} or {Confirm now}.'], ka: ['გახსენით ჩატი.', 'დააჭირეთ {Create order}.', 'გადაამოწმეთ და დააჭირეთ {Save order} ან {Confirm now}.'] },
+        },
+        {
+            id: 'delete-chat',
+            q: { en: 'How do I delete a chat?', ka: 'როგორ წავშალო ჩატი?' },
+            a: { en: 'Deleting cannot be undone. If you only want it out of the way, mark it finished instead.', ka: 'წაშლა შეუქცევადია. თუ უბრალოდ თვალთახედვიდან მოშორება გინდათ, მონიშნეთ დასრულებულად.' },
+            steps: { en: ['Open the chat.', 'Press {Delete chat} and confirm.'], ka: ['გახსენით ჩატი.', 'დააჭირეთ {Delete chat} და დაადასტურეთ.'] },
+        },
+    ],
+};
+
+export default section;

@@ -1,0 +1,79 @@
+import type { HelpSection } from '../types';
+
+const section: HelpSection = {
+    slug: 'getting-started',
+    title: { en: 'Getting started', ka: 'დაწყება' },
+    summary: { en: 'First steps, language, phone and computer', ka: 'პირველი ნაბიჯები, ენა, ტელეფონი და კომპიუტერი' },
+    articles: [
+        {
+            id: 'first-setup',
+            q: { en: 'I just signed up. What do I do first?', ka: 'ახლახან დავრეგისტრირდი. საიდან დავიწყო?' },
+            a: { en: 'Follow the checklist. It takes you through everything the shop needs, in order.', ka: 'მიჰყევით ნაბიჯების სიას. ის თანმიმდევრობით გაგატარებთ ყველაფერში, რაც მაღაზიას სჭირდება.' },
+            steps: {
+                en: ['Fill in your phone and city in {Shop details}.', 'Add your products, one by one or from Excel.', 'Set delivery prices and how buyers can pay.', 'Connect Instagram and Facebook.', 'Turn on the AI assistant, if your plan has AI replies.', 'Publish your website.'],
+                ka: ['შეავსეთ ტელეფონი და ქალაქი გვერდზე {Shop details}.', 'დაამატეთ პროდუქტები სათითაოდ ან Excel-იდან.', 'მიუთითეთ მიწოდების ფასები და გადახდის გზები.', 'დააკავშირეთ Instagram და Facebook.', 'ჩართეთ AI ასისტენტი, თუ თქვენს გეგმას აქვს AI პასუხები.', 'გამოაქვეყნეთ ვებსაიტი.'],
+            },
+        },
+        {
+            id: 'checklist-gone',
+            q: { en: 'The setup checklist disappeared. How do I open it again?', ka: 'ნაბიჯების სია გაქრა. როგორ გავხსნა თავიდან?' },
+            a: { en: 'It can be opened again at any time. Only someone who manages the shop sees it.', ka: 'ნებისმიერ დროს შეგიძლიათ თავიდან გახსნათ. მას მხოლოდ მაღაზიის მმართველი ხედავს.' },
+            steps: { en: ['Open {More}.', 'Tap {First steps}.'], ka: ['გახსენით {More}.', 'აირჩიეთ {First steps}.'] },
+            link: { route: 'more', label: 'More', can: 'manageShop' },
+        },
+        {
+            id: 'language',
+            q: { en: 'How do I switch between Georgian and English, or dark mode?', ka: 'როგორ შევცვალო ენა (ქართული/ინგლისური) ან ჩავრთო მუქი რეჟიმი?' },
+            a: { en: 'Both are on the More page and are remembered on this device.', ka: 'ორივე პარამეტრი გვერდზე „მეტი“ არის და ამ მოწყობილობაზე ინახება.' },
+            steps: {
+                en: ['Open {More}.', 'Find {Preferences}.', 'Choose the {Language}, and under {Appearance} pick {Auto}, {Light} or {Dark}.'],
+                ka: ['გახსენით {More}.', 'იპოვეთ {Preferences}.', 'აირჩიეთ {Language}, ხოლო {Appearance}-ში: {Auto}, {Light} ან {Dark}.'],
+            },
+            link: { route: 'more', label: 'More' },
+        },
+        {
+            id: 'phone',
+            q: { en: 'Can I use BusinessOS on my phone?', ka: 'შემიძლია BusinessOS ტელეფონიდან გამოვიყენო?' },
+            a: { en: 'Yes. It works in the phone’s browser, and you can put it on your home screen so it opens like an app. Sections that do not fit in the bottom bar are under More.', ka: 'დიახ. მუშაობს ტელეფონის ბრაუზერში და შეგიძლიათ მთავარ ეკრანზე დაამატოთ, რომ აპლიკაციასავით გაიხსნას. განყოფილებები, რომლებიც ქვედა ზოლში არ ეტევა, „მეტშია“.' },
+            steps: {
+                en: ['iPhone: open BusinessOS in Safari, tap Share, then “Add to Home Screen”.', 'Android: open it in Chrome, tap the ⋮ menu, then “Add to Home screen”.'],
+                ka: ['iPhone: გახსენით BusinessOS Safari-ში, დააჭირეთ Share-ს, შემდეგ „Add to Home Screen“.', 'Android: გახსენით Chrome-ში, დააჭირეთ ⋮ მენიუს, შემდეგ „Add to Home screen“.'],
+            },
+        },
+        {
+            id: 'sounds',
+            q: { en: 'I do not hear anything or get pop-ups when a message arrives.', ka: 'ახალი შეტყობინებისას ხმა არ მესმის და შეტყობინება არ ამომდის.' },
+            a: { en: 'Sounds and desktop pop-ups are set per device, and the browser has to allow them.', ka: 'ხმა და ამომხტარი შეტყობინებები თითოეულ მოწყობილობაზე ცალკე ირთვება და ბრაუზერმა უნდა დართოს ნება.' },
+            steps: {
+                en: ['Open the bell (notifications).', 'In {Sounds and alerts}, turn on {Play sounds} and raise the {Volume}.', 'Turn on {Desktop notifications} and choose Allow when the browser asks.', 'If the browser already blocked them, allow notifications for this site in the browser’s site settings (the icon next to the address).', 'Use {Check it works} to test.'],
+                ka: ['გახსენით ზარის ხატულა (შეტყობინებები).', 'განყოფილებაში {Sounds and alerts} ჩართეთ {Play sounds} და აუწიეთ: {Volume}.', 'ჩართეთ {Desktop notifications} და ბრაუზერის კითხვაზე აირჩიეთ Allow (ნებართვა).', 'თუ ბრაუზერმა უკვე დაბლოკა, მისამართის გვერდით ხატულიდან საიტის პარამეტრებში დართეთ შეტყობინებების ნება.', 'შესამოწმებლად გამოიყენეთ {Check it works}.'],
+            },
+        },
+        {
+            id: 'morning-summary',
+            q: { en: 'What is the morning summary and how do I turn it off?', ka: 'რა არის დილის შეჯამება და როგორ გავთიშო?' },
+            a: { en: 'At 9:00 it tells you the day at a glance: orders to confirm and send, waiting chats, low and sold-out items and payments due.', ka: '9:00 საათზე მოკლედ გაჩვენებთ დღეს: დასადასტურებელ და გასაგზავნ შეკვეთებს, მომლოდინე ჩატებს, ამოწურვად და გაყიდულ ნივთებს და გადასახდელებს.' },
+            steps: { en: ['Open {Shop details}.', 'Switch {Morning summary} on or off.', 'Press {Save}.'], ka: ['გახსენით {Shop details}.', 'ჩართეთ ან გათიშეთ {Morning summary}.', 'დააჭირეთ {Save}.'] },
+            link: { route: 'settings.shop', label: 'Shop details', can: 'manageShop' },
+        },
+        {
+            id: 'shop-details',
+            q: { en: 'How do I change the shop name, phone, currency or time zone?', ka: 'როგორ შევცვალო მაღაზიის სახელი, ტელეფონი, ვალუტა ან დროის სარტყელი?' },
+            a: { en: 'All are in Shop details. Changing the currency does not convert prices: every saved amount keeps its number and only the sign changes, so check your prices afterwards. A new shop name also changes the website address, if the new one is free.', ka: 'ყველაფერი გვერდზე „მაღაზიის მონაცემებია“. ვალუტის შეცვლა ფასებს არ გადაიანგარიშებს: რიცხვი იგივე რჩება, იცვლება მხოლოდ ნიშანი, ამიტომ შემდეგ გადაამოწმეთ ფასები. სახელის შეცვლისას საიტის მისამართიც იცვლება, თუ ახალი თავისუფალია.' },
+            steps: { en: ['Open {Shop details}.', 'Change {Shop name}, {Shop phone}, {City}, {Country}, {Currency} or {Time zone}.', 'Press {Save}.'], ka: ['გახსენით {Shop details}.', 'შეცვალეთ {Shop name}, {Shop phone}, {City}, {Country}, {Currency} ან {Time zone}.', 'დააჭირეთ {Save}.'] },
+            link: { route: 'settings.shop', label: 'Shop details', can: 'manageShop' },
+        },
+        {
+            id: 'delivery-setup',
+            q: { en: 'How do I set delivery prices, payment options and return rules?', ka: 'როგორ მივუთითო მიწოდების ფასები, გადახდის გზები და დაბრუნების წესები?' },
+            a: { en: 'These are used on new orders, shown on your website, and the AI assistant answers buyers from them.', ka: 'ისინი ახალ შეკვეთებში ივსება, საიტზე ჩანს და AI ასისტენტი მათ მიხედვით პასუხობს მყიდველებს.' },
+            steps: {
+                en: ['Open {Shop details}.', 'In {Delivery}, set the {Usual delivery price} and, if they differ, {Prices by city or district}.', 'Under {How buyers can pay}, choose the options and add {Bank details for buyers}.', 'In {Returns and exchanges}, write your {Return conditions}.', 'Add {Questions buyers often ask} with your answers.', 'Press {Save}.'],
+                ka: ['გახსენით {Shop details}.', 'განყოფილებაში {Delivery} მიუთითეთ {Usual delivery price} და, თუ განსხვავდება, {Prices by city or district}.', 'განყოფილებაში {How buyers can pay} აირჩიეთ ვარიანტები და დაამატეთ {Bank details for buyers}.', 'განყოფილებაში {Returns and exchanges} ჩაწერეთ {Return conditions}.', 'დაამატეთ {Questions buyers often ask} თქვენი პასუხებით.', 'დააჭირეთ {Save}.'],
+            },
+            link: { route: 'settings.shop', label: 'Shop details', can: 'manageShop' },
+        },
+    ],
+};
+
+export default section;

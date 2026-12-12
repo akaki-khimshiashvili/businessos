@@ -234,3 +234,18 @@ it('counts and filters products that run low or are sold out, with stock per siz
         ->has('products.data', 1)
         ->where('products.data.0.name', 'გ არ არის'));
 });
+
+it('flags a product as running low or sold out when one size is, even if the others are plentiful', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, function () use ($shop) {
+        $product = Product::factory()->withVariants(['S', 'M', 'L'], stock: 20)->create(['shop_id' => $shop->id]);
+        $product->variants()->where('size', 'M')->update(['stock_qty' => 0]);
+        $product->variants()->where('size', 'L')->update(['stock_qty' => 2]);
+    });
+
+    foreach (['low', 'out'] as $filter) {
+        $this->actingAs($owner)->get("/products?stock={$filter}")->assertInertia(fn (Assert $page) => $page
+            ->where('counts', ['all' => 1, 'low' => 1, 'out' => 1])
+            ->has('products.data', 1));
+    }
+});

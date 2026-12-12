@@ -533,6 +533,12 @@ function ProductRow({
             : null;
     // Products without sizes or colors have one blank variant: no chips, just the total.
     const chips = product.variants.filter((variant) => variant.label !== "");
+    // Eight chips keep the row short, but a sold-out or running-low one is never hidden behind "+N".
+    let healthySlots =
+        8 - chips.filter((variant) => variant.stock <= lowThreshold).length;
+    const shownChips = chips.filter(
+        (variant) => variant.stock <= lowThreshold || healthySlots-- > 0,
+    );
 
     return (
         <li className="enter-fade">
@@ -590,9 +596,7 @@ function ProductRow({
                             {t("No options")}
                         </span>
                     ) : (
-                        chips
-                            .slice(0, 8)
-                            .map((variant) => (
+                        shownChips.map((variant) => (
                                 <VariantChip
                                     key={variant.id}
                                     label={variant.label}
@@ -601,9 +605,9 @@ function ProductRow({
                                 />
                             ))
                     )}
-                    {chips.length > 8 && (
+                    {chips.length > shownChips.length && (
                         <span className="self-center text-caption text-fg-3">
-                            +{chips.length - 8}
+                            +{chips.length - shownChips.length}
                         </span>
                     )}
                 </span>

@@ -54,7 +54,7 @@ class ProductController extends Controller
         return Inertia::render('Products/Index', [
             'products' => Inertia::scroll($products),
             'filters' => ['q' => $search, 'stock' => $stockFilter],
-            // The stock tiles: products on sale, how many run low, how many are gone (within the search).
+            // The stock tiles: all products, those with a size running low, those with a size sold out (within the search).
             'counts' => [
                 'all' => Product::query()->search($search)->count(),
                 'low' => $this->withStockFilter(Product::query()->search($search), 'low')->count(),
@@ -99,7 +99,8 @@ class ProductController extends Controller
     }
 
     /**
-     * Products on sale that run low (some left, at most the threshold) or are gone (nothing left).
+     * Products on sale with a size/color that runs low (some left, at most the threshold) or is sold out.
+     * Counted per size, not on the product's total: a sold-out M matters even when S is plentiful.
      *
      * @param  Builder<Product>  $query
      * @return Builder<Product>
@@ -110,12 +111,11 @@ class ProductController extends Controller
             return $query;
         }
 
-        $stock = '(select coalesce(sum(stock_qty), 0) from product_variants where product_variants.product_id = products.id)';
-
         return $query
             ->where('is_active', true)
-            ->when($filter === 'low', fn (Builder $query) => $query->whereRaw("{$stock} between 1 and ?", [(int) config('businessos.stock.low_threshold')]))
-            ->when($filter === 'out', fn (Builder $query) => $query->whereRaw("{$stock} = 0"));
+            ->whereHas('variants', fn (Builder $variants) => $filter === 'out'
+                ? $variants->where('stock_qty', '<=', 0)
+                : $variants->whereBetween('stock_qty', [1, (int) config('businessos.stock.low_threshold')]));
     }
 
     public function create(Request $request): Response
