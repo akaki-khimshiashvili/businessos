@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Events\ChatUpdated;
 use App\Models\User;
+use App\Notifications\TestAlertNotification;
 use App\Services\Notifications\NotificationPresenter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,16 +40,17 @@ class NotificationController extends Controller
     }
 
     /**
-     * A test alert a few seconds from now, sent the same way as a buyer's message (through the queue and Reverb), so the
-     * team can minimise the browser and check they hear and see it.
+     * A test alert a few seconds from now, sent the same way as a real notification (through the queue and Reverb), so the
+     * person can minimise the browser and check they hear and see it.
      */
     public function testAlert(Request $request): RedirectResponse
     {
-        $sound = $request->validate(['sound' => ['required', 'in:'.ChatUpdated::SOUND_MESSAGE.','.ChatUpdated::SOUND_ORDER]])['sound'];
+        $sound = $request->validate(['sound' => ['required', 'in:message,order']])['sound'];
         $shopId = (int) $this->currentShop->id();
-        $preview = $sound === ChatUpdated::SOUND_MESSAGE ? __('This is a test message: alerts work.') : null;
+        /** @var User $user */
+        $user = $request->user();
 
-        dispatch(fn () => ChatUpdated::dispatch($shopId, 0, $sound, 'BusinessOS', $preview))->delay(now()->addSeconds(self::TEST_DELAY_SECONDS));
+        dispatch(fn () => $user->notify(new TestAlertNotification($shopId, $sound)))->delay(now()->addSeconds(self::TEST_DELAY_SECONDS));
 
         return back();
     }

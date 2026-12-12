@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
 /**
  * Turns stored, language-neutral notification data into what the bell shows, in the reader's language.
  *
- * @phpstan-type NotificationItem array{id: string, kind: string, intent: string|null, level: string|null, title: string, body: string, url: string, amount: int|null, read: bool, createdAt: string}
+ * @phpstan-type NotificationItem array{id: string, kind: string, intent: string|null, level: string|null, title: string, body: string, url: string, amount: int|null, read: bool, createdAt: string, sound: string}
  */
 class NotificationPresenter
 {
@@ -68,6 +68,7 @@ class NotificationPresenter
                 route('orders.index'),
             ],
             'expense' => $this->expense($data),
+            'test' => [$this->sound($data) === 'order' ? __('Order ready to confirm') : __('New message'), __('This is a test message: alerts work.'), route('inbox.index')],
             'assistant' => $this->assistant($data),
             'billing' => $this->billing($data),
             'trial' => [...TrialNotification::text((string) ($data['stage'] ?? ''), (string) $data['endsAt'], (string) ($data['plan'] ?? '')), route('settings.plan')],
@@ -90,6 +91,7 @@ class NotificationPresenter
             'amount' => $kind === 'expense' ? (int) $data['amount'] : null,
             'read' => $readAt !== null,
             'createdAt' => $createdAt->toIso8601String(),
+            'sound' => $this->sound($data),
         ];
     }
 
@@ -102,11 +104,25 @@ class NotificationPresenter
         $name = $data['buyerName'] ?? null;
         $intent = ChatIntent::tryFrom((string) $data['intent']) ?? ChatIntent::Info;
 
+        // The bell shows the topic as an icon, so the text is only who wrote and what.
         return [
-            $name ? __('New chat from :name', ['name' => $name]) : __('New chat'),
-            __($intent->label()).(($data['preview'] ?? '') !== '' ? ' · '.$data['preview'] : ''),
+            $name ?: __('A buyer'),
+            ($data['preview'] ?? '') !== '' ? (string) $data['preview'] : __($intent->label()),
             route('inbox.show', $data['conversationId']),
         ];
+    }
+
+    /**
+     * What open pages play for it: a finished order waiting to be confirmed has its own, more noticeable sound.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function sound(array $data): string
+    {
+        $orderReady = ($data['sound'] ?? null) === 'order'
+            || (($data['reason'] ?? null) === HandoffReason::OrderReady->value && ! isset($data['waiting']));
+
+        return $orderReady ? 'order' : 'message';
     }
 
     /**
@@ -123,14 +139,14 @@ class NotificationPresenter
         // A buyer waiting for a person who keeps writing.
         if (isset($data['waiting'])) {
             return [
-                $name ? __(':name keeps writing', ['name' => $name]) : __('A buyer keeps writing'),
+                $name ?: __('A buyer'),
                 __(':count messages waiting for your answer', ['count' => (int) $data['waiting']]),
                 route('inbox.show', $data['conversationId']),
             ];
         }
 
         return [
-            $name ? __(':name needs a person', ['name' => $name]) : __('A buyer needs a person'),
+            $name ?: __('A buyer'),
             __($reason->label()),
             route('inbox.show', $data['conversationId']),
         ];

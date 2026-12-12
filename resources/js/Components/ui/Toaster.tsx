@@ -1,7 +1,8 @@
 import { router } from '@inertiajs/react';
-import { Bell, CircleAlert, CircleCheck } from 'lucide-react';
+import { Bell, CircleAlert, CircleCheck, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { GLOSS, type GlossTone } from '@/Components/ui/Glass';
 import { spring } from '@/lib/motion';
 
 interface Toast {
@@ -11,6 +12,8 @@ interface Toast {
     /** Notifications: a second line, and where tapping the toast goes. */
     detail?: string;
     href?: string;
+    icon?: LucideIcon;
+    tone?: GlossTone;
     /** Bumped when the same message arrives again, so its timer starts over. */
     shownAt: number;
 }
@@ -19,6 +22,9 @@ export interface NotificationToast {
     message: string;
     detail?: string;
     href?: string;
+    /** The notification's category, in place of the bell. */
+    icon?: LucideIcon;
+    tone?: GlossTone;
 }
 
 const TOAST_EVENT = 'bos:toast';
@@ -83,8 +89,8 @@ export function Toaster() {
 
     useEffect(() => {
         const onToast = (event: Event) => {
-            const { message, detail, href } = (event as CustomEvent<NotificationToast>).detail;
-            setToasts((current) => pushToasts(current, [{ id: nextId.current++, kind: 'notification', message, detail, href, shownAt: Date.now() }]));
+            const { message, detail, href, icon, tone } = (event as CustomEvent<NotificationToast>).detail;
+            setToasts((current) => pushToasts(current, [{ id: nextId.current++, kind: 'notification', message, detail, href, icon, tone, shownAt: Date.now() }]));
         };
 
         window.addEventListener(TOAST_EVENT, onToast);
@@ -132,6 +138,7 @@ function ToastItem({ toast, onDismiss: dismissById, reduceMotion }: { toast: Toa
         };
     }, [onDismiss, shownAt]);
 
+    const Icon = toast.icon ?? Bell;
     const offscreen = reduceMotion ? { opacity: 0 } : { opacity: 0, y: -24, scale: 0.96 };
 
     return (
@@ -153,8 +160,16 @@ function ToastItem({ toast, onDismiss: dismissById, reduceMotion }: { toast: Toa
             ) : toast.kind === 'error' ? (
                 <CircleAlert className="size-5 shrink-0 text-danger" />
             ) : (
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                    <Bell className="size-4.5" strokeWidth={2.2} />
+                <span
+                    className={
+                        toast.tone
+                            ? 'flex size-8 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)'
+                            : 'flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent'
+                    }
+                    style={toast.tone ? ({ '--tone': GLOSS[toast.tone] } as CSSProperties) : undefined}
+                    aria-hidden="true"
+                >
+                    <Icon className="size-4.5" strokeWidth={2.2} />
                 </span>
             )}
             {toast.href ? (

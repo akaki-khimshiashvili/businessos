@@ -40,7 +40,7 @@ export function HelpSearch({ aiSearch, children }: { aiSearch: boolean; children
 
     return (
         <>
-            <SearchField value={query} onSearch={setQuery} delayMs={0} placeholder={t('Search for a topic or a problem')} className="mb-6" />
+            <SearchField value={query} onSearch={setQuery} delayMs={1000} placeholder={t('Search for a topic or a problem')} className="mb-6" />
             {aiSearch && asked.length >= 3 && (
                 <div className="mb-6 flex flex-col gap-3">
                     {current === null ? (

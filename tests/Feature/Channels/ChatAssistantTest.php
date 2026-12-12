@@ -2,7 +2,6 @@
 
 use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
-use App\Events\ChatUpdated;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
@@ -17,7 +16,6 @@ use App\Notifications\ChatHandoffNotification;
 use App\Notifications\NewChatNotification;
 use App\Services\Notifications\NotificationPresenter;
 use Illuminate\Http\Client\Factory as HttpFactory;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -392,7 +390,7 @@ it('tells the owner when a handed-over buyer keeps writing without an answer', f
     Notification::assertSentTo($owner, BuyerKeepsWritingNotification::class, function (BuyerKeepsWritingNotification $notification) use ($owner): bool {
         $item = app(NotificationPresenter::class)->present('n1', $notification->toArray($owner), null, now());
 
-        return $item['kind'] === 'handoff' && $item['title'] === 'nino.b_92 keeps writing' && $item['body'] === '3 messages waiting for your answer';
+        return $item['kind'] === 'handoff' && $item['title'] === 'nino.b_92' && $item['body'] === '3 messages waiting for your answer';
     });
 
     // Once someone answers, the count starts again.
@@ -768,19 +766,36 @@ it('brings a deleted chat back when the buyer writes again, and the assistant an
         ->and(sentToBuyer())->toHaveCount(2);
 });
 
-it('tells open pages to play the message sound for a buyer’s message and the order sound for a ready order', function () {
-    Event::fake([ChatUpdated::class]);
-    [, , $connection] = shopWithAssistant();
+it('stays quiet while the assistant answers, and sounds the order alert when the order is ready', function () {
+    [$owner, , $connection] = shopWithAssistant();
 
     buyerWrites($connection, 'შავი საღამოს კაბა M ზომაში ავიღებ');
 
-    Event::assertDispatched(ChatUpdated::class, fn (ChatUpdated $event): bool => $event->sound === ChatUpdated::SOUND_MESSAGE);
-    Event::assertNotDispatched(ChatUpdated::class, fn (ChatUpdated $event): bool => $event->sound === ChatUpdated::SOUND_ORDER);
+    Notification::assertNotSentTo($owner, NewChatNotification::class);
+    Notification::assertNotSentTo($owner, ChatHandoffNotification::class);
 
     buyerWrites($connection, 'ჩემი ნომერია 599 12 34 56, მისამართი: თბილისი, პეკინის ქ. 24');
 
-    Event::assertDispatched(ChatUpdated::class, fn (ChatUpdated $event): bool => $event->sound === ChatUpdated::SOUND_ORDER
-        && $event->broadcastWith()['sound'] === 'order');
+    Notification::assertSentTo($owner, ChatHandoffNotification::class, function (ChatHandoffNotification $notification) use ($owner): bool {
+        $item = app(NotificationPresenter::class)->present('n1', $notification->toArray($owner), null, now());
+
+        return $item['sound'] === 'order' && $item['title'] === 'nino.b_92';
+    });
+});
+
+it('alerts the team once for a chat that needs them, not for each further message', function () {
+    metaGivesEachReplyAnId();
+    [$owner, , $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'ოპერატორი');
+
+    foreach (range(1, 12) as $unused) {
+        buyerWrites($connection, 'გამარჯობა???');
+    }
+
+    Notification::assertSentToTimes($owner, ChatHandoffNotification::class, 1);
+    Notification::assertNotSentTo($owner, BuyerKeepsWritingNotification::class);
+    Notification::assertNotSentTo($owner, NewChatNotification::class);
 });
 
 it('keeps a chat the assistant handed to a person with the team, however long it waits', function () {

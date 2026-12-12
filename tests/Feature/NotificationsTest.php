@@ -57,7 +57,7 @@ it('shows the bell with new chats, worded for the reader and limited to the curr
         ->has('notifications.items', 1)
         ->where('notifications.items.0.kind', 'chat')
         ->where('notifications.items.0.intent', 'price')
-        ->where('notifications.items.0.title', 'New chat from ნინო')
+        ->where('notifications.items.0.title', 'ნინო')
         ->where('notifications.items.0.read', false));
 });
 

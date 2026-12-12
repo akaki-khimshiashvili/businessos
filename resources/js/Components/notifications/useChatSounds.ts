@@ -1,7 +1,6 @@
-import { useEcho } from '@laravel/echo-react';
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { useT } from '@/lib/i18n';
+import { isNotificationBroadcast } from './useLiveNotifications';
 
 /** What the server asks the open pages to play (see App\Events\ChatUpdated). */
 export type ChatSound = 'message' | 'order';
@@ -161,14 +160,20 @@ export function desktopNotificationsSupported(): boolean {
     return typeof window !== 'undefined' && 'Notification' in window;
 }
 
+/** Whether the browser lets this page make sound right now (it does not before the first click or key press). */
+function canPlaySound(): boolean {
+    return audio()?.state === 'running';
+}
+
 /**
- * Plays a sound when a buyer writes and a different one when an order is ready to confirm, on every page of the app, and
- * shows a desktop notification while the app is minimised or another tab is in front. Browsers only allow sound after the
- * page has been clicked or typed in once, so the audio is unlocked then.
+ * Alerts for the shop's new notifications, on every page of the app: a chat that needs the team chimes wherever they are
+ * (a finished order has its own sound); anything else only when they are away from the screen. Away (minimised, another
+ * tab or program in front) there is a desktop notification too. Nothing sounds for chats the AI assistant is answering,
+ * or for each further message: the server sends no notification for those. Browsers only allow sound after the page has
+ * been clicked or typed in once, so the audio is unlocked then.
  */
 export function useChatSounds() {
-    const t = useT();
-    const shopId = usePage().props.shop?.id ?? 0;
+    const shopId = usePage().props.shop?.id;
     const lastMessageAt = useRef(0);
 
     useEffect(() => {
@@ -182,53 +187,46 @@ export function useChatSounds() {
         };
     }, []);
 
-    useEcho<{ conversationId: number; sound: ChatSound | null; buyer?: string | null; preview?: string | null }>(
-        `shop.${shopId}`,
-        '.chat.updated',
-        ({ conversationId, sound, buyer, preview }) => {
+    useEffect(() => {
+        return router.on('live', (event) => {
+            const payload = event.detail.payload;
+
+            if (!isNotificationBroadcast(payload) || payload.shopId !== shopId) {
+                return;
+            }
+
+            const { item } = payload;
             const prefs = alertPrefs();
+            const away = document.visibilityState !== 'visible' || !document.hasFocus();
+            const isChat = item.kind === 'chat' || item.kind === 'handoff' || item.kind === 'test';
 
-            if (!sound) {
+            if ((!isChat && !away) || !claim(item.id)) {
                 return;
             }
 
-            if (sound === 'message') {
-                if (Date.now() - lastMessageAt.current < MESSAGE_GAP_MS) {
-                    return;
-                }
+            const gapPassed = item.sound === 'order' || Date.now() - lastMessageAt.current >= MESSAGE_GAP_MS;
 
+            if (prefs.sound && gapPassed) {
                 lastMessageAt.current = Date.now();
-            }
-
-            if (!claim(`${conversationId}:${sound}`)) {
-                return;
-            }
-
-            if (prefs.sound) {
-                playChatSound(sound, prefs.volume);
+                playChatSound(item.sound, prefs.volume);
             }
 
             // In front and focused, the page itself shows what happened; otherwise the system notification does.
-            const inBackground = document.visibilityState !== 'visible' || !document.hasFocus();
-
-            if (prefs.desktop && inBackground && desktopNotificationsSupported() && Notification.permission === 'granted') {
-                const title = sound === 'order' ? t('Order ready to confirm') : t('New message');
-                const who = buyer || t('A buyer');
-                const notification = new Notification(title, {
-                    body: sound === 'order' ? t(':name finished an order with the assistant.', { name: who }) : preview ? `${who}: ${preview}` : who,
-                    tag: `bos-chat-${conversationId}`,
+            if (prefs.desktop && away && desktopNotificationsSupported() && Notification.permission === 'granted') {
+                const notification = new Notification(item.title, {
+                    body: item.body,
+                    tag: `bos-${item.id}`,
                     icon: '/favicon.png',
-                    // The sound comes from the page (at the chosen volume): the system stays quiet unless sounds are off.
-                    silent: prefs.sound,
+                    // The page's own sound (at the chosen volume) is enough; if it cannot play, the system's sounds instead.
+                    silent: prefs.sound && canPlaySound(),
                 });
 
                 notification.onclick = () => {
                     window.focus();
                     notification.close();
-                    router.visit(conversationId > 0 ? route('inbox.show', conversationId) : route('inbox.index'));
+                    router.visit(item.kind === 'test' ? route('inbox.index') : route('notifications.open', item.id));
                 };
             }
-        },
-        [shopId, t],
-    );
+        });
+    }, [shopId]);
 }

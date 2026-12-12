@@ -74,7 +74,7 @@ export function AlertSettings({ onBack }: { onBack: () => void }) {
                     checked={prefs.sound}
                     onChange={(sound) => setAlertPrefs({ sound })}
                     label={t('Play sounds')}
-                    description={t('A chime for new messages, a different sound for orders ready to confirm.')}
+                    description={t('A chime when a chat needs you, a different sound for orders ready to confirm.')}
                 />
 
                 <div className={cn('flex flex-col gap-2 border-t border-separator py-3 transition-opacity duration-150', !prefs.sound && 'pointer-events-none opacity-45')}>

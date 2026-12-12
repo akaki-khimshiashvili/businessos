@@ -1,42 +1,36 @@
 <?php
 
 use App\Events\ChatUpdated;
-use Illuminate\Support\Facades\Event;
+use App\Notifications\TestAlertNotification;
+use Illuminate\Support\Facades\Notification;
 
 /*
-| "Check it works" in the bell's sound settings: a test alert travels the same way as a buyer's message (queue, then
-| Reverb to the shop's open pages), so the team can minimise the browser and check they hear and see it.
+| "Check it works" in the bell's sound settings: a test alert travels the same way as a real notification (queue, then
+| Reverb), so the person can minimise the browser and check they hear and see it.
 */
 
-it('sends a test message alert to the shop’s open pages', function () {
-    Event::fake([ChatUpdated::class]);
-    [$owner, $shop] = ownerWithShop();
+it('sends a test alert only to the person who asked, without keeping it in the bell', function (string $sound) {
+    Notification::fake();
+    [$owner] = ownerWithShop();
 
-    $this->actingAs($owner)->post('/notifications/test-alert', ['sound' => 'message'])->assertRedirect();
+    $this->actingAs($owner)->post('/notifications/test-alert', ['sound' => $sound])->assertRedirect();
 
-    Event::assertDispatched(ChatUpdated::class, fn (ChatUpdated $event): bool => $event->shopId === $shop->id
-        && $event->conversationId === 0
-        && $event->broadcastWith() === ['conversationId' => 0, 'sound' => 'message', 'buyer' => 'BusinessOS', 'preview' => 'This is a test message: alerts work.']);
-});
+    Notification::assertSentTo($owner, TestAlertNotification::class, function (TestAlertNotification $notification) use ($owner, $sound): bool {
+        $item = $notification->toBroadcast($owner)->data['item'];
 
-it('sends a test ready-order alert with its own sound', function () {
-    Event::fake([ChatUpdated::class]);
-    [$owner, $shop] = ownerWithShop();
-
-    $this->actingAs($owner)->post('/notifications/test-alert', ['sound' => 'order'])->assertRedirect();
-
-    Event::assertDispatched(ChatUpdated::class, fn (ChatUpdated $event): bool => $event->shopId === $shop->id && $event->sound === ChatUpdated::SOUND_ORDER);
-});
+        return $notification->via($owner) === ['broadcast'] && $item['kind'] === 'test' && $item['sound'] === $sound;
+    });
+})->with(['message', 'order']);
 
 it('refuses an unknown sound', function () {
-    Event::fake([ChatUpdated::class]);
+    Notification::fake();
     [$owner] = ownerWithShop();
 
     $this->actingAs($owner)->post('/notifications/test-alert', ['sound' => 'siren'])->assertSessionHasErrors('sound');
 
-    Event::assertNotDispatched(ChatUpdated::class);
+    Notification::assertNothingSent();
 });
 
-it('keeps quiet refreshes to ids only', function () {
-    expect((new ChatUpdated(1, 5))->broadcastWith())->toBe(['conversationId' => 5, 'sound' => null]);
+it('sends chat refreshes with ids only', function () {
+    expect((new ChatUpdated(1, 5))->broadcastWith())->toBe(['conversationId' => 5]);
 });

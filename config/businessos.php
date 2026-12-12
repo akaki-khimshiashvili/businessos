@@ -78,8 +78,9 @@ return [
         'take_back_after_hours' => (int) env('ASSISTANT_TAKE_BACK_AFTER_HOURS', 4),
 
         /* A buyer waiting for a person who sends this many messages without an answer (and every this many after)
-           makes the team get a "keeps writing" alert. */
-        'busy_buyer_every' => (int) env('ASSISTANT_BUSY_BUYER_EVERY', 10),
+           makes the team get a "keeps writing" alert. 0 (the default): off, the team is told once, when the chat becomes
+           theirs. */
+        'busy_buyer_every' => (int) env('ASSISTANT_BUSY_BUYER_EVERY', 0),
 
         /* A buyer who started an order with the assistant (picked an item) and then went quiet gets one friendly reminder
            this many hours after their last message: once per request, and only while Meta's 24-hour window is open. */

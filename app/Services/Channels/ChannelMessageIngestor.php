@@ -185,12 +185,7 @@ class ChannelMessageIngestor
         });
 
         if ($changed) {
-            if ($incoming->fromShop) {
-                ChatUpdated::dispatch($shop->id, $conversation->id);
-            } else {
-                // The buyer wrote: open pages chime, and show a desktop notification while the app is in the background.
-                ChatUpdated::dispatch($shop->id, $conversation->id, ChatUpdated::SOUND_MESSAGE, $conversation->buyer_name, $this->preview($incoming));
-            }
+            ChatUpdated::dispatch($shop->id, $conversation->id);
         }
 
         $assistantAnswers = $aiEnabled && $conversation->status === ChatStatus::Open && $conversation->assistantMayAnswer();

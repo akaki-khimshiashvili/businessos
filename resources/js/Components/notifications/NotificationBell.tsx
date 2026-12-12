@@ -2,19 +2,9 @@ import { Link, router, usePage } from "@inertiajs/react";
 import {
     Bell,
     BellOff,
-    CalendarClock,
     CheckCheck,
-    CreditCard,
-    LifeBuoy,
-    Hand,
-    PackageCheck,
-    PackageMinus,
-    PackageX,
-    Sparkles,
-    Sun,
     Volume2,
     VolumeX,
-    type LucideIcon,
 } from "lucide-react";
 import {
     useEffect,
@@ -23,10 +13,10 @@ import {
     type CSSProperties,
     type ReactNode,
 } from "react";
-import { intentMeta } from "@/Components/inbox/shared";
 import { AlertSettings } from "@/Components/notifications/AlertSettings";
+import { lookOf } from "@/Components/notifications/look";
 import { useAlertPrefs } from "@/Components/notifications/useChatSounds";
-import { GLOSS, type GlossTone } from "@/Components/ui/Glass";
+import { GLOSS } from "@/Components/ui/Glass";
 import { Sheet } from "@/Components/ui/Sheet";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
@@ -34,58 +24,6 @@ import { formatMoney } from "@/lib/money";
 import type { NotificationItem, NotificationKind } from "@/types/global";
 
 type Filter = "all" | NotificationKind;
-
-/** Icon and color for an entry: chats use their topic's, so a price question looks the same here as on its card. */
-function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossTone } {
-    if (item.kind === "chat") {
-        const meta = intentMeta(item.intent ?? "info");
-
-        return { icon: meta.icon, tone: meta.tone };
-    }
-
-    // The AI assistant passed a chat to the team.
-    if (item.kind === "handoff") {
-        return { icon: Hand, tone: "rose" };
-    }
-
-    // The shop's monthly AI chats are running out or used up.
-    if (item.kind === "assistant") {
-        return { icon: Sparkles, tone: "amber" };
-    }
-
-    // BusinessOS answered a request the shop sent.
-    if (item.kind === "support") {
-        return { icon: LifeBuoy, tone: "blue" };
-    }
-
-    // The plan's payment did not go through.
-    if (item.kind === "billing") {
-        return { icon: CreditCard, tone: "rose" };
-    }
-
-    // The free trial ends soon, or ended.
-    if (item.kind === "trial") {
-        return { icon: CreditCard, tone: "amber" };
-    }
-
-    // A sold-out size is back and buyers asked for it.
-    if (item.kind === "restock") {
-        return { icon: PackageCheck, tone: "green" };
-    }
-
-    // The owner's morning summary.
-    if (item.kind === "summary") {
-        return { icon: Sun, tone: "amber" };
-    }
-
-    if (item.kind === "stock") {
-        return item.level === "out"
-            ? { icon: PackageX, tone: "rose" }
-            : { icon: PackageMinus, tone: "amber" };
-    }
-
-    return { icon: CalendarClock, tone: "green" };
-}
 
 /** Handoffs from the AI assistant are chats too; "back in stock" is stock news. */
 function inFilter(item: NotificationItem, filter: Filter): boolean {
@@ -403,6 +341,7 @@ function Entry({
     timeAgo: (iso: string) => string;
     onNavigate: () => void;
 }) {
+    const t = useT();
     const locale = useLocale();
     const look = lookOf(item);
 
@@ -415,9 +354,10 @@ function Entry({
         >
             <span
                 className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)"
-                aria-hidden="true"
+                title={look.label ? t(look.label) : undefined}
             >
-                <look.icon className="size-4.5" strokeWidth={2.2} />
+                <look.icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
+                {look.label && <span className="sr-only">{t(look.label)}</span>}
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-baseline gap-2">

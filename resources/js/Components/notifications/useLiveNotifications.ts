@@ -1,12 +1,13 @@
 import { router, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
+import { lookOf } from '@/Components/notifications/look';
 import { showToast } from '@/Components/ui/Toaster';
 import type { NotificationBroadcast } from '@/types/global';
 
 /** The event a live notification arrives as, for pages that want to refresh themselves (the inbox list). */
 export const NOTIFICATION_EVENT = 'bos:notification';
 
-function isNotificationBroadcast(payload: unknown): payload is NotificationBroadcast {
+export function isNotificationBroadcast(payload: unknown): payload is NotificationBroadcast {
     return typeof payload === 'object' && payload !== null && 'item' in payload && 'shopId' in payload;
 }
 
@@ -25,7 +26,17 @@ export function useLiveNotifications() {
                 return;
             }
 
-            showToast({ message: payload.item.title, detail: payload.item.body, href: route('notifications.open', payload.item.id) });
+            const { item } = payload;
+            const look = lookOf(item);
+
+            showToast({
+                message: item.title,
+                detail: item.body,
+                icon: look.icon,
+                tone: look.tone,
+                // A test alert is not kept, so there is nothing to open.
+                href: item.kind === 'test' ? undefined : route('notifications.open', item.id),
+            });
             window.dispatchEvent(new CustomEvent<NotificationBroadcast>(NOTIFICATION_EVENT, { detail: payload }));
         });
     }, [shopId]);

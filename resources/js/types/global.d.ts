@@ -26,7 +26,7 @@ export interface AuthUser {
     isAdmin: boolean;
 }
 
-export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'restock' | 'summary' | 'expense' | 'assistant' | 'billing' | 'trial' | 'support';
+export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'restock' | 'summary' | 'expense' | 'assistant' | 'billing' | 'trial' | 'support' | 'test';
 
 /** One entry in the bell, already worded in the reader's language. */
 export interface NotificationItem {
@@ -43,6 +43,7 @@ export interface NotificationItem {
     amount: number | null;
     read: boolean;
     createdAt: string;
+    sound: 'message' | 'order';
 }
 
 /** What a live `notification.created` broadcast carries. */
