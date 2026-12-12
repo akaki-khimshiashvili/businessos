@@ -26,10 +26,10 @@ export default function HelpIndex({ aiSearch }: { aiSearch: boolean }) {
     const locale = useLocale() === 'ka' ? 'ka' : 'en';
 
     return (
-        <Page narrow>
+        <Page>
             <PageHeader title={t('Help center')} subtitle={t('Answers to common questions, step by step.')} back={{ href: route('more'), label: t('More'), mobileOnly: true }} />
             <HelpSearch aiSearch={aiSearch}>
-                <ul className="grid gap-3 sm:grid-cols-2">
+                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {HELP_SECTIONS.map((section) => {
                         const Icon = ICONS[section.slug];
 

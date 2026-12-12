@@ -258,9 +258,9 @@ export default function CustomerShow({
                         </div>
                     )}
 
-                    {/* Bento: identity tile spans wide, numbers sit in small tiles beside it. */}
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-                        <div className="col-span-2 flex items-center gap-4 rounded-xl bg-surface p-5 shadow-card">
+                    {/* Who this is, then their figures as one strip. */}
+                    <div className="flex flex-col gap-3">
+                        <div className="flex items-center gap-4 rounded-xl bg-surface p-5 shadow-card">
                             <Avatar name={customer.name} size="lg" />
                             <div className="min-w-0">
                                 <p className="flex min-w-0 items-center gap-2">
@@ -298,42 +298,35 @@ export default function CustomerShow({
                                 </p>
                             </div>
                         </div>
-                        <Tile label={t("Orders")} value={String(ordersCount)} />
-                        {customer.totalSpent !== null ? (
-                            <Tile
-                                label={t("Spent")}
-                                value={formatMoney(customer.totalSpent, locale)}
-                            />
-                        ) : (
-                            <Tile
+                        <dl
+                            className={cn(
+                                "stat-strip",
+                                customer.totalSpent !== null
+                                    ? "grid-cols-3"
+                                    : "grid-cols-2",
+                            )}
+                        >
+                            <Figure label={t("Orders")} value={String(ordersCount)} />
+                            {customer.totalSpent !== null && (
+                                <Figure
+                                    label={t("Spent")}
+                                    value={formatMoney(customer.totalSpent, locale)}
+                                />
+                            )}
+                            <Figure
                                 label={t("Refused")}
                                 value={String(customer.refusedCount)}
                                 tone={
-                                    customer.isRisky
-                                        ? "text-warning"
-                                        : undefined
+                                    customer.isRisky ? "text-warning" : undefined
                                 }
                             />
-                        )}
-                        {customer.totalSpent !== null && (
-                            <Tile
-                                label={t("Refused")}
-                                value={String(customer.refusedCount)}
-                                tone={
-                                    customer.isRisky
-                                        ? "text-warning"
-                                        : undefined
-                                }
-                                className="col-span-2 sm:col-span-4"
-                                inline
-                            />
-                        )}
+                        </dl>
                     </div>
 
                     {profile.orders > 0 && <Habits profile={profile} />}
 
                     {(customer.phoneE164 || customer.instagram) && (
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+                        <div className="grid auto-cols-fr grid-flow-col gap-3">
                             {customer.phoneE164 && (
                                 <ContactButton
                                     href={`tel:${customer.phoneE164}`}
@@ -502,33 +495,21 @@ export default function CustomerShow({
     );
 }
 
-function Tile({
+function Figure({
     label,
     value,
     tone,
-    className,
-    inline = false,
 }: {
     label: string;
     value: string;
     tone?: string;
-    className?: string;
-    inline?: boolean;
 }) {
     return (
-        <div
-            className={cn(
-                "flex rounded-xl bg-surface p-5 shadow-card",
-                inline
-                    ? "items-center justify-between"
-                    : "flex-col justify-between gap-3",
-                className,
-            )}
-        >
-            <span className="text-footnote font-medium text-fg-2">{label}</span>
-            <span className={cn("text-title text-fg tabular-nums", tone)}>
+        <div className="flex min-w-0 flex-col justify-between gap-2 p-4 sm:p-5">
+            <dt className="text-footnote font-medium text-fg-2">{label}</dt>
+            <dd className={cn("text-title text-fg tabular-nums", tone)}>
                 {value}
-            </span>
+            </dd>
         </div>
     );
 }
@@ -762,23 +743,25 @@ function Habits({ profile }: { profile: CustomerProfile }) {
             <h2 className="px-4 text-footnote font-semibold text-fg-2">
                 {t("Buying habits")}
             </h2>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            <dl
+                className={cn(
+                    "stat-strip grid-cols-2",
+                    facts.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3",
+                )}
+            >
                 {facts.map((fact) => (
                     <div
                         key={fact.label}
-                        className="flex min-w-0 flex-col gap-1 rounded-xl bg-surface p-4 shadow-card"
+                        className="flex min-w-0 flex-col gap-1 p-4"
                     >
                         <dt className="text-footnote font-medium text-fg-2">
                             {fact.label}
                         </dt>
-                        <dd
-                            className="truncate text-headline text-fg tabular-nums"
-                            title={fact.value}
-                        >
+                        <dd className="text-headline text-pretty text-fg tabular-nums">
                             {fact.value}
                         </dd>
                         {fact.detail && (
-                            <dd className="truncate text-caption text-fg-3">
+                            <dd className="text-caption text-fg-3">
                                 {fact.detail}
                             </dd>
                         )}

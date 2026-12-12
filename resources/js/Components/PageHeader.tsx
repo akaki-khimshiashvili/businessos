@@ -73,8 +73,9 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                 </div>
             </div>
             <div className="relative flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pt-2 pb-8 lg:pt-12 lg:pb-10">
-                {/* The title keeps at least ~14rem; when the actions do not fit beside it on a phone they drop to their own row. */}
-                <div className="min-w-0 flex-[1_1_14rem]">
+                {/* A bare title only needs its longest word, so the actions stay beside it on a phone. With a subtitle the block
+                    keeps ~14rem, so the sentence is not squeezed into a sliver; the actions then take their own row. */}
+                <div className={subtitle ? 'min-w-0 flex-[1_1_14rem]' : 'flex-[1_1_0%]'}>
                     {back && !back.mobileOnly && (
                         <Link prefetch
                             href={back.href}

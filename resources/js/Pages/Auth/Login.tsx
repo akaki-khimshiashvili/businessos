@@ -77,7 +77,7 @@ export default function Login() {
                 {t("New to BusinessOS?")}{" "}
                 <Link prefetch
                     href={route("register")}
-                    className="font-semibold text-accent hover:underline"
+                    className="font-semibold whitespace-nowrap text-accent hover:underline"
                 >
                     {t("Create a shop")}
                 </Link>

@@ -11,6 +11,7 @@ import { Sheet } from "@/Components/ui/Sheet";
 import { TextField } from "@/Components/ui/TextField";
 import { PermissionSwitches, accessSummary, type PermissionInfo, type Permissions } from "@/Components/team/PermissionSwitches";
 import { MemberAccessSheet } from "@/Components/team/MemberAccessSheet";
+import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 import { phoneFieldProps } from "@/lib/phone";
 import { useIsGeorgian } from "@/lib/shop";
@@ -94,7 +95,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
     };
 
     return (
-        <Page>
+        <Page narrow={invites.length === 0}>
             <PageHeader
                 back={{ href: route("more"), label: t("More") }}
                 title={t("Team")}
@@ -109,7 +110,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                 }
             />
 
-            <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
+            <div className={cn("flex flex-col gap-8", invites.length > 0 && "lg:grid lg:grid-cols-2 lg:items-start lg:gap-8")}>
                 <Group
                     title={t("Members")}
                     footer={[

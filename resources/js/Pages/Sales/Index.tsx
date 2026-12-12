@@ -255,19 +255,23 @@ function SaleCard({ sale, canManage }: { sale: Sale; canManage: boolean }) {
                             {sale.typeLabel}
                         </span>
                     </div>
-                    <h3 className="mt-1 truncate text-headline text-fg">
+                    <h3 className="mt-1 text-headline text-pretty text-fg">
                         {sale.name}
                     </h3>
                 </div>
-                <span
+            </div>
+            {/* Its own line: the offer can be a whole sentence ("Free delivery from 100 ₾"). Not repeated when the
+                sale is named after it. */}
+            {sale.rule !== sale.name && (
+                <p
                     className={cn(
-                        "shrink-0 text-title text-fg tabular-nums",
+                        "text-title text-pretty text-fg tabular-nums",
                         inactive && "text-fg-3",
                     )}
                 >
                     {sale.rule}
-                </span>
-            </div>
+                </p>
+            )}
             <p className="line-clamp-2 text-footnote text-fg-2">{products}</p>
             <p className="flex items-center gap-1.5 text-footnote text-fg-3">
                 <CalendarClock className="size-3.5" aria-hidden="true" />

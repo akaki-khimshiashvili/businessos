@@ -123,7 +123,8 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
         <Page>
             <PageHeader title={isNew ? t('New sale') : t('Edit sale')} back={{ href: route('sales.index'), label: t('Promotions') }} />
 
-            <div className="mb-6 flex flex-col gap-3 lg:max-w-3xl">
+            {/* As wide as the form column under it (the side column is 24rem plus its gap). */}
+            <div className="mb-6 flex flex-col gap-3 lg:mr-[26rem]">
                 {ai && <AiResult ai={ai} />}
                 {isNew && <DescribeSale initialText={ai?.text ?? ''} compact={ai !== null} />}
             </div>

@@ -366,17 +366,17 @@ function Pipeline({ counts, filters, onPick }: { counts: Props['counts']; filter
                             aria-pressed={selected}
                             style={{ '--tone': GLOSS[meta.tone] } as CSSProperties}
                             className={cn(
-                                'lift flex flex-col items-start gap-4 rounded-xl bg-surface p-4 text-left shadow-card ring-inset sm:p-5',
+                                'lift flex items-center gap-3 rounded-xl bg-surface p-3.5 text-left shadow-card ring-inset',
                                 selected ? 'ring-2 ring-(--tone) hover:shadow-raised' : 'hover:shadow-raised hover:ring-1 hover:ring-separator',
                             )}
                         >
-                            <span className="flex w-full items-center justify-between">
-                                <span className="flex size-9 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
-                                    <meta.icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
-                                </span>
-                                <span className={cn('text-title tabular-nums', count > 0 ? 'text-fg' : 'text-fg-3')}>{count}</span>
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
+                                <meta.icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
                             </span>
-                            <span className="text-footnote font-semibold text-fg-2">{t(meta.label)}</span>
+                            <span className="flex min-w-0 flex-col">
+                                <span className={cn('text-title tabular-nums', count > 0 ? 'text-fg' : 'text-fg-3')}>{count}</span>
+                                <span className="text-footnote font-semibold text-pretty text-fg-2">{t(meta.label)}</span>
+                            </span>
                         </button>
                     );
                 })}
@@ -385,20 +385,18 @@ function Pipeline({ counts, filters, onPick }: { counts: Props['counts']; filter
                     onClick={pickAwaiting}
                     aria-pressed={awaitingSelected}
                     className={cn(
-                        'lift col-span-2 flex items-center justify-between gap-4 rounded-xl p-4 text-left shadow-card sm:col-span-2 sm:p-5 lg:col-span-1 lg:flex-col lg:items-start',
+                        'lift col-span-2 flex items-center gap-3 rounded-xl p-3.5 text-left shadow-card sm:col-span-1',
                         awaiting > 0 ? 'bg-warning-soft' : 'bg-surface',
                         'hover:shadow-raised', awaitingSelected && 'ring-2 ring-warning ring-inset',
                     )}
                 >
-                    <span className="flex items-center gap-3 lg:w-full lg:justify-between">
-                        <span className="flex size-9 items-center justify-center rounded-lg bg-warning/15 text-warning">
-                            <Banknote className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
-                        </span>
-                        <span className="text-footnote font-semibold text-fg-2 lg:hidden">{t('Waiting for transfer')}</span>
-                        <span className={cn('hidden text-title tabular-nums lg:block', awaiting > 0 ? 'text-warning' : 'text-fg-3')}>{awaiting}</span>
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning/15 text-warning">
+                        <Banknote className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
                     </span>
-                    <span className={cn('text-title tabular-nums lg:hidden', awaiting > 0 ? 'text-warning' : 'text-fg-3')}>{awaiting}</span>
-                    <span className="hidden text-footnote font-semibold text-fg-2 lg:block">{t('Waiting for transfer')}</span>
+                    <span className="flex min-w-0 flex-col">
+                        <span className={cn('text-title tabular-nums', awaiting > 0 ? 'text-warning' : 'text-fg-3')}>{awaiting}</span>
+                        <span className="text-footnote font-semibold text-pretty text-fg-2">{t('Waiting for transfer')}</span>
+                    </span>
                 </button>
             </div>
         </>

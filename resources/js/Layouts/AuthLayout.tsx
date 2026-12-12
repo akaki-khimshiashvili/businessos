@@ -53,7 +53,7 @@ export function AuthHeading({
 }) {
     return (
         <div className="mb-7 flex flex-col gap-2">
-            <h1 className="text-large-title text-fg">{title}</h1>
+            <h1 className="text-title text-balance text-fg sm:text-[1.75rem]">{title}</h1>
             {subtitle && <p className="text-callout text-fg-2">{subtitle}</p>}
         </div>
     );

@@ -888,7 +888,7 @@ function AdLists({ report }: { report: AdReport }) {
                                                           whole: true,
                                                       },
                                                   )
-                                                : t("orders")
+                                                : t("Orders")
                                         }
                                         strong={ad.orders > 0}
                                     />
@@ -1162,7 +1162,7 @@ function ViewHeading({
     return (
         <header className="mb-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-10">
             <div className="min-w-0">
-                <h2 className="text-large-title text-pretty text-fg">
+                <h2 className="text-title text-pretty text-fg">
                     {title}
                 </h2>
                 <p className="mt-2 max-w-[60ch] text-body text-pretty text-fg-3">

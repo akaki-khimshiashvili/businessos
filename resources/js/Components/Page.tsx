@@ -7,5 +7,8 @@ import { cn } from '@/lib/cn';
  * width, still aligned to the same left edge, never centred.
  */
 export function Page({ narrow = false, className, children }: { narrow?: boolean; className?: string; children: ReactNode }) {
-    return <div className={cn('w-full', narrow && 'max-w-3xl', className)}>{children}</div>;
+    return (
+        <div data-narrow={narrow || undefined} className={cn('w-full', narrow && 'max-w-3xl', className)}>{children}
+        </div>
+    );
 }

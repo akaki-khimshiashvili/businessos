@@ -93,8 +93,8 @@ export function WaitingList({ waiting }: { waiting: WaitingBuyer[] }) {
         <ul className="flex flex-col divide-y divide-separator overflow-hidden rounded-xl bg-surface-2/60">
             {waiting.map((entry) => (
                 <li key={entry.id} className="flex items-center gap-2 pr-2">
-                    <Link href={entry.chatUrl} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-2">
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <Link href={entry.chatUrl} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 transition-colors duration-100 hover:bg-surface-2">
+                        <span className="flex min-w-0 flex-1 basis-full flex-col gap-0.5 sm:basis-0">
                             <span className="flex min-w-0 flex-wrap items-center gap-x-2">
                                 <span className="truncate text-callout font-semibold text-fg">{entry.buyer}</span>
                                 {entry.channel && <ChannelLabel channel={entry.channel} compact />}
@@ -111,7 +111,7 @@ export function WaitingList({ waiting }: { waiting: WaitingBuyer[] }) {
                             </span>
                         </span>
                         <WaitingStatus entry={entry} />
-                        <ChevronRight className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                        <ChevronRight className="size-4 shrink-0 text-fg-3 max-sm:hidden" aria-hidden="true" />
                     </Link>
                     {entry.status === "send" && (
                         <button

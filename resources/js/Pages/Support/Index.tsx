@@ -100,7 +100,7 @@ export default function SupportIndex({ categories, requests, ticket }: Props) {
                     <form onSubmit={submit} className="flex flex-col gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6">
                         <fieldset className="flex flex-col gap-2.5">
                             <legend className="mb-2.5 px-1 text-footnote font-medium text-fg-2">{t("What is it about?")}</legend>
-                            <div role="radiogroup" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div role="radiogroup" className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:[&>*:last-child:nth-child(odd)]:col-span-2">
                                 {categories.map((category) => {
                                     const Icon = ICONS[category.id];
                                     const selected = form.data.category === category.id;

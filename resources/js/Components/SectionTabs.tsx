@@ -117,6 +117,19 @@ export function SectionTabs({
                 const next = { x: item.offsetLeft, width: item.offsetWidth };
                 lastPill = { section, ...next };
                 setPill(next);
+
+                // On a narrow phone the row scrolls: keep the open tab fully visible.
+                const nav = item.closest("nav");
+
+                if (nav) {
+                    const end = next.x + next.width + 8;
+
+                    if (end > nav.scrollLeft + nav.clientWidth) {
+                        nav.scrollLeft = end - nav.clientWidth;
+                    } else if (next.x < nav.scrollLeft) {
+                        nav.scrollLeft = next.x;
+                    }
+                }
             }
         };
 
@@ -167,7 +180,7 @@ export function SectionTabs({
                                     aria-current={active ? "page" : undefined}
                                     onClick={() => setPending(tab.route)}
                                     className={cn(
-                                        "relative flex h-10 items-center justify-center rounded-lg px-4 text-footnote font-semibold whitespace-nowrap transition-colors duration-150",
+                                        "relative flex h-10 items-center justify-center rounded-lg px-2.5 text-footnote font-semibold whitespace-nowrap sm:px-4 transition-colors duration-150",
                                         active
                                             ? "text-fg"
                                             : "text-fg-2 hover:text-fg",

@@ -35,8 +35,9 @@ export function TrialBanner() {
     return (
         <Link
             href={route("settings.plan")}
+            data-banner
             className={cn(
-                "group mt-4 flex items-center gap-3 rounded-xl px-4 py-3 text-callout transition-colors duration-150 lg:mt-6",
+                "group mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-xl px-4 py-3 text-callout transition-colors duration-150 sm:flex lg:mt-6",
                 paused
                     ? "bg-warning-soft text-warning hover:bg-warning/20"
                     : "bg-accent-soft text-accent hover:bg-accent/15",
@@ -44,7 +45,7 @@ export function TrialBanner() {
         >
             <Icon className="size-5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1 text-pretty">{message}</span>
-            <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold">
+            <span className="col-start-2 inline-flex shrink-0 items-center gap-0.5 justify-self-start font-semibold">
                 {t("Choose a plan")}
                 <ChevronRight
                     className="size-4 transition-transform duration-150 group-hover:translate-x-0.5"

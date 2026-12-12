@@ -301,7 +301,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </aside>
 
             <main className="min-w-0 flex-1 pb-[calc(var(--tabbar-height)+var(--safe-bottom)+2.75rem)] lg:pb-14">
-                <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10">
+                {/* The trial banner follows a narrow page, so both end on the same edge. */}
+                <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10 [&:has([data-narrow])>[data-banner]]:max-w-3xl">
                     <TrialBanner />
                     {children}
                 </div>

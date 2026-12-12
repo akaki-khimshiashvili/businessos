@@ -240,7 +240,7 @@ export function ProductAnalytics({ report }: { report: ProductReport }) {
                 />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 [&>*]:min-w-0">
+            <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 md:items-start [&>*]:min-w-0">
                 <GlassPanel>
                     <PanelHeader
                         tone="amber"
@@ -379,7 +379,7 @@ export function ProductAnalytics({ report }: { report: ProductReport }) {
                                 </span>
                             ),
                             value: String(row.orders),
-                            valueHint: t("orders"),
+                            valueHint: t("Orders"),
                         }))}
                     />
                     <Note>
@@ -701,7 +701,7 @@ export function CustomerAnalytics({ report }: { report: CustomerReport }) {
                 )}
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 [&>*]:min-w-0">
+            <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 md:items-start [&>*]:min-w-0">
                 <GlassPanel>
                     <PanelHeader
                         tone="green"

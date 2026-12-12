@@ -93,7 +93,7 @@ export default function ProductCategories({
     };
 
     return (
-        <Page>
+        <Page narrow>
             <PageHeader
                 title={t("Products")}
                 subtitle={t("The shelves your website groups products on")}

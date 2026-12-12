@@ -474,7 +474,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                         <TextField
                             label={t("Same-day delivery for orders until")}
                             type="time"
-                            className="sm:max-w-60"
+                            className="sm:max-w-sm"
                             value={form.data.same_day_until}
                             onChange={(e) => form.setData("same_day_until", e.target.value)}
                             error={form.errors.same_day_until}
