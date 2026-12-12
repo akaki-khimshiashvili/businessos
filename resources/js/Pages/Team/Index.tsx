@@ -171,15 +171,11 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                                     <Button
                                         variant="danger-soft"
                                         size="sm"
-                                        onClick={() =>
-                                            router.delete(
-                                                route(
-                                                    "team.invites.destroy",
-                                                    invite.id,
-                                                ),
-                                                { preserveScroll: true },
-                                            )
-                                        }
+                                        onClick={() => {
+                                            if (window.confirm(t("Cancel the invite for :contact? The link stops working.", { contact: invite.contact }))) {
+                                                router.delete(route("team.invites.destroy", invite.id), { preserveScroll: true });
+                                            }
+                                        }}
                                     >
                                         {t("Cancel")}
                                     </Button>

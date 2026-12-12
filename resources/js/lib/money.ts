@@ -14,10 +14,6 @@ export function setMoneyCurrency(currency: CurrencyCode | null | undefined): voi
     shopCurrency = currency ?? 'GEL';
 }
 
-export function moneyCurrency(): CurrencyCode {
-    return shopCurrency;
-}
-
 /** "₾", "$" or "€" — for price inputs and chart axes. */
 export function currencySymbol(currency: CurrencyCode = shopCurrency): string {
     return SYMBOLS[currency];
@@ -78,9 +74,3 @@ export function localizeCurrency(text: string): string {
 
     return text.replace(/(\d[\d\s.,]*\d|\d)\s?₾/g, `${symbol}$1`).replace(/₾/g, symbol);
 }
-
-/** @deprecated Use formatMoney: kept until every screen has moved over. */
-export const formatGel = formatMoney;
-
-/** @deprecated Use parseMoney. */
-export const parseGel = parseMoney;

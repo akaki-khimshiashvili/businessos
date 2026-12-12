@@ -139,7 +139,7 @@ export function WaitingList({ waiting }: { waiting: WaitingBuyer[] }) {
                         type="button"
                         onClick={() => router.delete(route("stock-requests.destroy", entry.id), { preserveScroll: true })}
                         aria-label={t("Remove :name from the list", { name: entry.buyer })}
-                        title={t("Done")}
+                        title={t("Remove from the list")}
                         className="hit-area flex size-8 shrink-0 items-center justify-center rounded-full text-fg-3 hover:bg-surface hover:text-fg"
                     >
                         <X className="size-4" aria-hidden="true" />

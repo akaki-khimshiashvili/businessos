@@ -274,9 +274,18 @@ class ChatInboxController extends Controller
             }
         }
 
-        abort_if($path === null || ! Storage::disk(config('filesystems.default'))->exists($path), 404);
+        $disk = Storage::disk(config('filesystems.default'));
+        abort_if($path === null || ! $disk->exists($path), 404);
 
-        return Storage::disk(config('filesystems.default'))->response($path, null, ['Cache-Control' => 'private, max-age=1800']);
+        $headers = ['Cache-Control' => 'private, max-age=1800'];
+
+        // A buyer sent this file, and its type is read from its contents: only pictures, video, audio and PDFs may open
+        // in the browser. Anything else (a web page, an SVG) would run as part of this app, so it is downloaded instead.
+        if (preg_match('#^(image/(jpeg|png|webp|gif)$|video/|audio/|application/pdf$)#', (string) $disk->mimeType($path)) !== 1) {
+            return $disk->download($path, null, [...$headers, 'Content-Type' => 'application/octet-stream']);
+        }
+
+        return $disk->response($path, null, $headers);
     }
 
     /**

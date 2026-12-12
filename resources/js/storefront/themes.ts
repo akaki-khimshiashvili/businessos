@@ -91,8 +91,6 @@ export type TitleFont = string;
 
 export const TEMPLATES = templates as Record<TemplateId, Template>;
 
-export const TEMPLATE_IDS = Object.keys(TEMPLATES) as TemplateId[];
-
 /**
  * The owner's own touches on top of the template (Website page → Style). Every field left out (or null) keeps the
  * template's choice, so switching templates still changes everything the owner did not set. Mirrors ShopWebsite::look.

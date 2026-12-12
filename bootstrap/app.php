@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AssignRequestId;
+use App\Http\Middleware\CompressResponse;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureEmailVerified;
 use App\Http\Middleware\EnsureShopMember;
@@ -35,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Every request (web and webhooks) gets an id for its log lines, and counts toward the health page's traffic.
         $middleware->prepend(AssignRequestId::class);
         $middleware->append(RecordRequestMetrics::class);
+        $middleware->append(CompressResponse::class);
 
         $middleware->web(append: [
             SecurityHeaders::class,
@@ -44,7 +46,12 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         // A tunnel or reverse proxy on this machine (ngrok locally) terminates HTTPS; trust its forwarded scheme/host.
-        $middleware->trustProxies(at: ['127.0.0.1', '::1']);
+        // X-Forwarded-Prefix is not among the trusted headers: a forged one could rewrite generated links, password
+        // reset links included.
+        $middleware->trustProxies(
+            at: ['127.0.0.1', '::1'],
+            headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO,
+        );
 
         // Tenant scope must exist before route-model binding loads shop-owned models.
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveCurrentShop::class);

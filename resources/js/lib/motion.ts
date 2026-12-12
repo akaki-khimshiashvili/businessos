@@ -23,7 +23,3 @@ export function project(velocityPxPerSecond: number, decelerationRate = 0.998): 
     return ((velocityPxPerSecond / 1000) * decelerationRate) / (1 - decelerationRate);
 }
 
-/** Progressive resistance past a boundary instead of a hard stop. */
-export function rubberband(overshoot: number, dimension: number, constant = 0.55): number {
-    return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot));
-}

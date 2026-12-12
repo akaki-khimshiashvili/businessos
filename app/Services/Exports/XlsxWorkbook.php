@@ -3,6 +3,8 @@
 namespace App\Services\Exports;
 
 use Illuminate\Support\Str;
+use OpenSpout\Common\Entity\Cell;
+use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
 use OpenSpout\Writer\XLSX\Writer;
@@ -46,10 +48,19 @@ class XlsxWorkbook
         $this->writer->addRow(Row::fromValuesWithStyle($headers, (new Style)->withFontBold(true)));
 
         foreach ($rows as $row) {
-            $this->writer->addRow(Row::fromValues($row));
+            $this->writer->addRow(new Row(array_map(self::cell(...), $row)));
         }
 
         return $this;
+    }
+
+    /**
+     * Text always stays text. Left to itself the library turns anything starting with "=" into a live formula, and
+     * buyer names, notes and product names come from outside.
+     */
+    private static function cell(string|int|float|null $value): Cell
+    {
+        return is_string($value) && $value !== '' ? new StringCell($value) : Cell::fromValue($value);
     }
 
     /**

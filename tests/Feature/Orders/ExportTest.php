@@ -126,3 +126,21 @@ it('keeps the money report from staff', function () {
 
     $this->actingAs(staffOf($shop))->get('/money/export')->assertForbidden();
 });
+
+it('keeps a buyer name that starts with "=" as text, never a spreadsheet formula', function () {
+    [$owner, $shop] = ownerWithShop(['locale' => 'en']);
+    $name = '=HYPERLINK("https://evil.example","Open")';
+    exportableOrder($shop, 1, OrderStatus::New, [
+        'customer_id' => inShop($shop, fn () => Customer::factory()->create(['shop_id' => $shop->id, 'name' => $name])->id),
+    ]);
+
+    $response = $this->actingAs($owner)->get('/orders/export')->assertOk();
+
+    $zip = new ZipArchive;
+    $zip->open($response->baseResponse->getFile()->getPathname());
+    $xml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+    $zip->close();
+
+    expect($xml)->not->toContain('<f>')
+        ->and(array_values(workbookSheets($response))[0][1])->toContain($name);
+});

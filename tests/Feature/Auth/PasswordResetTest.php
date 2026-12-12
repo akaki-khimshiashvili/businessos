@@ -145,3 +145,11 @@ it('does not send a second email within a minute', function () {
 
     Mail::assertQueuedCount(1);
 });
+
+it('limits how many reset emails one address on the network can ask for, whatever accounts it names', function () {
+    foreach (range(1, 10) as $number) {
+        $this->post('/forgot-password', ['identifier' => "nobody{$number}@example.com"])->assertRedirect();
+    }
+
+    $this->post('/forgot-password', ['identifier' => 'nobody11@example.com'])->assertTooManyRequests();
+});

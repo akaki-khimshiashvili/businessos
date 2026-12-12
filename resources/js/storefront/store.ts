@@ -105,10 +105,6 @@ export function removeFromBag(line: BagLine): void {
     bag.set((lines) => lines.filter((item) => !sameLine(item, line)));
 }
 
-export function lineKey(line: Pick<BagLine, 'id' | 'size' | 'color'>): string {
-    return `${line.id}|${line.size ?? ''}|${line.color ?? ''}`;
-}
-
 /* Saved items and recently viewed ------------------------------------------------------------------------------ */
 
 const isIds = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => typeof id === 'number');

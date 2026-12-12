@@ -2724,5 +2724,8 @@
     "This request is closed. Write a message to open it again.": "მოთხოვნა დახურულია. მის გასახსნელად მოგვწერეთ.",
     "Write a message…": "დაწერეთ შეტყობინება…",
     "Send message": "შეტყობინების გაგზავნა",
-    "We answered": "გიპასუხეთ"
+    "We answered": "გიპასუხეთ",
+    "Loading": "იტვირთება",
+    "Cancel the invite for :contact? The link stops working.": "გაუქმდეს :contact-ის მოწვევა? ბმული აღარ იმუშავებს.",
+    "Remove from the list": "სიიდან ამოშლა"
 }

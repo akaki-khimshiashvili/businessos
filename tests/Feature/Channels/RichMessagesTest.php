@@ -346,6 +346,22 @@ it('shows chat photos only to the shop they belong to', function () {
     $this->actingAs($owner)->get("/inbox/{$chat->id}/media/{$mediaId}")->assertForbidden();
 });
 
+it('never serves a buyer\'s file as a web page on the app\'s own address', function () {
+    [$owner, $shop, $connection] = shopWithPhotographedProduct();
+    $shop->update(['settings' => ['ai_replies' => false]]);
+    Http::fake([
+        'cdn.example.com/*' => Http::response('<!DOCTYPE html><html><body><script>alert(1)</script></body></html>', 200, ['Content-Type' => 'text/html']),
+        'graph.facebook.com/*' => Http::response([]),
+    ]);
+    dm($connection, ['attachments' => [['type' => 'file', 'payload' => ['url' => 'https://cdn.example.com/page.html']]]]);
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $url = URL::temporarySignedRoute('inbox.media', now()->addMinutes(5), ['conversation' => $chat->id, 'media' => $chat->messages[0]['media'][0]['id']]);
+
+    $response = $this->actingAs($owner)->get($url)->assertOk()->assertHeader('Content-Type', 'application/octet-stream');
+
+    expect($response->headers->get('Content-Disposition'))->toStartWith('attachment');
+});
+
 /**
  * A phone screenshot of a feed post: app chrome around the product photo, which sits above the middle of the screen.
  */
