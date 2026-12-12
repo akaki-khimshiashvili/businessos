@@ -193,6 +193,11 @@ return [
         'search_model' => env('HELP_SEARCH_MODEL', 'claude-haiku-5-5'),
     ],
 
+    'website' => [
+        /* Owners can upload a logo for their website. Off for now: the website shows the shop's name. */
+        'logo_upload' => (bool) env('WEBSITE_LOGO_UPLOAD', false),
+    ],
+
     'stock' => [
         /* Stock at or below this counts as running low (product list badge and stock notifications). */
         'low_threshold' => 3,

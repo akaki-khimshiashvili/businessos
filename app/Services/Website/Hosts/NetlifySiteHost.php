@@ -14,8 +14,9 @@ use ZipArchive;
  * Netlify (free plan): every shop gets its own site at {name}.netlify.app, uploaded as a zip through Netlify's API
  * with a personal access token (NETLIFY_AUTH_TOKEN).
  *
- * On the free plan each published version costs credits (about 20 a month), which is why the products are not part
- * of the upload: the site reads them live from this app, and only the address or the look needs a new upload.
+ * On the free plan each published version costs credits (about 20 a month), which is why a change to the products does
+ * not publish by itself: the site reads them live from this app. The upload carries them as they were then, with their
+ * photos, so the site is complete when this app cannot be reached.
  */
 class NetlifySiteHost implements SiteHost
 {
@@ -70,7 +71,9 @@ class NetlifySiteHost implements SiteHost
         $zip = $this->zip($files);
 
         try {
+            // The upload carries the photos, so it gets longer than the other calls.
             $response = $this->send(fn (PendingRequest $http): Response => $http
+                ->timeout(150)
                 ->withBody((string) file_get_contents($zip), 'application/zip')
                 ->post(self::API.'/sites/'.$siteId.'/deploys'));
         } finally {

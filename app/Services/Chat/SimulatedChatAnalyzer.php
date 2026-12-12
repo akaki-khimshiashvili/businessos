@@ -113,6 +113,14 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
         'ph' => 'p', 'th' => 't', 'kh' => 'k', 'ck' => 'k', 'f' => 'p', 'c' => 'k', 'q' => 'k', 'w' => 'v', 'y' => 'i', 'x' => 'ks',
     ];
 
+    /** Where one item ends and the next may begin in "A 43 and B M, C". */
+    private const ITEM_SEPARATORS = '/\R+|[,;+]|(?<!\p{L})(?:და|კიდევ|ასევე|and|also|plus|da|kide|kidev|aseve)(?!\p{L})/iu';
+
+    /** Words that add to an order already sent ("also…", "…კიდევ"). */
+    private const ADDING = '/კიდევ|ასევე|დაამატ|დამიმატ|(?<![a-z])(?:also|add|too|as well|kidev|asev|damat)/iu';
+
+    private const MAX_ITEMS = 20;
+
     /** Shortest Latin skeleton that may match the start of a buyer's word; shorter ones would match too much. */
     private const MIN_SKELETON_LENGTH = 4;
 
@@ -120,6 +128,7 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
         private TranscriptParser $parser,
         private CurrentShop $currentShop,
         private AiTranscriptSplitter $splitter,
+        private WebsiteOrderMessage $websiteOrder,
     ) {}
 
     public function name(): string
@@ -150,7 +159,7 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
         $phone = $this->findPhone($buyerText);
         $address = $this->findAddress($buyerMessages);
         $city = $this->findCity($lower);
-        $items = $this->findItems($lower, $shopMessages);
+        $items = $this->orderedOnWebsite($buyerMessages, $shopMessages) ?: $this->findItems($buyerMessages, $lower, $shopMessages);
 
         $scores = $this->score($lower);
 
@@ -178,6 +187,44 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
             address: $address,
             items: $items,
         );
+    }
+
+    /**
+     * The items of the latest order sent from the shop's website, plus anything the buyer asked to add after it.
+     *
+     * @param  list<array{author: string|null, fromShop: bool, text: string, time: string|null}>  $buyerMessages
+     * @param  list<array{author: string|null, fromShop: bool, text: string, time: string|null}>  $shopMessages
+     * @return list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>
+     */
+    private function orderedOnWebsite(array $buyerMessages, array $shopMessages): array
+    {
+        $later = [];
+
+        foreach (array_reverse($buyerMessages) as $message) {
+            $items = $this->websiteOrder->items($message['text']);
+
+            if ($items === []) {
+                if (preg_match(self::ADDING, $message['text']) === 1) {
+                    array_unshift($later, $message);
+                }
+
+                continue;
+            }
+
+            if ($later !== []) {
+                $added = $this->findItems($later, mb_strtolower(implode("\n", array_column($later, 'text'))), $shopMessages);
+
+                foreach ($added as $item) {
+                    if (! in_array($item['productId'], array_column($items, 'productId'), true)) {
+                        $items[] = $item;
+                    }
+                }
+            }
+
+            return $items;
+        }
+
+        return [];
     }
 
     /**
@@ -306,14 +353,81 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
      * "Ralph Lauren" alone fits every Ralph Lauren item). Words every shirt has ("მაისური") pick nothing on their own,
      * unless the shop itself just named one of the products they fit.
      *
+     * Several products named in one message are each read with their own size, color and quantity.
+     *
+     * @param  list<array{author: string|null, fromShop: bool, text: string, time: string|null}>  $buyerMessages
      * @param  list<array{author: string|null, fromShop: bool, text: string, time: string|null}>  $shopMessages
      * @return list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>
      */
-    private function findItems(string $lower, array $shopMessages): array
+    private function findItems(array $buyerMessages, string $lower, array $shopMessages): array
     {
         /** @var Collection<int, Product> $products */
         $products = Product::query()->where('is_active', true)->with('variants')->get();
 
+        foreach (array_reverse($buyerMessages) as $message) {
+            $listed = $this->listedItems(mb_strtolower($message['text']), $products);
+
+            if (count($listed) > 1) {
+                return $listed;
+            }
+        }
+
+        ['hits' => $hits, 'matches' => $matches] = $this->matchProducts($lower, $products);
+        $candidates = array_column($hits, 'product');
+
+        if ($matches === []) {
+            $named = $this->namedByShop($candidates, $shopMessages);
+
+            return $named === null ? [] : [$this->describeItem($named, $lower, true)];
+        }
+
+        // The best match, plus any other product named almost as clearly (a buyer ordering two things).
+        $best = $matches[0]['score'];
+        $chosen = array_filter($matches, fn (array $match): bool => $match === $matches[0] || $match['score'] >= max(1.5, $best - 0.25));
+
+        return array_map(fn (array $match): array => $this->describeItem($match['product'], $lower, count($chosen) === 1), array_slice($chosen, 0, self::MAX_ITEMS));
+    }
+
+    /**
+     * The message cut into items: each part that names a product starts one, and the parts after it ("size 43",
+     * "blue") belong to it.
+     *
+     * @param  Collection<int, Product>  $products
+     * @return list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>
+     */
+    private function listedItems(string $lower, Collection $products): array
+    {
+        $groups = [];
+        $before = '';
+
+        foreach (preg_split(self::ITEM_SEPARATORS, $lower) ?: [] as $part) {
+            $matches = trim($part) === '' ? [] : $this->matchProducts($part, $products)['matches'];
+            $product = $matches[0]['product'] ?? null;
+
+            if ($product !== null && ! isset($groups[$product->id])) {
+                $groups[$product->id] = ['product' => $product, 'text' => trim($before.' '.$part)];
+                $before = '';
+            } elseif ($groups !== []) {
+                $groups[array_key_last($groups)]['text'] .= ' , '.$part;
+            } else {
+                $before .= ' '.$part;
+            }
+        }
+
+        return array_values(array_map(
+            fn (array $group): array => $this->describeItem($group['product'], $group['text'], true),
+            array_slice($groups, 0, self::MAX_ITEMS),
+        ));
+    }
+
+    /**
+     * Every product the text touches ("hits"), and those it names unambiguously, best first ("matches").
+     *
+     * @param  Collection<int, Product>  $products
+     * @return array{hits: list<array{product: Product, score: float, keys: list<string>, sku: bool}>, matches: list<array{product: Product, score: float, keys: list<string>, sku: bool}>}
+     */
+    private function matchProducts(string $lower, Collection $products): array
+    {
         $buyerSkeletons = array_map(
             fn (string $word): string => $this->skeleton($word),
             array_values(array_filter(preg_split('/[^\p{L}\d]+/u', $lower) ?: [], fn (string $word): bool => $word !== '')),
@@ -334,21 +448,10 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
         $matches = array_values(array_filter($hits, fn (array $hit): bool => $hit['sku'] || collect($hits)->doesntContain(
             fn (array $other): bool => $other['product']->id !== $hit['product']->id && $this->coversKeys($other['keys'], $hit['keys']),
         )));
-        $candidates = array_column($hits, 'product');
-
-        if ($matches === []) {
-            $named = $this->namedByShop($candidates, $shopMessages);
-
-            return $named === null ? [] : [$this->describeItem($named, $lower, true)];
-        }
 
         usort($matches, fn (array $a, array $b): int => $b['score'] <=> $a['score']);
 
-        // The best match, plus any other product named almost as clearly (a buyer ordering two things).
-        $best = $matches[0]['score'];
-        $chosen = array_filter($matches, fn (array $match): bool => $match === $matches[0] || $match['score'] >= max(1.5, $best - 0.25));
-
-        return array_map(fn (array $match): array => $this->describeItem($match['product'], $lower, count($chosen) === 1), array_slice($chosen, 0, 3));
+        return ['hits' => $hits, 'matches' => $matches];
     }
 
     /**

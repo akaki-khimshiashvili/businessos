@@ -3,8 +3,13 @@
 namespace App\Services\Website;
 
 use App\Enums\Currency;
+use App\Models\Product;
+use App\Models\ProductPhoto;
+use App\Models\Scopes\ShopScope;
 use App\Models\ShopWebsite;
+use App\Services\Catalog\CategoryPhotos;
 use App\Support\Money;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Vite;
 use RuntimeException;
 
@@ -13,12 +18,15 @@ use RuntimeException;
  * /build/assets), one HTML page per product (so a link pasted into Instagram shows that product's name and photo),
  * and a rule sending every other address to the app.
  *
- * Each page carries the catalog as it was when published, so the site shows something even when this app cannot be
- * reached; it then loads the live catalog (prices, stock) from this app.
+ * Each page carries the catalog as it was when published, and the site carries its photos, so it looks complete even
+ * when this app cannot be reached; it then loads the live catalog (prices, stock) from this app.
  */
 class StorefrontBundle
 {
     public const ENTRY = 'resources/js/storefront/main.tsx';
+
+    /** The most the copied photos may weigh, so a very big shop's upload still goes through; the rest come from the app. */
+    private const PHOTO_BUDGET = 60 * 1024 * 1024;
 
     /**
      * The fonts a website can use (resources/js/storefront/fonts.json, shared with the page's code).
@@ -136,7 +144,7 @@ class StorefrontBundle
         return is_array($manifest) ? $manifest : [];
     }
 
-    public function __construct(private StorefrontCatalog $catalog) {}
+    public function __construct(private StorefrontCatalog $catalog, private ProductPhotos $photos) {}
 
     /**
      * @return array<string, string> path on the site => contents
@@ -148,10 +156,19 @@ class StorefrontBundle
         $address = rtrim((string) $website->url, '/');
         $currency = Currency::tryFrom((string) ($catalog['shop']['currency'] ?? '')) ?? Currency::Gel;
 
+        [$photoFiles, $photos] = $this->photos($website, $catalog);
+        $files = [...$files, ...$photoFiles];
+        // Link previews take the site's own copy too.
+        $shared = function (?string $url) use ($photos, $address): ?string {
+            $name = $url !== null ? ($photos[self::photoKey($url)] ?? null) : null;
+
+            return $name !== null ? $address.'/photos/'.$name.'-1200.webp' : $url;
+        };
+
         $page = fn (array $meta): string => view('storefront', [
             'catalog' => $catalog,
-            'config' => self::config($website, '/', built: true),
-            'meta' => $meta,
+            'config' => [...self::config($website, '/', built: true), 'photos' => $photos],
+            'meta' => [...$meta, 'image' => $shared($meta['image'])],
             'assets' => ['scripts' => $scripts, 'styles' => $styles],
         ])->render();
 
@@ -171,6 +188,91 @@ class StorefrontBundle
         $files['robots.txt'] = "User-agent: *\nAllow: /\n";
 
         return $files;
+    }
+
+    /**
+     * Copies of the photos the site shows, at every width its pages ask for, and which address each one stands in for
+     * (resources/js/storefront/photos.ts).
+     *
+     * @param  array<string, mixed>  $catalog
+     * @return array{0: array<string, string>, 1: array<string, string>} files (path => contents), address => file name
+     */
+    private function photos(ShopWebsite $website, array $catalog): array
+    {
+        $products = collect($catalog['products']);
+        // Main photos first: were the budget to run out, the extra ones are what is left to the app.
+        $addresses = collect([$catalog['shop']['logo']['image'] ?? null])
+            ->merge(collect($catalog['heroPhotos'])->pluck('image'))
+            ->merge(collect($catalog['categories'])->pluck('image'))
+            ->merge($products->pluck('image'))
+            ->merge($products->flatMap(fn (array $product): array => collect($product['gallery'])->pluck('image')->all()))
+            ->filter()->unique();
+
+        $disk = Storage::disk(config('filesystems.default'));
+        $files = [];
+        $names = [];
+        $weight = 0;
+
+        foreach ($addresses as $address) {
+            $key = self::photoKey($address);
+            $path = isset($names[$key]) ? null : $this->photoPath($website, $key);
+
+            if ($path === null) {
+                continue;
+            }
+
+            $name = substr(md5($key), 0, 16);
+            $sizes = [];
+
+            foreach (ProductPhotos::WIDTHS as $width) {
+                $resized = $this->photos->resized($path, $width);
+
+                // A photo that cannot be read stays with the app, which sends it as uploaded.
+                if ($resized === null) {
+                    continue 2;
+                }
+
+                $sizes['photos/'.$name.'-'.$width.'.webp'] = (string) $disk->get($resized);
+            }
+
+            $weight += array_sum(array_map(strlen(...), $sizes));
+
+            if ($weight > self::PHOTO_BUDGET) {
+                break;
+            }
+
+            $files += $sizes;
+            $names[$key] = $name;
+        }
+
+        return [$files, $names];
+    }
+
+    /**
+     * A photo's address without the host and the width: the part that stays when the app moves to another address.
+     */
+    private static function photoKey(string $address): string
+    {
+        parse_str((string) parse_url($address, PHP_URL_QUERY), $query);
+
+        return parse_url($address, PHP_URL_PATH).(is_string($query['v'] ?? null) ? '?v='.$query['v'] : '');
+    }
+
+    /**
+     * The stored file behind one of this shop's photo addresses (routes/storefront.php).
+     */
+    private function photoPath(ShopWebsite $website, string $key): ?string
+    {
+        $path = (string) parse_url($key, PHP_URL_PATH);
+
+        return match (true) {
+            preg_match('#/images/(\d+)/photos/(\d+)$#', $path, $match) === 1 => ProductPhoto::withoutGlobalScope(ShopScope::class)->where('shop_id', $website->shop_id)->whereKey((int) $match[2])->value('path'),
+            preg_match('#/images/(\d+)$#', $path, $match) === 1 => Product::withoutGlobalScope(ShopScope::class)->where('shop_id', $website->shop_id)->whereKey((int) $match[1])->value('image_path'),
+            preg_match('#/logo/([0-9a-f-]{36})$#', $path, $match) === 1 => ShopLogo::path($website->shop_id, $match[1]),
+            preg_match('#/hero/([0-9a-f-]{36})$#', $path, $match) === 1 => HeroPhotos::path($website->shop_id, $match[1]),
+            preg_match('#/categories/([0-9a-f-]{36})$#', $path, $match) === 1 => CategoryPhotos::path($website->shop_id, $match[1]),
+            default => null,
+        };
     }
 
     /**

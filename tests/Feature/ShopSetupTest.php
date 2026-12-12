@@ -110,14 +110,14 @@ it('saves delivery prices by place, delivery times and answers, and keeps them w
         'delivery_zones' => [['name' => 'თბილისი', 'fee' => '5'], ['name' => 'რუსთავი', 'fee' => '8,50'], ['name' => '', 'fee' => '']],
         'delivery_slots' => ['10:00–13:00', ' ', '16:00–19:00'],
         'same_day_until' => '14:00',
-        'faq' => 'ვაკეთებთ საჩუქრის შეფუთვას.',
+        'faq' => [['question' => 'საჩუქრად შეფუთავთ?', 'answer' => 'ვაკეთებთ საჩუქრის შეფუთვას.']],
     ])->assertSessionHasNoErrors();
 
     $shop->refresh();
     expect($shop->deliveryZones())->toBe([['name' => 'თბილისი', 'fee' => 500], ['name' => 'რუსთავი', 'fee' => 850]])
         ->and($shop->deliverySlots())->toBe(['10:00–13:00', '16:00–19:00'])
         ->and($shop->sameDayUntil())->toBe('14:00')
-        ->and($shop->faq())->toBe('ვაკეთებთ საჩუქრის შეფუთვას.')
+        ->and($shop->faq())->toBe("საჩუქრად შეფუთავთ?\nვაკეთებთ საჩუქრის შეფუთვას.")
         ->and($shop->deliveryFeeFor('თბილისი, ვაკე'))->toBe(500)
         ->and($shop->deliveryFeeFor('რუსთავი'))->toBe(850)
         ->and($shop->deliveryFeeFor('ბათუმი'))->toBe(1000)
@@ -199,4 +199,27 @@ it('starts an owner on the first steps after signing in while the shop is still 
 
     inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id]));
     $this->post('/login', ['identifier' => 'new@example.com', 'password' => 'password'])->assertRedirect(route('orders.index'));
+});
+
+it('splits questions written as one text before into separate questions and answers', function () {
+    $shop = Shop::factory()->create(['settings' => ['faq' => "Do you deliver on Sunday?\nYes.\n\nGift wrapping is free."]]);
+
+    expect($shop->faqItems())->toBe([
+        ['question' => 'Do you deliver on Sunday?', 'answer' => 'Yes.'],
+        ['question' => '', 'answer' => 'Gift wrapping is free.'],
+    ]);
+});
+
+it('saves question and answer pairs, dropping blank rows and asking for the missing half', function () {
+    [$owner, $shop] = ownerWithShop();
+    $save = fn (array $faq) => $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'faq' => $faq]);
+
+    $save([['question' => '', 'answer' => ''], ['question' => 'Do you deliver?', 'answer' => '']])->assertSessionHasErrors('faq.1.answer');
+    $save([['question' => '', 'answer' => ''], ['question' => 'Do you deliver?', 'answer' => "Yes.\nNext day."]])->assertSessionHasNoErrors();
+
+    expect($shop->refresh()->faqItems())->toBe([['question' => 'Do you deliver?', 'answer' => "Yes.\nNext day."]]);
+
+    $save([])->assertSessionHasNoErrors();
+
+    expect($shop->refresh()->faq())->toBeNull();
 });

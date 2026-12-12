@@ -88,7 +88,7 @@ it('writes the owner’s style into the page head, with readable text on the acc
         ->toContain('--accent:'.$lifted['accent'].';--accent-ink:'.$lifted['accentInk'])
         ->toContain('--radius:0px;--button-radius:0px')
         // Settled on dark before the first paint, whatever the buyer's system prefers.
-        ->toContain(': "dark";')
+        ->toContain('var shop = "dark";')
         ->and($lifted['accent'])->not->toBe('#1f2f55')
         ->and(StorefrontBundle::accentColors('#f2c94c', false)['accentInk'])->toBe('#141414');
 });

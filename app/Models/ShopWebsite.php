@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int $shop_id
  * @property string $subdomain
  * @property WebsiteTemplate $template
- * @property array{tagline?: string|null, about?: string|null, show_sold_out?: bool, contacts?: array{instagram?: bool, messenger?: bool, whatsapp?: bool}, follow_name?: bool, look?: array<string, mixed>, hero_photos?: list<array{id: string, product: int|null}>, draft?: array<string, mixed>}|null $settings
+ * @property array{tagline?: string|null, about?: string|null, show_sold_out?: bool, contacts?: array{instagram?: bool, messenger?: bool, whatsapp?: bool}, follow_name?: bool, look?: array<string, mixed>, hero_photos?: list<array{id: string, product: int|null}>, logo?: array{id: string, tone: string|null}|null, draft?: array<string, mixed>}|null $settings
  * @property string $status
  * @property string $host
  * @property string|null $host_site_id
@@ -203,6 +203,18 @@ class ShopWebsite extends Model
     public function offersContact(string $channel): bool
     {
         return (bool) ($this->settings['contacts'][$channel] ?? true);
+    }
+
+    /**
+     * The shop's logo (null: the website writes the shop's name).
+     *
+     * @return array{id: string, tone: string|null}|null
+     */
+    public function logo(): ?array
+    {
+        $logo = $this->settings['logo'] ?? null;
+
+        return is_array($logo) && is_string($logo['id'] ?? null) ? ['id' => $logo['id'], 'tone' => is_string($logo['tone'] ?? null) ? $logo['tone'] : null] : null;
     }
 
     /**

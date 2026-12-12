@@ -6,6 +6,7 @@ use App\Enums\ShopType;
 use App\Http\Requests\Products\SaveProductCategoryRequest;
 use App\Models\Product;
 use App\Services\Catalog\CatalogTranslator;
+use App\Services\Catalog\CategoryPhotos;
 use App\Services\Catalog\ProductCategories;
 use App\Services\Catalog\ProductService;
 use App\Support\Tenancy\CurrentShop;
@@ -13,9 +14,13 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The Categories page (from Products): the shelves the shop's website groups products on. The owner sorts products
@@ -25,7 +30,7 @@ use Inertia\Response;
  */
 class ProductCategoryController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop, private ProductCategories $categories) {}
+    public function __construct(private CurrentShop $currentShop, private ProductCategories $categories, private CategoryPhotos $photos) {}
 
     public function index(): Response
     {
@@ -39,8 +44,14 @@ class ProductCategoryController extends Controller
         $arranged = $this->categories->arrange($shop, $counts);
         $english = $this->categories->englishNames($shop, array_column($arranged, 'name'));
 
+        $chosen = $this->photos->chosen($shop);
+
         return Inertia::render('Products/Categories', [
-            'categories' => array_map(fn (array $category): array => [...$category, 'nameEn' => $english[$category['name']] ?? null], $arranged),
+            'categories' => array_map(fn (array $category): array => [
+                ...$category,
+                'nameEn' => $english[$category['name']] ?? null,
+                'photo' => $this->photoChoice($chosen[$category['name']] ?? null),
+            ], $arranged),
             'canTranslate' => app(CatalogTranslator::class)->available(),
             'products' => Product::query()->orderByDesc('is_active')->orderBy('name')->get(['id', 'name', 'category', 'image_path', 'is_active'])
                 ->map(fn (Product $product): array => [
@@ -76,10 +87,12 @@ class ProductCategoryController extends Controller
     {
         $name = $request->validated('name');
         $shop = $this->currentShop->get();
+        $upload = $this->storeUpload($request);
 
         Product::query()->whereKey($request->productIds())->update(['category' => $name]);
         $this->categories->saveOrder($shop, [...$this->categories->ownOrder($shop), $name]);
         $this->categories->saveEnglishNames($shop, [$name => $request->validated('name_en')]);
+        $this->savePhoto($request, $name, $upload);
 
         Inertia::flash('success', __('Category “:name” made.', ['name' => $name]));
 
@@ -91,6 +104,7 @@ class ProductCategoryController extends Controller
         $original = (string) $request->validated('original');
         $name = $request->validated('name');
         $shop = $this->currentShop->get();
+        $upload = $this->storeUpload($request);
 
         DB::transaction(function () use ($shop, $original, $name, $request): void {
             if ($original !== '' && $original !== $name) {
@@ -102,6 +116,7 @@ class ProductCategoryController extends Controller
             Product::query()->whereKey($request->productIds())->update(['category' => $name]);
             $this->categories->saveEnglishNames($shop, [$name => $request->validated('name_en')]);
         });
+        $this->savePhoto($request, $name, $upload);
 
         Inertia::flash('success', __('Saved.'));
 
@@ -136,5 +151,61 @@ class ProductCategoryController extends Controller
         $this->categories->saveOrder($this->currentShop->get(), $names);
 
         return back();
+    }
+
+    /**
+     * An uploaded category photo, for the team's own pages (this one and the website preview).
+     */
+    public function photo(string $photo): StreamedResponse
+    {
+        $path = CategoryPhotos::path((int) $this->currentShop->id(), $photo);
+        abort_unless(Storage::disk(config('filesystems.default'))->exists($path), 404);
+
+        return Storage::disk(config('filesystems.default'))->response($path, null, ['Cache-Control' => 'private, max-age=86400']);
+    }
+
+    /**
+     * Kept before anything else changes, so a file that is not a photo leaves the category as it was.
+     */
+    private function storeUpload(SaveProductCategoryRequest $request): ?string
+    {
+        if ($request->validated('photo_source') !== 'upload') {
+            return null;
+        }
+
+        try {
+            return $this->photos->store((int) $this->currentShop->id(), (string) $request->file('photo')?->get());
+        } catch (RuntimeException) {
+            throw ValidationException::withMessages(['photo' => __('This file is not a photo the website can show. Try a JPG or PNG.')]);
+        }
+    }
+
+    private function savePhoto(SaveProductCategoryRequest $request, string $name, ?string $upload): void
+    {
+        $shop = $this->currentShop->get();
+
+        match ($request->validated('photo_source')) {
+            'auto' => $this->photos->choose($shop, $name, null),
+            'product' => $this->photos->choose($shop, $name, ['product' => (int) $request->validated('photo_product_id')]),
+            'upload' => $this->photos->choose($shop, $name, ['file' => (string) $upload]),
+            default => null,
+        };
+    }
+
+    /**
+     * @param  array{product: int}|array{file: string}|null  $choice
+     * @return array{source: string, productId: int|null, url: string|null}
+     */
+    private function photoChoice(?array $choice): array
+    {
+        return [
+            'source' => match (true) {
+                isset($choice['product']) => 'product',
+                isset($choice['file']) => 'upload',
+                default => 'auto',
+            },
+            'productId' => $choice['product'] ?? null,
+            'url' => isset($choice['file']) ? route('products.categories.photo', ['photo' => $choice['file']]) : null,
+        ];
     }
 }

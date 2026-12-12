@@ -61,7 +61,7 @@ class ShopSettingsController extends Controller
                 'deliveryZones' => array_map(fn (array $zone): array => ['name' => $zone['name'], 'fee' => Money::toInput($zone['fee'])], $shop->deliveryZones()),
                 'deliverySlots' => $shop->deliverySlots(),
                 'sameDayUntil' => $shop->sameDayUntil(),
-                'faq' => $shop->faq(),
+                'faqItems' => $shop->faqItems(),
             ],
             // Every country with what it needs (calling code, currencies, usual time zone), for the "Where you sell" card.
             'countries' => array_map(fn (array $country): array => [

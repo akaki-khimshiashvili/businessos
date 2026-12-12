@@ -4,17 +4,19 @@ import {
     ArrowUp,
     Check,
     ChevronRight,
+    ImagePlus,
     Plus,
     Search,
     Sparkles,
     Tags,
     Trash2,
 } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { Button } from "@/Components/ui/Button";
+import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Sheet } from "@/Components/ui/Sheet";
 import { EnglishNameField } from "@/Components/products/EnglishNameField";
 import { TextField } from "@/Components/ui/TextField";
@@ -27,7 +29,11 @@ interface Category {
     count: number;
     /** Its name on the English version of the website (null: none yet). */
     nameEn: string | null;
+    /** Its photo on the website: from its products, one chosen product, or an uploaded one. */
+    photo: { source: PhotoSource; productId: number | null; url: string | null };
 }
+
+type PhotoSource = "auto" | "product" | "upload";
 
 interface ProductOption {
     id: number;
@@ -228,9 +234,11 @@ export default function ProductCategories({
                                             }
                                             className="pressable flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 text-left hover:bg-surface-2/60"
                                         >
-                                            <span className="w-6 shrink-0 text-footnote text-fg-3 tabular-nums">
-                                                {index + 1}
-                                            </span>
+                                            <ProductThumb
+                                                url={coverUrl(category, products)}
+                                                name={category.name}
+                                                className="size-12 rounded-lg"
+                                            />
                                             <span className="flex min-w-0 flex-1 flex-col">
                                                 <span className="text-callout font-semibold text-pretty break-words text-fg">
                                                     {category.name}
@@ -275,6 +283,26 @@ export default function ProductCategories({
                 canTranslate={canTranslate}
             />
         </Page>
+    );
+}
+
+/** The photo a category shows now (automatic: one of its visible products'). */
+function coverUrl(category: Category, products: ProductOption[]): string | null {
+    const chosen =
+        category.photo.source === "product"
+            ? products.find((product) => product.id === category.photo.productId)
+                  ?.imageUrl
+            : category.photo.url;
+
+    return (
+        chosen ??
+        products.find(
+            (product) =>
+                product.category === category.name &&
+                product.isActive &&
+                product.imageUrl,
+        )?.imageUrl ??
+        null
     );
 }
 
@@ -334,12 +362,14 @@ function CategoryForm({
 }) {
     const t = useT();
     const [query, setQuery] = useState("");
+    const current = categories.find((category) => category.name === original);
     const form = useForm({
         original: original ?? "",
         name: original ?? "",
-        name_en:
-            categories.find((category) => category.name === original)
-                ?.nameEn ?? "",
+        name_en: current?.nameEn ?? "",
+        photo_source: (current?.photo.source ?? "auto") as PhotoSource,
+        photo_product_id: current?.photo.productId ?? null,
+        photo: null as File | null,
         product_ids: products
             .filter(
                 (product) => original !== null && product.category === original,
@@ -387,9 +417,24 @@ function CategoryForm({
     const submit = (event: FormEvent) => {
         event.preventDefault();
         const options = { preserveScroll: true, onSuccess: onDone };
+        // A file goes as a form post (PHP reads files only from those), with the picked ids as one field.
+        const uploading =
+            form.data.photo_source === "upload" && form.data.photo !== null;
+
+        form.transform(({ photo, photo_source, product_ids, ...data }) => ({
+            ...data,
+            product_ids: uploading ? product_ids.join(",") : product_ids,
+            // An uploaded photo that was not replaced stays as it is.
+            photo_source:
+                photo_source === "upload" && !uploading ? "keep" : photo_source,
+            ...(uploading ? { photo } : {}),
+            ...(uploading && original !== null ? { _method: "put" } : {}),
+        }));
 
         if (original === null) {
             form.post(route("products.categories.store"), options);
+        } else if (uploading) {
+            form.post(route("products.categories.update"), options);
         } else {
             form.put(route("products.categories.update"), options);
         }
@@ -457,6 +502,19 @@ function CategoryForm({
                     ))}
                 </div>
             )}
+
+            <PhotoField
+                source={form.data.photo_source}
+                productId={form.data.photo_product_id}
+                file={form.data.photo}
+                uploadedUrl={current?.photo.url ?? null}
+                products={products}
+                pickedIds={form.data.product_ids}
+                onSource={(source) => form.setData("photo_source", source)}
+                onProduct={(id) => form.setData("photo_product_id", id)}
+                onFile={(file) => form.setData("photo", file)}
+                error={form.errors.photo ?? form.errors.photo_product_id}
+            />
 
             <div className="flex flex-col gap-2">
                 <div className="flex items-baseline justify-between gap-3 px-1">
@@ -564,13 +622,161 @@ function CategoryForm({
                 )}
                 <Button
                     type="submit"
-                    fullWidth
+                    className="min-w-0 flex-1"
                     loading={form.processing}
-                    disabled={form.data.name.trim() === ""}
+                    disabled={
+                        form.data.name.trim() === "" ||
+                        (form.data.photo_source === "product" &&
+                            form.data.photo_product_id === null) ||
+                        (form.data.photo_source === "upload" &&
+                            form.data.photo === null &&
+                            !current?.photo.url)
+                    }
                 >
                     {original === null ? t("Make category") : t("Save")}
                 </Button>
             </div>
         </form>
+    );
+}
+
+/** Which photo the category shows on the website, with a preview of it. */
+function PhotoField({
+    source,
+    productId,
+    file,
+    uploadedUrl,
+    products,
+    pickedIds,
+    onSource,
+    onProduct,
+    onFile,
+    error,
+}: {
+    source: PhotoSource;
+    productId: number | null;
+    file: File | null;
+    /** The photo uploaded before, if the category has one. */
+    uploadedUrl: string | null;
+    products: ProductOption[];
+    pickedIds: number[];
+    onSource: (source: PhotoSource) => void;
+    onProduct: (id: number) => void;
+    onFile: (file: File | null) => void;
+    error?: string;
+}) {
+    const t = useT();
+    const [fileUrl, setFileUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (file === null) {
+            setFileUrl(null);
+
+            return;
+        }
+
+        const url = URL.createObjectURL(file);
+        setFileUrl(url);
+
+        return () => URL.revokeObjectURL(url);
+    }, [file]);
+
+    // The category's own products come first: they are the likeliest choice.
+    const withPhotos = useMemo(() => {
+        const picked = new Set(pickedIds);
+
+        return products
+            .filter((product) => product.imageUrl)
+            .sort((a, b) => Number(picked.has(b.id)) - Number(picked.has(a.id)));
+    }, [products, pickedIds]);
+
+    const preview =
+        source === "upload"
+            ? (fileUrl ?? uploadedUrl)
+            : source === "product"
+              ? (withPhotos.find((product) => product.id === productId)
+                    ?.imageUrl ?? null)
+              : (withPhotos.find(
+                    (product) =>
+                        product.isActive && pickedIds.includes(product.id),
+                )?.imageUrl ?? null);
+
+    return (
+        <div className="flex flex-col gap-2.5">
+            <span className="px-1 text-footnote font-semibold text-fg-2">
+                {t("Category photo")}
+            </span>
+            <SegmentedControl<PhotoSource>
+                label={t("Category photo")}
+                value={source}
+                onChange={onSource}
+                options={[
+                    { value: "auto", label: t("Automatic") },
+                    { value: "product", label: t("From a product") },
+                    { value: "upload", label: t("Upload") },
+                ]}
+            />
+            <div className="flex items-center gap-3">
+                <ProductThumb
+                    url={preview}
+                    name={t("Category photo")}
+                    className="size-20 rounded-xl"
+                />
+                {source === "upload" ? (
+                    <label className="pressable flex h-11 cursor-pointer items-center gap-2 rounded-lg bg-surface-2 px-4 text-callout font-semibold text-fg focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
+                        <ImagePlus className="size-4.5" aria-hidden="true" />
+                        {file || uploadedUrl
+                            ? t("Change photo")
+                            : t("Choose a photo")}
+                        <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            className="sr-only"
+                            onChange={(event) =>
+                                onFile(event.target.files?.[0] ?? null)
+                            }
+                        />
+                    </label>
+                ) : (
+                    <p className="min-w-0 flex-1 text-footnote text-pretty text-fg-3">
+                        {source === "auto"
+                            ? t(
+                                  "The website shows the photo of its best-selling item.",
+                              )
+                            : withPhotos.length > 0
+                              ? t("Tap the photo to show.")
+                              : t("No product has a photo yet.")}
+                    </p>
+                )}
+            </div>
+            {source === "product" && withPhotos.length > 0 && (
+                <ul className="scroll-area flex snap-x gap-2 overflow-x-auto p-1">
+                    {withPhotos.map((product) => (
+                        <li key={product.id} className="shrink-0 snap-start">
+                            <button
+                                type="button"
+                                onClick={() => onProduct(product.id)}
+                                aria-pressed={product.id === productId}
+                                aria-label={product.name}
+                                title={product.name}
+                                className={cn(
+                                    "pressable block rounded-xl ring-2 ring-offset-2 ring-offset-surface",
+                                    product.id === productId
+                                        ? "ring-accent"
+                                        : "ring-transparent",
+                                )}
+                            >
+                                <ProductThumb
+                                    url={product.imageUrl}
+                                    name={product.name}
+                                    className="size-16 rounded-xl"
+                                />
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {error && <p className="px-1 text-footnote text-danger">{error}</p>}
+        </div>
     );
 }

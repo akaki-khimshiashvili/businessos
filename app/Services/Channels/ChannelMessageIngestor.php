@@ -8,6 +8,7 @@ use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Events\ChatUpdated;
 use App\Jobs\AnswerChatAutomatically;
+use App\Jobs\SendBankTransferDetails;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Product;
@@ -16,8 +17,10 @@ use App\Models\Shop;
 use App\Notifications\BuyerKeepsWritingNotification;
 use App\Notifications\NewChatNotification;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Chat\BankTransferDetails;
 use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\LeadCapture;
+use App\Services\Chat\WebsiteOrderMessage;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -44,6 +47,8 @@ class ChannelMessageIngestor
 {
     public function __construct(
         private ChatAnalyzer $analyzer,
+        private WebsiteOrderMessage $websiteOrder,
+        private BankTransferDetails $bankTransfer,
         private LeadCapture $leads,
         private CurrentShop $currentShop,
         private MetaClient $meta,
@@ -193,6 +198,11 @@ class ChannelMessageIngestor
         // Only direct messages are answered automatically; comments under posts are for the team.
         if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && $assistantAnswers) {
             AnswerChatAutomatically::dispatch($conversation->id)->delay(now()->addSeconds($this->replyWait($incoming)));
+        }
+
+        // With nobody answering automatically, the bank details are still sent on their own.
+        if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && ! $assistantAnswers && $this->bankTransfer->asksFor($incoming->text, $shop)) {
+            SendBankTransferDetails::dispatch($conversation->id);
         }
 
         // A buyer blocked from AI replies waits quietly: the team answers whenever they like, without alerts.
@@ -511,6 +521,14 @@ class ChannelMessageIngestor
                 'payment' => $previous['payment'] ?? null,
                 'source' => 'assistant',
             ];
+        }
+
+        // An order just sent from the website says exactly what is ordered: it replaces whatever was understood before.
+        $latest = $messages[array_key_last($messages)];
+        $ordered = $latest['fromShop'] ? [] : $this->websiteOrder->items($latest['text']);
+
+        if ($ordered !== []) {
+            $extracted['items'] = $ordered;
         }
 
         $conversation->extracted = $extracted;

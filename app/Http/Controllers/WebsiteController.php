@@ -7,6 +7,7 @@ use App\Enums\WebsiteTemplate;
 use App\Http\Requests\Website\ChooseWebsiteAddressRequest;
 use App\Http\Requests\Website\SaveWebsiteRequest;
 use App\Http\Requests\Website\UploadHeroPhotoRequest;
+use App\Http\Requests\Website\UploadLogoRequest;
 use App\Jobs\PublishWebsite;
 use App\Models\ChannelConnection;
 use App\Models\Product;
@@ -15,6 +16,7 @@ use App\Models\ShopWebsite;
 use App\Services\Catalog\ProductService;
 use App\Services\Website\HeroPhotos;
 use App\Services\Website\Hosts\SiteHostException;
+use App\Services\Website\ShopLogo;
 use App\Services\Website\StorefrontBundle;
 use App\Services\Website\StorefrontCatalog;
 use App\Services\Website\WebsiteAddresses;
@@ -109,6 +111,8 @@ class WebsiteController extends Controller
                 'template' => $website->template->value,
                 'look' => (object) $website->look(),
                 'heroPhotos' => $this->heroPhotoProps($website->heroPhotos()),
+                'logo' => $this->logoProps($website->logo()),
+                'logoUpload' => (bool) config('businessos.website.logo_upload'),
                 'tagline' => $website->tagline() ?? '',
                 'about' => $website->about() ?? '',
                 'showSoldOut' => $website->showsSoldOut(),
@@ -157,6 +161,8 @@ class WebsiteController extends Controller
             'template' => $draft['template'],
             'look' => (object) ShopWebsite::cleanLook($draft['look'] ?? []),
             'hero_photos' => $this->heroPhotoProps(app(HeroPhotos::class)->clean($website->shop_id, $draft['hero_photos'] ?? [])),
+            // A draft from before logos keeps the website's own.
+            'logo' => $this->logoProps(array_key_exists('logo', $draft) ? app(ShopLogo::class)->clean($website->shop_id, $draft['logo']) : $website->logo()),
             'tagline' => (string) ($draft['tagline'] ?? ''),
             'about' => (string) ($draft['about'] ?? ''),
             'show_sold_out' => (bool) ($draft['show_sold_out'] ?? true),
@@ -177,6 +183,54 @@ class WebsiteController extends Controller
         $photos = $website->draft()['hero_photos'] ?? [];
 
         return array_values(array_filter(array_map(fn (mixed $photo): mixed => is_array($photo) ? ($photo['id'] ?? null) : null, is_array($photos) ? $photos : []), 'is_string'));
+    }
+
+    /**
+     * @param  array{id: string, tone: string|null}|null  $logo
+     * @return array{id: string, tone: string|null, image: string}|null
+     */
+    private function logoProps(?array $logo): ?array
+    {
+        return $logo === null ? null : [...$logo, 'image' => route('website.logo.image', ['logo' => $logo['id']])];
+    }
+
+    /**
+     * The logos the saved website and its draft point to.
+     *
+     * @return list<string>
+     */
+    private function logoIds(ShopWebsite $website): array
+    {
+        return array_values(array_filter([$website->logo()['id'] ?? null, $website->draft()['logo']['id'] ?? null], 'is_string'));
+    }
+
+    /**
+     * Makes an uploaded picture into a logo. It shows on the website once the owner saves.
+     */
+    public function uploadLogo(UploadLogoRequest $request, ShopLogo $logos): JsonResponse
+    {
+        abort_unless((bool) config('businessos.website.logo_upload'), 404);
+
+        try {
+            $id = $logos->store((int) $this->currentShop->id(), (string) $request->file('logo')?->get());
+        } catch (RuntimeException) {
+            return response()->json(['message' => __('This file is not a photo the website can show. Try a JPG or PNG.')], 422);
+        }
+
+        return response()->json($this->logoProps($logos->clean((int) $this->currentShop->id(), ['id' => $id])));
+    }
+
+    /**
+     * A logo for the team's own pages (the editor and the preview).
+     */
+    public function logoImage(string $logo): StreamedResponse
+    {
+        Gate::authorize('view', ShopWebsite::class);
+
+        $path = ShopLogo::path((int) $this->currentShop->id(), $logo);
+        abort_unless(Storage::disk(config('filesystems.default'))->exists($path), 404);
+
+        return Storage::disk(config('filesystems.default'))->response($path, null, ['Cache-Control' => 'private, max-age=86400']);
     }
 
     /**
@@ -250,8 +304,10 @@ class WebsiteController extends Controller
         $website = ShopWebsite::query()->firstOrFail();
         // Photos made only for the draft go with it.
         $unused = array_values(array_diff($this->draftPhotoIds($website), array_column($website->heroPhotos(), 'id')));
+        $logos = array_values(array_diff($this->logoIds($website), [$website->logo()['id'] ?? null]));
         $website->forgetDraft();
         app(HeroPhotos::class)->forget($website->shop_id, $unused);
+        app(ShopLogo::class)->forget($website->shop_id, $logos);
 
         return response()->json(['saved' => false]);
     }
@@ -261,6 +317,7 @@ class WebsiteController extends Controller
         $website = ShopWebsite::query()->firstOrFail();
         // Saved for real: the draft it may have come from is done with, and hero photos taken out are removed.
         $before = [...array_column($website->heroPhotos(), 'id'), ...$this->draftPhotoIds($website)];
+        $logos = $this->logoIds($website);
         $website->update([
             'template' => $request->validated('template'),
             'settings' => [...array_diff_key($website->settings ?? [], ['draft' => true]), ...$request->websiteSettings()],
@@ -268,6 +325,10 @@ class WebsiteController extends Controller
 
         if ($request->has('hero_photos')) {
             app(HeroPhotos::class)->forget($website->shop_id, array_values(array_diff($before, array_column($website->heroPhotos(), 'id'))));
+        }
+
+        if ($request->has('logo')) {
+            app(ShopLogo::class)->forget($website->shop_id, array_values(array_diff($logos, [$website->logo()['id'] ?? null])));
         }
 
         // A site on an outside host carries its look in its own pages (so the first paint is already right); without a

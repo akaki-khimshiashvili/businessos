@@ -45,10 +45,18 @@
         <link rel="preconnect" href="{{ parse_url($config['api'], PHP_URL_SCHEME).'://'.parse_url($config['api'], PHP_URL_HOST) }}" crossorigin>
 
         {{-- Settles light or dark before the first paint, so the page never flashes the wrong one. --}}
+        {{-- The buyer's own choice comes first, then the shop's setting, then the system. --}}
         <script @if (! isset($assets)) nonce="{{ Vite::cspNonce() }}" @endif>
-            document.documentElement.dataset.theme = @json($look['theme'] ?? 'auto') === 'auto'
-                ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-                : @json($look['theme'] ?? 'auto');
+            (function () {
+                var chosen = null;
+                try {
+                    chosen = @json($config['preview']) ? null : localStorage.getItem('sf-theme:' + @json($config['base']));
+                } catch (error) {}
+                var shop = @json($look['theme'] ?? 'auto');
+                document.documentElement.dataset.theme = chosen === 'light' || chosen === 'dark'
+                    ? chosen
+                    : shop === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : shop;
+            })();
             document.documentElement.dataset.template = @json($catalog['template']);
         </script>
         <script id="store-data" type="application/json">{!! json_encode(['catalog' => $catalog, 'config' => $config], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>

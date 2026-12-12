@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\ProductPhoto;
 use App\Models\Scopes\ShopScope;
+use App\Models\Shop;
 use App\Models\ShopWebsite;
+use App\Services\Catalog\CategoryPhotos;
 use App\Services\Website\HeroPhotos;
 use App\Services\Website\ProductPhotos;
+use App\Services\Website\ShopLogo;
 use App\Services\Website\StorefrontBundle;
 use App\Services\Website\StorefrontCatalog;
 use Illuminate\Http\JsonResponse;
@@ -137,6 +140,45 @@ class StorefrontController extends Controller
         $path = in_array($width, ProductPhotos::WIDTHS, true) ? ($photos->resized($path, $width) ?? $path) : $path;
 
         // Each photo has its own id and never changes, so it can be cached for long.
+        return Storage::disk(config('filesystems.default'))->response($path, null, [
+            'Cache-Control' => 'public, max-age=604800, immutable',
+            'Access-Control-Allow-Origin' => '*',
+        ]);
+    }
+
+    /**
+     * A photo the owner uploaded for a category, at the width asked for (only one a category still shows).
+     */
+    public function categoryImage(Request $request, string $subdomain, string $photo, ProductPhotos $photos, CategoryPhotos $categoryPhotos): StreamedResponse
+    {
+        $website = ShopWebsite::findPublic($subdomain);
+        abort_if($website === null || ! $website->isPublic(), 404);
+        $chosen = $categoryPhotos->chosen(Shop::query()->findOrFail($website->shop_id));
+        abort_unless(in_array($photo, array_column($chosen, 'file'), true), 404);
+
+        $path = CategoryPhotos::path($website->shop_id, $photo);
+        abort_unless(Storage::disk(config('filesystems.default'))->exists($path), 404);
+        $width = $request->integer('w');
+        $path = in_array($width, ProductPhotos::WIDTHS, true) ? ($photos->resized($path, $width) ?? $path) : $path;
+
+        // Each upload has its own id and never changes, so it can be cached for long.
+        return Storage::disk(config('filesystems.default'))->response($path, null, [
+            'Cache-Control' => 'public, max-age=604800, immutable',
+            'Access-Control-Allow-Origin' => '*',
+        ]);
+    }
+
+    /**
+     * The shop's logo (only the one the website uses).
+     */
+    public function logo(string $subdomain, string $logo): StreamedResponse
+    {
+        $website = ShopWebsite::findPublic($subdomain);
+        abort_if($website === null || ! $website->isPublic() || ($website->logo()['id'] ?? null) !== $logo, 404);
+
+        $path = ShopLogo::path($website->shop_id, $logo);
+        abort_unless(Storage::disk(config('filesystems.default'))->exists($path), 404);
+
         return Storage::disk(config('filesystems.default'))->response($path, null, [
             'Cache-Control' => 'public, max-age=604800, immutable',
             'Access-Control-Allow-Origin' => '*',

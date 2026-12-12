@@ -17,6 +17,7 @@ use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Catalog\StockRequests;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
+use App\Services\Chat\BankTransferDetails;
 use App\Services\Health\Alerter;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
@@ -145,6 +146,9 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 $this->handOff($conversation, $decision->handoff);
             }
         });
+
+        // Whatever the assistant did (or did not) say, a buyer paying by transfer gets the bank details.
+        $currentShop->runAs($shop, fn () => app(BankTransferDetails::class)->sendIfOwed($conversation, $shop));
     }
 
     /**
@@ -218,7 +222,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         // The language Claude read in the buyer's message first: it knows Georgian typed in Latin letters is Georgian.
         $language = $decision->language ?? $conversation->buyerLocale();
         $parts = [];
-        $introduced = collect($conversation->messages)->contains(fn (array $message): bool => ($message['byAssistant'] ?? false) === true);
+        $introduced = collect($conversation->messages)->contains(fn (array $message): bool => ($message['byAssistant'] ?? false) === true && ($message['assistantTag'] ?? null) !== BankTransferDetails::TAG);
 
         $reply = $decision->reply;
 

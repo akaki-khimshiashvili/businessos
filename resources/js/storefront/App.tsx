@@ -10,18 +10,32 @@ import { Listing } from './Listing';
 import { holdScroll, startSmoothScroll } from './motion';
 import { ProductPage } from './ProductPage';
 import { deliveryText } from './order';
+import { withBundledPhotos } from './photos';
 import { Link, useRouter, type Router } from './router';
 import { Saved } from './Saved';
 import { Search } from './Search';
 import { toast } from './store';
 import { applyTemplate, isDark, resolveTemplate, TemplateContext, TEMPLATES } from './themes';
 import type { Catalog, Channel, PreviewPatch, StoreConfig } from './types';
-import { ChannelIcon, EmptyState, Toaster } from './ui';
+import { ChannelIcon, EmptyState, ModeChoice, ShopMark, Toaster, type Mode } from './ui';
 
 const CHANNELS: Channel[] = ['instagram', 'messenger', 'whatsapp'];
 
+/** Kept per site (the app's own /s/{name} pages share one address); the page's first script reads the same key. */
+const modeKey = (base: string) => `sf-theme:${base}`;
+
+function readMode(base: string): Mode | null {
+    try {
+        const saved = localStorage.getItem(modeKey(base));
+
+        return saved === 'light' || saved === 'dark' ? saved : null;
+    } catch {
+        return null;
+    }
+}
+
 export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConfig }) {
-    const [catalog, setCatalog] = useState(snapshot);
+    const [catalog, setCatalog] = useState(() => withBundledPhotos(snapshot, config.photos));
     const [closed, setClosed] = useState(config.closed);
     const [patch, setPatch] = useState<PreviewPatch>({});
     const [lang, setLang] = useState<Lang>(() => {
@@ -30,6 +44,8 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
         return saved === 'en' || saved === 'ka' ? saved : snapshot.shop.isGeorgian === false ? 'en' : 'ka';
     });
     const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+    // The buyer's own light or dark (null: as the shop set it). Never kept in the owner's preview.
+    const [mode, setMode] = useState<Mode | null>(() => (config.preview ? null : readMode(config.base)));
     const router = useRouter(config.base);
     setStoreCurrency(catalog.shop.currency);
 
@@ -48,7 +64,7 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
                     if (response.status === 404 || response.status === 410) {
                         setClosed(true);
                     } else if (response.ok) {
-                        const fresh = (await response.json()) as Catalog;
+                        const fresh = withBundledPhotos((await response.json()) as Catalog, config.photos);
                         // Same catalog as on screen: keep the old object, so nothing re-draws.
                         setCatalog((current) => (current.updatedAt === fresh.updatedAt || JSON.stringify({ ...current, updatedAt: '' }) === JSON.stringify({ ...fresh, updatedAt: '' }) ? current : fresh));
                         setClosed(false);
@@ -64,7 +80,7 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
         document.addEventListener('visibilitychange', onVisible);
 
         return () => document.removeEventListener('visibilitychange', onVisible);
-    }, [config.api, config.preview]);
+    }, [config.api, config.preview, config.photos]);
 
     const overlayRef = useRef(router.overlay);
     overlayRef.current = router.overlay;
@@ -112,7 +128,27 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
 
     const shown = useMemo(() => inLanguage(withPatch(catalog, patch), lang), [catalog, patch, lang]);
     const template = useMemo(() => resolveTemplate(shown.template, shown.look), [shown.template, shown.look]);
-    const darkPage = isDark(shown.look, dark);
+    const darkPage = mode !== null ? mode === 'dark' : isDark(shown.look, dark);
+    const chooseMode = useCallback(
+        (next: Mode) => {
+            setMode(next);
+
+            if (!config.preview) {
+                try {
+                    localStorage.setItem(modeKey(config.base), next);
+                } catch {
+                    // Private mode or full: it still holds for this visit.
+                }
+            }
+        },
+        [config.base, config.preview],
+    );
+    // The owner switching the shop's setting in the preview shows it again, whatever was tapped there.
+    useEffect(() => {
+        if (config.preview) {
+            setMode(null);
+        }
+    }, [config.preview, shown.look?.theme]);
 
     // The server already wrote the published look into the page; this follows the preview and light/dark changes.
     useEffect(() => applyTemplate(template, darkPage), [template, darkPage]);
@@ -157,7 +193,7 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
                 {translate(lang, 'Skip to content')}
             </a>
             <div className="flex min-h-dvh flex-col">
-                <Header catalog={shown} router={router} lang={lang} onLang={setLang} />
+                <Header catalog={shown} router={router} lang={lang} onLang={setLang} dark={darkPage} onMode={chooseMode} />
                 <main id="main" className="flex-1">
                     {closed ? (
                         <Closed catalog={shown} />
@@ -173,7 +209,7 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
                         <NotFound router={router} />
                     )}
                 </main>
-                <Footer catalog={shown} router={router} lang={lang} onLang={setLang} />
+                <Footer catalog={shown} router={router} lang={lang} onLang={setLang} dark={darkPage} onMode={chooseMode} />
             </div>
             {!closed && (
                 <>
@@ -249,6 +285,7 @@ function withPatch(catalog: Catalog, patch: PreviewPatch): Catalog {
         shop: {
             ...catalog.shop,
             tagline: patch.tagline !== undefined ? patch.tagline.trim() || null : catalog.shop.tagline,
+            logo: patch.logo !== undefined ? patch.logo : catalog.shop.logo,
             about: patch.about !== undefined ? patch.about.trim() || null : catalog.shop.about,
             showSoldOut,
         },
@@ -263,7 +300,7 @@ function withPatch(catalog: Catalog, patch: PreviewPatch): Catalog {
     };
 }
 
-function Footer({ catalog, router, lang, onLang }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void }) {
+function Footer({ catalog, router, lang, onLang, dark, onMode }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void; dark: boolean; onMode: (mode: Mode) => void }) {
     const t = useT();
     const { shop } = catalog;
     const channels = CHANNELS.filter((channel) => catalog.contacts[channel]);
@@ -271,10 +308,12 @@ function Footer({ catalog, router, lang, onLang }: { catalog: Catalog; router: R
     return (
         <footer className="mt-24 border-t border-line bg-surface">
             <ShopPromises catalog={catalog} />
-            {catalog.shop.faq && <ShopFaq faq={catalog.shop.faq} />}
+            <ShopFaq shop={catalog.shop} />
             <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-3 lg:grid-cols-[1.6fr_1fr_1fr] lg:px-8">
                 <div className="flex min-w-0 flex-col gap-3">
-                    <p className="display wrap-any text-2xl">{shop.name}</p>
+                    <p className="display wrap-any text-2xl">
+                        <ShopMark shop={shop} className="h-12 max-w-[14rem]!" />
+                    </p>
                     {shop.tagline && <p className="max-w-sm text-[0.95rem] text-pretty text-muted">{shop.tagline}</p>}
                     {shop.city && <p className="text-sm text-muted">{shop.city}</p>}
                 </div>
@@ -318,6 +357,7 @@ function Footer({ catalog, router, lang, onLang }: { catalog: Catalog; router: R
                             </button>
                         ))}
                     </div>
+                    <ModeChoice dark={dark} onMode={onMode} />
                 </div>
             </div>
             <div className="border-t border-line">
@@ -364,21 +404,16 @@ function ShopPromises({ catalog }: { catalog: Catalog }) {
 }
 
 /**
- * The owner's answers to common questions. Written as "question?" lines each followed by its answer, they open one by
- * one; any other text shows as it is.
+ * The owner's answers to common questions, opening one by one. An answer written without a question shows as it is,
+ * and so does the single text of a page saved before the questions were listed one by one.
  */
-function ShopFaq({ faq }: { faq: string }) {
+function ShopFaq({ shop }: { shop: Catalog['shop'] }) {
     const t = useT();
-    const blocks = faq
-        .split(/\n\s*\n/)
-        .map((block) => block.trim())
-        .filter(Boolean);
-    const pairs = blocks.map((block) => {
-        const [first, ...rest] = block.split('\n');
+    const items = shop.faqItems ?? (shop.faq ? [{ question: '', answer: shop.faq }] : []);
 
-        return first.trim().endsWith('?') && rest.join('').trim() !== '' ? { question: first.trim(), answer: rest.join('\n').trim() } : null;
-    });
-    const asQuestions = pairs.every((pair) => pair !== null);
+    if (items.length === 0) {
+        return null;
+    }
 
     return (
         <section className="border-b border-line" aria-labelledby="shop-faq">
@@ -386,23 +421,25 @@ function ShopFaq({ faq }: { faq: string }) {
                 <h2 id="shop-faq" className="display text-2xl">
                     {t('Questions and answers')}
                 </h2>
-                {asQuestions ? (
-                    <div className="mt-5 divide-y divide-line border-y border-line">
-                        {pairs.map((pair) => (
-                            <details key={pair!.question} className="group">
+                <div className="mt-5 divide-y divide-line border-y border-line">
+                    {items.map(({ question, answer }, index) =>
+                        question ? (
+                            <details key={index} className="group">
                                 <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 py-3 text-[0.95rem] font-medium">
-                                    {pair!.question}
+                                    <span className="min-w-0 text-pretty wrap-any">{question}</span>
                                     <span className="shrink-0 text-muted transition-transform duration-200 group-open:rotate-45" aria-hidden="true">
                                         +
                                     </span>
                                 </summary>
-                                <p className="pb-4 text-[0.95rem] text-pretty whitespace-pre-line text-muted wrap-any">{pair!.answer}</p>
+                                <p className="pb-4 text-[0.95rem] text-pretty whitespace-pre-line text-muted wrap-any">{answer}</p>
                             </details>
-                        ))}
-                    </div>
-                ) : (
-                    <p className="mt-4 text-[0.95rem] leading-relaxed text-pretty whitespace-pre-line text-muted wrap-any">{faq}</p>
-                )}
+                        ) : (
+                            <p key={index} className="py-4 text-[0.95rem] leading-relaxed text-pretty whitespace-pre-line text-muted wrap-any">
+                                {answer}
+                            </p>
+                        ),
+                    )}
+                </div>
             </div>
         </section>
     );

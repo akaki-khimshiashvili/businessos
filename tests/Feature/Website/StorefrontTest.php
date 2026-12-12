@@ -10,6 +10,8 @@ use App\Models\ShopWebsite;
 use App\Services\Catalog\ProductCategories;
 use App\Services\Website\StorefrontBundle;
 use App\Services\Website\StorefrontLinks;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 /*
 | The buyer's side: the public catalog a shop website reads, its photos and pages, and links from it pasted into chats.
@@ -177,4 +179,23 @@ it('writes product page descriptions in the shop currency', function () {
     $page = collect($files)->first(fn (string $contents, string $path): bool => str_starts_with($path, 'p/'));
 
     expect($page)->toContain('name="description" content="$')->not->toContain('₾ ·');
+});
+
+it('uploads the photos with the site, so they show when the app cannot be reached', function () {
+    Storage::fake(config('filesystems.default'));
+    [$shop, $website] = boutiqueWithWebsite();
+    $product = inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'image_path' => "products/{$shop->id}/dress.jpg"]));
+    Storage::disk(config('filesystems.default'))->put($product->image_path, UploadedFile::fake()->image('dress.jpg', 900, 1200)->getContent());
+
+    $files = app(StorefrontBundle::class)->files($website);
+    preg_match('#<script id="store-data" type="application/json">(.*?)</script>#s', $files['index.html'], $match);
+    $photos = json_decode($match[1], true)['config']['photos'];
+    $key = "/storefront/ninos-butiki/images/{$product->id}?v=".substr(md5($product->image_path), 0, 8);
+
+    expect($photos)->toHaveKey($key);
+
+    foreach ([400, 800, 1200] as $width) {
+        expect($files)->toHaveKey("photos/{$photos[$key]}-{$width}.webp")
+            ->and($files["photos/{$photos[$key]}-{$width}.webp"])->toStartWith('RIFF');
+    }
 });

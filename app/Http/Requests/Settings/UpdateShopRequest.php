@@ -10,9 +10,11 @@ use App\Rules\MobileNumber;
 use App\Support\Countries;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateShopRequest extends FormRequest
 {
@@ -20,6 +22,8 @@ class UpdateShopRequest extends FormRequest
 
     /** The "type" value that means: work it out from the products. */
     public const AUTOMATIC_TYPE = 'auto';
+
+    private const MAX_FAQ_CHARS = 3000;
 
     public function authorize(): bool
     {
@@ -61,6 +65,15 @@ class UpdateShopRequest extends FormRequest
             }
 
             $this->merge(['delivery_zones' => $rows]);
+        }
+
+        // Question rows left blank are dropped; the others keep their place, so errors point at the right row.
+        if ($this->has('faq')) {
+            $items = $this->input('faq') ?? [];
+
+            if (is_array($items)) {
+                $this->merge(['faq' => array_filter($items, fn (mixed $item): bool => ! is_array($item) || filled($item['question'] ?? null) || filled($item['answer'] ?? null))]);
+            }
         }
 
         $slots = $this->input('delivery_slots');
@@ -108,7 +121,9 @@ class UpdateShopRequest extends FormRequest
             'delivery_slots.*' => ['string', 'max:40'],
             'same_day_until' => ['nullable', 'date_format:H:i'],
             /* Answers to what buyers often ask: shown on the website and used by the AI assistant. Left out by older forms (then unchanged). */
-            'faq' => ['sometimes', 'nullable', 'string', 'max:3000'],
+            'faq' => ['sometimes', 'array', 'max:20'],
+            'faq.*.question' => ['required', 'string', 'max:200'],
+            'faq.*.answer' => ['required', 'string', 'max:1000'],
             /* The owner's morning summary (bell and email). Left out by older forms (then unchanged). */
             'morning_summary' => ['sometimes', 'boolean'],
         ];
@@ -123,7 +138,26 @@ class UpdateShopRequest extends FormRequest
             'delivery_zones.*.fee.integer' => __('Enter a price like 25 or 25.50.'),
             'delivery_zones.*.fee.required' => __('Enter a price like 25 or 25.50.'),
             'delivery_zones.*.name.required' => __('Write the city or district.'),
+            'faq.*.question.required' => __('Write the question.'),
+            'faq.*.answer.required' => __('Write the answer.'),
         ];
+    }
+
+    /**
+     * @return list<Closure>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $items = $this->input('faq');
+            $length = is_array($items) ? array_sum(array_map(fn (mixed $item): int => is_array($item)
+                ? mb_strlen((is_string($item['question'] ?? null) ? $item['question'] : '').(is_string($item['answer'] ?? null) ? $item['answer'] : ''))
+                : 0, $items)) : 0;
+
+            if ($length > self::MAX_FAQ_CHARS) {
+                $validator->errors()->add('faq', __('All questions and answers together can be up to :count characters.', ['count' => self::MAX_FAQ_CHARS]));
+            }
+        }];
     }
 
     /**
@@ -164,7 +198,7 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{payment_details: string|null, delivery_fee: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: string|null, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool}
+     * @return array{payment_details: string|null, delivery_fee: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool}
      */
     public function settings(): array
     {
@@ -202,7 +236,7 @@ class UpdateShopRequest extends FormRequest
                 'delivery_slots' => array_values(array_map('strval', (array) $this->validated('delivery_slots', []))),
                 'same_day_until' => $blankToNull($this->validated('same_day_until')),
             ] : []),
-            ...($this->has('faq') ? ['faq' => $blankToNull($this->validated('faq'))] : []),
+            ...($this->has('faq') ? ['faq' => array_values(array_map(fn (array $item): array => ['question' => (string) $item['question'], 'answer' => (string) $item['answer']], (array) $this->validated('faq', [])))] : []),
         ];
     }
 }

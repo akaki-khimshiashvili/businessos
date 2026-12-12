@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Collection;
  */
 class ProductCategories
 {
+    public function __construct(private CategoryPhotos $photos) {}
+
     /**
      * Suggested categories per kind of shop, in the order the website shows them, each with the words that point to it.
      * The first match wins, so narrower shelves (Kids, Sleepwear) come before the wider ones that share words with them.
@@ -233,6 +235,7 @@ class ProductCategories
 
         $order = array_map(fn (string $name): string => $name === $from ? $to : $name, $this->ownOrder($shop));
         $this->saveOrder($shop, $order);
+        $this->photos->rename($shop, $from, $to);
 
         // The English name goes with it, unless the category it joins has one already.
         $english = $this->ownEnglishNames($shop);
@@ -250,6 +253,7 @@ class ProductCategories
         Product::query()->where('category', $name)->update(['category' => null]);
         $this->saveOrder($shop, array_values(array_diff($this->ownOrder($shop), [$name])));
         $this->saveEnglishNames($shop, [$name => null]);
+        $this->photos->choose($shop, $name, null);
     }
 
     /**

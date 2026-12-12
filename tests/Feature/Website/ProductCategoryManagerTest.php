@@ -3,6 +3,9 @@
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
+use App\Services\Catalog\CategoryPhotos;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 /*
 | The Categories page (from Products): sorting products into categories when the owner asks, and making, renaming,
@@ -29,7 +32,7 @@ it('offers the categories button on the products page, and the page itself', fun
 
     $this->actingAs($owner)->get('/products/categories')->assertInertia(fn ($page) => $page
         ->component('Products/Categories')
-        ->where('categories', [['name' => 'ზაფხული', 'count' => 1, 'nameEn' => null]])
+        ->where('categories', [['name' => 'ზაფხული', 'count' => 1, 'nameEn' => null, 'photo' => ['source' => 'auto', 'productId' => null, 'url' => null]]])
         ->has('products', 4)
         ->where('canAutoSort', true));
 });
@@ -117,4 +120,60 @@ it('lets the team shelve products, since they add them too', function () {
 it('sends visitors who are not signed in to sign in', function () {
     $this->get('/products/categories')->assertRedirect();
     $this->post('/products/categories/sort')->assertRedirect();
+});
+
+it('keeps an uploaded category photo, shows it on the website, and removes it with the category', function () {
+    Storage::fake(config('filesystems.default'));
+    [$owner, $shop] = ownerWithShop();
+    $products = clothingProducts($shop);
+    $website = ShopWebsite::factory()->live()->create(['shop_id' => $shop->id]);
+
+    // The picked ids travel as one text beside a file.
+    $this->actingAs($owner)->post('/products/categories', [
+        '_method' => 'put', 'original' => 'ზაფხული', 'name' => 'ზაფხული',
+        'product_ids' => $products['kept']->id.','.$products['bag']->id,
+        'photo_source' => 'upload', 'photo' => UploadedFile::fake()->image('shelf.jpg', 900, 1200),
+    ])->assertSessionHasNoErrors();
+
+    $file = $shop->refresh()->settings['category_photos']['ზაფხული']['file'];
+    Storage::disk(config('filesystems.default'))->assertExists(CategoryPhotos::path($shop->id, $file));
+    expect($products['bag']->refresh()->category)->toBe('ზაფხული');
+
+    $image = $this->getJson("/storefront/{$website->subdomain}/catalog.json")->json('categories.0.image');
+    expect($image)->toContain("/categories/{$file}");
+    $this->get($image)->assertOk();
+    // The owner's own address for it (this page and the website preview).
+    $this->actingAs($owner)->get(route('products.categories.photo', ['photo' => $file]))->assertOk();
+
+    $this->actingAs($owner)->delete('/products/categories', ['name' => 'ზაფხული']);
+
+    Storage::disk(config('filesystems.default'))->assertMissing(CategoryPhotos::path($shop->id, $file));
+    expect($shop->refresh()->settings['category_photos'])->toBe([]);
+});
+
+it("shows a chosen product's photo for a category, keeps it through a rename, and goes back to automatic", function () {
+    Storage::fake(config('filesystems.default'));
+    [$owner, $shop] = ownerWithShop();
+    $products = clothingProducts($shop);
+    $products['bag']->update(['image_path' => "products/{$shop->id}/bag.jpg"]);
+    $website = ShopWebsite::factory()->live()->create(['shop_id' => $shop->id]);
+    $save = fn (array $data) => $this->actingAs($owner)->put('/products/categories', ['product_ids' => [$products['kept']->id], ...$data]);
+
+    $save(['original' => 'ზაფხული', 'name' => 'ზაფხული', 'photo_source' => 'product', 'photo_product_id' => $products['bag']->id])->assertSessionHasNoErrors();
+    $save(['original' => 'ზაფხული', 'name' => 'Summer', 'photo_source' => 'keep'])->assertSessionHasNoErrors();
+
+    expect($shop->refresh()->settings['category_photos'])->toBe(['Summer' => ['product' => $products['bag']->id]])
+        ->and($this->getJson("/storefront/{$website->subdomain}/catalog.json")->json('categories.0.image'))->toContain("/images/{$products['bag']->id}");
+
+    $save(['original' => 'Summer', 'name' => 'Summer', 'photo_source' => 'auto'])->assertSessionHasNoErrors();
+
+    expect($shop->refresh()->settings['category_photos'])->toBe([]);
+});
+
+it('refuses a product without a photo as the category photo', function () {
+    [$owner, $shop] = ownerWithShop();
+    $products = clothingProducts($shop);
+
+    $this->actingAs($owner)->post('/products/categories', ['name' => 'X', 'photo_source' => 'product', 'photo_product_id' => $products['bag']->id])
+        ->assertSessionHasErrors('photo_product_id');
 });

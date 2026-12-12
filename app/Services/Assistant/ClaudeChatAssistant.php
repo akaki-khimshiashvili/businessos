@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\PromotionPricer;
+use App\Services\Chat\WebsiteOrderMessage;
 use App\Services\Health\Alerter;
 use App\Support\Money;
 use App\Support\ShopMarket;
@@ -40,6 +41,9 @@ class ClaudeChatAssistant implements ChatAssistant
     /** @var Collection<int, Product>|null The catalog with variants, looked up once per reply. */
     private ?Collection $catalogProducts = null;
 
+    /** @var list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}> The items of a website order the buyer just sent. */
+    private array $websiteItems = [];
+
     /** Most products whose sizes, colors and stock are sent with one reply. */
     private const MAX_DETAILED_PRODUCTS = 20;
 
@@ -50,7 +54,7 @@ class ClaudeChatAssistant implements ChatAssistant
     private const REVIEW_MESSAGES = 6;
 
     /** Longest message Claude reads; the rest is cut so one huge message cannot run up the cost of every reply. */
-    private const MAX_MESSAGE_CHARS = 1000;
+    private const MAX_MESSAGE_CHARS = 4000;
 
     /** How much of a product's description goes into the catalog (enough for material, fit and care). */
     private const MAX_DESCRIPTION_CHARS = 280;
@@ -96,6 +100,7 @@ class ClaudeChatAssistant implements ChatAssistant
         private PromotionPricer $pricer,
         private AiUsageMeter $meter,
         private GeorgianEditor $georgian,
+        private WebsiteOrderMessage $websiteOrder,
     ) {}
 
     public function decide(ChatConversation $conversation): AssistantDecision
@@ -104,6 +109,7 @@ class ClaudeChatAssistant implements ChatAssistant
         // after its catalog changed) must not reuse another reply's catalog.
         $this->activeProducts = null;
         $this->catalogProducts = null;
+        $this->websiteItems = [];
 
         // What the calls for this chat cost is recorded against it.
         return $this->meter->forConversation($conversation->id, fn (): AssistantDecision => $this->answer($conversation));
@@ -137,10 +143,12 @@ class ClaudeChatAssistant implements ChatAssistant
         // Said after the chat (not in the cached instructions): the catalog's Georgian names otherwise pull replies to Georgian.
         $note = 'Write the reply in '.$this->replyLanguage($conversation).'.';
 
+        $this->websiteItems = $this->justOrderedOnWebsite($conversation);
+
         $soFar = $this->orderSoFar($conversation);
 
         if ($soFar !== null) {
-            $note .= "\nOrder so far, from earlier in this chat (keep it in \"order\" unless the buyer changes it; if they now ask for a different item, the new item replaces it):\n{$soFar}";
+            $note .= "\nOrder so far, from earlier in this chat (keep every item of it in \"order\" unless the buyer changes it; an item they ask for in addition is added next to the others, and replaces one only when they say they want it instead):\n{$soFar}";
         }
 
         if ($conversation->handoff_reason === HandoffReason::OrderReady) {
@@ -438,7 +446,8 @@ class ClaudeChatAssistant implements ChatAssistant
 
         $response = $betas === null
             ? $this->client->messages->create(
-                maxTokens: 1024,
+                // Room for a long order in Georgian letters: a cut-off answer is lost whole.
+                maxTokens: 4096,
                 messages: $messages,
                 model: $model,
                 system: $system,
@@ -735,6 +744,23 @@ class ClaudeChatAssistant implements ChatAssistant
     }
 
     /**
+     * The items of the buyer's latest message when it is an order from the website, for those the catalog has.
+     *
+     * @return list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>
+     */
+    private function justOrderedOnWebsite(ChatConversation $conversation): array
+    {
+        $messages = $conversation->currentMessages();
+        $last = $messages === [] ? null : $messages[array_key_last($messages)];
+
+        if ($last === null || $last['fromShop']) {
+            return [];
+        }
+
+        return array_values(array_filter($this->websiteOrder->items($last['text']), fn (array $item): bool => $item['productId'] !== null));
+    }
+
+    /**
      * The order as Claude understood it, in the chat's "extracted" shape. Only products of this shop are kept; names
      * that match none are collected in $unmatched.
      *
@@ -749,7 +775,8 @@ class ClaudeChatAssistant implements ChatAssistant
 
         $items = [];
 
-        foreach ($order['items'] as $item) {
+        // A website order lists its items exactly: they are not left to the model, which may drop some.
+        foreach ($this->websiteItems === [] ? $order['items'] : [] as $item) {
             $product = is_array($item) && is_string($item['product'] ?? null) ? $this->productNamed($item['product']) : null;
 
             if ($product === null && is_array($item) && is_string($item['product'] ?? null) && trim($item['product']) !== '') {
@@ -766,6 +793,8 @@ class ClaudeChatAssistant implements ChatAssistant
                 ];
             }
         }
+
+        $items = $this->websiteItems ?: $items;
 
         return [
             // Stored like the analyzer's (+9955…): search, the chat card and new orders rely on that form.
@@ -1031,7 +1060,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 მყიდველი: ფასდაკლება ხომ არ გაქვთ? → შენ: სამწუხაროდ, ახლა ფასდაკლება არ გვაქვს.
                 მყიდველი: ნაღდით გადავიხდი → შენ: კარგი. ჯამი {$price}: ქურთუკი და მიწოდება. კურიერს ადგილზე გადაუხდით.
                 მყიდველი: მადლობა → შენ: არაფრის 😊
-            - Each chat is a fresh conversation: talk only about what the buyer wants now. When they ask for something different from before, the new request replaces the old one; never bring back earlier items unless they mention them again.
+            - Each chat is a fresh conversation: talk only about what the buyer wants now. An order can have several items: every item the buyer wants goes into \"items\", each with its own {$firstOption}, {$secondOption} and quantity, however many they name in one message or add later. Keep all of them in the reply's summary and total. Only when they clearly change their mind (\"instead\", \"not that one\") does the new item replace the old one; never bring back an item they dropped.
             - Do not introduce yourself and do not greet again once the shop has already written in the chat.
             - Call products by their names. In a reply that is not in Georgian, translate the name naturally (never spell Georgian words in other letters).
             - Never write the name of anything that is not in the catalog (a brand, a model, another shop's product), not even to say the shop does not have it: a misspelled brand looks careless. Say "this brand" or "that model" instead (in Georgian: "ეს ბრენდი", "ეს მოდელი") and go straight to what the shop does have.

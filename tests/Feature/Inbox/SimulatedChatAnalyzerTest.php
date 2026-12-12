@@ -195,3 +195,46 @@ it('reads Georgian typed in Latin letters as Georgian, English as English', func
     ['ramden dgeshi momitant?', 'ka'],
     ['how much is it?', 'en'],
 ]);
+
+it('keeps every item of an order sent from the website, each with its own options', function () {
+    [, $shop] = ownerWithShop();
+    $gazelle = catalogProduct($shop, 'Adidas Gazelle კედი', 22330, [['43', 'ლურჯი', 2], ['44', 'ლურჯი', 2]]);
+    $jacket = catalogProduct($shop, 'Calvin Klein ჯინსის ქურთუკი', 44900, [['M', 'ლურჯი', 2]]);
+    $converse = catalogProduct($shop, 'Converse Chuck Taylor All Star მაღალი კედი', 15330, [['43', 'თეთრი', 1], ['44', 'თეთრი', 1]]);
+    $message = implode("\n", [
+        'გამარჯობა! მინდა შევუკვეთო:',
+        '',
+        '1. Adidas Gazelle კედი (ზომა: 43, ფერი: ლურჯი) × 1 — 223.30 ₾',
+        "   https://shop.netlify.app/p/{$gazelle->id}-adidas-gazelle-kedi",
+        '2. Calvin Klein ჯინსის ქურთუკი (ზომა: M, ფერი: ლურჯი) × 1 — 449 ₾',
+        "   https://shop.netlify.app/p/{$jacket->id}-calvin-klein",
+        '3. Converse Chuck Taylor All Star მაღალი კედი (ზომა: 44, ფერი: თეთრი) × 2 — 306.60 ₾',
+        "   https://shop.netlify.app/p/{$converse->id}-converse",
+        '',
+        'სულ: 983.90 ₾',
+        'ტელეფონი: 592159966',
+    ]);
+
+    $items = inShop($shop, fn () => app(SimulatedChatAnalyzer::class)->analyzeMessages([['author' => null, 'fromShop' => false, 'text' => $message, 'time' => null]]))->items;
+
+    expect(array_map(fn (array $item): array => [$item['productId'], $item['size'], $item['color'], $item['quantity']], $items))->toBe([
+        [$gazelle->id, '43', 'ლურჯი', 1],
+        [$jacket->id, 'M', 'ლურჯი', 1],
+        [$converse->id, '44', 'თეთრი', 2],
+    ]);
+});
+
+it('reads several items typed in one message, each with its own size', function () {
+    [, $shop] = ownerWithShop();
+    $gazelle = catalogProduct($shop, 'Adidas Gazelle კედი', 22330, [['43', null, 2], ['M', null, 1]]);
+    $jacket = catalogProduct($shop, 'Calvin Klein ჯინსის ქურთუკი', 44900, [['M', null, 2], ['43', null, 1]]);
+    $converse = catalogProduct($shop, 'Converse Chuck Taylor მაღალი კედი', 15330, [['43', null, 1], ['44', null, 1]]);
+
+    $items = analyze($shop, 'ანა: მინდა Adidas Gazelle ზომა 43, Calvin Klein ქურთუკი M და Converse 44')->items;
+
+    expect(array_map(fn (array $item): array => [$item['productId'], $item['size']], $items))->toBe([
+        [$gazelle->id, '43'],
+        [$jacket->id, 'M'],
+        [$converse->id, '44'],
+    ]);
+});

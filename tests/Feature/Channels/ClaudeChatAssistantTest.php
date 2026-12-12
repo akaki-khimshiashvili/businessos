@@ -582,14 +582,14 @@ it('reads lari amounts in a reply, without joining a phone number to a price', f
         ->toBe([11900, 600, 12500, 8900, 125050]);
 });
 
-it('sends Claude at most 1,000 characters of one message', function () {
+it('sends Claude at most 4,000 characters of one message', function () {
     [, $connection] = shopForClaude();
     $requests = claudeAnswers([['reply' => 'გმადლობთ!', 'handoff' => 'none']]);
 
     buyerSends($connection, str_repeat('ა', 5000));
 
     $sent = collect(claudeRequest($requests)['messages'])->firstWhere('role', 'user')['content'];
-    expect(mb_strlen($sent))->toBe(1001)
+    expect(mb_strlen($sent))->toBe(4001)
         ->and($sent)->toEndWith('…');
 });
 
@@ -1524,3 +1524,61 @@ it('takes out the model’s own contact request however it words it', function (
     'შეკვეთისთვის დაგჭირდებათ ტელეფონის ნომერი და მისამართი.',
     'რა ტელეფონის ნომერზე და მისამართზე მოგიტანოთ?',
 ]);
+
+it('keeps every item of a website order even when Claude names only the last one', function () {
+    [$shop, $connection] = shopForClaude();
+    [$dress, $bag] = inShop($shop, function () use ($shop): array {
+        $bag = Product::factory()->create(['shop_id' => $shop->id, 'name' => 'ტყავის ჩანთა', 'sell_price' => 8000]);
+        ProductVariant::factory()->create(['shop_id' => $shop->id, 'product_id' => $bag->id, 'size' => null, 'color' => null, 'stock_qty' => 3]);
+
+        return [Product::query()->where('name', 'შავი საღამოს კაბა')->sole(), $bag];
+    });
+    claudeAnswers([['reply' => 'მადლობა!', 'handoff' => 'none', 'order' => [
+        'items' => [['product' => 'ტყავის ჩანთა', 'size' => null, 'color' => null, 'quantity' => 1]],
+        'phone' => null, 'city' => null, 'address' => null, 'delivery' => null, 'payment' => null,
+    ]]]);
+
+    buyerSends($connection, "გამარჯობა! მინდა შევუკვეთო:\n\n1. შავი საღამოს კაბა (ზომა: M) × 1 — 120 ₾\n https://shop.netlify.app/p/{$dress->id}-kaba\n2. ტყავის ჩანთა × 2 — 160 ₾\n https://shop.netlify.app/p/{$bag->id}-chanta");
+
+    $items = inShop($shop, fn () => ChatConversation::sole())->extracted['items'];
+
+    expect(array_map(fn (array $item): array => [$item['productId'], $item['size'], $item['quantity']], $items))->toBe([
+        [$dress->id, 'M', 1],
+        [$bag->id, null, 2],
+    ]);
+});
+
+it('always sends the bank details and asks for a screenshot when the buyer pays by transfer', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([['reply' => 'მადლობა!', 'handoff' => 'none']]);
+
+    buyerSends($connection, "მისამართი: ყაზბეგის გამზირი 11ა\nგადახდა: საბანკო გადარიცხვა");
+
+    $sent = repliesSent();
+    expect($sent)->toHaveCount(2)
+        ->and($sent[1])->toContain('TBC: GE00TB0000000000000000')
+        ->toContain('სქრინშოტი');
+});
+
+it('sends the bank details once when the assistant is switched off', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'ai_replies' => false]]);
+
+    buyerSends($connection, 'გადმორიცხვით გადავიხდი');
+
+    expect(repliesSent())->toHaveCount(1)
+        ->and(repliesSent()[0])->toContain('TBC: GE00TB0000000000000000')->toContain('სქრინშოტი');
+
+    buyerSends($connection, 'მადლობა');
+
+    expect(repliesSent())->toHaveCount(1);
+});
+
+it('does not repeat bank details the assistant already wrote', function () {
+    [, $connection] = shopForClaude();
+    claudeAnswers([['reply' => 'ანგარიში: TBC: GE00TB0000000000000000, გამოგვიგზავნეთ სქრინშოტი.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'გადარიცხვით მინდა');
+
+    expect(repliesSent())->toHaveCount(1);
+});

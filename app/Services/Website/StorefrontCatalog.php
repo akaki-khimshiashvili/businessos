@@ -14,10 +14,12 @@ use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Models\ShopifyStore;
 use App\Models\ShopWebsite;
+use App\Services\Catalog\CategoryPhotos;
 use App\Services\Catalog\ProductCategories;
 use App\Services\Catalog\ProductService;
 use App\Services\Catalog\PromotionPricer;
 use App\Support\Tenancy\CurrentShop;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
@@ -29,7 +31,7 @@ use Illuminate\Support\Str;
  */
 class StorefrontCatalog
 {
-    public function __construct(private CurrentShop $currentShop, private PromotionPricer $pricer, private ProductCategories $categories) {}
+    public function __construct(private CurrentShop $currentShop, private PromotionPricer $pricer, private ProductCategories $categories, private CategoryPhotos $categoryPhotos) {}
 
     /**
      * @return array<string, mixed>
@@ -80,7 +82,13 @@ class StorefrontCatalog
         $categories = $this->categories->arrange($shop, $products->pluck('category')->filter()->countBy()->all());
         // English names for the website's English version (null: the name as it is).
         $english = $this->categories->englishNames($shop, array_column($categories, 'name'));
-        $categories = array_map(fn (array $category): array => [...$category, 'nameEn' => $english[$category['name']] ?? null], $categories);
+        // The photo the owner chose for a category (null: the site uses its best-selling item's).
+        $chosen = $this->categoryPhotos->chosen($shop);
+        $categories = array_map(fn (array $category): array => [
+            ...$category,
+            'nameEn' => $english[$category['name']] ?? null,
+            ...$this->categoryPhoto($website, $chosen[$category['name']] ?? null, $products, $preview),
+        ], $categories);
         $products = $products->map(fn (array $product): array => [...$product, 'categoryEn' => $product['category'] !== null ? ($english[$product['category']] ?? null) : null]);
 
         $deliveryFee = $shop->defaultDeliveryFee();
@@ -88,6 +96,7 @@ class StorefrontCatalog
         return [
             'shop' => [
                 'name' => $shop->name,
+                'logo' => $this->logo($website, $preview),
                 'tagline' => $website->tagline(),
                 'about' => $website->about(),
                 'city' => $shop->city,
@@ -101,7 +110,9 @@ class StorefrontCatalog
                 'deliverySlots' => $shop->deliverySlots(),
                 'sameDayUntil' => $shop->sameDayUntil(),
                 // The owner's answers to what buyers often ask.
+                // The text is kept for sites published before the questions were listed one by one.
                 'faq' => $shop->faq(),
+                'faqItems' => $shop->faqItems(),
                 // How buyers may pay, as the owner set it in Settings, with the platform's own names for each in both languages.
                 'paymentMethods' => array_map(fn (PaymentType $type): string => $type->value, $shop->paymentMethods()),
                 'paymentLabels' => collect($shop->paymentMethods())->mapWithKeys(fn (PaymentType $type): array => [
@@ -153,6 +164,50 @@ class StorefrontCatalog
             'fewLeft' => $stock > 0 && $stock <= $lowThreshold,
             'addedAt' => $product->created_at->toIso8601String(),
         ];
+    }
+
+    /**
+     * @return array{image: string, tone: string|null}|null
+     */
+    private function logo(ShopWebsite $website, bool $preview): ?array
+    {
+        $logo = config('businessos.website.logo_upload') ? $website->logo() : null;
+
+        if ($logo === null) {
+            return null;
+        }
+
+        return [
+            'image' => $preview
+                ? URL::route('website.logo.image', ['logo' => $logo['id']])
+                : URL::route('storefront.logo', ['subdomain' => $website->subdomain, 'logo' => $logo['id']]),
+            'tone' => $logo['tone'],
+        ];
+    }
+
+    /**
+     * @param  array{product: int}|array{file: string}|null  $choice
+     * @param  Collection<int, array<string, mixed>>  $products  what the site shows; a chosen product that is not among them falls back to automatic
+     * @return array{image: string|null, srcset: string|null}
+     */
+    private function categoryPhoto(ShopWebsite $website, ?array $choice, Collection $products, bool $preview): array
+    {
+        if (isset($choice['file'])) {
+            if ($preview) {
+                return ['image' => URL::route('products.categories.photo', ['photo' => $choice['file']]), 'srcset' => null];
+            }
+
+            $url = fn (int $width): string => URL::route('storefront.category', ['subdomain' => $website->subdomain, 'photo' => $choice['file'], 'w' => $width]);
+
+            return [
+                'image' => $url(1200),
+                'srcset' => implode(', ', array_map(fn (int $width): string => $url($width).' '.$width.'w', ProductPhotos::WIDTHS)),
+            ];
+        }
+
+        $product = isset($choice['product']) ? $products->firstWhere('id', $choice['product']) : null;
+
+        return ['image' => $product['image'] ?? null, 'srcset' => $product['srcset'] ?? null];
     }
 
     /**

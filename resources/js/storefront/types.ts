@@ -19,8 +19,12 @@ export interface Catalog {
         deliverySlots?: string[];
         /** Orders before this time ("14:00") can come the same day; null: from tomorrow. */
         sameDayUntil?: string | null;
-        /** The owner's answers to what buyers often ask (plain text, may have line breaks). */
+        /** The shop's logo (none: its name is written). */
+        logo?: ShopLogo | null;
+        /** The owner's answers to what buyers often ask, as one text (sites published before faqItems existed). */
         faq?: string | null;
+        /** The same, one question at a time (an empty question: an answer written on its own). */
+        faqItems?: { question: string; answer: string }[];
         /** How buyers may pay, as the owner set it in Settings: cod | bank_transfer | prepaid_link | cash. */
         paymentMethods: string[];
         /** The platform's name for each of them, per language (missing on sites published before it existed). */
@@ -40,7 +44,7 @@ export interface Catalog {
         whatsapp: (Contact & { phone: string }) | null;
     };
     /** nameEn: the category's English name, for the English version (null: the name as it is). */
-    categories: { name: string; count: number; nameEn?: string | null }[];
+    categories: { name: string; count: number; nameEn?: string | null; /** The photo the owner chose for it (none: its best-selling item's). */ image?: string | null; srcset?: string | null }[];
     products: Product[];
     /** The photos the owner chose for the top of the home page (none or missing: product photos are used). */
     heroPhotos?: HeroPhoto[] | null;
@@ -95,6 +99,8 @@ export interface Product {
 export type TemplateId = 'atelier' | 'stride' | 'glow' | 'lustre' | 'circuit' | 'pantry' | 'nest' | 'market';
 
 export interface StoreConfig {
+    /** A published site's own copies of its photos: the app's address (path and version) => the file's name. */
+    photos?: Record<string, string>;
     /** Where the live catalog is read from. */
     api: string;
     /** The path the site lives under: "/" on its own domain, "/s/{name}/" here. */
@@ -115,4 +121,11 @@ export interface PreviewPatch {
     contacts?: Partial<Record<Channel, boolean>>;
     look?: Look;
     heroPhotos?: HeroPhoto[];
+    logo?: ShopLogo | null;
+}
+
+/** "tone": it would vanish on a page of that tone without a backing. */
+export interface ShopLogo {
+    image: string;
+    tone: 'dark' | 'light' | null;
 }

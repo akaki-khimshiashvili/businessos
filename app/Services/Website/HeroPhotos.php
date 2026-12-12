@@ -36,6 +36,22 @@ class HeroPhotos
      */
     public function store(int $shopId, string $bytes, array $crop): string
     {
+        $jpeg = $this->cut($bytes, $crop);
+        $id = Str::uuid()->toString();
+        $this->disk()->put(self::path($shopId, $id), $jpeg, ['visibility' => 'private']);
+
+        return $id;
+    }
+
+    /**
+     * The framed part of a photo as an upright JPEG, no wider than pages need.
+     *
+     * @param  array{x: float, y: float, width: float, height: float}  $crop
+     *
+     * @throws RuntimeException when the file is not a photo GD can read
+     */
+    public function cut(string $bytes, array $crop): string
+    {
         $source = @imagecreatefromstring($bytes);
 
         if (! $source instanceof GdImage) {
@@ -61,12 +77,8 @@ class HeroPhotos
 
         ob_start();
         imagejpeg($target, null, self::QUALITY);
-        $jpeg = (string) ob_get_clean();
 
-        $id = Str::uuid()->toString();
-        $this->disk()->put(self::path($shopId, $id), $jpeg, ['visibility' => 'private']);
-
-        return $id;
+        return (string) ob_get_clean();
     }
 
     /**

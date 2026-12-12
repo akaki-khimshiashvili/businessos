@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePoll } from "@inertiajs/react";
+import { Head, router, useForm, usePage, usePoll } from "@inertiajs/react";
 import {
     Check,
     ExternalLink,
@@ -28,6 +28,7 @@ import { Button } from "@/Components/ui/Button";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
+import { LogoControls, type EditorLogo } from "@/Components/website/LogoControls";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { xsrfToken } from "@/lib/realtime";
@@ -48,6 +49,8 @@ interface Props {
         template: TemplateId;
         look: Look;
         heroPhotos: EditorHeroPhoto[];
+        logo: EditorLogo | null;
+        logoUpload: boolean;
         tagline: string;
         about: string;
         showSoldOut: boolean;
@@ -68,6 +71,7 @@ type FormData = {
     template: TemplateId;
     look: Look;
     hero_photos: EditorHeroPhoto[];
+    logo: EditorLogo | null;
     tagline: string;
     about: string;
     show_sold_out: boolean;
@@ -161,6 +165,7 @@ export default function WebsiteStudio({
     draft,
 }: Props) {
     const t = useT();
+    const shopName = usePage().props.shop?.name ?? "";
     const [step, setStep] = useState(0);
     // The menu shows open in the preview after the owner picks where it slides in from, until they move on.
     const [menuOpen, setMenuOpen] = useState(false);
@@ -171,6 +176,7 @@ export default function WebsiteStudio({
         template: website.template,
         look: website.look ?? {},
         hero_photos: website.heroPhotos ?? [],
+        logo: website.logo,
         tagline: website.tagline,
         about: website.about,
         show_sold_out: website.showSoldOut,
@@ -354,6 +360,7 @@ export default function WebsiteStudio({
             ...photo,
             srcset: null,
         })),
+        logo: form.data.logo,
         tagline: form.data.tagline,
         about: form.data.about,
         showSoldOut: form.data.show_sold_out,
@@ -605,6 +612,15 @@ export default function WebsiteStudio({
                             )}
                             {current.id === "words" && (
                                 <div className="flex flex-col gap-4">
+                                    {website.logoUpload && (
+                                        <LogoControls
+                                            logo={form.data.logo}
+                                            name={shopName}
+                                            onChange={(logo) =>
+                                                form.setData("logo", logo)
+                                            }
+                                        />
+                                    )}
                                     <TextField
                                         label={t("Short line under the name")}
                                         value={form.data.tagline}

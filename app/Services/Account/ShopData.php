@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Storage;
 class ShopData
 {
     /** Folders that hold a shop's files, one subfolder per shop. */
-    private const FILE_FOLDERS = ['chat-media', 'products', 'imports'];
+    private const FILE_FOLDERS = ['chat-media', 'products', 'imports', 'category-photos', 'website-hero', 'website-logo'];
 
     public function __construct(private CurrentShop $currentShop) {}
 

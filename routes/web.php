@@ -206,6 +206,7 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/products/translate-missing', [CatalogTranslationController::class, 'fillMissing'])->middleware('throttle:5,1')->name('products.translate-missing');
             Route::get('/products/categories', [ProductCategoryController::class, 'index'])->name('products.categories.index');
             Route::post('/products/categories', [ProductCategoryController::class, 'store'])->name('products.categories.store');
+            Route::get('/products/category-photos/{photo}', [ProductCategoryController::class, 'photo'])->whereUuid('photo')->name('products.categories.photo');
             Route::put('/products/categories', [ProductCategoryController::class, 'update'])->name('products.categories.update');
             Route::delete('/products/categories', [ProductCategoryController::class, 'destroy'])->name('products.categories.destroy');
             Route::put('/products/categories/order', [ProductCategoryController::class, 'order'])->name('products.categories.order');
@@ -230,6 +231,8 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/website/draft', [WebsiteController::class, 'saveDraft'])->middleware(['throttle:120,1', 'website.unlocked'])->name('website.draft.save');
             Route::post('/website/hero-photos', [WebsiteController::class, 'uploadHeroPhoto'])->middleware(['throttle:30,1', 'website.unlocked'])->name('website.hero.store');
             Route::get('/website/hero-photos/{photo}', [WebsiteController::class, 'heroImage'])->whereUuid('photo')->name('website.hero.image');
+            Route::post('/website/logo', [WebsiteController::class, 'uploadLogo'])->middleware(['throttle:30,1', 'website.unlocked'])->name('website.logo.store');
+            Route::get('/website/logo/{logo}', [WebsiteController::class, 'logoImage'])->whereUuid('logo')->name('website.logo.image');
             Route::delete('/website/draft', [WebsiteController::class, 'discardDraft'])->middleware('website.unlocked')->name('website.draft.discard');
             Route::post('/website/publish', [WebsiteController::class, 'publish'])->middleware(['throttle:10,1', 'website.unlocked'])->name('website.publish');
             Route::post('/website/offline', [WebsiteController::class, 'takeOffline'])->name('website.offline');

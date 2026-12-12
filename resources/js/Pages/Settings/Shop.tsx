@@ -69,13 +69,15 @@ interface Props {
         /** Orders before this time ("14:00") come the same day; null: from the next day. */
         sameDayUntil: string | null;
         /** The owner's answers to what buyers often ask. */
-        faq: string | null;
+        faqItems: FaqItem[];
     };
     /** Every country the shop can sell from, with its currencies and time zones. */
     countries: CountryOption[];
     /** Each type's names for the two options, in the reader's language. */
     presets: Record<ShopType, [string, string]>;
 }
+
+type FaqItem = { question: string; answer: string };
 
 /** Time windows a shop starts with when it turns on chosen delivery times (each can be removed). */
 const DEFAULT_SLOTS = ["10:00–13:00", "13:00–16:00", "16:00–19:00", "19:00–22:00"];
@@ -103,6 +105,8 @@ export default function ShopSettings({ details, presets, countries }: Props) {
     const t = useT();
     const moneyAdornment = useMoneyAdornment();
     const detectedType = details.detectedType;
+    // One empty pair to write in when there are none yet.
+    const initialFaq = details.faqItems.length > 0 ? details.faqItems : [{ question: "", answer: "" }];
     const form = useForm({
         name: details.name,
         phone: details.phone ?? "",
@@ -124,7 +128,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
         delivery_zones: details.deliveryZones,
         delivery_slots: details.deliverySlots,
         same_day_until: details.sameDayUntil ?? "",
-        faq: details.faq ?? "",
+        faq: initialFaq,
     });
     const errors = form.errors as Record<string, string | undefined>;
     const [newSlot, setNewSlot] = useState("");
@@ -161,6 +165,8 @@ export default function ShopSettings({ details, presets, countries }: Props) {
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        // Sent only when edited: answers written as one text earlier never block saving something else.
+        form.transform(({ faq, ...data }) => (JSON.stringify(faq) === JSON.stringify(initialFaq) ? data : { ...data, faq }));
         form.put(route("settings.shop.update"), { preserveScroll: true });
     };
 
@@ -484,16 +490,55 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                 </Card>
 
                 <Card id="answers" title={t("Questions buyers often ask")} description={t("Shown on your website, and the AI assistant answers from it.")}>
-                    <TextArea
-                        label={t("Questions and answers")}
-                        rows={6}
-                        maxLength={3000}
-                        value={form.data.faq}
-                        onChange={(e) => form.setData("faq", e.target.value)}
-                        error={form.errors.faq}
-                        placeholder={t("How long does delivery take?\nIn Tbilisi the next day, elsewhere in 2–3 days.\n\nCan I pay by card?\nYes, by bank transfer or online.")}
-                        hint={t("Write each question on its own line ending with “?”, its answer under it, and leave an empty line before the next one.")}
-                    />
+                    <ol className="flex flex-col gap-3">
+                        {form.data.faq.map((item, index) => {
+                            const change = (part: Partial<FaqItem>) => form.setData("faq", form.data.faq.map((other, i) => (i === index ? { ...other, ...part } : other)));
+
+                            return (
+                                <li key={index} className="glass-well flex flex-col gap-3 rounded-xl p-3 sm:p-4">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="px-1 text-footnote font-semibold text-fg-2">{t("Question :number", { number: index + 1 })}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => form.setData("faq", form.data.faq.filter((_, i) => i !== index))}
+                                            aria-label={t("Remove question :number", { number: index + 1 })}
+                                            className="pressable flex size-9 shrink-0 items-center justify-center rounded-lg text-fg-3 hover:bg-surface-2 hover:text-danger"
+                                        >
+                                            <Trash2 className="size-4" />
+                                        </button>
+                                    </div>
+                                    <TextField
+                                        label={t("Question")}
+                                        value={item.question}
+                                        maxLength={200}
+                                        onChange={(e) => change({ question: e.target.value })}
+                                        error={errors[`faq.${index}.question`]}
+                                        placeholder={t("How long does delivery take?")}
+                                    />
+                                    <TextArea
+                                        label={t("Answer")}
+                                        rows={3}
+                                        value={item.answer}
+                                        maxLength={1000}
+                                        onChange={(e) => change({ answer: e.target.value })}
+                                        error={errors[`faq.${index}.answer`]}
+                                        placeholder={t("In Tbilisi the next day, elsewhere in 2–3 days.")}
+                                    />
+                                </li>
+                            );
+                        })}
+                    </ol>
+                    {form.data.faq.length < 20 && (
+                        <button
+                            type="button"
+                            onClick={() => form.setData("faq", [...form.data.faq, { question: "", answer: "" }])}
+                            className="pressable flex h-10 w-fit items-center gap-1.5 rounded-lg px-2 text-callout font-medium text-accent hover:bg-surface-2"
+                        >
+                            <Plus className="size-4" />
+                            {t("Add a question")}
+                        </button>
+                    )}
+                    {errors.faq && <p className="px-1 text-footnote text-danger">{errors.faq}</p>}
                 </Card>
 
                 <Card title={t("Returns and exchanges")} description={t("The AI assistant tells buyers exactly this when they ask.")}>

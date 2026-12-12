@@ -1,11 +1,11 @@
-import { Check, ChevronDown, ChevronRight, Heart, Minus, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Heart, Minus, Plus, X, Moon, Sun } from 'lucide-react';
 import { memo, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { sortSizes, swatch } from './colors';
 import { money, useT } from './i18n';
 import { Link, rememberCount, rememberedCount, type Nav } from './router';
 import { holdToast, saved, toast, toggleSaved, useStore, notify, MAX_QTY } from './store';
 import { useTemplate } from './themes';
-import type { Channel, Product } from './types';
+import type { Channel, Product, ShopLogo } from './types';
 
 /* Photos ------------------------------------------------------------------------------------------------------- */
 
@@ -631,4 +631,51 @@ export function Toaster() {
             )}
         </div>
     );
+}
+
+export type Mode = 'light' | 'dark';
+
+/** The buyer's choice of a light or dark page, in the footer and the phone menu. */
+export function ModeChoice({ dark, onMode }: { dark: boolean; onMode: (mode: Mode) => void }) {
+    const t = useT();
+
+    return (
+        <div className="flex gap-1" role="group" aria-label={t('Appearance')}>
+            {(['light', 'dark'] as Mode[]).map((option) => {
+                const selected = dark === (option === 'dark');
+                const Icon = option === 'dark' ? Moon : Sun;
+
+                return (
+                    <button
+                        key={option}
+                        type="button"
+                        onClick={() => onMode(option)}
+                        aria-pressed={selected}
+                        className={`press focus-ring rounded-button flex h-10 items-center gap-1.5 px-3.5 text-sm font-medium ${selected ? 'bg-ink text-bg' : 'text-muted hover:bg-tint hover:text-ink'}`}
+                    >
+                        <Icon className="size-4" aria-hidden="true" />
+                        {option === 'dark' ? t('Dark') : t('Light')}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/**
+ * The shop's logo where its name would be, or the name itself. Its height is fixed by "className" and its width capped,
+ * so a tall, wide or oversized picture never changes the size of what holds it.
+ */
+export function ShopMark({ shop, className }: { shop: { name: string; logo?: ShopLogo | null }; className: string }) {
+    const [failed, setFailed] = useState<string | null>(null);
+    const logo = shop.logo;
+
+    if (!logo || failed === logo.image) {
+        return <>{shop.name}</>;
+    }
+
+    // A backing only where the logo would vanish into the page.
+    const backing = logo.tone === 'dark' ? 'rounded-md dark:bg-white dark:px-2 dark:py-1' : logo.tone === 'light' ? 'rounded-md bg-[#141414] px-2 py-1 dark:bg-transparent dark:px-0 dark:py-0' : '';
+
+    return <img src={logo.image} alt={shop.name} onError={() => setFailed(logo.image)} draggable={false} className={`block w-auto object-contain ${backing} ${className}`} />;
 }

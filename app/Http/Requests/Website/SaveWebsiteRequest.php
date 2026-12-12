@@ -5,6 +5,7 @@ namespace App\Http\Requests\Website;
 use App\Enums\WebsiteTemplate;
 use App\Models\ShopWebsite;
 use App\Services\Website\HeroPhotos;
+use App\Services\Website\ShopLogo;
 use App\Services\Website\StorefrontBundle;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -20,6 +21,16 @@ class SaveWebsiteRequest extends FormRequest
     public function authorize(): bool
     {
         return $this->user()?->can('manage', ShopWebsite::class) ?? false;
+    }
+
+    /**
+     * With logo uploading switched off, a saved logo is left as it is, ready for when it is switched on again.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (! config('businessos.website.logo_upload')) {
+            $this->offsetUnset('logo');
+        }
     }
 
     /**
@@ -39,6 +50,8 @@ class SaveWebsiteRequest extends FormRequest
             'hero_photos' => ['sometimes', 'array', 'max:'.HeroPhotos::MAX],
             'hero_photos.*.id' => ['required', 'uuid'],
             'hero_photos.*.product' => ['nullable', 'integer'],
+            'logo' => ['sometimes', 'nullable', 'array'],
+            'logo.id' => ['required_with:logo', 'uuid'],
             'look' => ['sometimes', 'array'],
             'look.accent' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'look.titleFont' => ['nullable', Rule::in(StorefrontBundle::fontIds())],
@@ -51,13 +64,14 @@ class SaveWebsiteRequest extends FormRequest
     }
 
     /**
-     * @return array{tagline: string|null, about: string|null, show_sold_out: bool, contacts: array{instagram: bool, messenger: bool, whatsapp: bool}, look?: array<string, string|int>, hero_photos?: list<array{id: string, product: int|null}>}
+     * @return array{tagline: string|null, about: string|null, show_sold_out: bool, contacts: array{instagram: bool, messenger: bool, whatsapp: bool}, look?: array<string, string|int>, hero_photos?: list<array{id: string, product: int|null}>, logo?: array{id: string, tone: string|null}|null}
      */
     public function websiteSettings(): array
     {
         return [
             ...($this->has('look') ? ['look' => ShopWebsite::cleanLook($this->input('look'))] : []),
             ...($this->has('hero_photos') ? ['hero_photos' => app(HeroPhotos::class)->clean((int) app(CurrentShop::class)->id(), $this->input('hero_photos'))] : []),
+            ...($this->has('logo') ? ['logo' => app(ShopLogo::class)->clean((int) app(CurrentShop::class)->id(), $this->input('logo'))] : []),
             'tagline' => trim((string) $this->input('tagline')) ?: null,
             'about' => trim((string) $this->input('about')) ?: null,
             'show_sold_out' => $this->boolean('show_sold_out', true),

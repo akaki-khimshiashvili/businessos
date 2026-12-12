@@ -436,12 +436,40 @@ class Shop extends Model
     }
 
     /**
-     * The owner's answers to what buyers often ask (sizes, care, gift wrapping, pick-up hours…), if written: shown on the
-     * website and used by the chat assistant.
+     * The owner's answers to what buyers often ask, one question at a time. Shops that wrote them as one text before
+     * get it split: each block that opens with a "?" line is a question, any other block an answer without one.
+     *
+     * @return list<array{question: string, answer: string}>
+     */
+    public function faqItems(): array
+    {
+        $stored = $this->settings['faq'] ?? null;
+
+        if (is_array($stored)) {
+            $items = array_filter($stored, fn (mixed $item): bool => is_array($item)
+                && is_string($item['question'] ?? null) && is_string($item['answer'] ?? null));
+
+            // The database keeps JSON keys in its own order; pages get them always in this one.
+            return array_values(array_map(fn (array $item): array => ['question' => $item['question'], 'answer' => $item['answer']], $items));
+        }
+
+        $blocks = preg_split('/\n\s*\n/', str_replace("\r\n", "\n", trim((string) $stored)), flags: PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_map(function (string $block): array {
+            [$first, $rest] = array_map(trim(...), [...explode("\n", trim($block), 2), '']);
+
+            return str_ends_with($first, '?') && $rest !== ''
+                ? ['question' => $first, 'answer' => $rest]
+                : ['question' => '', 'answer' => trim($block)];
+        }, $blocks);
+    }
+
+    /**
+     * The questions and answers as one text, for the AI assistant.
      */
     public function faq(): ?string
     {
-        $faq = trim((string) ($this->settings['faq'] ?? ''));
+        $faq = implode("\n\n", array_map(fn (array $item): string => trim($item['question']."\n".$item['answer']), $this->faqItems()));
 
         return $faq !== '' ? $faq : null;
     }

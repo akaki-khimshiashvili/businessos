@@ -3,9 +3,14 @@ import { applyFilters, EMPTY_FILTERS } from './filters';
 import { money, useT } from './i18n';
 import { EASE, finePointer, gsap, parallax, prefersReducedMotion, useMotion } from './motion';
 import { Link, type Nav, type Router } from './router';
+import { Slider } from './Slider';
 import { useTemplate, type CtaStyle, type HeroStyle } from './themes';
 import type { Catalog, Product } from './types';
 import { Price, ProductGrid, ProductPhoto } from './ui';
+
+/** More categories than this slide sideways instead of all showing at once: as photo tiles, or in the typeset index. */
+const TILES_IN_GRID = 4;
+const ROWS_IN_INDEX = 6;
 
 /** Up to this many products, the home page simply shows them all; above it, it shows a few of each kind. */
 const SMALL_CATALOG = 12;
@@ -84,7 +89,7 @@ export function Home({ catalog, router }: { catalog: Catalog; router: Router }) 
                 <TypeHero {...heroProps} style={hero} />
             )}
 
-            {catalog.categories.length >= 2 && (template.categories === 'index' ? <CategoryIndex catalog={catalog} nav={nav} /> : <CategoryTiles catalog={catalog} nav={nav} />)}
+            {catalog.categories.length >= 2 && (template.categories === 'index' && catalog.categories.length <= ROWS_IN_INDEX ? <CategoryIndex catalog={catalog} nav={nav} /> : <CategoryTiles catalog={catalog} nav={nav} />)}
 
             {small ? (
                 <Section>
@@ -609,41 +614,44 @@ function TypeHero({ catalog, nav, saleCount, style }: HeroProps & { style: HeroS
 
 /* Sections ------------------------------------------------------------------------------------------------------ */
 
-/** For each category: its best-selling product with a photo (its cover), and how many items it holds. */
+/** For each category: the photo the owner chose for it, else its best-selling product's (its cover), and how many items it holds. */
 function useCategoryCovers(catalog: Catalog): { name: string; count: number; cover: Product | null }[] {
     return useMemo(() => {
         const photos = withPhotos(catalog.products);
 
         return catalog.categories.map((category) => ({
             ...category,
-            cover: photos.find((product) => product.category === category.name) ?? catalog.products.find((product) => product.category === category.name) ?? null,
+            cover: category.image
+                ? { ...blankPhoto(category.name), image: category.image, srcset: category.srcset ?? null }
+                : (photos.find((product) => product.category === category.name) ?? catalog.products.find((product) => product.category === category.name) ?? null),
         }));
     }, [catalog.products, catalog.categories]);
 }
 
-/** Categories as photo tiles, each one its best seller's photo under the category name. */
+/** Categories as photo tiles under their names: a grid of a few, a slider of many. */
 function CategoryTiles({ catalog, nav }: { catalog: Catalog; nav: Nav }) {
     const t = useT();
-    const covers = useCategoryCovers(catalog).slice(0, 8);
-    const columns = covers.length % 3 === 0 && covers.length <= 6 ? 'lg:grid-cols-3' : 'lg:grid-cols-4';
+    const covers = useCategoryCovers(catalog);
+    const slides = covers.length > TILES_IN_GRID;
+
+    const tiles = covers.map(({ name, count, cover }) => (
+        // Sliding, the widths leave part of the next tile in view, so it is plain there are more.
+        <li key={name} className={slides ? 'w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[23%]' : 'min-w-0'}>
+            <Link nav={nav} to={`shop?c=${encodeURIComponent(name)}`} className="card focus-ring rounded-theme group relative block aspect-[4/5] overflow-hidden bg-tint">
+                {cover && <ProductPhoto product={cover} sizes="(min-width: 1024px) 24vw, 48vw" plain />}
+                {cover?.image && <span className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" aria-hidden="true" />}
+                <span className={`absolute inset-x-0 bottom-0 flex min-w-0 flex-col gap-1 p-3 sm:p-5 ${cover?.image ? 'text-white' : 'text-ink'}`}>
+                    <span className="display text-[0.9rem] leading-tight text-pretty [overflow-wrap:break-word] min-[400px]:text-base sm:text-[clamp(1rem,1.5vw,1.375rem)]">{name}</span>
+                    <span className="text-xs opacity-80 sm:text-sm">{t(':count items', { count })}</span>
+                </span>
+            </Link>
+        </li>
+    ));
 
     return (
         <Section>
             <Heading title={t('Shop by category')} nav={nav} to="shop" linkLabel={t('All products')} />
-            <ul className={`grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 ${columns}`}>
-                {covers.map(({ name, count, cover }) => (
-                    <li key={name} className="min-w-0">
-                        <Link nav={nav} to={`shop?c=${encodeURIComponent(name)}`} className="card focus-ring rounded-theme group relative block aspect-[4/5] overflow-hidden bg-tint">
-                            {cover && <ProductPhoto product={cover} sizes="(min-width: 1024px) 24vw, 48vw" plain />}
-                            {cover?.image && <span className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" aria-hidden="true" />}
-                            <span className={`absolute inset-x-0 bottom-0 flex min-w-0 flex-col gap-1 p-3 sm:p-5 ${cover?.image ? 'text-white' : 'text-ink'}`}>
-                                <span className="display text-[0.9rem] leading-tight text-pretty [overflow-wrap:break-word] min-[400px]:text-base sm:text-[clamp(1rem,1.5vw,1.375rem)]">{name}</span>
-                                <span className="text-xs opacity-80 sm:text-sm">{t(':count items', { count })}</span>
-                            </span>
-                        </Link>
-                    </li>
-                ))}
-            </ul>
+            {slides ? <Slider label={t('Categories')}>{tiles}</Slider> : <ul className={`grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 ${covers.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>{tiles}</ul>}
         </Section>
     );
 }

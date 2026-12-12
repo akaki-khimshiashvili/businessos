@@ -1,11 +1,11 @@
-import { ChevronDown, ChevronRight, Heart, Menu, Search as SearchIcon, ShoppingBag } from 'lucide-react';
+import { ChevronDown, ChevronRight, Heart, Menu, Moon, Search as SearchIcon, ShoppingBag, Sun } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { type Lang, useT } from './i18n';
 import { Link, type Router } from './router';
 import { bag, saved, useStore } from './store';
 import type { Catalog, Channel, Product } from './types';
 import { useTemplate, type MenuSide } from './themes';
-import { ChannelIcon, ProductPhoto, Sheet } from './ui';
+import { ChannelIcon, ModeChoice, ProductPhoto, Sheet, ShopMark, type Mode } from './ui';
 
 const CHANNELS: Channel[] = ['instagram', 'messenger', 'whatsapp'];
 
@@ -29,7 +29,7 @@ function shopLinks(catalog: Catalog, t: (key: string) => string): { label: strin
  * Then search, saved, bag and language. On phones a menu button opens the same in a drawer (Look → menu: from the
  * left, the right or the top).
  */
-export function Header({ catalog, router, lang, onLang }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void }) {
+export function Header({ catalog, router, lang, onLang, dark, onMode }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void; dark: boolean; onMode: (mode: Mode) => void }) {
     const t = useT();
     const lines = useStore(bag);
     const savedIds = useStore(saved);
@@ -102,7 +102,7 @@ export function Header({ catalog, router, lang, onLang }: { catalog: Catalog; ro
                                 </span>
                             </div>
                             <Link nav={router.nav} to="" className="press focus-ring display max-w-[50vw] min-w-0 truncate rounded text-center text-xl sm:text-2xl">
-                                {catalog.shop.name}
+                                <ShopMark shop={catalog.shop} className="mx-auto h-9 sm:h-10 sm:max-w-[12rem]!" />
                             </Link>
                         </>
                     ) : (
@@ -111,7 +111,7 @@ export function Header({ catalog, router, lang, onLang }: { catalog: Catalog; ro
                                 <Menu className="size-5" />
                             </IconButton>
                             <Link nav={router.nav} to="" className="press focus-ring display min-w-0 truncate rounded text-xl sm:text-2xl">
-                                {catalog.shop.name}
+                                <ShopMark shop={catalog.shop} className="h-9 sm:h-10 sm:max-w-[12rem]!" />
                             </Link>
                         </>
                     )}
@@ -165,6 +165,12 @@ export function Header({ catalog, router, lang, onLang }: { catalog: Catalog; ro
                                 </span>
                             )}
                         </IconButton>
+                        {/* On phones it is in the menu, with the language: the bar has no room beside the shop's name. */}
+                        <span className="hidden sm:block">
+                            <IconButton label={dark ? t('Switch to light mode') : t('Switch to dark mode')} onClick={() => onMode(dark ? 'light' : 'dark')}>
+                                {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
+                            </IconButton>
+                        </span>
                         <button
                             type="button"
                             onClick={() => onLang(lang === 'ka' ? 'en' : 'ka')}
@@ -182,7 +188,7 @@ export function Header({ catalog, router, lang, onLang }: { catalog: Catalog; ro
             {/* The page dims under the open panel; moving onto it closes the panel. */}
             {style === 'mega' && <div className="mega-scrim fixed inset-0 top-16 z-30 hidden bg-black/25 lg:block" data-open={panel} onMouseEnter={closeSoon} onClick={() => setPanel(false)} aria-hidden="true" />}
 
-            <MobileMenu catalog={catalog} router={router} lang={lang} onLang={onLang} side={side} />
+            <MobileMenu catalog={catalog} router={router} lang={lang} onLang={onLang} side={side} dark={dark} onMode={onMode} />
         </>
     );
 }
@@ -245,7 +251,7 @@ function ShopPanel({ catalog, router, open, onEnter }: { catalog: Catalog; route
  * Everything the top bar holds, in a drawer from the side the owner picked. From the top on a wide screen it lays the
  * same out in three columns, like the Products panel.
  */
-function MobileMenu({ catalog, router, lang, onLang, side }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void; side: MenuSide }) {
+function MobileMenu({ catalog, router, lang, onLang, side, dark, onMode }: { catalog: Catalog; router: Router; lang: Lang; onLang: (lang: Lang) => void; side: MenuSide; dark: boolean; onMode: (mode: Mode) => void }) {
     const t = useT();
     const savedIds = useStore(saved);
     const channels = CHANNELS.filter((channel) => catalog.contacts[channel]);
@@ -307,6 +313,7 @@ function MobileMenu({ catalog, router, lang, onLang, side }: { catalog: Catalog;
                             </button>
                         ))}
                     </div>
+                    <ModeChoice dark={dark} onMode={onMode} />
                 </div>
             </div>
         </Sheet>
