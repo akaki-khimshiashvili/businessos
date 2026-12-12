@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -25,14 +26,14 @@ use Illuminate\Support\Carbon;
  * @property SupportStatus $status
  * @property string|null $page_url
  * @property string|null $user_agent
- * @property string|null $reply
+ * @property bool $awaiting_reply The shop wrote last.
  * @property Carbon|null $replied_at
  * @property string|null $replied_by
  * @property string|null $internal_note
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
-#[Fillable(['shop_id', 'user_id', 'category', 'subject', 'message', 'status', 'page_url', 'user_agent', 'reply', 'replied_at', 'replied_by', 'internal_note'])]
+#[Fillable(['shop_id', 'user_id', 'category', 'subject', 'message', 'status', 'page_url', 'user_agent', 'awaiting_reply', 'replied_at', 'replied_by', 'internal_note'])]
 class SupportRequest extends Model
 {
     /** @use HasFactory<SupportRequestFactory> */
@@ -47,6 +48,7 @@ class SupportRequest extends Model
             'category' => SupportCategory::class,
             'status' => SupportStatus::class,
             'replied_at' => 'datetime',
+            'awaiting_reply' => 'boolean',
         ];
     }
 
@@ -56,5 +58,15 @@ class SupportRequest extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * What was written after the first message, oldest first.
+     *
+     * @return HasMany<SupportMessage, $this>
+     */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(SupportMessage::class)->orderBy('id');
     }
 }

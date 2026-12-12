@@ -2721,5 +2721,15 @@
     "Answers to common questions, step by step.": "პასუხები ხშირ კითხვებზე, ნაბიჯ-ნაბიჯ.",
     "Search for a topic or a problem": "მოძებნეთ თემა ან პრობლემა",
     "Try a shorter word, or write to us below.": "სცადეთ უფრო მოკლე სიტყვა, ან მოგვწერეთ ქვემოთ.",
-    "Did not find your answer?": "პასუხი ვერ იპოვეთ?"
+    "Did not find your answer?": "პასუხი ვერ იპოვეთ?",
+    "Ask AI to find it": "სთხოვეთ AI-ს მოძებნა",
+    "AI suggestions": "AI-ს შემოთავაზებები",
+    "The AI search is not available right now.": "AI ძებნა ამჟამად მიუწვდომელია.",
+    "The AI did not find a matching question. Write to us below.": "AI-მ შესაფერისი კითხვა ვერ იპოვა. მოგვწერეთ ქვემოთ.",
+    "The request is closed.": "მოთხოვნა დაიხურა.",
+    "Close request": "მოთხოვნის დახურვა",
+    "This request is closed. Write a message to open it again.": "მოთხოვნა დახურულია. მის გასახსნელად მოგვწერეთ.",
+    "Write a message…": "დაწერეთ შეტყობინება…",
+    "Send message": "შეტყობინების გაგზავნა",
+    "We answered": "გიპასუხეთ"
 }

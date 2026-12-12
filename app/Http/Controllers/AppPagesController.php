@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Help\HelpAiSearch;
 use App\Support\Tenancy\CurrentShop;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -37,14 +39,21 @@ class AppPagesController extends Controller
         ]);
     }
 
-    public function help(): Response
+    public function help(HelpAiSearch $search): Response
     {
-        return Inertia::render('Help/Index');
+        return Inertia::render('Help/Index', ['aiSearch' => $search->available()]);
     }
 
-    public function helpSection(string $section): Response
+    public function helpSection(string $section, HelpAiSearch $search): Response
     {
-        return Inertia::render('Help/Section', ['slug' => $section]);
+        return Inertia::render('Help/Section', ['slug' => $section, 'aiSearch' => $search->available()]);
+    }
+
+    public function helpSearch(Request $request, HelpAiSearch $search, CurrentShop $currentShop): JsonResponse
+    {
+        $query = $request->validate(['q' => ['required', 'string', 'min:3', 'max:200']])['q'];
+
+        return response()->json(['matches' => $search->search($query, (int) $currentShop->id())]);
     }
 
     public function account(): Response

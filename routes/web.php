@@ -291,12 +291,16 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/more', [AppPagesController::class, 'more'])->name('more');
             Route::get('/guide', [AppPagesController::class, 'guide'])->name('guide');
             Route::get('/help', [AppPagesController::class, 'help'])->name('help.index');
+            Route::post('/help/search', [AppPagesController::class, 'helpSearch'])->middleware('throttle:10,1')->name('help.search');
             Route::get('/help/{section}', [AppPagesController::class, 'helpSection'])->whereIn('section', AppPagesController::HELP_SECTIONS)->name('help.show');
             Route::get('/start', [SetupGuideController::class, 'show'])->name('start');
             Route::post('/start/hide', [SetupGuideController::class, 'hide'])->name('start.hide');
             Route::post('/start/restart', [SetupGuideController::class, 'restart'])->name('start.restart');
             Route::get('/support', [SupportRequestController::class, 'index'])->name('support.index');
             Route::post('/support', [SupportRequestController::class, 'store'])->middleware('throttle:10,60')->name('support.store');
+            Route::get('/support/{support}', [SupportRequestController::class, 'show'])->whereNumber('support')->name('support.show');
+            Route::post('/support/{support}/messages', [SupportRequestController::class, 'reply'])->whereNumber('support')->middleware('throttle:30,10')->name('support.reply');
+            Route::post('/support/{support}/close', [SupportRequestController::class, 'close'])->whereNumber('support')->name('support.close');
             Route::get('/account', [AppPagesController::class, 'account'])->name('account');
 
             Route::get('/team', [TeamController::class, 'index'])->name('team.index');

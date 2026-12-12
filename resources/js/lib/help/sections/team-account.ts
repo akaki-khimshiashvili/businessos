@@ -62,7 +62,7 @@ const section: HelpSection = {
         {
             id: 'support',
             q: { en: 'I have a problem that is not listed, or an idea.', ka: 'პრობლემა აქ არ არის, ან იდეა მაქვს.' },
-            a: { en: 'Write to us. We read every message and answer on the same page.', ka: 'მოგვწერეთ. ყველა შეტყობინებას ვკითხულობთ და იმავე გვერდზე ვპასუხობთ.' },
+            a: { en: 'Write to us. Each request is a chat: we answer there, you can write back, and either side can close it. Writing in a closed one opens it again.', ka: 'მოგვწერეთ. ყოველი მოთხოვნა ჩატია: იქ გპასუხობთ, შეგიძლიათ ისევ მოგვწეროთ, და ორივე მხარეს შეუძლია მისი დახურვა. დახურულში მიწერა მას თავიდან ხსნის.' },
             steps: { en: ['Open {Help and ideas}.', 'Say what you did, what you expected and what happened.', 'Press {Send}.'], ka: ['გახსენით {Help and ideas}.', 'დაწერეთ, რა გააკეთეთ, რას ელოდით და რა მოხდა.', 'დააჭირეთ {Send}.'] },
             link: { route: 'support.index', label: 'Help and ideas' },
         },

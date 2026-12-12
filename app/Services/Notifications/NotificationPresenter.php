@@ -74,7 +74,7 @@ class NotificationPresenter
             'support' => [
                 ($data['hasReply'] ?? false) ? __('BusinessOS answered your request') : __('Your request was updated'),
                 '“'.(string) ($data['subject'] ?? '').'”',
-                route('support.index'),
+                isset($data['requestId']) ? route('support.show', (int) $data['requestId']) : route('support.index'),
             ],
             default => [__('Update'), '', route('home')],
         };

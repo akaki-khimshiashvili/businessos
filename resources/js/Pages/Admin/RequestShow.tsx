@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from "@inertiajs/react";
+import { Head, Link, useForm, usePoll } from "@inertiajs/react";
 import { ChevronLeft } from "lucide-react";
 import type { FormEvent } from "react";
 import { Panel, Pill } from "@/Components/admin/shared";
@@ -12,9 +12,7 @@ interface Props {
         message: string;
         pageUrl: string | null;
         device: string | null;
-        reply: string | null;
-        repliedBy: string | null;
-        repliedAt: string | null;
+        messages: { id: number; fromAdmin: boolean; author: string | null; body: string; at: string }[];
         internalNote: string | null;
     };
     history: RequestRow[];
@@ -27,12 +25,21 @@ interface Props {
  */
 export default function AdminRequestShow({ request, history, statuses }: Props) {
     const Icon = CATEGORY_ICONS[request.category];
-    const form = useForm({ status: request.status, reply: request.reply ?? "", internal_note: request.internalNote ?? "" });
-    const replyChanged = form.data.reply.trim() !== "" && form.data.reply.trim() !== (request.reply ?? "").trim();
+    // No state picked: it stays whatever it is now (the shop may close it meanwhile).
+    const form = useForm<{ status: RequestStatus | null; reply: string; internal_note: string }>({ status: null, reply: "", internal_note: request.internalNote ?? "" });
+    const hasReply = form.data.reply.trim() !== "";
+    const state = form.data.status ?? request.status;
+    // The shop's messages arrive by themselves; what is being typed stays.
+    usePoll(5000, { only: ["request"] });
+
+    const save = (nextStatus: RequestStatus | null = form.data.status) => {
+        form.transform((data) => ({ ...data, status: nextStatus }));
+        form.put(route("admin.requests.update", request.id), { preserveScroll: true, onSuccess: () => form.setData((data) => ({ ...data, status: null, reply: "" })) });
+    };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.put(route("admin.requests.update", request.id), { preserveScroll: true });
+        save();
     };
 
     return (
@@ -62,8 +69,17 @@ export default function AdminRequestShow({ request, history, statuses }: Props) 
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
                 <div className="flex flex-col gap-4">
-                    <Panel title="Message">
-                        <p className="text-callout whitespace-pre-wrap text-fg">{request.message}</p>
+                    <Panel title="Conversation">
+                        <ul className="flex flex-col gap-3">
+                            {[{ id: 0, fromAdmin: false, author: request.author?.name ?? null, body: request.message, at: request.createdAt }, ...request.messages].map((message) => (
+                                <li key={message.id} className={cn("flex max-w-[85%] flex-col gap-1", message.fromAdmin ? "items-end self-end" : "items-start self-start")}>
+                                    <p className={cn("rounded-xl px-4 py-2.5 text-callout break-words whitespace-pre-wrap text-fg", message.fromAdmin ? "bg-accent-soft" : "bg-surface-2")}>{message.body}</p>
+                                    <span className="px-1 text-caption text-fg-3">
+                                        {message.author ?? "unknown"} · {message.at}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
                         {(request.pageUrl || request.device) && (
                             <dl className="flex flex-col gap-1 border-t border-separator pt-3 text-caption">
                                 {request.pageUrl && (
@@ -83,35 +99,33 @@ export default function AdminRequestShow({ request, history, statuses }: Props) 
                     </Panel>
 
                     <form onSubmit={submit}>
-                        <Panel title="Answer">
+                        <Panel title="Reply">
                             <TextArea
-                                label="Reply to the shop (they see this in their app and get notified)"
-                                rows={6}
+                                label="Message to the shop (they see this in their app and get notified)"
+                                rows={4}
                                 maxLength={5000}
                                 value={form.data.reply}
                                 onChange={(event) => form.setData("reply", event.target.value)}
                                 error={form.errors.reply}
                                 placeholder="Write in the shop's language (usually Georgian)."
                             />
-                            {request.repliedAt && <p className="-mt-2 text-caption text-fg-3">Last answered {request.repliedAt} by {request.repliedBy}</p>}
-
                             <div className="flex flex-col gap-1.5">
                                 <span className="px-1 text-footnote font-medium text-fg-2">State</span>
                                 <div role="radiogroup" aria-label="State" className="flex flex-wrap gap-1.5">
-                                    {statuses.map((status) => (
+                                    {statuses.map((option) => (
                                         <button
-                                            key={status.id}
+                                            key={option.id}
                                             type="button"
                                             role="radio"
-                                            aria-checked={form.data.status === status.id}
-                                            onClick={() => form.setData("status", status.id)}
+                                            aria-checked={state === option.id}
+                                            onClick={() => form.setData("status", option.id)}
                                             className={cn(
                                                 "h-8 rounded-lg px-3 text-footnote font-semibold transition-colors duration-100",
-                                                form.data.status === status.id ? "bg-fg text-canvas" : "border border-separator text-fg-2 hover:text-fg",
+                                                state === option.id ? "bg-fg text-canvas" : "border border-separator text-fg-2 hover:text-fg",
                                             )}
                                         >
-                                            {STATUS_META[status.id].label}
-                                            <span className="ml-1 font-normal opacity-70">({status.label})</span>
+                                            {STATUS_META[option.id].label}
+                                            <span className="ml-1 font-normal opacity-70">({option.label})</span>
                                         </button>
                                     ))}
                                 </div>
@@ -127,9 +141,16 @@ export default function AdminRequestShow({ request, history, statuses }: Props) 
                                 error={form.errors.internal_note}
                             />
 
-                            <Button type="submit" loading={form.processing} disabled={!form.isDirty}>
-                                {replyChanged ? "Send answer and save" : "Save"}
-                            </Button>
+                            <div className="flex flex-wrap gap-2">
+                                <Button type="submit" loading={form.processing} disabled={!form.isDirty}>
+                                    {hasReply ? "Send" : "Save"}
+                                </Button>
+                                {(request.status === "new" || request.status === "in_progress") && (
+                                    <Button type="button" variant="secondary" disabled={form.processing} onClick={() => save("done")}>
+                                        {hasReply ? "Send and close" : "Close request"}
+                                    </Button>
+                                )}
+                            </div>
                         </Panel>
                     </form>
                 </div>

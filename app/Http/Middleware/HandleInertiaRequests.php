@@ -68,7 +68,7 @@ class HandleInertiaRequests extends Middleware
                 'email' => $admin->email,
                 'environment' => app()->environment(),
                 'openAlerts' => OpsAlert::query()->whereNull('resolved_at')->count(),
-                'newRequests' => SupportRequest::withoutGlobalScope(ShopScope::class)->where('status', 'new')->count(),
+                'newRequests' => SupportRequest::withoutGlobalScope(ShopScope::class)->whereIn('status', ['new', 'in_progress'])->where('awaiting_reply', true)->count(),
                 'testPayments' => (string) config('services.flitt.merchant_id') === FlittClient::TEST_MERCHANT_ID,
             ] : null,
             'shop' => $shop === null ? null : [

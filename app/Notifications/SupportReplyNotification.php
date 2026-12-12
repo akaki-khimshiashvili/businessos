@@ -39,6 +39,6 @@ class SupportReplyNotification extends ShopNotification
             ->subject($this->hasReply ? __('BusinessOS answered your request') : __('Your request was updated'))
             ->line('“'.$this->subject.'”')
             ->line($this->hasReply ? __('Open it to read the answer.') : __('Open it to see where it stands.'))
-            ->action(__('Open help and ideas'), route('support.index')));
+            ->action(__('Open help and ideas'), route('support.show', $this->requestId)));
     }
 }

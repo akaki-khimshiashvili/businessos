@@ -8,6 +8,7 @@ use App\Enums\Support\SupportStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
+use App\Models\SupportMessage;
 use App\Models\SupportRequest;
 use App\Models\User;
 use App\Notifications\SupportReplyNotification;
@@ -74,7 +75,7 @@ class AdminSupportController extends Controller
 
     public function show(int $support): Response
     {
-        $request = $this->query()->with(['shop', 'user'])->findOrFail($support);
+        $request = $this->query()->with(['shop', 'user', 'messages.user'])->findOrFail($support);
 
         return Inertia::render('Admin/RequestShow', [
             'request' => [
@@ -82,9 +83,13 @@ class AdminSupportController extends Controller
                 'message' => $request->message,
                 'pageUrl' => $request->page_url,
                 'device' => $request->user_agent,
-                'reply' => $request->reply,
-                'repliedBy' => $request->replied_by,
-                'repliedAt' => $request->replied_at?->format('j M Y, H:i'),
+                'messages' => $request->messages->map(fn (SupportMessage $message): array => [
+                    'id' => $message->id,
+                    'fromAdmin' => $message->from_admin,
+                    'author' => $message->from_admin ? $message->admin_email : $message->user?->name,
+                    'body' => $message->body,
+                    'at' => $message->created_at->format('j M Y, H:i'),
+                ])->all(),
                 'internalNote' => $request->internal_note,
             ],
             // Earlier requests from the same shop, for context.
@@ -97,7 +102,8 @@ class AdminSupportController extends Controller
     public function update(Request $request, int $support): RedirectResponse
     {
         $data = $request->validate([
-            'status' => ['required', Rule::enum(SupportStatus::class)],
+            // Left out: the state stays (the shop may have closed it while the page was open).
+            'status' => ['nullable', Rule::enum(SupportStatus::class)],
             'reply' => ['nullable', 'string', 'max:5000'],
             'internal_note' => ['nullable', 'string', 'max:5000'],
         ]);
@@ -105,28 +111,32 @@ class AdminSupportController extends Controller
         $record = $this->query()->with('shop')->findOrFail($support);
         $admin = Auth::guard('admin')->user();
         $reply = trim((string) ($data['reply'] ?? ''));
-        $replyChanged = $reply !== '' && $reply !== trim((string) $record->reply);
-        $newStatus = SupportStatus::from($data['status']);
+        $replied = $reply !== '';
+        $newStatus = isset($data['status']) ? SupportStatus::from($data['status']) : $record->status;
         $finished = $newStatus !== $record->status && ! $newStatus->isOpen();
+
+        if ($replied) {
+            $record->messages()->create(['from_admin' => true, 'admin_email' => $admin?->email, 'body' => $reply]);
+        }
 
         $record->update([
             // Answering a new request means someone is on it.
-            'status' => $replyChanged && $newStatus === SupportStatus::New ? SupportStatus::InProgress : $newStatus,
-            'reply' => $reply !== '' ? $reply : $record->reply,
-            'replied_at' => $replyChanged ? now() : $record->replied_at,
-            'replied_by' => $replyChanged ? $admin?->email : $record->replied_by,
-            'internal_note' => $data['internal_note'] ?? null,
+            'status' => $replied && $newStatus === SupportStatus::New ? SupportStatus::InProgress : $newStatus,
+            'awaiting_reply' => $replied || ! $newStatus->isOpen() ? false : $record->awaiting_reply,
+            'replied_at' => $replied ? now() : $record->replied_at,
+            'replied_by' => $replied ? $admin?->email : $record->replied_by,
+            'internal_note' => array_key_exists('internal_note', $data) ? $data['internal_note'] : $record->internal_note,
         ]);
 
-        Log::info('Request updated in the console', ['request_id' => $record->id, 'status' => $record->status->value, 'replied' => $replyChanged, 'admin' => $admin?->email]);
+        Log::info('Request updated in the console', ['request_id' => $record->id, 'status' => $record->status->value, 'replied' => $replied, 'admin' => $admin?->email]);
 
-        if ($replyChanged || $finished) {
+        if ($replied || $finished) {
             foreach ($this->recipients($record) as $person) {
-                $person->notify(new SupportReplyNotification($record->shop_id, $record->id, $record->subject, $record->status->value, $replyChanged));
+                $person->notify(new SupportReplyNotification($record->shop_id, $record->id, $record->subject, $record->status->value, $replied));
             }
         }
 
-        Inertia::flash('success', $replyChanged || $finished ? 'Saved. The shop was notified.' : 'Saved.');
+        Inertia::flash('success', $replied || $finished ? 'Saved. The shop was notified.' : 'Saved.');
 
         return back();
     }
@@ -170,6 +180,7 @@ class AdminSupportController extends Controller
             'shop' => $support->shop === null ? null : ['id' => $support->shop->id, 'name' => $support->shop->name],
             'author' => $support->user === null ? null : ['name' => $support->user->name, 'email' => $support->user->email],
             'replied' => $support->replied_at !== null,
+            'awaiting' => $support->awaiting_reply && $support->status->isOpen(),
             'createdAt' => $support->created_at->format('j M Y, H:i'),
             'ago' => $support->created_at->diffForHumans(),
         ];

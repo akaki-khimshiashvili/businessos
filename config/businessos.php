@@ -187,6 +187,11 @@ return [
         'log_days' => (int) env('LOG_DATABASE_DAYS', 14),
     ],
 
+    'help' => [
+        /* "Ask AI" in the help center (HelpAiSearch): the cheapest model, about $0.0002 a search. */
+        'search_model' => env('HELP_SEARCH_MODEL', 'claude-haiku-5-5'),
+    ],
+
     'stock' => [
         /* Stock at or below this counts as running low (product list badge and stock notifications). */
         'low_threshold' => 3,

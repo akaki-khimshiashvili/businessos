@@ -21,14 +21,14 @@ const ICONS: Record<string, LucideIcon> = {
     'team-account': ShieldCheck,
 };
 
-export default function HelpIndex() {
+export default function HelpIndex({ aiSearch }: { aiSearch: boolean }) {
     const t = useT();
     const locale = useLocale() === 'ka' ? 'ka' : 'en';
 
     return (
         <Page narrow>
             <PageHeader title={t('Help center')} subtitle={t('Answers to common questions, step by step.')} back={{ href: route('more'), label: t('More'), mobileOnly: true }} />
-            <HelpSearch>
+            <HelpSearch aiSearch={aiSearch}>
                 <ul className="grid gap-3 sm:grid-cols-2">
                     {HELP_SECTIONS.map((section) => {
                         const Icon = ICONS[section.slug];

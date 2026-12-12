@@ -113,10 +113,59 @@ it('answers a request from the console, and the person who wrote is notified', f
     Notification::assertSentTo($owner, SupportReplyNotification::class);
 
     // The owner reads the answer in the app; the internal note stays in the console.
-    $this->actingAs($owner)->get('/support')->assertInertia(fn (Assert $page) => $page
-        ->where('requests.0.reply', 'გამარჯობა! ამას შემდეგ კვირას დავამატებთ.')
-        ->where('requests.0.status', 'in_progress')
-        ->missing('requests.0.internalNote'));
+    $this->actingAs($owner)->get("/support/{$request->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('ticket.messages.1.body', 'გამარჯობა! ამას შემდეგ კვირას დავამატებთ.')
+        ->where('ticket.messages.1.fromAdmin', true)
+        ->where('ticket.status', 'in_progress')
+        ->where('ticket.answered', true)
+        ->missing('ticket.internalNote'));
+});
+
+it('lets the shop and the console write back and forth, and the shop close it and open it again', function () {
+    Notification::fake();
+    $admin = adminUser();
+    [$owner, $shop] = ownerWithShop();
+    $request = SupportRequest::factory()->for($shop)->create(['user_id' => $owner->id]);
+    $current = fn (): SupportRequest => supportRequests()->findOrFail($request->id);
+
+    asAdmin($admin)->put("/admin/requests/{$request->id}", ['reply' => 'Which page?'])->assertSessionHasNoErrors();
+    expect($current()->awaiting_reply)->toBeFalse();
+
+    $this->actingAs($owner)->post("/support/{$request->id}/messages", ['body' => 'The products page'])->assertSessionHasNoErrors();
+    expect($current()->awaiting_reply)->toBeTrue();
+
+    asAdmin($admin)->get("/admin/requests/{$request->id}")->assertInertia(fn (Assert $page) => $page
+        ->has('request.messages', 2)
+        ->where('request.messages.1.body', 'The products page')
+        ->where('request.awaiting', true));
+
+    $this->actingAs($owner)->post("/support/{$request->id}/close")->assertRedirect();
+    expect($current()->status)->toBe(SupportStatus::Done);
+
+    // Saving a note in the console without picking a state leaves it closed.
+    asAdmin($admin)->put("/admin/requests/{$request->id}", ['internal_note' => 'closed by them'])->assertSessionHasNoErrors();
+    expect($current()->status)->toBe(SupportStatus::Done);
+
+    $this->actingAs($owner)->post("/support/{$request->id}/messages", ['body' => 'It happened again'])->assertSessionHasNoErrors();
+    expect($current()->status)->toBe(SupportStatus::InProgress)
+        ->and($current()->messages()->count())->toBe(3);
+
+    Mail::assertSent(OpsAlertMail::class, fn (OpsAlertMail $mail) => str_contains($mail->envelope()->subject, 'wrote again'));
+});
+
+it('keeps a chat to its own shop, and staff to their own requests', function () {
+    [$owner, $shop] = ownerWithShop();
+    $staff = staffOf($shop);
+    [$stranger] = ownerWithShop();
+    $request = SupportRequest::factory()->for($shop)->create(['user_id' => $owner->id]);
+
+    foreach ([$staff, $stranger] as $person) {
+        $this->actingAs($person)->get("/support/{$request->id}")->assertNotFound();
+        $this->actingAs($person)->post("/support/{$request->id}/messages", ['body' => 'hello'])->assertNotFound();
+        $this->actingAs($person)->post("/support/{$request->id}/close")->assertNotFound();
+    }
+
+    expect($request->messages()->count())->toBe(0);
 });
 
 it('keeps the console requests away from shop owners', function () {

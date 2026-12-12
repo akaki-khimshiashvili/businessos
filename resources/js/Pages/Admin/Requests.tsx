@@ -18,6 +18,8 @@ export interface RequestRow {
     shop: { id: number; name: string } | null;
     author: { name: string; email: string } | null;
     replied: boolean;
+    /** The shop wrote last and the request is open. */
+    awaiting: boolean;
     createdAt: string;
     ago: string;
 }
@@ -133,11 +135,12 @@ function RequestItem({ request }: { request: RequestRow }) {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                     <Pill tone={status.tone}>{status.label}</Pill>
-                    {request.replied && (
+                    {request.replied && !request.awaiting && (
                         <span className="flex items-center gap-1 text-caption text-fg-3">
                             <MessageSquareReply className="size-3.5" /> Answered
                         </span>
                     )}
+                    {request.replied && request.awaiting && <span className="text-caption font-semibold text-accent">Wrote back</span>}
                 </div>
                 <ChevronRight className="mt-0.5 size-4 shrink-0 text-fg-3 transition-transform duration-150 group-hover:translate-x-0.5" />
             </Link>

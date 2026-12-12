@@ -31,13 +31,14 @@ export function HelpArticles({ items }: { items: HelpListItem[] }) {
     return (
         <div className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
             {items.map(({ key, ...item }) => (
-                <Question key={key} {...item} />
+                // AI suggestions repeat questions listed below them: only the listed one carries the #id.
+                <Question key={key} {...item} anchor={!key.startsWith('ai-')} />
             ))}
         </div>
     );
 }
 
-function Question({ article, section }: Omit<HelpListItem, 'key'>) {
+function Question({ article, section, anchor }: Omit<HelpListItem, 'key'> & { anchor: boolean }) {
     const t = useT();
     const locale = useLocale() === 'ka' ? 'ka' : 'en';
     const { can } = usePage().props;
@@ -46,14 +47,14 @@ function Question({ article, section }: Omit<HelpListItem, 'key'>) {
     const link = article.link && (!article.link.can || can[article.link.can]) ? article.link : null;
 
     useEffect(() => {
-        if (window.location.hash === `#${article.id}` && details.current) {
+        if (anchor && window.location.hash === `#${article.id}` && details.current) {
             details.current.open = true;
             details.current.scrollIntoView({ block: 'center' });
         }
-    }, [article.id]);
+    }, [anchor, article.id]);
 
     return (
-        <details ref={details} id={article.id} className="group">
+        <details ref={details} id={anchor ? article.id : undefined} className="group">
             <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-5 py-3.5 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2 [&::-webkit-details-marker]:hidden">
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     {section && <span className="text-caption font-semibold text-fg-3">{section}</span>}
