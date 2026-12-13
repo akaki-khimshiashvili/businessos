@@ -318,7 +318,7 @@ it('sends the buyer what they ordered when the team confirms it, once', function
 
     $sent = sentToBuyer();
     expect($sent)->toHaveCount($before + 1)
-        ->and(end($sent))->toContain('#77', 'შავი საღამოს კაბა (M) × 1', 'ბათუმი, გორგასლის 5', 'დადასტურებულია')
+        ->and(end($sent))->toContain('#77', 'შავი საღამოს კაბა (M) × 1', 'ბათუმი, გორგასლის 5', 'დადასტურდა')
         ->and(inShop($shop, fn () => $chat->fresh()->handler))->toBe(ChatConversation::HANDLER_AI);
 
     // Cancelled, reopened and confirmed again: the buyer is not told twice.

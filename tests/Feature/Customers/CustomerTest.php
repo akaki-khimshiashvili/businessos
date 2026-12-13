@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\OrderChannel;
 use App\Models\Customer;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -113,4 +114,28 @@ it('lists customers a page at a time with the total for "Load more"', function (
 
     $this->actingAs($owner)->get('/customers?page=2')->assertInertia(fn (Assert $page) => $page
         ->has('customers.data', 5));
+});
+
+it('lists buyers from every channel, latest activity first, and filters by channel', function () {
+    [$owner, $shop] = ownerWithShop();
+
+    inShop($shop, function () use ($shop) {
+        Customer::factory()->create(['shop_id' => $shop->id, 'name' => 'aaa_insta', 'instagram_handle' => 'aaa_insta', 'source_channel' => null, 'last_contacted_at' => now()->subDays(5)]);
+        Customer::factory()->create(['shop_id' => $shop->id, 'name' => 'ნინო', 'instagram_handle' => null, 'source_channel' => OrderChannel::Whatsapp, 'last_contacted_at' => now()->subDay()]);
+        Customer::factory()->create(['shop_id' => $shop->id, 'name' => 'ელენე', 'instagram_handle' => null, 'source_channel' => null, 'last_contacted_at' => now()->subDays(9)]);
+    });
+
+    $this->actingAs($owner)->get('/customers')->assertInertia(fn (Assert $page) => $page
+        ->where('customers.data.0.name', 'ნინო')
+        ->where('customers.data.0.channel', 'whatsapp')
+        ->where('customers.data.1.channel', 'instagram')
+        ->where('allCount', 3)
+        ->has('channels', 3));
+
+    $this->actingAs($owner)->get('/customers?channel=manual')->assertInertia(fn (Assert $page) => $page
+        ->has('customers.data', 1)
+        ->where('customers.data.0.name', 'ელენე'));
+
+    $this->actingAs($owner)->get('/customers?sort=name')->assertInertia(fn (Assert $page) => $page
+        ->where('customers.data.0.name', 'aaa_insta'));
 });

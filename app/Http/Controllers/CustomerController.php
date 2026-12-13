@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\CustomerSegment;
 use App\Enums\CustomerStage;
+use App\Enums\OrderChannel;
 use App\Http\Requests\Customers\SaveCustomerRequest;
 use App\Models\ChatConversation;
 use App\Models\Customer;
@@ -28,53 +29,112 @@ class CustomerController extends Controller
      */
     public const PER_PAGE = 20;
 
-    public function index(Request $request): Response
+    /** The "channel" of a customer nobody knows the origin of. */
+    private const BY_HAND = 'manual';
+
+    /** Where a customer came from: the channel saved for them, else Instagram when only their handle is known. */
+    private const CHANNEL_SQL = "coalesce(source_channel, case when instagram_handle is not null then 'instagram' else 'manual' end)";
+
+    public function index(Request $request, CurrentShop $currentShop): Response
     {
         Gate::authorize('viewAny', Customer::class);
 
         $search = trim($request->string('q')->toString());
         $blacklistOnly = $request->boolean('blacklisted');
         $riskyOnly = ! $blacklistOnly && $request->boolean('risky');
-        $leadsOnly = ! $blacklistOnly && ! $riskyOnly && $request->string('stage')->toString() === CustomerStage::Lead->value;
-        // A buyer group from Insights (new, returning, loyal, slipping away, lost); works with search, not the other filters.
-        $segment = ! $blacklistOnly && ! $riskyOnly && ! $leadsOnly ? CustomerSegment::tryFrom($request->string('segment')->toString()) : null;
+        $stage = ! $blacklistOnly && ! $riskyOnly ? CustomerStage::tryFrom($request->string('stage')->toString()) : null;
+        // A buyer group from Insights (new, returning, loyal, slipping away, lost); works with search and channel, not the other filters.
+        $segment = ! $blacklistOnly && ! $riskyOnly && $stage === null ? CustomerSegment::tryFrom($request->string('segment')->toString()) : null;
+        $channel = $request->string('channel')->toString();
+        $channel = $channel === self::BY_HAND || OrderChannel::tryFrom($channel) !== null ? $channel : null;
+        $sort = $request->string('sort')->toString() === 'name' ? 'name' : 'recent';
+        $shop = $currentShop->get();
+        $seesMoney = $shop !== null && ($request->user()?->can('viewFinancials', $shop) ?? false);
+        $seesChats = $request->user()?->can('viewAny', ChatConversation::class) ?? false;
 
         $customers = Customer::query()
             ->search($search)
             ->when($riskyOnly, fn ($query) => $query->where('refused_count', '>=', Customer::RISKY_REFUSALS))
-            // The blacklist: most recently added first.
-            ->when($blacklistOnly, fn ($query) => $query->blacklisted()->orderByDesc('blacklisted_at'))
-            // Potential customers: whoever wrote most recently first, so follow-ups are at the top.
-            ->when($leadsOnly, fn ($query) => $query->where('stage', CustomerStage::Lead)->orderByRaw('last_contacted_at desc nulls last'))
+            ->when($blacklistOnly, fn ($query) => $query->blacklisted())
+            ->when($stage !== null, fn ($query) => $query->where('stage', $stage))
             ->when($segment !== null, fn ($query) => $query->inSegment($segment))
+            ->when($channel !== null, fn ($query) => $query->whereRaw(self::CHANNEL_SQL.' = ?', [$channel]))
+            ->select('customers.*')
+            ->addSelect(['chat_id' => ChatConversation::query()->select('id')->whereColumn('customer_id', 'customers.id')->orderByRaw('last_message_at desc nulls last')->limit(1)])
+            ->withCount('orders')
+            ->withMax('orders', 'created_at')
+            // Latest activity first: whoever wrote or ordered last. The blacklist: most recently added first.
+            ->when($sort === 'recent', fn ($query) => $blacklistOnly
+                ? $query->orderByDesc('blacklisted_at')
+                : $query->orderByRaw('coalesce(greatest(last_contacted_at, (select max(orders.created_at) from orders where orders.customer_id = customers.id)), created_at) desc'))
             ->orderBy('name')
             ->orderBy('id')
             ->paginate(self::PER_PAGE)
             ->withQueryString()
-            ->through(fn (Customer $customer): array => [
-                'id' => $customer->id,
-                'name' => $customer->name,
-                'phone' => PhoneNormalizer::format($customer->phone),
-                'instagram' => $customer->instagram_handle,
-                'sourceChannel' => $customer->source_channel?->value,
-                'city' => $customer->city,
-                'refusedCount' => $customer->refused_count,
-                'isRisky' => $customer->isRisky(),
-                'isLead' => $customer->isLead(),
-                'isBlacklisted' => $customer->isBlacklisted(),
-                'blacklistReason' => $customer->blacklist_reason,
-                'lastContact' => $customer->last_contacted_at?->locale(app()->getLocale())->diffForHumans(),
-            ]);
+            ->through(function (Customer $customer) use ($seesMoney, $seesChats): array {
+                $channel = $customer->source_channel?->value ?? ($customer->instagram_handle !== null ? OrderChannel::Instagram->value : self::BY_HAND);
+                $lastActivity = collect([$customer->last_contacted_at, $customer->getAttribute('orders_max_created_at')])
+                    ->filter()
+                    ->map(fn (mixed $date): CarbonImmutable => CarbonImmutable::parse($date))
+                    ->max() ?? $customer->created_at;
+                $chatId = $customer->getAttribute('chat_id');
+
+                return [
+                    'id' => $customer->id,
+                    'name' => $customer->name,
+                    'phone' => PhoneNormalizer::format($customer->phone),
+                    'instagram' => $customer->instagram_handle,
+                    'channel' => $channel,
+                    'channelLabel' => $this->channelLabel($channel),
+                    'city' => $customer->city,
+                    'refusedCount' => $customer->refused_count,
+                    'isRisky' => $customer->isRisky(),
+                    'isLead' => $customer->isLead(),
+                    'isBlacklisted' => $customer->isBlacklisted(),
+                    'blacklistReason' => $customer->blacklist_reason,
+                    'ordersCount' => (int) $customer->getAttribute('orders_count'),
+                    'spent' => $seesMoney ? $customer->total_spent : null,
+                    'lastActivity' => $lastActivity?->locale(app()->getLocale())->diffForHumans(),
+                    'chatUrl' => $seesChats && $chatId !== null ? route('inbox.show', $chatId) : null,
+                ];
+            });
+
+        $all = Customer::query()->count();
 
         return Inertia::render('Customers/Index', [
             'customers' => Inertia::scroll($customers),
-            'filters' => ['q' => $search, 'risky' => $riskyOnly, 'leads' => $leadsOnly, 'blacklisted' => $blacklistOnly, 'segment' => $segment?->value],
+            'filters' => [
+                'q' => $search,
+                'risky' => $riskyOnly,
+                'leads' => $stage === CustomerStage::Lead,
+                'buyers' => $stage === CustomerStage::Customer,
+                'blacklisted' => $blacklistOnly,
+                'segment' => $segment?->value,
+                'channel' => $channel,
+                'sort' => $sort,
+            ],
             // For "Showing 20 of 54" under the list.
             'total' => $customers->total(),
+            'allCount' => $all,
+            'buyerCount' => Customer::query()->where('stage', CustomerStage::Customer)->count(),
             'leadCount' => Customer::query()->where('stage', CustomerStage::Lead)->count(),
+            'riskyCount' => Customer::query()->where('refused_count', '>=', Customer::RISKY_REFUSALS)->count(),
             'blacklistCount' => Customer::query()->blacklisted()->count(),
-            'hasAnyCustomers' => $search === '' && ! $riskyOnly && ! $leadsOnly && ! $blacklistOnly && $segment === null ? $customers->total() > 0 : Customer::query()->exists(),
+            'channels' => Customer::query()
+                ->selectRaw(self::CHANNEL_SQL.' as channel, count(*) as total')
+                ->groupByRaw(self::CHANNEL_SQL)
+                ->orderByDesc('total')
+                ->toBase()
+                ->get()
+                ->map(fn (object $row): array => ['value' => $row->channel, 'label' => $this->channelLabel($row->channel), 'count' => (int) $row->total])
+                ->all(),
+            'hasAnyCustomers' => $all > 0,
         ]);
+    }
+
+    private function channelLabel(string $channel): string
+    {
+        return $channel === self::BY_HAND ? __('Added by hand') : __((OrderChannel::tryFrom($channel) ?? OrderChannel::Other)->label());
     }
 
     /**

@@ -1,14 +1,15 @@
 import { InfiniteScroll, Link, router } from "@inertiajs/react";
 import {
+    ArrowDownUp,
     Ban,
     ChevronDown,
-    ChevronRight,
+    MessageCircle,
+    Phone,
     Plus,
     SearchX,
     TriangleAlert,
     Users,
 } from "lucide-react";
-import { ChannelLabel, type ChatChannel } from "@/Components/inbox/shared";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
@@ -19,15 +20,17 @@ import { FilterMenu } from "@/Components/ui/FilterMenu";
 import { ToneDot } from "@/Components/ui/Glass";
 import { SEGMENTS, type Segment } from "@/Components/insights/Reports";
 import { cn } from "@/lib/cn";
-import { useT } from "@/lib/i18n";
+import { useLocale, useT } from "@/lib/i18n";
+import { formatMoney } from "@/lib/money";
 
 interface CustomerListItem {
     id: number;
     name: string;
     phone: string | null;
     instagram: string | null;
-    /** Where they first wrote from (Instagram, Facebook…); null for people added by hand. */
-    sourceChannel: ChatChannel | null;
+    /** Where they came from: instagram, facebook, whatsapp, shopify… or "manual". */
+    channel: string;
+    channelLabel: string;
     city: string | null;
     refusedCount: number;
     isRisky: boolean;
@@ -36,10 +39,17 @@ interface CustomerListItem {
     /** On the shop's blacklist: the AI assistant never answers them. */
     isBlacklisted: boolean;
     blacklistReason: string | null;
-    lastContact: string | null;
+    ordersCount: number;
+    /** Money from delivered orders; null for people who may not see money. */
+    spent: number | null;
+    /** When they last wrote or ordered. */
+    lastActivity: string | null;
+    /** Their latest chat. */
+    chatUrl: string | null;
 }
 
-type Show = "all" | "leads" | "risky" | "blacklist";
+type Show = "all" | "buyers" | "leads" | "risky" | "blacklist";
+type Sort = "recent" | "name";
 
 interface Props {
     customers: { data: CustomerListItem[] };
@@ -48,22 +58,43 @@ interface Props {
         q: string;
         risky: boolean;
         leads: boolean;
+        buyers: boolean;
         blacklisted: boolean;
         segment: Segment | null;
+        channel: string | null;
+        sort: Sort;
     };
     /** Everyone matching the current filter; the list holds the first pages of them. */
     total: number;
+    allCount: number;
+    buyerCount: number;
     leadCount: number;
+    riskyCount: number;
     blacklistCount: number;
+    /** The places customers came from, most first. */
+    channels: { value: string; label: string; count: number }[];
     hasAnyCustomers: boolean;
 }
+
+/** The dot beside a channel's name, in the network's own color. */
+const CHANNEL_DOTS: Record<string, string> = {
+    instagram: "bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)]",
+    facebook: "bg-[#1877f2]",
+    whatsapp: "bg-[#25d366]",
+    viber: "bg-[#7360f2]",
+    shopify: "bg-[#95bf47]",
+};
 
 export default function CustomersIndex({
     customers,
     filters,
     total,
+    allCount,
+    buyerCount,
     leadCount,
+    riskyCount,
     blacklistCount,
+    channels,
     hasAnyCustomers,
 }: Props) {
     const t = useT();
@@ -73,18 +104,24 @@ export default function CustomersIndex({
           ? "risky"
           : filters.leads
             ? "leads"
-            : "all";
+            : filters.buyers
+              ? "buyers"
+              : "all";
     const segments = Object.keys(SEGMENTS) as Segment[];
 
     const visit = (next: {
         q?: string;
         show?: Show;
         segment?: Segment | null;
+        channel?: string | null;
+        sort?: Sort;
     }) => {
         const params = {
             q: next.q ?? filters.q,
             show: next.show ?? show,
-            // A group goes with search only: picking another filter drops it.
+            channel: next.channel !== undefined ? next.channel : filters.channel,
+            sort: next.sort ?? filters.sort,
+            // A group goes with search and channel only: picking one of the totals drops it.
             segment:
                 next.segment !== undefined
                     ? next.segment
@@ -99,22 +136,18 @@ export default function CustomersIndex({
                 ...(params.q ? { q: params.q } : {}),
                 ...(params.show === "risky" ? { risky: 1 } : {}),
                 ...(params.show === "leads" ? { stage: "lead" } : {}),
+                ...(params.show === "buyers" ? { stage: "customer" } : {}),
                 ...(params.show === "blacklist" ? { blacklisted: 1 } : {}),
                 ...(params.segment ? { segment: params.segment } : {}),
+                ...(params.channel ? { channel: params.channel } : {}),
+                ...(params.sort === "name" ? { sort: "name" } : {}),
             },
             {
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
                 // `reset` alone would reload only the list and leave `filters` stale.
-                only: [
-                    "customers",
-                    "filters",
-                    "total",
-                    "leadCount",
-                    "blacklistCount",
-                    "hasAnyCustomers",
-                ],
+                only: ["customers", "filters", "total"],
                 reset: ["customers"],
             },
         );
@@ -154,89 +187,94 @@ export default function CustomersIndex({
         );
     }
 
+    const totals: { value: Show; label: string; count: number }[] = [
+        { value: "all", label: t("All customers"), count: allCount },
+        { value: "buyers", label: t("Have bought"), count: buyerCount },
+        { value: "leads", label: t("Potential"), count: leadCount },
+        { value: "risky", label: t("Often refuse"), count: riskyCount },
+        { value: "blacklist", label: t("Blacklist"), count: blacklistCount },
+    ];
+
     return (
         <Page>
             <PageHeader title={t("Customers")} actions={addButton} />
             <SectionTabs section="customers" />
 
-            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div
+                role="group"
+                aria-label={t("Show")}
+                className="mb-4 stat-strip grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+            >
+                {totals.map((option) => {
+                    const active = show === option.value && !filters.segment;
+
+                    return (
+                        <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => visit({ show: option.value })}
+                            className={cn(
+                                "group relative flex min-h-20 flex-col items-start justify-center gap-0.5 px-4 py-3 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+                                // The first cell fills its row where five do not fit in one.
+                                option.value === "all" &&
+                                    "col-span-2 lg:col-span-1",
+                            )}
+                        >
+                            <span
+                                className={cn(
+                                    "text-title tabular-nums",
+                                    active ? "text-fg" : "text-fg-2",
+                                )}
+                            >
+                                {option.count}
+                            </span>
+                            <span
+                                className={cn(
+                                    "text-footnote text-pretty group-hover:text-fg",
+                                    active
+                                        ? "font-semibold text-fg"
+                                        : "text-fg-2",
+                                )}
+                            >
+                                {option.label}
+                            </span>
+                            <span
+                                aria-hidden="true"
+                                className={cn(
+                                    "absolute inset-x-0 bottom-0 h-0.5 bg-fg transition-opacity duration-150",
+                                    active ? "opacity-100" : "opacity-0",
+                                )}
+                            />
+                        </button>
+                    );
+                })}
+            </div>
+
+            <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
                 <SearchField
                     value={filters.q}
                     onSearch={(q) => visit({ q })}
-                    placeholder={t("Search by phone, name or Instagram")}
-                    className="sm:flex-1 lg:max-w-md"
+                    placeholder={t("Search by name, phone or username")}
+                    className="lg:flex-1"
                 />
-                <div
-                    role="radiogroup"
-                    aria-label={t("Show")}
-                    className="flex flex-wrap gap-2 sm:shrink-0"
-                >
-                    {(
-                        [
-                            { value: "all", label: t("All"), count: 0 },
-                            {
-                                value: "leads",
-                                label: t("Potential"),
-                                count: leadCount,
-                            },
-                            {
-                                value: "risky",
-                                label: t("Often refuse"),
-                                count: 0,
-                            },
-                            {
-                                value: "blacklist",
-                                label: t("Blacklist"),
-                                count: blacklistCount,
-                            },
-                        ] satisfies {
-                            value: Show;
-                            label: string;
-                            count: number;
-                        }[]
-                    ).map((option) => {
-                        const active =
-                            show === option.value &&
-                            !(option.value === "all" && filters.segment);
-
-                        return (
-                            <button
-                                key={option.value}
-                                type="button"
-                                role="radio"
-                                aria-checked={active}
-                                onClick={() => visit({ show: option.value })}
-                                className={cn(
-                                    "pressable inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-footnote font-semibold transition-colors duration-150",
-                                    active
-                                        ? "bg-fg text-canvas"
-                                        : "bg-surface text-fg-2 shadow-card hover:text-fg",
-                                )}
-                            >
-                                {option.value === "blacklist" && (
-                                    <Ban
-                                        className="size-3.5"
-                                        aria-hidden="true"
-                                    />
-                                )}
-                                {option.label}
-                                {option.count > 0 && (
-                                    <span
-                                        className={cn(
-                                            "rounded-full px-1.5 text-caption tabular-nums",
-                                            active
-                                                ? "bg-canvas/20"
-                                                : option.value === "blacklist"
-                                                  ? "bg-surface-2 text-fg-2"
-                                                  : "bg-accent text-accent-fg",
-                                        )}
-                                    >
-                                        {option.count}
-                                    </span>
-                                )}
-                            </button>
-                        );
-                    })}
+                <div className="flex flex-wrap gap-2">
+                    <FilterMenu<string>
+                        label={t("Channel")}
+                        anyLabel={t("All channels")}
+                        value={filters.channel}
+                        onChange={(channel) => visit({ channel })}
+                        options={channels.map((channel) => ({
+                            value: channel.value,
+                            label: channel.label,
+                            mark: <ChannelDot channel={channel.value} />,
+                            trailing: (
+                                <span className="text-footnote text-fg-3 tabular-nums">
+                                    {channel.count}
+                                </span>
+                            ),
+                        }))}
+                    />
                     <FilterMenu<Segment>
                         label={t("Group")}
                         anyLabel={t("All groups")}
@@ -249,8 +287,36 @@ export default function CustomersIndex({
                             mark: <ToneDot tone={SEGMENTS[segment].tone} />,
                         }))}
                     />
+                    <FilterMenu<Sort>
+                        quiet
+                        label={t("Sort")}
+                        value={filters.sort}
+                        display={
+                            <span className="inline-flex items-center gap-1.5">
+                                <ArrowDownUp
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                />
+                                {filters.sort === "name"
+                                    ? t("Name")
+                                    : t("Latest activity")}
+                            </span>
+                        }
+                        onChange={(sort) => visit({ sort: sort ?? "recent" })}
+                        options={[
+                            { value: "recent", label: t("Latest activity") },
+                            { value: "name", label: t("Name") },
+                        ]}
+                    />
                 </div>
             </div>
+
+            <p className="sr-only" aria-live="polite">
+                {t("Showing :shown of :total", {
+                    shown: customers.data.length,
+                    total,
+                })}
+            </p>
 
             {customers.data.length === 0 ? (
                 <EmptyState
@@ -259,15 +325,7 @@ export default function CustomersIndex({
                     description={
                         filters.q
                             ? t("No customers match “:q”.", { q: filters.q })
-                            : filters.segment
-                              ? t("No customers in this group right now.")
-                              : show === "leads"
-                                ? t(
-                                      "People who write to you but have not bought yet show up here when you paste their chat.",
-                                  )
-                                : t(
-                                      "No customers have refused 2 or more deliveries.",
-                                  )
+                            : t("No customers match these filters.")
                     }
                 />
             ) : (
@@ -289,104 +347,62 @@ export default function CustomersIndex({
                         ) : null
                     }
                 >
-                    {/* One list in one card. Wide screens line the details up in columns, like a table. */}
                     <div className="overflow-hidden rounded-xl bg-surface shadow-card">
-                        <div
-                            aria-hidden="true"
-                            className="hidden grid-cols-[minmax(0,1.6fr)_10rem_minmax(0,1fr)_minmax(0,1fr)_1.25rem] gap-4 table-head px-5 py-3 md:grid"
-                        >
-                            <span className="pl-13">{t("Name")}</span>
-                            <span>{t("Phone")}</span>
-                            <span>{t("City")}</span>
-                            <span>Instagram</span>
-                            <span />
-                        </div>
-                        <ul
-                            id="customer-rows"
-                            className="[&>*+*]:border-t [&>*+*]:border-separator"
-                        >
-                            {customers.data.map((customer) => (
-                                <li key={customer.id} className="enter-fade">
-                                    <Link
-                                        prefetch
-                                        href={route(
-                                            "customers.show",
-                                            customer.id,
-                                        )}
-                                        className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2 md:grid md:grid-cols-[minmax(0,1.6fr)_10rem_minmax(0,1fr)_minmax(0,1fr)_1.25rem] md:gap-4 md:px-5"
+                        <table className="w-full border-collapse text-left md:table-fixed">
+                            <caption className="sr-only">
+                                {t("Customers")}
+                            </caption>
+                            <thead className="max-md:sr-only">
+                                <tr className="table-head">
+                                    <th scope="col" className="px-5 py-3">
+                                        {t("Customer")}
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        className="w-[22%] px-3 py-3 max-md:hidden"
                                     >
-                                        <span className="flex min-w-0 flex-1 items-center gap-3">
-                                            <Avatar name={customer.name} />
-                                            <span className="flex min-w-0 flex-col gap-0.5">
-                                                {/* The badge drops under the name when both do not fit, so the name is never squeezed. */}
-                                                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                                                    <span className="max-w-full truncate text-callout font-semibold text-fg">
-                                                        {customer.name}
-                                                    </span>
-                                                    {customer.sourceChannel && (
-                                                        <ChannelLabel
-                                                            channel={
-                                                                customer.sourceChannel
-                                                            }
-                                                            compact
-                                                        />
-                                                    )}
-                                                    {customer.isLead && (
-                                                        <LeadBadge />
-                                                    )}
-                                                    {customer.isRisky && (
-                                                        <RiskBadge
-                                                            count={
-                                                                customer.refusedCount
-                                                            }
-                                                        />
-                                                    )}
-                                                    {customer.isBlacklisted && (
-                                                        <BlacklistBadge />
-                                                    )}
-                                                </span>
-                                                {/* Phones: the details on one line under the name. */}
-                                                <span className="text-footnote text-pretty text-fg-3 tabular-nums md:hidden">
-                                                    {[
-                                                        customer.phone,
-                                                        customer.city,
-                                                        customer.instagram
-                                                            ? `@${customer.instagram}`
-                                                            : null,
-                                                    ]
-                                                        .filter(Boolean)
-                                                        .join("  ·  ")}
-                                                </span>
-                                                {customer.isLead &&
-                                                    customer.lastContact && (
-                                                        <span className="truncate text-caption text-fg-3">
-                                                            {t("Wrote :when", {
-                                                                when: customer.lastContact,
-                                                            })}
-                                                        </span>
-                                                    )}
-                                            </span>
+                                        {t("Channel")}
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        className="w-44 px-3 py-3 max-md:hidden"
+                                    >
+                                        {t("Phone")}
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        className="w-32 px-3 py-3 max-lg:hidden"
+                                    >
+                                        {t("Orders")}
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        className="w-36 px-3 py-3 max-xl:hidden"
+                                    >
+                                        {t("Latest activity")}
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        className="w-19 px-3 py-3 max-md:w-17"
+                                    >
+                                        <span className="sr-only">
+                                            {t("Chat")}
                                         </span>
-                                        <Cell
-                                            value={customer.phone}
-                                            className="tabular-nums"
-                                        />
-                                        <Cell value={customer.city} />
-                                        <Cell
-                                            value={
-                                                customer.instagram
-                                                    ? `@${customer.instagram}`
-                                                    : null
-                                            }
-                                        />
-                                        <ChevronRight
-                                            className="size-5 shrink-0 text-fg-3"
-                                            aria-hidden="true"
-                                        />
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody
+                                id="customer-rows"
+                                className="[&>tr+tr]:border-t [&>tr+tr]:border-separator"
+                            >
+                                {customers.data.map((customer) => (
+                                    <Row
+                                        key={customer.id}
+                                        customer={customer}
+                                    />
+                                ))}
+                            </tbody>
+                        </table>
                     </div>
                 </InfiniteScroll>
             )}
@@ -394,19 +410,155 @@ export default function CustomersIndex({
     );
 }
 
-/** A column of the wide-screen row; a dash when there is nothing to show. */
-function Cell({
-    value,
-    className,
-}: {
-    value: string | null;
-    className?: string;
-}) {
+function ChannelDot({ channel }: { channel: string }) {
     return (
         <span
-            className={`hidden truncate text-callout md:block ${value ? "text-fg-2" : "text-fg-3"} ${className ?? ""}`}
-        >
-            {value ?? "—"}
+            className={cn(
+                "size-2 shrink-0 rounded-full",
+                CHANNEL_DOTS[channel] ?? "bg-fg-3",
+            )}
+            aria-hidden="true"
+        />
+    );
+}
+
+/** The whole row opens the customer; the phone number and the chat button on it work on their own. */
+function Row({ customer }: { customer: CustomerListItem }) {
+    const t = useT();
+    const locale = useLocale();
+    const handle = customer.instagram ? `@${customer.instagram}` : null;
+    const orders =
+        customer.ordersCount === 0
+            ? null
+            : customer.ordersCount === 1
+              ? t("1 order")
+              : t(":count orders", { count: customer.ordersCount });
+    const details = [
+        customer.city,
+        customer.isBlacklisted ? customer.blacklistReason : null,
+    ]
+        .filter(Boolean)
+        .join("  ·  ");
+
+    return (
+        <tr className="enter-fade relative transition-colors duration-100 focus-within:bg-surface-2/60 hover:bg-surface-2/60">
+            <th scope="row" className="px-4 py-3 font-normal max-md:w-full md:px-5">
+                <span className="flex min-w-0 items-center gap-3">
+                    <Avatar name={customer.name} />
+                    <span className="flex min-w-0 flex-col items-start gap-1">
+                        <Link
+                            prefetch
+                            href={route("customers.show", customer.id)}
+                            className="max-w-full text-callout font-semibold wrap-break-word text-fg outline-none after:absolute after:inset-0 focus-visible:underline"
+                        >
+                            {customer.name}
+                        </Link>
+                        {(customer.isLead ||
+                            customer.isRisky ||
+                            customer.isBlacklisted) && (
+                            <span className="flex flex-wrap gap-1.5">
+                                {customer.isLead && <LeadBadge />}
+                                {customer.isRisky && (
+                                    <RiskBadge count={customer.refusedCount} />
+                                )}
+                                {customer.isBlacklisted && <BlacklistBadge />}
+                            </span>
+                        )}
+                        {/* Phones: the other columns, in a line under the name. */}
+                        <span className="flex flex-wrap items-center gap-x-1.5 text-footnote text-fg-2 md:hidden">
+                            <ChannelDot channel={customer.channel} />
+                            {customer.channelLabel}
+                            {customer.phone && (
+                                <span className="tabular-nums">
+                                    · {customer.phone}
+                                </span>
+                            )}
+                        </span>
+                        {details && (
+                            <span className="text-footnote text-pretty text-fg-3">
+                                {details}
+                            </span>
+                        )}
+                    </span>
+                </span>
+            </th>
+            <td className="px-3 py-3 max-md:hidden">
+                <span className="flex items-center gap-2 text-callout text-fg">
+                    <ChannelDot channel={customer.channel} />
+                    <span className="min-w-0 text-pretty">
+                        {customer.channelLabel}
+                    </span>
+                </span>
+                {handle && (
+                    <span className="block truncate pl-4 text-footnote text-fg-3">
+                        {handle}
+                    </span>
+                )}
+            </td>
+            <td className="px-3 py-3 max-md:hidden">
+                {customer.phone ? (
+                    <a
+                        href={`tel:${customer.phone.replace(/\s/g, "")}`}
+                        className="relative z-10 inline-flex items-center gap-1.5 rounded-lg py-1.5 text-callout whitespace-nowrap text-fg-2 tabular-nums hover:text-fg"
+                    >
+                        <Phone
+                            className="size-3.5 text-fg-3"
+                            aria-hidden="true"
+                        />
+                        {customer.phone}
+                    </a>
+                ) : (
+                    <Missing />
+                )}
+            </td>
+            <td className="px-3 py-3 max-lg:hidden">
+                {orders ? (
+                    <>
+                        <span className="block text-callout text-fg tabular-nums">
+                            {orders}
+                        </span>
+                        {customer.spent !== null && customer.spent > 0 && (
+                            <span className="block text-footnote text-fg-3 tabular-nums">
+                                {formatMoney(customer.spent, locale)}
+                            </span>
+                        )}
+                    </>
+                ) : (
+                    <Missing />
+                )}
+            </td>
+            <td className="px-3 py-3 text-footnote text-fg-2 max-xl:hidden">
+                {customer.lastActivity}
+            </td>
+            <td className="px-3 py-3 max-md:w-17">
+                {customer.chatUrl && (
+                    <Link
+                        href={customer.chatUrl}
+                        aria-label={t("Open chat with :name", {
+                            name: customer.name,
+                        })}
+                        title={t("Chat")}
+                        className="pressable relative z-10 flex size-11 items-center justify-center rounded-lg text-fg-2 shadow-[inset_0_0_0_1px_var(--separator)] hover:bg-surface hover:text-fg"
+                    >
+                        <MessageCircle
+                            className="size-4.5"
+                            aria-hidden="true"
+                        />
+                    </Link>
+                )}
+            </td>
+        </tr>
+    );
+}
+
+/** An empty cell: a dash to see, words to hear. */
+function Missing() {
+    const t = useT();
+
+    return (
+        <span className="text-fg-3">
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">{t("None")}</span>
         </span>
     );
 }
@@ -436,10 +588,7 @@ function LoadMore({
             >
                 {t("Load more")}
             </Button>
-            <p
-                className="text-footnote text-fg-3 tabular-nums"
-                aria-live="polite"
-            >
+            <p className="text-footnote text-fg-3 tabular-nums">
                 {t("Showing :shown of :total", { shown, total })}
             </p>
         </div>
@@ -496,6 +645,8 @@ export function Avatar({
 }) {
     const initials = name
         .split(/\s+/)
+        .map((part) => part.replace(/[^\p{L}\p{N}]/gu, ""))
+        .filter(Boolean)
         .map((part) => part[0])
         .slice(0, 2)
         .join("")
