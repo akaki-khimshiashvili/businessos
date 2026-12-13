@@ -4,10 +4,12 @@ namespace App\Services\Chat;
 
 use App\Enums\ChatStatus;
 use App\Models\ChatConversation;
+use App\Models\Order;
 use App\Models\Shop;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Support\Daytime;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -77,7 +79,20 @@ class UnfinishedOrderNudger
             // The assistant asked for something and the buyer has not answered.
             && $last !== null && $last['fromShop'] && ($last['byAssistant'] ?? false) === true
             && ! $messages->contains(fn (array $message): bool => ($message['assistantTag'] ?? null) === self::TAG)
-            && ! $conversation->personWroteRecently();
+            && ! $conversation->personWroteRecently()
+            && ! $this->orderedMeanwhile($conversation);
+    }
+
+    /**
+     * An order was saved for this buyer since they started asking, from the chat or typed in by the team.
+     */
+    private function orderedMeanwhile(ChatConversation $conversation): bool
+    {
+        return Order::query()
+            ->where(fn (Builder $query) => $query->where('chat_conversation_id', $conversation->id)
+                ->when($conversation->customer_id, fn (Builder $query, int $customerId) => $query->orWhere('customer_id', $customerId)))
+            ->where('created_at', '>=', $conversation->request_started_at ?? now()->subDay())
+            ->exists();
     }
 
     /**

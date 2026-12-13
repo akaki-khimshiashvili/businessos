@@ -9,6 +9,7 @@ use App\Jobs\AnswerChatAutomatically;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Promotion;
@@ -1094,6 +1095,17 @@ it('gives an order handed to the team back to the assistant when the buyer write
         ->and($chat->isAnsweredByAi())->toBeTrue()
         ->and($chat->request_from)->toBe(1)
         ->and(repliesSent())->toHaveCount(1);
+});
+
+it('tells Claude about the order already placed, so it is not collected again', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => 'გამარჯობა!', 'handoff' => 'none', 'order' => null, 'photos' => []], ['reply' => 'გზაშია.', 'handoff' => 'none', 'order' => null, 'photos' => []]]);
+    buyerSends($connection, 'გამარჯობა');
+    inShop($shop, fn () => Order::factory()->create(['shop_id' => $shop->id, 'number' => 4321, 'chat_conversation_id' => ChatConversation::sole()->id]));
+
+    buyerSends($connection, 'სად არის ჩემი შეკვეთა?');
+
+    expect(json_encode(claudeRequest($requests, 1), JSON_UNESCAPED_UNICODE))->toContain('already placed order #4321');
 });
 
 it('keeps a chat a person took over with the person when the buyer writes after the session ended', function () {

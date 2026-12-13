@@ -83,6 +83,10 @@ return [
            assistant handed over on purpose (asked for a person, order to confirm, return, unsure, limits) stay with people. */
         'take_back_after_hours' => (int) env('ASSISTANT_TAKE_BACK_AFTER_HOURS', 4),
 
+        /* What the team writes this soon after confirming the chat's order ("confirmed, thank you!") closes the sale:
+           the assistant keeps the chat. 0 = any message from the team takes it over. */
+        'after_confirm_minutes' => (int) env('ASSISTANT_AFTER_CONFIRM_MINUTES', 10),
+
         /* A buyer waiting for a person who sends this many messages without an answer (and every this many after)
            makes the team get a "keeps writing" alert. 0 (the default): off, the team is told once, when the chat becomes
            theirs. */

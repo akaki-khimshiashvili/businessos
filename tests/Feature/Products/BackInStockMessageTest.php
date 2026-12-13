@@ -108,7 +108,7 @@ it('messages the waiting buyer as soon as the size is back, asking if they want 
     $sent = backInStockMessages($chat);
     expect($sent)->toHaveCount(1)
         ->and($sent->first())->toMatchArray(['fromShop' => true, 'byAssistant' => true])
-        ->and($sent->first()['text'])->toBe('კარგი ამბავი! შავი საღამოს კაბა (M) ისევ მარაგშია 🎉 გსურთ შეკვეთა? მოგვწერეთ აქ და გადაგიდებთ.')
+        ->and($sent->first()['text'])->toBe('კარგი ამბავი! შავი საღამოს კაბა (M) ისევ მარაგშია 🎉 გსურთ შეკვეთა? მოგვწერეთ და აქვე გავაფორმებთ შეკვეთას.')
         ->and(backInStockMessages($cyrillic)->first()['text'])->toStartWith('Good news! შავი საღამოს კაბა (M) is back in stock')
         ->and($chat->fresh()->isAnsweredByAi())->toBeTrue()
         ->and(inShop($shop, fn () => StockRequest::query()->whereNotNull('told_at')->whereNull('told_by')->count()))->toBe(2);
@@ -144,6 +144,35 @@ it('leaves buyers to the team when Meta or the shop does not allow the assistant
         return app(NotificationPresenter::class)->present('n1', $notification->toArray($owner), null, Carbon::now())['body']
             === 'The AI assistant told 1 buyer. 3 still need a message from you.';
     });
+});
+
+it('writes to a buyer it missed once the assistant may, but not after the team has written', function () {
+    Notification::fake();
+    [$owner, $shop] = ownerWithShop();
+    [$dress, $m] = soldOutDress($shop);
+    $missed = chatAskingFor($shop, $dress);
+    $answered = chatAskingFor($shop, $dress);
+    restock($shop, $m);
+    $answered->update(['messages' => [...$answered->messages, ['author' => 'shop', 'fromShop' => true, 'text' => 'გვაქვს!', 'time' => null, 'at' => now()->toIso8601String()]]]);
+    Carbon::setTestNow(now()->addHours(2));
+
+    $this->actingAs($owner)->get('/customers/waiting?show=back')->assertInertia(fn (Assert $page) => $page
+        ->where('groups.0.waiting', fn (Collection $rows) => $rows->pluck('status')->unique()->all() === ['send']));
+
+    $shop->update(['settings' => ['ai_replies' => true]]);
+    $this->actingAs($owner)->get('/customers/waiting?show=back')->assertInertia(fn (Assert $page) => $page
+        ->where('groups.0.waiting', fn (Collection $rows) => $rows->pluck('status')->unique()->all() === ['queued']));
+
+    $this->artisan('stock:tell-waiting')->assertSuccessful();
+    $this->artisan('stock:tell-waiting')->assertSuccessful();
+
+    expect(backInStockMessages($missed))->toHaveCount(1)
+        ->and(backInStockMessages($answered))->toBeEmpty();
+    // The team heard once, when it came back.
+    Notification::assertSentToTimes($owner, BackInStockNotification::class, 1);
+
+    $this->actingAs($owner)->get('/customers/waiting?show=back')->assertInertia(fn (Assert $page) => $page
+        ->where('groups.0.waiting', fn (Collection $rows) => $rows->where('toldByAssistant', true)->count() === 1));
 });
 
 it('does not message anyone while the assistant is off, or when the product is hidden', function () {
@@ -304,6 +333,11 @@ it('keeps the order reminder for the daytime too', function () {
     expect(inShop($shop, fn () => app(UnfinishedOrderNudger::class)->nudge($shop)))->toBe(0);
 
     Carbon::setTestNow('2026-12-04 10:00:00');
+    // Nothing to remind about once an order was saved for this chat.
+    $order = inShop($shop, fn () => Order::factory()->create(['shop_id' => $shop->id, 'chat_conversation_id' => $chat->id]));
+    expect(inShop($shop, fn () => app(UnfinishedOrderNudger::class)->nudge($shop)))->toBe(0);
+    inShop($shop, fn () => $order->delete());
+
     expect(inShop($shop, fn () => app(UnfinishedOrderNudger::class)->nudge($shop)))->toBe(1)
         ->and(collect($chat->fresh()->messages)->last()['assistantTag'])->toBe(UnfinishedOrderNudger::TAG);
 });

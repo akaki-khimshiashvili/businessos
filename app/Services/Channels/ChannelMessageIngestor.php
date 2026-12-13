@@ -161,7 +161,10 @@ class ChannelMessageIngestor
 
             // Typed by someone in the Meta apps (not sent from here): a person is talking to this buyer, so the assistant
             // stays out of it. Also when the owner writes first (a chat we have not seen yet) or into a handled chat.
-            if ($incoming->fromShop && (! $conversation->exists || ! ChannelReplySender::wasSentFromHere($conversation->id, $incoming->text))) {
+            // Not for one written before the chat was handed back and only delivered now.
+            $beforeHandBack = $conversation->ai_resumed_at !== null && $incoming->sentAt->lte($conversation->ai_resumed_at);
+
+            if ($incoming->fromShop && ! $beforeHandBack && (! $conversation->exists || ! ChannelReplySender::wasSentFromHere($conversation->id, $incoming->text))) {
                 $conversation->personWrote($aiEnabled);
             }
 

@@ -2,10 +2,13 @@
 
 use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
+use App\Enums\OrderStatus;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Customer;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
@@ -14,7 +17,10 @@ use App\Notifications\AssistantAllowanceNotification;
 use App\Notifications\BuyerKeepsWritingNotification;
 use App\Notifications\ChatHandoffNotification;
 use App\Notifications\NewChatNotification;
+use App\Services\Assistant\AssistantDecision;
+use App\Services\Assistant\ChatAssistant;
 use App\Services\Notifications\NotificationPresenter;
+use App\Services\Orders\OrderStatusService;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -169,6 +175,171 @@ it('stops answering once someone takes over, and answers again after “Finished
     buyerWrites($connection, 'მიწოდება ბათუმში რა ღირს?');
     expect(sentToBuyer())->toHaveCount(2)
         ->and(inShop($shop, fn () => $chat->fresh()->status))->toBe(ChatStatus::Open);
+});
+
+it('takes a chat back once the team confirms its order, silently, and answers when the buyer writes', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/take-over")->assertRedirect();
+
+    inShop($shop, function () use ($shop, $chat, $owner) {
+        $order = Order::factory()->create(['shop_id' => $shop->id, 'chat_conversation_id' => $chat->id, 'status' => OrderStatus::New]);
+        app(OrderStatusService::class)->transition($order, OrderStatus::Confirmed, $owner);
+    });
+
+    expect(inShop($shop, fn () => $chat->fresh()))
+        ->handler->toBe(ChatConversation::HANDLER_AI)
+        ->handoff_reason->toBeNull()
+        ->and(sentToBuyer())->toHaveCount(1);
+
+    buyerWrites($connection, 'მიწოდება ბათუმში რა ღირს?');
+    expect(sentToBuyer())->toHaveCount(2);
+});
+
+it('sends nothing when someone takes over while the reply is being written', function () {
+    [, $shop, $connection] = shopWithAssistant();
+    app()->instance(ChatAssistant::class, new class implements ChatAssistant
+    {
+        public function decide(ChatConversation $conversation): AssistantDecision
+        {
+            $taken = $conversation->fresh();
+            $taken->handOff(HandoffReason::TakenOver);
+            $taken->save();
+
+            return AssistantDecision::answer('M ზომა გვაქვს.');
+        }
+    });
+
+    buyerWrites($connection, 'M ზომა გაქვთ?');
+
+    expect(sentToBuyer())->toBe([]);
+});
+
+it('lets a returning buyer order again, and keeps a deleted order with the team', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $order = inShop($shop, fn () => Order::factory()->create(['shop_id' => $shop->id, 'chat_conversation_id' => $chat->id, 'status' => OrderStatus::New]));
+    inShop($shop, fn () => $chat->fresh()->update(['status' => ChatStatus::Done]));
+
+    $this->actingAs($owner)->get("/orders/new?chat={$chat->id}")->assertRedirect("/orders/{$order->id}");
+
+    $this->travel(3)->days();
+    buyerWrites($connection, 'კიდევ ერთი კაბა მინდა');
+
+    $this->actingAs($owner)->get("/orders/new?chat={$chat->id}")->assertOk();
+
+    $this->travelBack();
+    $this->actingAs($owner)->delete("/orders/{$order->id}")->assertRedirect();
+
+    expect(inShop($shop, fn () => $chat->fresh()))
+        ->status->toBe(ChatStatus::Open)
+        ->handoff_reason->toBe(HandoffReason::TakenOver);
+});
+
+it('keeps a problem raised after the order with the team when the order is confirmed', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $order = inShop($shop, fn () => Order::factory()->create(['shop_id' => $shop->id, 'chat_conversation_id' => $chat->id, 'status' => OrderStatus::New, 'created_at' => now()->subHour()]));
+    inShop($shop, function () use ($chat) {
+        $problem = $chat->fresh();
+        $problem->handOff(HandoffReason::Return);
+        $problem->save();
+    });
+
+    inShop($shop, fn () => app(OrderStatusService::class)->transition($order, OrderStatus::Confirmed, $owner));
+
+    expect(inShop($shop, fn () => $chat->fresh()))
+        ->handler->toBe(ChatConversation::HANDLER_PERSON)
+        ->handoff_reason->toBe(HandoffReason::Return);
+});
+
+it('is not taken over again by an older team message that Meta delivers late', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $typedAt = now()->subMinute();
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/take-over")->assertRedirect();
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/resume-ai")->assertRedirect();
+
+    ProcessMetaWebhook::dispatchSync([
+        'object' => 'instagram',
+        'entry' => [['id' => $connection->external_id, 'messaging' => [[
+            'sender' => ['id' => $connection->external_id], 'recipient' => ['id' => 'igsid-1'], 'timestamp' => $typedAt->getTimestampMs(),
+            'message' => ['mid' => 'm_late', 'text' => 'ერთი წუთით', 'is_echo' => true],
+        ]]]],
+    ]);
+
+    expect(inShop($shop, fn () => $chat->fresh()->handler))->toBe(ChatConversation::HANDLER_AI);
+});
+
+it('keeps the chat for a word sent right after confirming, and gives it to the team for a later one', function () {
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $this->actingAs($owner)->post("/inbox/{$chat->id}/take-over")->assertRedirect();
+    inShop($shop, function () use ($shop, $chat, $owner) {
+        $order = Order::factory()->create(['shop_id' => $shop->id, 'chat_conversation_id' => $chat->id, 'status' => OrderStatus::New]);
+        app(OrderStatusService::class)->transition($order, OrderStatus::Confirmed, $owner);
+    });
+
+    $this->travel(2)->minutes();
+    shopWritesInInstagramApp($connection, 'დადასტურებულია, მადლობა!');
+    buyerWrites($connection, 'მადლობა, როდის მომივა?');
+
+    expect(sentToBuyer())->toHaveCount(2)
+        ->and(inShop($shop, fn () => $chat->fresh()->handler))->toBe(ChatConversation::HANDLER_AI);
+
+    $this->travel(15)->minutes();
+    shopWritesInInstagramApp($connection, 'ხვალ მე დაგირეკავთ');
+    buyerWrites($connection, 'კარგი');
+
+    expect(sentToBuyer())->toHaveCount(2)
+        ->and(inShop($shop, fn () => $chat->fresh()->handoff_reason))->toBe(HandoffReason::TakenOver);
+});
+
+it('sends the buyer what they ordered when the team confirms it, once', function () {
+    metaGivesEachReplyAnId();
+    [$owner, $shop, $connection] = shopWithAssistant();
+    buyerWrites($connection, 'შავი საღამოს კაბა მინდა');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $order = inShop($shop, function () use ($shop, $chat) {
+        $order = Order::factory()->create(['shop_id' => $shop->id, 'number' => 77, 'chat_conversation_id' => $chat->id, 'status' => OrderStatus::New, 'delivery_fee' => 500, 'discount' => 0, 'total' => 12500, 'city' => 'ბათუმი', 'delivery_address' => 'გორგასლის 5']);
+        OrderItem::factory()->create(['shop_id' => $shop->id, 'order_id' => $order->id, 'variant_id' => null, 'product_name' => 'შავი საღამოს კაბა', 'variant_label' => 'M', 'qty' => 1, 'unit_price' => 12000]);
+
+        return $order;
+    });
+    $before = count(sentToBuyer());
+
+    $this->actingAs($owner)->patch(route('orders.status', $order), ['status' => 'confirmed'])->assertRedirect();
+
+    $sent = sentToBuyer();
+    expect($sent)->toHaveCount($before + 1)
+        ->and(end($sent))->toContain('#77', 'შავი საღამოს კაბა (M) × 1', 'ბათუმი, გორგასლის 5', 'დადასტურებულია')
+        ->and(inShop($shop, fn () => $chat->fresh()->handler))->toBe(ChatConversation::HANDLER_AI);
+
+    // Cancelled, reopened and confirmed again: the buyer is not told twice.
+    foreach (['cancelled', 'new', 'confirmed'] as $status) {
+        $this->actingAs($owner)->patch(route('orders.status', $order), ['status' => $status]);
+    }
+
+    expect(sentToBuyer())->toHaveCount($before + 1);
+});
+
+it('asks the team to tell the buyer themselves when the chat can no longer be written to automatically', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    buyerWrites($connection, 'შავი საღამოს კაბა მინდა');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    $order = inShop($shop, fn () => Order::factory()->create(['shop_id' => $shop->id, 'chat_conversation_id' => $chat->id, 'status' => OrderStatus::New]));
+    $before = count(sentToBuyer());
+    $this->travel(2)->days();
+
+    $this->actingAs($owner)->patch(route('orders.status', $order), ['status' => 'confirmed'])->assertRedirect();
+
+    expect(sentToBuyer())->toHaveCount($before);
 });
 
 it('steps back when someone answers from the chat page or the Instagram app', function () {

@@ -465,13 +465,14 @@ export default function ProductEdit({
                     </Card>
 
                     <Card
+                        id="stock"
                         title={t(":first, :second and stock", { first: catalog.first, second: catalog.second.toLocaleLowerCase() })}
                         aside={
                             <span className="text-footnote text-fg-3 tabular-nums">
                                 {t(":count in stock", { count: totalStock })}
                             </span>
                         }
-                        className="order-3"
+                        className="order-3 scroll-mt-24"
                     >
                         {variantsEditor}
                     </Card>
@@ -580,11 +581,13 @@ export default function ProductEdit({
 }
 
 function Card({
+    id,
     title,
     aside,
     children,
     className,
 }: {
+    id?: string;
     title?: string;
     aside?: ReactNode;
     children: ReactNode;
@@ -592,6 +595,7 @@ function Card({
 }) {
     return (
         <section
+            id={id}
             className={cn(
                 "flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6",
                 className,

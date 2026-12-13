@@ -2,13 +2,17 @@
 
 namespace App\Services\Orders;
 
+use App\Enums\HandoffReason;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
+use App\Events\ChatUpdated;
+use App\Models\ChatConversation;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ProductVariant;
+use App\Models\Shop;
 use App\Models\User;
 use App\Services\Shopify\ShopifyPushes;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +26,7 @@ use Illuminate\Validation\ValidationException;
  * - Customer: "spent" grows on delivery; a return counts as a refused delivery (two of them flag the buyer as risky).
  * - Cash on delivery: delivering it means the courier now holds the buyer's cash.
  * - Timeline: every change is written to order_events with who made it.
+ * - Chat: once someone confirms an order made from a chat, that chat is the assistant's again (see giveChatBack).
  */
 class OrderStatusService
 {
@@ -96,7 +101,34 @@ class OrderStatusService
             app(ShopifyPushes::class)->orderStatus($result);
         }
 
+        if ($moved && $to === OrderStatus::Confirmed && $actor !== null) {
+            $this->giveChatBack($result);
+        }
+
         return $result;
+    }
+
+    /**
+     * The team took the order in the chat and confirmed it: their part is done, so the assistant answers this buyer
+     * again. Nothing is sent now; it waits for the buyer to write. Someone from the team writing again takes it back.
+     */
+    private function giveChatBack(Order $order): void
+    {
+        $chat = $order->chat_conversation_id === null ? null : ChatConversation::query()->find($order->chat_conversation_id);
+
+        if ($chat === null || ! $chat->isImported() || $chat->isBlockedFromAi() || Shop::query()->find($order->shop_id)?->aiRepliesEnabled() !== true) {
+            return;
+        }
+
+        // Something they raised after ordering (a problem, asking for a person) is still the team's to sort out.
+        if (in_array($chat->handoff_reason, [HandoffReason::Return, HandoffReason::Requested], true) && $chat->handoff_at?->gt($order->created_at) === true) {
+            return;
+        }
+
+        $chat->resumeAi();
+        $chat->save();
+
+        ChatUpdated::dispatch($order->shop_id, $chat->id);
     }
 
     /**

@@ -191,9 +191,8 @@ class ChatPresenter
             ],
             // The order made from this request (needs `order` loaded). An order from an earlier request of the thread
             // does not count: the buyer is asking about something new.
-            'order' => $conversation->relationLoaded('order') && $conversation->order !== null
-                && ($conversation->request_started_at === null || $conversation->order->created_at->gte($conversation->request_started_at->copy()->startOfMinute()))
-                ? ['id' => $conversation->order->id, 'number' => $conversation->order->number, 'status' => $conversation->order->status->value]
+            'order' => $conversation->relationLoaded('order') && ($order = $conversation->currentOrder()) !== null
+                ? ['id' => $order->id, 'number' => $order->number, 'status' => $order->status->value]
                 : null,
             'transcript' => $conversation->transcript,
             'date' => ShopTime::local($conversation->created_at)->locale(app()->getLocale())->translatedFormat('j F, H:i'),

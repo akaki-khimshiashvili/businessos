@@ -1,5 +1,5 @@
 import { Link, router } from "@inertiajs/react";
-import { BellRing, Check, ChevronRight, Download, Megaphone, Phone, Send, Sparkles, X } from "lucide-react";
+import { BellRing, Check, Download, Megaphone, MessageCircle, Phone, Send, Sparkles, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ChannelLabel, type ChatChannel } from "@/Components/inbox/shared";
 import { LinkButton } from "@/Components/ui/Button";
@@ -20,11 +20,14 @@ export interface WaitingBuyer {
     /** Their answer to "would you like a reminder when it is back?": null while not answered (or not asked). */
     wantsReminder: boolean | null;
     /**
-     * waiting: still sold out; told: they got the "it is back" message; send: back, and the team can send it from here;
+     * waiting: still sold out; told: they got the "it is back" message; queued: back, and the AI assistant sends it in
+     * the next daytime round; send: back, and only the team can send it from here;
      * call: back, but Meta no longer lets the shop write to them (their last message is over 7 days old);
      * skipped: back, but they said no thanks to a reminder.
      */
-    status: "waiting" | "told" | "send" | "call" | "skipped";
+    status: "waiting" | "told" | "queued" | "send" | "call" | "skipped";
+    /** The AI assistant messaged them, by itself. */
+    toldByAssistant: boolean;
     /** Who told them: a team member's name, or "AI assistant". */
     toldBy: string | null;
     phone: string | null;
@@ -94,7 +97,7 @@ export function WaitingList({ waiting }: { waiting: WaitingBuyer[] }) {
             {waiting.map((entry) => (
                 <li key={entry.id} className="flex items-center gap-2 pr-2">
                     <Link href={entry.chatUrl} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 transition-colors duration-100 hover:bg-surface-2">
-                        <span className="flex min-w-0 flex-1 basis-full flex-col gap-0.5 sm:basis-0">
+                        <span className="flex min-w-0 basis-full flex-col gap-0.5">
                             <span className="flex min-w-0 flex-wrap items-center gap-x-2">
                                 <span className="truncate text-callout font-semibold text-fg">{entry.buyer}</span>
                                 {entry.channel && <ChannelLabel channel={entry.channel} compact />}
@@ -111,7 +114,10 @@ export function WaitingList({ waiting }: { waiting: WaitingBuyer[] }) {
                             </span>
                         </span>
                         <WaitingStatus entry={entry} />
-                        <ChevronRight className="size-4 shrink-0 text-fg-3 max-sm:hidden" aria-hidden="true" />
+                        <span className="inline-flex shrink-0 items-center gap-1 text-caption font-semibold text-accent">
+                            <MessageCircle className="size-3.5" aria-hidden="true" />
+                            {t("Chat")}
+                        </span>
                     </Link>
                     {entry.status === "send" && (
                         <button
@@ -156,6 +162,7 @@ function WaitingStatus({ entry }: { entry: WaitingBuyer }) {
     const [label, tone] = {
         waiting: [t("Still sold out"), "bg-surface text-fg-3"],
         told: [entry.toldBy ? t("Told by :name", { name: entry.toldBy }) : t("Told"), "bg-success-soft text-success"],
+        queued: [t("AI will send it"), "bg-accent-soft text-accent"],
         send: [t("Back in stock"), "bg-success-soft text-success"],
         call: [t("Too late to message"), "bg-warning-soft text-warning"],
         skipped: [t("Not interested"), "bg-surface text-fg-3"],
@@ -163,7 +170,7 @@ function WaitingStatus({ entry }: { entry: WaitingBuyer }) {
 
     return (
         <span
-            className={cn("inline-flex max-w-40 shrink-0 items-center gap-1 truncate rounded-full px-2.5 py-1 text-caption font-semibold", tone)}
+            className={cn("inline-flex max-w-full items-center gap-1 truncate rounded-full px-2.5 py-1 text-caption font-semibold", tone)}
             title={entry.status === "call" ? t("Meta allows messages only within 7 days of the buyer's last message.") : undefined}
         >
             {entry.status === "told" && <Check className="size-3.5 shrink-0" aria-hidden="true" />}

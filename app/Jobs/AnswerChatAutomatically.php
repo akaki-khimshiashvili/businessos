@@ -19,6 +19,7 @@ use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Services\Chat\BankTransferDetails;
 use App\Services\Health\Alerter;
+use App\Services\Orders\OrderConfirmationMessage;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -112,6 +113,14 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 $conversation->save();
             }
 
+            // Writing the reply takes a while: someone from the team may have stepped in meanwhile (taken the chat over,
+            // written to the buyer, finished or blocked it). Then nothing goes out.
+            $conversation->refresh()->load('channelConnection');
+
+            if ($conversation->status !== ChatStatus::Open || ! $conversation->assistantMayAnswer() || $conversation->personWroteRecently()) {
+                return;
+            }
+
             $text = $this->message($conversation, $shop, $decision);
 
             // The buyer wants a size that is sold out: the reply also asks whether they want a reminder when it is back.
@@ -190,6 +199,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         // Someone from the team handed the chat back on purpose ("Let AI answer"): the limits start again from there.
         $resumedAt = $conversation->ai_resumed_at;
         $isReply = fn (array $message): bool => ($message['byAssistant'] ?? false) === true
+            && ($message['assistantTag'] ?? null) !== OrderConfirmationMessage::TAG
             && ($resumedAt === null || (isset($message['at']) && CarbonImmutable::parse($message['at'])->greaterThan($resumedAt)));
         $inSession = collect($conversation->currentMessages())->filter($isReply)->count();
         $inLastDay = collect($conversation->messages)
@@ -222,7 +232,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         // The language Claude read in the buyer's message first: it knows Georgian typed in Latin letters is Georgian.
         $language = $decision->language ?? $conversation->buyerLocale();
         $parts = [];
-        $introduced = collect($conversation->messages)->contains(fn (array $message): bool => ($message['byAssistant'] ?? false) === true && ($message['assistantTag'] ?? null) !== BankTransferDetails::TAG);
+        $introduced = collect($conversation->messages)->contains(fn (array $message): bool => ($message['byAssistant'] ?? false) === true && ! in_array($message['assistantTag'] ?? null, [BankTransferDetails::TAG, OrderConfirmationMessage::TAG], true));
 
         $reply = $decision->reply;
 

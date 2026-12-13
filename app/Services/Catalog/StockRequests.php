@@ -16,6 +16,7 @@ use App\Notifications\BackInStockNotification;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Support\Daytime;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -174,7 +175,8 @@ class StockRequests
     }
 
     /**
-     * Sizes that came back and whose waiting buyers have not been dealt with yet (across all shops).
+     * Sizes that came back and have buyers to deal with (across all shops): ones not looked at yet, and ones left untold
+     * whose chat the assistant may be able to write in now.
      *
      * @return list<int>
      */
@@ -182,7 +184,16 @@ class StockRequests
     {
         return StockRequest::withoutGlobalScope(ShopScope::class)
             ->whereNotNull('restocked_at')
-            ->whereNull('checked_at')
+            ->where(fn (Builder $query) => $query
+                ->whereNull('checked_at')
+                ->orWhere(fn (Builder $query) => $query
+                    ->whereNull('told_at')
+                    ->whereHas('conversation', fn (Builder $conversation) => $conversation
+                        ->withoutGlobalScope(ShopScope::class)
+                        ->where('handler', ChatConversation::HANDLER_AI)
+                        ->where(fn (Builder $open) => $open
+                            ->where('last_buyer_message_at', '>', now()->subHours(ChatConversation::REPLY_WINDOW_HOURS))
+                            ->orWhere('ad_started_at', '>', now()->subDays(ChatConversation::AD_WINDOW_DAYS))))))
             ->distinct()
             ->pluck('product_variant_id')
             ->all();
@@ -190,7 +201,8 @@ class StockRequests
 
     /**
      * Writes to the buyers who were waiting for this size (as the assistant, where allowed), then tells the team how many
-     * were told and how many still need a message from them. Only in the daytime; runs in the shop's context.
+     * were told and how many still need a message from them. Buyers left untold earlier (the assistant was off, say) are
+     * written to as soon as it may, without telling the team again. Only in the daytime; runs in the shop's context.
      */
     public function tellWaitingBuyers(ProductVariant $variant): void
     {
@@ -204,7 +216,7 @@ class StockRequests
         $pending = StockRequest::query()
             ->where('product_variant_id', $variant->id)
             ->whereNotNull('restocked_at')
-            ->whereNull('checked_at')
+            ->whereNull('told_at')
             ->with(['conversation.channelConnection'])
             ->get();
 
@@ -220,10 +232,14 @@ class StockRequests
         }
 
         // Buyers who said "no thanks", or who ordered it anyway since asking, are left alone.
-        $waiting = $pending->reject(fn (StockRequest $request): bool => $request->wants_reminder === false || $this->alreadyBought($request));
+        $wanted = $pending->reject(fn (StockRequest $request): bool => $request->wants_reminder === false || $this->alreadyBought($request));
+        [$waiting, $missed] = $wanted->partition(fn (StockRequest $request): bool => $request->checked_at === null);
         $told = $waiting->filter(fn (StockRequest $request): bool => $this->tellAutomatically($shop, $request, $product, $variant))->count();
+        // Not when someone from the team wrote to them since it came back: they have most likely told them already.
+        $missed->reject(fn (StockRequest $request): bool => $this->personWroteSince($request))
+            ->each(fn (StockRequest $request): bool => $this->tellAutomatically($shop, $request, $product, $variant));
 
-        StockRequest::query()->whereIn('id', $pending->pluck('id'))->update(['checked_at' => now()]);
+        StockRequest::query()->whereIn('id', $pending->pluck('id'))->whereNull('checked_at')->update(['checked_at' => now()]);
 
         if ($waiting->isNotEmpty()) {
             Notification::send($shop->recipients(), new BackInStockNotification($variant, $product->name, $waiting->count(), $told));
@@ -265,7 +281,8 @@ class StockRequests
     /**
      * The waiting buyers as the team sees them (product page and the "Waiting for restock" list).
      *
-     * waiting: still sold out; told: they got the "it is back" message; send: back, and the team can send it from here;
+     * waiting: still sold out; told: they got the "it is back" message; queued: back, and the assistant is about to send
+     * it (the next daytime round); send: back, the assistant may not write to them but the team can send it from here;
      * call: back, but Meta no longer lets the shop write to them; skipped: back, but they said no thanks or ordered it.
      *
      * @param  EloquentCollection<int, StockRequest>  $requests  With variant, conversation.channelConnection, customer and teller
@@ -273,6 +290,8 @@ class StockRequests
      */
     public function present(EloquentCollection $requests): array
     {
+        $shop = Shop::query()->find($requests->first()?->shop_id);
+
         return $requests->map(fn (StockRequest $waiting): array => [
             'id' => $waiting->id,
             'productId' => $waiting->product_id,
@@ -287,9 +306,11 @@ class StockRequests
                 $waiting->restocked_at === null => 'waiting',
                 $waiting->told_at !== null => 'told',
                 $waiting->wants_reminder === false => 'skipped',
+                $shop !== null && $waiting->variant?->stock_qty > 0 && $this->assistantCanTell($shop, $waiting->conversation) => 'queued',
                 $this->personCanTell($waiting) => 'send',
                 default => 'call',
             },
+            'toldByAssistant' => $waiting->told_at !== null && $waiting->told_by === null,
             'toldBy' => $waiting->told_at === null ? null : ($waiting->teller->name ?? __('AI assistant')),
             'phone' => $waiting->customer->phone ?? $waiting->conversation->extracted['phone'] ?? null,
             'chatUrl' => route('inbox.show', $waiting->chat_conversation_id),
@@ -303,19 +324,34 @@ class StockRequests
      */
     public static function presentWith(): array
     {
-        return ['variant', 'conversation:id,buyer_name,channel,channel_connection_id,last_buyer_message_at,pending_comment,extracted', 'conversation.channelConnection', 'customer:id,name,phone', 'teller:id,name'];
+        return ['variant', 'conversation', 'conversation.channelConnection', 'customer:id,name,phone', 'teller:id,name'];
     }
 
     /**
-     * The assistant writes to the buyer when the rules allow: the shop has it on, the chat is the assistant's (nobody from
+     * Whether the assistant may write to this buyer by itself: the shop has it on, the chat is the assistant's (nobody from
      * the team is talking to them, the buyer is not blocked) and Meta's 24-hour window is open.
+     */
+    private function assistantCanTell(Shop $shop, ?ChatConversation $conversation): bool
+    {
+        return $conversation !== null && $shop->aiRepliesEnabled() && $conversation->isAnsweredByAi()
+            && $conversation->canReplyInApp() && $conversation->dmWindowOpen() && ! $conversation->personWroteRecently();
+    }
+
+    private function personWroteSince(StockRequest $request): bool
+    {
+        return collect($request->conversation?->messages ?? [])->contains(fn (array $message): bool => $message['fromShop']
+            && ($message['byAssistant'] ?? false) !== true
+            && isset($message['at']) && Carbon::parse($message['at'])->gte($request->restocked_at));
+    }
+
+    /**
+     * The assistant writes to the buyer when the rules allow (see assistantCanTell).
      */
     private function tellAutomatically(Shop $shop, StockRequest $request, Product $product, ProductVariant $variant): bool
     {
         $conversation = $request->conversation;
 
-        if ($conversation === null || ! $shop->aiRepliesEnabled() || ! $conversation->isAnsweredByAi()
-            || ! $conversation->canReplyInApp() || ! $conversation->dmWindowOpen() || $conversation->personWroteRecently()) {
+        if (! $this->assistantCanTell($shop, $conversation)) {
             return false;
         }
 

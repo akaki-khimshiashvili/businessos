@@ -51,7 +51,7 @@ class OrderService
     public function create(Shop $shop, array $input, User $actor, bool $confirm = false, ?ChatConversation $conversation = null): Order
     {
         $order = DB::transaction(function () use ($shop, $input, $actor, $conversation): Order {
-            if ($conversation !== null && Order::query()->where('chat_conversation_id', $conversation->id)->exists()) {
+            if ($conversation?->load('order')->currentOrder() !== null) {
                 throw ValidationException::withMessages(['chat' => __('An order was already made from this chat.')]);
             }
 

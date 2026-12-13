@@ -7,8 +7,10 @@ use Anthropic\Core\Exceptions\AnthropicException;
 use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
 use App\Enums\HandoffReason;
+use App\Enums\OrderStatus;
 use App\Enums\PaymentType;
 use App\Models\ChatConversation;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
@@ -153,6 +155,12 @@ class ClaudeChatAssistant implements ChatAssistant
 
         if ($conversation->handoff_reason === HandoffReason::OrderReady) {
             $note .= ' The buyer\'s order is already with the team, who will confirm it: do not ask for the order details again or confirm the order. Answer their new message. Use "order_ready" only if the buyer changes the order (item, size, quantity, phone or address), otherwise "none" or another reason.';
+        }
+
+        $placed = $this->placedOrder($conversation);
+
+        if ($placed !== null) {
+            $note .= "\n{$placed}";
         }
 
         if ($conversation->ai_session_summary !== null) {
@@ -1514,6 +1522,23 @@ class ClaudeChatAssistant implements ChatAssistant
         $texts = array_values(array_filter(array_map('trim', $texts)));
 
         return $texts === [] ? null : mb_strimwidth(implode(' / ', $texts), 0, 500, '…');
+    }
+
+    /**
+     * The order the team already placed for this buyer from this chat (in the last two weeks), so it is not collected or
+     * handed over a second time.
+     */
+    private function placedOrder(ChatConversation $conversation): ?string
+    {
+        $order = $conversation->order()->with('items')->first();
+
+        if ($order === null || $order->status === OrderStatus::Cancelled || $order->created_at->lt(now()->subDays(14))) {
+            return null;
+        }
+
+        $items = $order->items->map(fn (OrderItem $item): string => trim($item->product_name.' '.$item->variant_label).' × '.$item->qty)->implode(', ');
+
+        return "The team already placed order #{$order->number} for this buyer (status: {$order->status->label()}): {$items}. Do not collect its details or use \"order_ready\" for it again. If they want to change or cancel it, or ask something about it you cannot tell from this line, use \"unsure\". Anything else they want to buy is a new order.";
     }
 
     /**

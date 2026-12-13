@@ -6,9 +6,11 @@ use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Enums\OrderChannel;
+use App\Enums\OrderStatus;
 use App\Models\Concerns\BelongsToShop;
 use App\Models\Scopes\ShopScope;
 use App\Observers\ChatConversationObserver;
+use App\Services\Orders\OrderConfirmationMessage;
 use Database\Factories\ChatConversationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
@@ -211,10 +213,18 @@ class ChatConversation extends Model
      * Someone from the team wrote to the buyer (from here or in the Instagram / Messenger app). From now on people answer
      * this chat until it is finished: the assistant must never cut into a conversation a person is having, also when the
      * owner wrote first or wrote into a chat that was already handled (the buyer's answer then reopens it for the team).
+     * The exception is a word sent right after confirming the chat's order: the sale is closed, the chat stays where it is.
      */
     public function personWrote(bool $aiEnabled): void
     {
         if (! $this->isImported()) {
+            return;
+        }
+
+        if ($aiEnabled && $this->isAnsweredByAi() && $this->orderJustConfirmed()) {
+            // As if handed back after this message, so the buyer's "thanks" does not count as answering a person.
+            $this->ai_resumed_at = now();
+
             return;
         }
 
@@ -261,7 +271,7 @@ class ChatConversation extends Model
     public function isAiTakingOver(): bool
     {
         foreach (array_reverse($this->messages) as $message) {
-            if (! $message['fromShop'] || ($message['comment'] ?? false) === true) {
+            if (! $message['fromShop'] || ($message['comment'] ?? false) === true || ($message['assistantTag'] ?? null) === OrderConfirmationMessage::TAG) {
                 continue;
             }
 
@@ -374,6 +384,22 @@ class ChatConversation extends Model
         }
 
         return true;
+    }
+
+    /**
+     * Whether an order from this chat was confirmed a few minutes ago (config businessos.assistant.after_confirm_minutes).
+     */
+    private function orderJustConfirmed(): bool
+    {
+        $minutes = (int) config('businessos.assistant.after_confirm_minutes');
+
+        return $minutes > 0 && $this->exists && Order::query()
+            ->where('chat_conversation_id', $this->id)
+            ->where('status', '!=', OrderStatus::Cancelled)
+            ->whereHas('events', fn (Builder $event) => $event->where('type', 'status_changed')
+                ->where('payload->to', OrderStatus::Confirmed->value)
+                ->where('created_at', '>=', now()->subMinutes($minutes)))
+            ->exists();
     }
 
     /**
@@ -586,6 +612,21 @@ class ChatConversation extends Model
     public function order(): HasOne
     {
         return $this->hasOne(Order::class)->latestOfMany();
+    }
+
+    /**
+     * The order made for what the buyer is asking now. An order from an earlier request does not count: a returning
+     * buyer can order again in the same chat.
+     */
+    public function currentOrder(): ?Order
+    {
+        $order = $this->order;
+
+        if ($order === null || ($this->request_started_at !== null && $order->created_at->lt($this->request_started_at->copy()->startOfMinute()))) {
+            return null;
+        }
+
+        return $order;
     }
 
     /**

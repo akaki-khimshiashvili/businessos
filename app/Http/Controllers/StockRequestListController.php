@@ -18,7 +18,7 @@ use Inertia\Response;
  */
 class StockRequestListController extends Controller
 {
-    /** all; sold out: still waiting; back: back in stock and still to be told by the team. */
+    /** all; sold out: still waiting; back: back in stock, whether told or not. */
     public const FILTERS = ['all', 'soldout', 'back'];
 
     public function __invoke(Request $request, StockRequests $stockRequests): Response
@@ -30,7 +30,7 @@ class StockRequestListController extends Controller
         $requests = StockRequest::query()
             ->with([...StockRequests::presentWith(), 'product:id,name,image_path,is_active'])
             ->when($filter === 'soldout', fn (Builder $query) => $query->whereNull('restocked_at'))
-            ->when($filter === 'back', fn (Builder $query) => $this->needsTeam($query))
+            ->when($filter === 'back', fn (Builder $query) => $query->whereNotNull('restocked_at'))
             ->latest()
             ->limit(300)
             ->get();
@@ -42,8 +42,9 @@ class StockRequestListController extends Controller
             'name' => $product->name,
             'imageUrl' => ProductService::imageUrl($product),
             'editUrl' => route('products.edit', $product->id),
+            'people' => $requests->where('product_id', $product->id)->unique('chat_conversation_id')->count(),
             'waiting' => $rows->where('productId', $product->id)->values()->all(),
-        ])->values()->all();
+        ])->sortByDesc('people')->values()->all();
 
         return Inertia::render('Customers/Waiting', [
             'filter' => $filter,
@@ -51,21 +52,8 @@ class StockRequestListController extends Controller
             'counts' => [
                 'all' => StockRequest::query()->count(),
                 'soldout' => StockRequest::query()->whereNull('restocked_at')->count(),
-                'back' => $this->needsTeam(StockRequest::query())->count(),
+                'back' => StockRequest::query()->whereNotNull('restocked_at')->count(),
             ],
         ]);
-    }
-
-    /**
-     * Back in stock, nobody told them yet, and they did not say "no thanks".
-     *
-     * @param  Builder<StockRequest>  $query
-     * @return Builder<StockRequest>
-     */
-    private function needsTeam(Builder $query): Builder
-    {
-        return $query->whereNotNull('restocked_at')
-            ->whereNull('told_at')
-            ->where(fn (Builder $query) => $query->whereNull('wants_reminder')->orWhere('wants_reminder', true));
     }
 }

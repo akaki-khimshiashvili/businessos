@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
+use App\Services\Orders\OrderConfirmationMessage;
 use App\Services\Orders\OrderService;
 use App\Services\Orders\OrderStatusService;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +19,7 @@ use Inertia\Inertia;
  */
 class OrderStatusController extends Controller
 {
-    public function update(Request $request, Order $order, OrderStatusService $statuses): RedirectResponse
+    public function update(Request $request, Order $order, OrderStatusService $statuses, OrderConfirmationMessage $confirmation): RedirectResponse
     {
         Gate::authorize('update', $order);
 
@@ -27,9 +28,17 @@ class OrderStatusController extends Controller
             'tracking_number' => ['nullable', 'string', 'max:64'],
         ]);
 
+        $wasNew = $order->status === OrderStatus::New;
         $order = $statuses->transition($order, OrderStatus::from($data['status']), $request->user(), $data['tracking_number'] ?? null);
+        $told = $wasNew && $order->status === OrderStatus::Confirmed ? $confirmation->send($order) : null;
 
-        Inertia::flash('success', __('Order #:number: :status.', ['number' => $order->number, 'status' => __($order->status->label())]));
+        Inertia::flash('success', $told === true
+            ? __('Order #:number confirmed. The buyer got the details in their chat.', ['number' => $order->number])
+            : __('Order #:number: :status.', ['number' => $order->number, 'status' => __($order->status->label())]));
+
+        if ($told === false) {
+            Inertia::flash('error', __('The buyer could not be messaged automatically. Please tell them yourself.'));
+        }
 
         return back();
     }

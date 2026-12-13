@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ChatStatus;
 use App\Enums\Courier;
+use App\Enums\HandoffReason;
 use App\Enums\OrderChannel;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
@@ -18,6 +19,7 @@ use App\Models\ProductVariant;
 use App\Services\Account\SetupGuide;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\PromotionPricer;
+use App\Services\Orders\OrderConfirmationMessage;
 use App\Services\Orders\OrderListFilters;
 use App\Services\Orders\OrderPresenter;
 use App\Services\Orders\OrderService;
@@ -127,10 +129,12 @@ class OrderController extends Controller
 
         $chat = $request->integer('chat') > 0 ? ChatConversation::query()->with(['customer', 'order'])->find($request->integer('chat')) : null;
 
-        if ($chat?->order !== null) {
+        $madeNow = $chat?->currentOrder();
+
+        if ($madeNow !== null) {
             Inertia::flash('success', __('An order was already made from this chat.'));
 
-            return redirect()->route('orders.show', $chat->order);
+            return redirect()->route('orders.show', $madeNow);
         }
 
         $customer = $chat === null && $request->integer('customer') > 0 ? Customer::query()->find($request->integer('customer')) : null;
@@ -147,7 +151,7 @@ class OrderController extends Controller
         ]);
     }
 
-    public function store(SaveOrderRequest $request, OrderService $orders): RedirectResponse
+    public function store(SaveOrderRequest $request, OrderService $orders, OrderConfirmationMessage $confirmation): RedirectResponse
     {
         $chat = $request->filled('chat_conversation_id') ? ChatConversation::query()->find($request->integer('chat_conversation_id')) : null;
 
@@ -159,7 +163,17 @@ class OrderController extends Controller
             $chat,
         );
 
-        Inertia::flash('success', $order->status === OrderStatus::Confirmed ? __('Order #:number saved and confirmed.', ['number' => $order->number]) : __('Order #:number saved.', ['number' => $order->number]));
+        $told = $order->status === OrderStatus::Confirmed ? $confirmation->send($order) : null;
+
+        Inertia::flash('success', match (true) {
+            $told === true => __('Order #:number confirmed. The buyer got the details in their chat.', ['number' => $order->number]),
+            $order->status === OrderStatus::Confirmed => __('Order #:number saved and confirmed.', ['number' => $order->number]),
+            default => __('Order #:number saved.', ['number' => $order->number]),
+        });
+
+        if ($told === false) {
+            Inertia::flash('error', __('The buyer could not be messaged automatically. Please tell them yourself.'));
+        }
 
         return redirect()->route('orders.show', $order);
     }
@@ -216,7 +230,18 @@ class OrderController extends Controller
         DB::transaction(function () use ($order): void {
             // The chat it was made from goes back to waiting for an order.
             if ($order->chat_conversation_id !== null) {
-                ChatConversation::query()->whereKey($order->chat_conversation_id)->update(['status' => ChatStatus::Open]);
+                $chat = ChatConversation::query()->find($order->chat_conversation_id);
+
+                if ($chat !== null) {
+                    $chat->status = ChatStatus::Open;
+
+                    // Sorting out the deleted order is the team's job, not the assistant's.
+                    if ($chat->isAnsweredByAi() && $this->currentShop->get()?->aiRepliesEnabled() === true) {
+                        $chat->handOff(HandoffReason::TakenOver);
+                    }
+
+                    $chat->save();
+                }
             }
 
             $order->delete();
