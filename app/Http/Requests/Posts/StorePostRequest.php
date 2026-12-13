@@ -4,7 +4,6 @@ namespace App\Http\Requests\Posts;
 
 use App\Models\ChannelConnection;
 use App\Models\Post;
-use App\Models\Product;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Eloquent\Collection;
@@ -14,7 +13,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * A new post: the caption, its photos (uploaded and/or the product's own), the accounts it goes to, and when.
+ * A new post: the caption, its photos with the products each one shows, the accounts it goes to, and when.
  */
 class StorePostRequest extends FormRequest
 {
@@ -35,10 +34,12 @@ class StorePostRequest extends FormRequest
 
         return [
             'caption' => ['required', 'string', 'max:'.Post::MAX_CAPTION],
-            'photos' => ['nullable', 'array', 'max:'.Post::MAX_PHOTOS],
+            'photos' => ['required', 'array', 'max:'.Post::MAX_PHOTOS],
             'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
-            'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('shop_id', $shopId)],
-            'use_product_photo' => ['boolean'],
+            // By the photo's place: the products labelled on it.
+            'photo_products' => ['nullable', 'array'],
+            'photo_products.*' => ['array', 'max:10'],
+            'photo_products.*.*' => ['integer', Rule::exists('products', 'id')->where('shop_id', $shopId)],
             'accounts' => ['required', 'array', 'min:1'],
             'accounts.*' => ['integer', 'distinct', Rule::exists('channel_connections', 'id')->where('shop_id', $shopId)],
             'when' => ['required', Rule::in(['now', 'later'])],
@@ -67,23 +68,31 @@ class StorePostRequest extends FormRequest
                 $validator->errors()->add('scheduled_at', __('Pick a time at least 5 minutes from now and within :days days.', ['days' => self::MAX_DAYS_AHEAD]));
             }
 
-            $photos = count($this->file('photos', [])) + ($this->boolean('use_product_photo') && $this->product()?->image_path !== null ? 1 : 0);
-
-            if ($photos > Post::MAX_PHOTOS) {
-                $validator->errors()->add('photos', __('At most :count photos in one post.', ['count' => Post::MAX_PHOTOS]));
-            }
-
             if ($this->accounts()->contains(fn (ChannelConnection $connection): bool => ! $connection->isActive())) {
                 $validator->errors()->add('accounts', __('One of the accounts is not connected right now. Connect it again on Connected accounts.'));
             }
         }];
     }
 
-    public function product(): ?Product
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
     {
-        $id = $this->validated('product_id');
+        return [
+            'photos.required' => __('Add at least one photo: Instagram does not take posts without one.'),
+            'photos.max' => __('At most :count photos in one post.', ['count' => Post::MAX_PHOTOS]),
+        ];
+    }
 
-        return $id !== null ? Product::query()->find((int) $id) : null;
+    /**
+     * The products labelled on the photo at this place.
+     *
+     * @return list<int>
+     */
+    public function productsOnPhoto(int $index): array
+    {
+        return array_values(array_unique(array_map(intval(...), (array) $this->input("photo_products.{$index}", []))));
     }
 
     /**

@@ -43,10 +43,12 @@ class PostController extends Controller
     {
         Gate::authorize('viewAny', Post::class);
 
-        $posts = Post::query()->with(['targets', 'product:id,name'])->latest()->limit(60)->get();
+        $posts = Post::query()->with('targets')->latest()->limit(60)->get();
+        $labelled = $posts->flatMap(fn (Post $post): array => $this->labelledIds($post))->unique()->all();
+        $names = Product::query()->whereKey($labelled)->pluck('name', 'id')->all();
 
         return Inertia::render('Posts/Index', [
-            'posts' => $posts->map(fn (Post $post): array => $this->listItem($post))->all(),
+            'posts' => $posts->map(fn (Post $post): array => $this->listItem($post, $names))->all(),
             'canDelete' => $request->user()?->can('deleteAny', Post::class) ?? false,
             // Nothing to post to yet: the page points to Connected accounts.
             'hasAccounts' => ChannelConnection::query()->whereNot('provider', ChannelProvider::Whatsapp)->exists(),
@@ -155,42 +157,38 @@ class PostController extends Controller
                 // true / false from the login's permissions; null when Meta could not say (publishing will tell).
                 'canPublish' => $connection->isActive() ? $meta->canPublish($connection) : false,
             ])->all(),
+            // To label the photos with; the product's own picture is only there to recognise it by.
             'products' => Product::query()->where('is_active', true)->orderBy('name')->limit(500)->get(['id', 'name', 'image_path'])->map(fn (Product $item): array => [
                 'id' => $item->id,
                 'name' => $item->name,
                 'imageUrl' => ProductService::imageUrl($item),
             ])->all(),
-            'product' => $product !== null ? ['id' => $product->id, 'name' => $product->name, 'imageUrl' => ProductService::imageUrl($product)] : null,
+            // Opened from a product's page or a tip: the first photo starts labelled with it.
+            'productId' => $product?->is_active ? $product->id : null,
             'limits' => ['photos' => Post::MAX_PHOTOS, 'caption' => Post::MAX_CAPTION],
         ]);
     }
 
     public function store(StorePostRequest $request, PostPhotos $photos): RedirectResponse
     {
-        $product = $request->product();
         $accounts = $request->accounts();
+        $media = [];
 
         try {
-            $media = $request->boolean('use_product_photo') && $product !== null ? array_filter([$photos->fromProduct($product)]) : [];
-
-            foreach ($request->file('photos', []) as $file) {
-                $media[] = $photos->fromUpload($file, $this->currentShop->id());
+            foreach (array_values($request->file('photos', [])) as $index => $file) {
+                $photo = $photos->fromUpload($file, $this->currentShop->id());
+                $productIds = $request->productsOnPhoto($index);
+                $media[] = $productIds !== [] ? [...$photo, 'productIds' => $productIds] : $photo;
             }
-        } catch (RuntimeException $exception) {
+        } catch (RuntimeException) {
             return back()->withErrors(['photos' => __('One of the files is not a photo that can be posted.')]);
-        }
-
-        $media = array_slice($media, 0, Post::MAX_PHOTOS);
-
-        if ($media === []) {
-            return back()->withErrors(['photos' => __('Add at least one photo: Instagram does not take posts without one.')]);
         }
 
         $scheduledAt = $request->scheduledAt();
 
-        $post = DB::transaction(function () use ($request, $product, $accounts, $media, $scheduledAt): Post {
+        $post = DB::transaction(function () use ($request, $accounts, $media, $scheduledAt): Post {
             $post = Post::create([
-                'product_id' => $product?->id,
+                'product_id' => collect($media)->pluck('productIds')->flatten()->filter()->first(),
                 'created_by' => $request->user()?->id,
                 'caption' => trim((string) $request->validated('caption')),
                 'media' => $media,
@@ -260,25 +258,40 @@ class PostController extends Controller
     }
 
     /**
-     * An AI caption for a product: price, sizes in stock, delivery and how to order.
+     * An AI caption for the products in the post: prices, sizes in stock, delivery and how to order.
      */
     public function caption(Request $request, PostCaptionWriter $writer): JsonResponse
     {
         Gate::authorize('create', Post::class);
 
         $data = $request->validate([
-            'product' => ['required', 'integer'],
+            'product' => ['required_without:products', 'integer'],
+            'products' => ['array', 'max:10'],
+            'products.*' => ['integer'],
             'language' => ['nullable', Rule::in(['ka', 'en'])],
         ]);
-        $product = Product::query()->findOrFail($data['product']);
+        $ids = array_values(array_unique(array_map(intval(...), $data['products'] ?? [$data['product']])));
+        // In the order asked: the first photo's product leads the caption. Another shop's product is not found.
+        $products = array_map(fn (int $id): Product => Product::query()->findOrFail($id), $ids);
 
-        return response()->json($writer->write($product, $this->currentShop->get(), $data['language'] ?? null));
+        return response()->json($writer->write($products, $this->currentShop->get(), $data['language'] ?? null));
     }
 
     /**
+     * @return list<int>
+     */
+    private function labelledIds(Post $post): array
+    {
+        $ids = [...array_merge([], ...array_column($post->media, 'productIds')), (int) $post->product_id];
+
+        return array_values(array_unique(array_filter($ids)));
+    }
+
+    /**
+     * @param  array<int, string>  $names  The shop's product names by id
      * @return array<string, mixed>
      */
-    private function listItem(Post $post): array
+    private function listItem(Post $post, array $names): array
     {
         $when = fn (?Carbon $time): ?string => $time?->locale(app()->getLocale())->translatedFormat('j F, H:i');
 
@@ -287,7 +300,8 @@ class PostController extends Controller
             'caption' => $post->caption,
             'status' => $post->status,
             'photos' => array_map(fn (int $index): string => PostPhotos::signedPath($post, $index, now()->addMinutes(30)), array_keys($post->media)),
-            'product' => $post->product?->name,
+            // Every product labelled on its photos.
+            'product' => implode(', ', array_filter(array_map(fn (int $id): ?string => $names[$id] ?? null, $this->labelledIds($post)))) ?: null,
             'scheduledAt' => $when($post->scheduled_at),
             'publishedAt' => $when($post->published_at),
             'createdAt' => $when($post->created_at),

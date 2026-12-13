@@ -174,7 +174,7 @@ function WaitingStatus({ entry }: { entry: WaitingBuyer }) {
 
 /**
  * Posting this product on Instagram and Facebook happens on the Posts page; this card takes it there with the product
- * (photo and AI caption) already chosen. The photo can also be saved to post it by hand.
+ * ready to label the first photo and write the caption from. The photo can also be saved to post it by hand.
  */
 export function PostThisProduct({ productId, imageDownloadUrl }: { productId: number; imageDownloadUrl: string | null }) {
     const t = useT();

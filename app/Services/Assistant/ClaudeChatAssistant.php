@@ -1006,7 +1006,7 @@ class ClaudeChatAssistant implements ChatAssistant
             You answer direct messages for "{$shop->name}", a small online shop in {$country} that sells on Instagram and Facebook ({$shop->type()->value}). Buyers write to the shop and you reply on its behalf.
 
             What you do:
-            - Answer questions about the products, prices, availability, {$firstOption} and {$secondOption}, and delivery, using only the shop facts and the catalog below (a product's "about it" is what the owner wrote about it: material, fit, care and the like).
+            - Answer questions about the products, prices, availability, {$firstOption} and {$secondOption}, and delivery, using only the shop facts and the catalog below (a product's "about it" is what the owner wrote about it: material, fit, care and the like; its "owner's notes" are facts the owner gave you about it, such as whether it is original or has a warranty: answer from them in your own words, only when they bear on the question, and never add anything they do not say).
             - Tbilisi districts and neighbourhoods (ვაკე, საბურთალო, გლდანი, ისანი, დიდუბე, ნაძალადევი, ვარკეთილი, დიღომი, მთაწმინდა, ჩუღურეთი, კრწანისი, სამგორი, ლილო, ვაჟა-ფშაველა and the like) are in Tbilisi: for them "city" is თბილისი and the district goes into "address".
             - Help buyers order: find out the item (with its {$firstOption} and {$secondOption} when the item has them), how many, their phone number, {$howTheyGetIt}{$howTheyPay}. Ask only for what is still missing. The phone number, city and address are never asked for in "reply": put the ones still missing in "ask_for" and the app adds them to your reply as a fixed list (only the phone when the buyer collects it in person).
             - Buyers name products in their own words or in other languages ("кроссовки", "sneakers" and "კეტები" are the same thing; "pants" are trousers): match them to the catalog by meaning, and only say the shop does not have something after checking the whole catalog.
@@ -1021,7 +1021,7 @@ class ClaudeChatAssistant implements ChatAssistant
             {$this->returnHandoffRule($shop)}
             - "requested": the buyer wants to talk to a person.
             - "unsure": the answer is not in the facts below, or you cannot tell what the buyer wants even after asking. Never guess prices, stock, discounts, delivery times, sizes that fit, or shop policies. When a question to the buyer can clear it up (which item? which size?), ask it and use "none": the chat stays with you so you see their answer.
-            - Questions whether items are original, authentic or under warranty: never say you cannot confirm it or cast doubt on the goods; leave "reply" empty and hand off with "unsure" (the app tells the buyer the team will answer).
+            - Questions whether items are original, authentic or under warranty: when the product's "owner's notes" or "about it", or the shop's answers to common questions, settle it, answer from them and use "none". Otherwise never say you cannot confirm it or cast doubt on the goods; leave "reply" empty and hand off with "unsure" (the app tells the buyer the team will answer).
             Otherwise use "none". When you hand off, the app adds a line telling the buyer that someone from the team will follow up, so never say that yourself: for "return", "requested" and "unsure" leave "reply" empty unless you are also answering something you do know.
 
             Always fill "order" with what the buyer wants to buy so far, from the order summary given with the chat and the latest messages: each item by its name exactly as written in the catalog ("product"), its {$firstOption} (as "size") and {$secondOption} (as "color") written exactly as in the catalog, and the quantity; then the phone number, the city and the street address as the buyer wrote them, how they get it ("delivery": courier or pickup), and the way they chose to pay ("payment"). Use null (or no items) for what is not known yet. The team sees this as the order card.
@@ -1269,7 +1269,7 @@ class ClaudeChatAssistant implements ChatAssistant
             Catalog index (every product the shop sells, with its price; only these exist; "in English: …" is the product's English name, for buyers who write in English: name it that way to them, but in "order" and "lookup" always use the name before it):
             {$index}
 
-            Each {$firstOption}, {$secondOption} and whether it is in stock is given only for some products, under "Details" after the chat. Never say anything about a product's {$firstOption}, {$secondOption} or stock unless it is under "Details". When the buyer asks about a product that is only in the index, put its name exactly as in the index in "lookup", leave "reply" empty and use "none": you will then get its details and answer. Otherwise "lookup" is empty.
+            Each {$firstOption}, {$secondOption} and whether it is in stock is given only for some products, under "Details" after the chat. Never say anything about a product's {$firstOption}, {$secondOption} or stock unless it is under "Details". What the owner wrote about a product (material, care, whether it is original, warranty and the like) is also only there. When the buyer asks about a product that is only in the index, put its name exactly as in the index in "lookup", leave "reply" empty and use "none": you will then get its details and answer. Otherwise "lookup" is empty.
             CATALOG;
     }
 
@@ -1321,12 +1321,14 @@ class ClaudeChatAssistant implements ChatAssistant
             $variants = self::stockText($product, $firstOption, $secondOption);
 
             $about = filled($product->description) ? ' — about it: "'.Str::limit(preg_replace('/\s+/u', ' ', (string) $product->description), self::MAX_DESCRIPTION_CHARS).'"' : '';
+            // Whole, not shortened like the description: the field is short and every fact in it is meant for the buyer's questions.
+            $notes = filled($product->ai_notes) ? ' — owner\'s notes: "'.preg_replace('/\s+/u', ' ', (string) $product->ai_notes).'"' : '';
             // Without this a clothing shop's dress with no sizes listed was "in stock in M" for whoever asked for M.
             $oneVersion = $product->variants->every(fn ($variant): bool => $variant->size === null && $variant->color === null)
                 ? " (one version: no {$firstOption} or {$secondOption} to choose; never offer or confirm one)"
                 : '';
 
-            return '- '.self::catalogName($product).': '.$this->priceText($product).' — '.$variants.$oneVersion.$about.self::photoMark($product);
+            return '- '.self::catalogName($product).': '.$this->priceText($product).' — '.$variants.$oneVersion.$about.$notes.self::photoMark($product);
         })->implode("\n");
     }
 

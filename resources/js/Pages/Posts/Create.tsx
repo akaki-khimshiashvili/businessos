@@ -2,11 +2,10 @@ import { Link, useForm, useHttp } from "@inertiajs/react";
 import { CalendarClock, Check, CircleAlert, ImagePlus, Images, Send, Sparkles, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChannelLabel } from "@/Components/inbox/shared";
+import { ProductMenu } from "@/Components/posts/ProductMenu";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
-import { MenuSelect } from "@/Components/ui/MenuSelect";
-import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
 
@@ -29,16 +28,16 @@ interface ProductOption {
 interface Props {
     accounts: Account[];
     products: ProductOption[];
-    /** Opened from a product's page: it starts with that product. */
-    product: { id: number; name: string; imageUrl: string | null } | null;
+    /** Opened from a product's page: the first photo starts labelled with it. */
+    productId: number | null;
     limits: { photos: number; caption: number };
 }
 
 type FormData = {
     caption: string;
     photos: File[];
-    product_id: number | null;
-    use_product_photo: boolean;
+    /** The products labelled on each photo, in the photos' order. */
+    photo_products: number[][];
     accounts: number[];
     when: "now" | "later";
     scheduled_at: string;
@@ -53,24 +52,48 @@ function inAnHour(): string {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:00`;
 }
 
-export default function PostCreate({ accounts, products, product, limits }: Props) {
+export default function PostCreate({ accounts, products, productId, limits }: Props) {
     const t = useT();
     const usable = accounts.filter((account) => account.active && account.canPublish !== false);
     const form = useForm<FormData>({
         caption: "",
         photos: [],
-        product_id: product?.id ?? null,
-        use_product_photo: product?.imageUrl != null,
+        photo_products: [],
         accounts: usable.map((account) => account.id),
         when: "now",
         scheduled_at: inAnHour(),
     });
 
-    const chosenProduct = products.find((item) => item.id === form.data.product_id) ?? null;
-    const productPhoto = form.data.use_product_photo ? (chosenProduct?.imageUrl ?? null) : null;
     const uploads = useMemo(() => form.data.photos.map((file) => URL.createObjectURL(file)), [form.data.photos]);
-    const photoCount = form.data.photos.length + (productPhoto ? 1 : 0);
-    const preview = productPhoto ?? uploads[0] ?? null;
+    const photoCount = form.data.photos.length;
+    // What the post shows, the first photo's first. Before any photo, the product the page was opened for.
+    const labelled = [...new Set(form.data.photo_products.flat())];
+    const shownProducts = photoCount === 0 && productId !== null ? [productId] : labelled;
+
+    const addPhotos = (files: File[]) =>
+        form.setData((data) => {
+            const photos = [...data.photos, ...files].slice(0, limits.photos);
+            const labels = photos.map((_, index) => data.photo_products[index] ?? []);
+
+            if (data.photos.length === 0 && productId !== null && labels.length > 0) {
+                labels[0] = [productId];
+            }
+
+            return { ...data, photos, photo_products: labels };
+        });
+
+    const removePhoto = (position: number) =>
+        form.setData((data) => ({
+            ...data,
+            photos: data.photos.filter((_, index) => index !== position),
+            photo_products: data.photo_products.filter((_, index) => index !== position),
+        }));
+
+    const labelPhoto = (position: number, ids: number[]) =>
+        form.setData((data) => ({
+            ...data,
+            photo_products: data.photos.map((_, index) => (index === position ? ids : (data.photo_products[index] ?? []))),
+        }));
 
     useEffect(() => () => uploads.forEach((url) => URL.revokeObjectURL(url)), [uploads]);
 
@@ -90,42 +113,15 @@ export default function PostCreate({ accounts, products, product, limits }: Prop
             <form onSubmit={submit} noValidate className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-8">
                 <div className="flex flex-col gap-6">
                     <Card title={t("Photos")} aside={<span className="text-footnote text-fg-3 tabular-nums">{t(":count of :max", { count: photoCount, max: limits.photos })}</span>}>
-                        <MenuSelect
-                            label={t("Product")}
-                            value={form.data.product_id === null ? "none" : String(form.data.product_id)}
-                            onChange={(value) => {
-                                const next = value === "none" ? null : Number(value);
-                                const nextProduct = products.find((item) => item.id === next);
-                                form.setData((data) => ({ ...data, product_id: next, use_product_photo: nextProduct?.imageUrl != null }));
-                            }}
-                            groups={[
-                                { options: [{ value: "none", label: t("No product: my own photos and text") }] },
-                                { label: t("Products"), options: products.map((item) => ({ value: String(item.id), label: item.name })) },
-                            ]}
-                        />
-
-                        {chosenProduct?.imageUrl && (
-                            <Toggle
-                                checked={form.data.use_product_photo}
-                                onChange={(checked) => form.setData("use_product_photo", checked)}
-                                label={t("Use the product’s photo")}
-                                description={t("It goes first. Add more photos below for a carousel.")}
-                            />
-                        )}
-
-                        <PhotoGrid
-                            productPhoto={productPhoto}
-                            uploads={uploads}
-                            canAdd={photoCount < limits.photos}
-                            onAdd={(files) => form.setData("photos", [...form.data.photos, ...files].slice(0, limits.photos - (productPhoto ? 1 : 0)))}
-                            onRemove={(index) => form.setData("photos", form.data.photos.filter((_, position) => position !== index))}
-                            onRemoveProductPhoto={() => form.setData("use_product_photo", false)}
-                        />
+                        <PhotoGrid uploads={uploads} canAdd={photoCount < limits.photos} onAdd={addPhotos} onRemove={removePhoto}>
+                            {(index) => <ProductMenu products={products} chosen={form.data.photo_products[index] ?? []} onCommit={(ids) => labelPhoto(index, ids)} />}
+                        </PhotoGrid>
+                        {photoCount > 0 && <p className="text-footnote text-pretty text-fg-2">{t("Label each photo with the products on it: buyers who ask about the post are told their prices and stock.")}</p>}
                         <p className="text-footnote text-fg-3">{t("JPG, PNG or WebP. Photos that are too tall or too wide are cropped from the middle to fit Instagram (4:5 to 1.91:1).")}</p>
                         {photoErrors.length > 0 && <p className="text-footnote text-danger">{photoErrors[0]}</p>}
                     </Card>
 
-                    <CaptionCard form={form} productId={form.data.product_id} maxLength={limits.caption} />
+                    <CaptionCard form={form} productIds={shownProducts} maxLength={limits.caption} />
                 </div>
 
                 <div className="flex flex-col gap-6 lg:sticky lg:top-6">
@@ -173,7 +169,7 @@ export default function PostCreate({ accounts, products, product, limits }: Prop
                         {form.errors.scheduled_at && <p className="text-footnote text-danger">{form.errors.scheduled_at}</p>}
                     </Card>
 
-                    <Preview photo={preview} count={photoCount} caption={form.data.caption} />
+                    <Preview photo={uploads[0] ?? null} count={photoCount} caption={form.data.caption} />
 
                     <Button type="submit" loading={form.processing} disabled={form.data.accounts.length === 0} icon={form.data.when === "now" ? <Send className="size-4.5" /> : <CalendarClock className="size-4.5" />}>
                         {form.data.when === "now" ? t("Publish now") : t("Schedule")}
@@ -215,28 +211,29 @@ function Choice({ selected, onSelect, icon, label }: { selected: boolean; onSele
 }
 
 function PhotoGrid({
-    productPhoto,
     uploads,
     canAdd,
     onAdd,
     onRemove,
-    onRemoveProductPhoto,
+    children,
 }: {
-    productPhoto: string | null;
     uploads: string[];
     canAdd: boolean;
     onAdd: (files: File[]) => void;
     onRemove: (index: number) => void;
-    onRemoveProductPhoto: () => void;
+    /** What goes under each photo. */
+    children: (index: number) => ReactNode;
 }) {
     const t = useT();
     const input = useRef<HTMLInputElement>(null);
 
     return (
-        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
-            {productPhoto && <Thumb src={productPhoto} label={t("Product photo")} onRemove={onRemoveProductPhoto} first />}
+        <div className="grid grid-cols-2 items-start gap-2.5 sm:grid-cols-3">
             {uploads.map((src, index) => (
-                <Thumb key={src} src={src} label={t("Photo :number", { number: index + 1 })} onRemove={() => onRemove(index)} first={!productPhoto && index === 0} />
+                <div key={src} className="flex min-w-0 flex-col gap-1.5">
+                    <Thumb src={src} label={t("Photo :number", { number: index + 1 })} onRemove={() => onRemove(index)} first={index === 0} />
+                    {children(index)}
+                </div>
             ))}
             {canAdd && (
                 <button
@@ -282,8 +279,8 @@ function Thumb({ src, label, onRemove, first }: { src: string; label: string; on
     );
 }
 
-/** The caption, written by hand or by the AI from the chosen product (price, sizes in stock, delivery, how to order). */
-function CaptionCard({ form, productId, maxLength }: { form: ReturnType<typeof useForm<FormData>>; productId: number | null; maxLength: number }) {
+/** The caption, written by hand or by the AI from the labelled products (prices, sizes in stock, delivery, how to order). */
+function CaptionCard({ form, productIds, maxLength }: { form: ReturnType<typeof useForm<FormData>>; productIds: number[]; maxLength: number }) {
     const t = useT();
     const locale = useLocale();
     const [language, setLanguage] = useState<"ka" | "en" | "ru">(locale === "en" ? "en" : "ka");
@@ -291,14 +288,14 @@ function CaptionCard({ form, productId, maxLength }: { form: ReturnType<typeof u
     const writer = useHttp<Record<string, never>, { caption: string; byAi: boolean }>({});
 
     const write = async (nextLanguage = language) => {
-        if (productId === null) {
+        if (productIds.length === 0) {
             return;
         }
 
         setFailed(false);
 
         try {
-            const result = await writer.post(route("posts.caption", { product: productId, language: nextLanguage }));
+            const result = await writer.post(route("posts.caption", { products: productIds.slice(0, 10), language: nextLanguage }));
             form.setData("caption", result.caption);
         } catch {
             setFailed(true);
@@ -322,11 +319,11 @@ function CaptionCard({ form, productId, maxLength }: { form: ReturnType<typeof u
                         {{ ka: "ქართული", en: "English", ru: "Русский" }[code]}
                     </button>
                 ))}
-                <Button size="sm" variant="secondary" onClick={() => write()} loading={writer.processing} disabled={productId === null} icon={<Sparkles className="size-4 text-accent" />} className="ml-auto">
+                <Button size="sm" variant="secondary" onClick={() => write()} loading={writer.processing} disabled={productIds.length === 0} icon={<Sparkles className="size-4 text-accent" />} className="ml-auto">
                     {form.data.caption === "" ? t("Write with AI") : t("Write again with AI")}
                 </Button>
             </div>
-            {productId === null && <p className="-mt-1 text-footnote text-fg-3">{t("Pick a product above and the AI writes the caption from its price, sizes and delivery.")}</p>}
+            {productIds.length === 0 && <p className="-mt-1 text-footnote text-fg-3">{t("Label a photo with a product and the AI writes the caption from its price, sizes and delivery.")}</p>}
             <textarea
                 value={form.data.caption}
                 onChange={(event) => form.setData("caption", event.target.value)}

@@ -109,7 +109,8 @@ class PostProductReader
                         continue;
                     }
 
-                    $path = $scan->folder().'/'.$safeId.'-'.(count($photos) + 1).'.jpg';
+                    // Numbered by its place in the post, so a product made from it can be put on that photo.
+                    $path = $scan->folder().'/'.$safeId.'-'.($position + 1).'.jpg';
                     $disk->put($path, $this->jpeg($image, self::KEPT_SIDE, 85), ['visibility' => 'private']);
                     $photos[] = $path;
 

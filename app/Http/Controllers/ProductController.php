@@ -162,6 +162,7 @@ class ProductController extends Controller
                 // The translator named it in Georgian (from nameEn) and the owner has not renamed it since.
                 'nameTranslated' => $product->name_translated_at !== null,
                 'description' => $product->description,
+                'aiNotes' => $product->ai_notes,
                 'category' => $product->category,
                 'sku' => $product->sku,
                 'sellPrice' => Money::toInput($product->sell_price),

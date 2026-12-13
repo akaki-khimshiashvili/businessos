@@ -3,7 +3,6 @@
 namespace App\Services\Posts;
 
 use App\Models\Post;
-use App\Models\Product;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -32,22 +31,6 @@ class PostPhotos
     public function fromUpload(UploadedFile $file, int $shopId): array
     {
         return $this->prepare((string) file_get_contents($file->getRealPath()), $shopId);
-    }
-
-    /**
-     * The product's own photo, copied for the post (the product may change its photo later).
-     *
-     * @return array{path: string, width: int, height: int}|null
-     */
-    public function fromProduct(Product $product): ?array
-    {
-        if ($product->image_path === null) {
-            return null;
-        }
-
-        $bytes = Storage::disk(config('filesystems.default'))->get($product->image_path);
-
-        return $bytes !== null ? $this->prepare($bytes, $product->shop_id) : null;
     }
 
     /**

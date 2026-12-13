@@ -30,6 +30,8 @@ interface EditableProduct {
     /** AI named it in Georgian from nameEn, and the owner has not renamed it since. */
     nameTranslated?: boolean;
     description: string | null;
+    /** Only the assistant reads it. */
+    aiNotes: string | null;
     category: string | null;
     sku: string | null;
     sellPrice: string;
@@ -69,6 +71,7 @@ type FormData = {
     name: string;
     name_en: string;
     description: string;
+    ai_notes: string;
     category: string;
     sku: string;
     sell_price: string;
@@ -106,6 +109,7 @@ export default function ProductEdit({
         name: product?.name ?? "",
         name_en: product?.nameEn ?? "",
         description: product?.description ?? "",
+        ai_notes: product?.aiNotes ?? "",
         category: product?.category ?? "",
         sku: product?.sku ?? "",
         sell_price: product?.sellPrice ?? "",
@@ -429,6 +433,16 @@ export default function ProductEdit({
                             maxLength={3000}
                             placeholder={t("e.g. 100% cotton, true to size, machine wash at 30°")}
                             hint={t("Shown on your website. The assistant also uses it to answer buyers' questions.")}
+                        />
+                        <TextArea
+                            label={t("Information for the assistant (optional)")}
+                            value={form.data.ai_notes}
+                            onChange={(e) => form.setData("ai_notes", e.target.value)}
+                            error={errors.ai_notes}
+                            rows={3}
+                            maxLength={1000}
+                            placeholder={t("e.g. Original, comes with an authenticity card, 1 year warranty")}
+                            hint={t("Your auto-responder will know this about the product and help the buyer better. Not shown on your website.")}
                         />
                         <CategoryField
                             value={form.data.category}

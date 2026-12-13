@@ -1582,3 +1582,14 @@ it('does not repeat bank details the assistant already wrote', function () {
 
     expect(repliesSent())->toHaveCount(1);
 });
+
+it('tells Claude what the owner wrote about a product for the assistant', function () {
+    [$shop, $connection] = shopForClaude();
+    inShop($shop, fn () => Product::query()->sole()->update(['ai_notes' => "ორიგინალია,\nმოყვება ბარათი"]));
+    $requests = claudeAnswers([['reply' => 'კი, ორიგინალია.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'შავი კაბა ორიგინალია?');
+
+    $request = claudeRequest($requests);
+    expect($request['system'][0]['text'])->toContain('— owner\'s notes: "ორიგინალია, მოყვება ბარათი"');
+});

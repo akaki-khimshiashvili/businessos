@@ -354,7 +354,7 @@ it('adds the picked suggestions as products with variants, photos and linked pos
     $scan = readyScan($shop, $account);
     $payload = ['items' => [[
         'key' => 'key000000001', 'name' => 'შავი კაბა', 'price' => '89,50', 'sizes' => ['S', 'M'], 'colors' => ['black', 'white'],
-        'category' => '', 'description' => 'Soft cotton.', 'stock' => 3, 'photos' => [1, 0],
+        'category' => '', 'description' => 'Soft cotton.', 'ai_notes' => 'Original.', 'stock' => 3, 'photos' => [1, 0],
     ]]];
 
     $this->actingAs($owner)->post("/products/from-posts/{$scan->id}/add", $payload)->assertRedirect('/products')->assertSessionHasNoErrors();
@@ -365,6 +365,7 @@ it('adds the picked suggestions as products with variants, photos and linked pos
         ->and($product->name_en)->toBe('Black dress')
         ->and($product->is_active)->toBeTrue()
         ->and($product->description)->toBe('Soft cotton.')
+        ->and($product->ai_notes)->toBe('Original.')
         ->and($product->variants)->toHaveCount(4)
         ->and($product->variants->pluck('stock_qty')->unique()->all())->toBe([3])
         ->and($product->photos)->toHaveCount(1)

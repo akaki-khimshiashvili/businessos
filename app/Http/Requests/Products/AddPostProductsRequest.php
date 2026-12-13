@@ -64,6 +64,7 @@ class AddPostProductsRequest extends FormRequest
             'items.*.colors.*' => ['string', 'max:48'],
             'items.*.category' => ['nullable', 'string', 'max:60'],
             'items.*.description' => ['nullable', 'string', 'max:3000'],
+            'items.*.ai_notes' => ['nullable', 'string', 'max:1000'],
             'items.*.stock' => ['required', 'integer', 'min:0', 'max:100000'],
             'items.*.photos' => ['nullable', 'array', 'max:'.(1 + ProductPhoto::MAX)],
             // Not "distinct": with nested wildcards Laravel compares across every product, and each product
@@ -133,7 +134,7 @@ class AddPostProductsRequest extends FormRequest
     /**
      * What to create, with the typed lists cleaned.
      *
-     * @return list<array{key: string, baseKey: string, isExtra: bool, name: string, price: int, sizes: list<string>, colors: list<string>, category: string|null, description: string|null, stock: int, photos: list<int>|null}>
+     * @return list<array{key: string, baseKey: string, isExtra: bool, name: string, price: int, sizes: list<string>, colors: list<string>, category: string|null, description: string|null, ai_notes: string|null, stock: int, photos: list<int>|null}>
      */
     public function products(): array
     {
@@ -147,6 +148,7 @@ class AddPostProductsRequest extends FormRequest
             'colors' => $this->cleaned($item['colors'] ?? []),
             'category' => $this->textOrNull($item['category'] ?? null),
             'description' => $this->textOrNull($item['description'] ?? null),
+            'ai_notes' => $this->textOrNull($item['ai_notes'] ?? null),
             'stock' => (int) $item['stock'],
             'photos' => is_array($item['photos'] ?? null) ? array_map(intval(...), array_values($item['photos'])) : null,
         ], array_values((array) $this->validated('items')));

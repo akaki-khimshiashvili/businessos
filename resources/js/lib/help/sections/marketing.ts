@@ -9,7 +9,7 @@ const section: HelpSection = {
             id: 'post',
             q: { en: 'How do I publish a post to Instagram and Facebook?', ka: 'როგორ გამოვაქვეყნო პოსტი Instagram-სა და Facebook-ზე?' },
             a: { en: 'Up to 10 photos (JPG, PNG or WebP, 8 MB each; the first is the cover), a caption up to 2,200 characters and at most 5 hashtags.', ka: '10-მდე ფოტო (JPG, PNG ან WebP, თითო 8 MB-მდე; პირველი გარეკანია), ტექსტი 2200 სიმბოლომდე და მაქსიმუმ 5 ჰეშთეგი.' },
-            steps: { en: ['Open {Marketing}, then {Posts}, and press {New post}.', 'Press {Add photos}.', 'Write the caption, or pick a product and press {Write with AI}.', 'Choose the accounts.', 'Press {Publish now}.'], ka: ['გახსენით {Marketing}, შემდეგ {Posts} და დააჭირეთ {New post}.', 'დააჭირეთ {Add photos}.', 'დაწერეთ ტექსტი, ან აირჩიეთ პროდუქტი და დააჭირეთ {Write with AI}.', 'აირჩიეთ ანგარიშები.', 'დააჭირეთ {Publish now}.'] },
+            steps: { en: ['Open {Marketing}, then {Posts}, and press {New post}.', 'Press {Add photos}.', 'Under each photo, choose the products on it.', 'Write the caption, or press {Write with AI}.', 'Choose the accounts.', 'Press {Publish now}.'], ka: ['გახსენით {Marketing}, შემდეგ {Posts} და დააჭირეთ {New post}.', 'დააჭირეთ {Add photos}.', 'თითოეული ფოტოს ქვეშ მონიშნეთ, რომელი პროდუქტებია მასზე.', 'დაწერეთ ტექსტი, ან დააჭირეთ {Write with AI}.', 'აირჩიეთ ანგარიშები.', 'დააჭირეთ {Publish now}.'] },
             link: { route: 'posts.create', label: 'New post' },
         },
         {

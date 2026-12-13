@@ -14,6 +14,7 @@ use App\Models\ProductImport;
 use App\Models\ProductPhoto;
 use App\Services\Catalog\CatalogTranslator;
 use App\Services\Catalog\ProductService;
+use App\Services\Posts\PostCatalog;
 use App\Services\Website\ProductPhotos;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
@@ -98,7 +99,7 @@ class PostProductScanController extends Controller
         ]);
     }
 
-    public function add(AddPostProductsRequest $request, PostProductScan $scan, ProductService $products): RedirectResponse
+    public function add(AddPostProductsRequest $request, PostProductScan $scan, ProductService $products, PostCatalog $catalog): RedirectResponse
     {
         Gate::authorize('create', ProductImport::class);
 
@@ -125,6 +126,7 @@ class PostProductScanController extends Controller
                     'sell_price' => $chosen['price'],
                     'cost_price' => 0,
                     'description' => $chosen['description'],
+                    'ai_notes' => $chosen['ai_notes'],
                     'category' => $chosen['category'],
                     'is_active' => true,
                     'image_path' => $this->copyPhoto($paths[0] ?? null, $scan->shop_id),
@@ -143,7 +145,7 @@ class PostProductScanController extends Controller
                 }
             }
 
-            $this->linkPosts($scan, $item, $product, onlyFree: $chosen['isExtra']);
+            $this->linkPosts($scan, $item, $product, array_values(array_filter($paths)), $catalog);
 
             if (! $chosen['isExtra']) {
                 $items[$index]['addedProductId'] = $product->id;
@@ -277,13 +279,13 @@ class PostProductScanController extends Controller
     }
 
     /**
-     * The posts the product came from show it: buyers who answer, share or link one are told its price.
-     *
-     * An extra product made from the same posts only takes the posts that show no product yet.
+     * The posts the product came from show it, on the photos it was made from: buyers who answer, share or link one are
+     * told its price. A post can show several products.
      *
      * @param  array{postIds: list<string>, permalink: string|null}  $item
+     * @param  list<string>  $paths  The product's chosen photos, among the scan's
      */
-    private function linkPosts(PostProductScan $scan, array $item, Product $product, bool $onlyFree = false): void
+    private function linkPosts(PostProductScan $scan, array $item, Product $product, array $paths, PostCatalog $catalog): void
     {
         foreach ($item['postIds'] as $position => $postId) {
             $post = AccountPost::firstOrNew(['channel_connection_id' => $scan->channel_connection_id, 'external_id' => $postId]);
@@ -293,12 +295,17 @@ class PostProductScanController extends Controller
                 $post->fill(['shop_id' => $scan->shop_id, 'permalink' => $permalink, 'shortcode' => AccountPost::shortcodeOf($permalink)]);
             }
 
-            if ($onlyFree && $post->product_id !== null) {
-                continue;
+            // A scan's photo is named after its post and its place in it: "{post}-{number}.jpg".
+            $file = '/^'.preg_quote((string) preg_replace('/[^A-Za-z0-9_-]/', '_', $postId), '/').'-(\d+)\.jpg$/';
+            $photos = [];
+
+            foreach ($paths as $path) {
+                if (preg_match($file, basename($path), $match) === 1) {
+                    $photos[] = (int) $match[1] - 1;
+                }
             }
 
-            $post->fill(['product_id' => $product->id, 'product_source' => AccountPost::SOURCE_OWNER])->save();
-            $post->products()->detach();
+            $catalog->add($post, array_map(fn (int $photo): array => ['productId' => $product->id, 'photo' => $photo], $photos === [] ? [0] : $photos));
         }
     }
 }

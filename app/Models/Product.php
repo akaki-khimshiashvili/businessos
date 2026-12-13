@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $name_en The name in English (the website's English version, buyers writing in English)
  * @property Carbon|null $name_translated_at When the catalog translator renamed it into Georgian (cleared once the owner renames it)
  * @property string|null $description What buyers should know (material, fit, care); shown on the website, used by the assistant
+ * @property string|null $ai_notes What only the assistant knows about it (original or not, warranty…), never shown to buyers as is
  * @property string|null $category The shelf it sits on, e.g. "Dresses" (see ProductCategories)
  * @property string|null $sku
  * @property string|null $shopify_id Shopify's global id, set by the Shopify import
@@ -34,7 +35,7 @@ use Illuminate\Support\Carbon;
  * @property-read int|null $variants_sum_stock_qty
  */
 #[ObservedBy(ProductObserver::class)]
-#[Fillable(['shop_id', 'name', 'name_en', 'description', 'category', 'sku', 'cost_price', 'sell_price', 'image_path', 'is_active', 'shopify_id', 'shopify_handle', 'shopify_image_path'])]
+#[Fillable(['shop_id', 'name', 'name_en', 'description', 'ai_notes', 'category', 'sku', 'cost_price', 'sell_price', 'image_path', 'is_active', 'shopify_id', 'shopify_handle', 'shopify_image_path'])]
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */

@@ -2,6 +2,8 @@
 
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\ShopWebsite;
+use App\Services\Website\StorefrontCatalog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -248,4 +250,22 @@ it('flags a product as running low or sold out when one size is, even if the oth
             ->where('counts', ['all' => 1, 'low' => 1, 'out' => 1])
             ->has('products.data', 1));
     }
+});
+
+it('saves the information for the assistant and keeps it off the website catalog', function () {
+    [$owner, $shop] = ownerWithShop();
+
+    $this->actingAs($owner)->post(route('products.store'), [
+        'name' => 'White sneakers', 'sell_price' => '120', 'ai_notes' => '  Original, 1 year warranty  ',
+        'variants' => [['size' => '40', 'color' => '', 'stock_qty' => 2]],
+    ])->assertSessionHasNoErrors();
+
+    $product = inShop($shop, fn () => Product::query()->sole());
+    expect($product->ai_notes)->toBe('Original, 1 year warranty');
+
+    $this->actingAs($owner)->get(route('products.edit', $product))
+        ->assertInertia(fn ($page) => $page->where('product.aiNotes', 'Original, 1 year warranty'));
+
+    $website = inShop($shop, fn () => ShopWebsite::factory()->live()->create(['shop_id' => $shop->id]));
+    expect(json_encode(app(StorefrontCatalog::class)->build($website)))->toContain('White sneakers')->not->toContain('warranty');
 });

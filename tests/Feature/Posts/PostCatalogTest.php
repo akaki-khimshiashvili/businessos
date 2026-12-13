@@ -309,3 +309,34 @@ it('queues a sync for every connected Instagram account and Facebook Page each h
 
     Queue::assertPushed(SyncAccountPosts::class, 2);
 });
+
+it('carries the labels of a post made here to the account’s post, photo by photo', function () {
+    [, $shop] = ownerWithShop();
+    [$account, $dress, $bag] = inShop($shop, function () use ($shop): array {
+        $account = ChannelConnection::factory()->create(['shop_id' => $shop->id]);
+        [$dress, $bag] = [Product::factory()->create(['shop_id' => $shop->id]), Product::factory()->create(['shop_id' => $shop->id])];
+        $post = Post::factory()->create(['shop_id' => $shop->id, 'status' => Post::PUBLISHED, 'product_id' => $dress->id, 'media' => [
+            ['path' => 'posts/1.jpg', 'width' => 100, 'height' => 100, 'productIds' => [$dress->id]],
+            ['path' => 'posts/2.jpg', 'width' => 100, 'height' => 100, 'productIds' => [$bag->id, $dress->id]],
+        ]]);
+        PostTarget::factory()->create(['post_id' => $post->id, 'channel_connection_id' => $account->id, 'external_id' => 'm-new', 'status' => PostTarget::PUBLISHED]);
+
+        return [$account, $dress, $bag];
+    });
+
+    inShop($shop, function () use ($account, $dress, $bag): void {
+        $catalog = app(PostCatalog::class);
+        // A buyer replies before the posts are brought in: every product is already known.
+        expect($catalog->productsForPost($account, 'm-new', null))->toBe([$dress->id, $bag->id]);
+
+        $catalog->listed($account, [['id' => 'm-new', 'caption' => null, 'permalink' => null, 'imageUrl' => null, 'publishedAt' => null]]);
+        $post = AccountPost::query()->where('external_id', 'm-new')->sole();
+
+        expect($post->product_source)->toBe(AccountPost::SOURCE_APP)
+            ->and($post->productTags())->toBe([
+                ['productId' => $dress->id, 'photo' => 0],
+                ['productId' => $bag->id, 'photo' => 1],
+                ['productId' => $dress->id, 'photo' => 1],
+            ]);
+    });
+});

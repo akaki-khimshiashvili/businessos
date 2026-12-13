@@ -4,6 +4,7 @@ namespace App\Services\Posts;
 
 use App\Models\AccountPost;
 use App\Models\ChannelConnection;
+use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\Product;
 use App\Services\Catalog\ImageFingerprint;
@@ -18,7 +19,7 @@ use Illuminate\Support\Collection;
  * sends a screenshot of it is told that product's price and stock (no AI needed, so it costs nothing).
  *
  * The recent posts of every Instagram account and Facebook Page are brought in every hour. Each is linked to a product:
- * the owner's choice first (never overwritten), then the product it was posted from here, the product named in its
+ * the owner's choice first (never overwritten), then the products labelled on its photos when it was posted from here, the product named in its
  * caption, or the product whose photo it is. Runs in the current shop.
  */
 class PostCatalog
@@ -97,9 +98,7 @@ class PostCatalog
             return $post->productIds();
         }
 
-        $postedHere = $this->productPostedHere(PostTarget::query()->where('channel_connection_id', $connection->id)->whereIn('external_id', $ids));
-
-        return $postedHere !== null ? [$postedHere] : [];
+        return $this->productsPostedHere(PostTarget::query()->where('channel_connection_id', $connection->id)->whereIn('external_id', $ids));
     }
 
     /**
@@ -166,20 +165,40 @@ class PostCatalog
      */
     public function choose(AccountPost $post, array $productIds, int $photo = 0): void
     {
-        $tags = [
+        $this->tag($post, [
             ...array_filter($post->productTags(), fn (array $tag): bool => $tag['photo'] !== $photo),
             ...array_map(fn (int $id): array => ['productId' => $id, 'photo' => $photo], $productIds),
-        ];
-        // Stable, so the products of one photo stay in the order they were picked.
-        usort($tags, fn (array $a, array $b): int => $a['photo'] <=> $b['photo']);
+        ], AccountPost::SOURCE_OWNER);
+    }
 
+    /**
+     * Products made from a post join what the owner already put on it: a carousel can show a different one on every
+     * photo, and one photo several. What was only guessed before is replaced.
+     *
+     * @param  list<array{productId: int, photo: int}>  $tags
+     */
+    public function add(AccountPost $post, array $tags): void
+    {
+        $kept = $post->product_source === AccountPost::SOURCE_OWNER ? $post->productTags() : [];
+
+        $this->tag($post, [...$kept, ...$tags], AccountPost::SOURCE_OWNER);
+    }
+
+    /**
+     * @param  array<array-key, array{productId: int, photo: int}>  $tags
+     */
+    private function tag(AccountPost $post, array $tags, string $source): void
+    {
+        // Stable, so the products of one photo stay in the order they were picked.
+        $tags = collect($tags)->unique(fn (array $tag): string => $tag['productId'].':'.$tag['photo'])->sortBy('photo')->values();
+
+        $post->fill(['product_id' => $tags->first()['productId'] ?? null, 'product_source' => $source])->save();
         $post->products()->detach();
 
         foreach ($tags as ['productId' => $id, 'photo' => $on]) {
             $post->products()->attach($id, ['photo' => $on]);
         }
 
-        $post->update(['product_id' => $tags[0]['productId'] ?? null, 'product_source' => AccountPost::SOURCE_OWNER]);
         $post->unsetRelation('products');
     }
 
@@ -204,8 +223,18 @@ class PostCatalog
             $post->image_hash = $file !== null ? $this->fingerprint->of($file['bytes']) : null;
         }
 
-        if ($post->product_source !== AccountPost::SOURCE_OWNER) {
-            [$post->product_id, $post->product_source] = $this->productOf($connection, $post, $names);
+        // Products already on the photos (chosen by the owner, or labelled when posted from here) stay as they are.
+        $settled = $post->product_source === AccountPost::SOURCE_OWNER || ($post->exists && $post->products()->exists());
+        $labelled = $settled ? [] : $this->tagsPostedHere(PostTarget::query()->where('channel_connection_id', $connection->id)->where('external_id', $post->external_id));
+
+        if ($labelled !== []) {
+            $this->tag($post, $labelled, AccountPost::SOURCE_APP);
+
+            return $post;
+        }
+
+        if (! $settled) {
+            [$post->product_id, $post->product_source] = $this->productOf($post, $names);
         }
 
         $post->save();
@@ -214,19 +243,13 @@ class PostCatalog
     }
 
     /**
-     * What the post shows, by the surest sign: posted here from a product, the product's name in the caption, its photo.
+     * What an unlabelled post shows: the product named in its caption, or whose photo it is.
      *
      * @param  list<array{id: int, name: string}>  $names
      * @return array{0: int|null, 1: string|null}
      */
-    private function productOf(ChannelConnection $connection, AccountPost $post, array $names): array
+    private function productOf(AccountPost $post, array $names): array
     {
-        $postedHere = $this->productPostedHere(PostTarget::query()->where('channel_connection_id', $connection->id)->where('external_id', $post->external_id));
-
-        if ($postedHere !== null) {
-            return [$postedHere, AccountPost::SOURCE_APP];
-        }
-
         $caption = mb_strtolower((string) $post->caption);
 
         foreach ($names as ['id' => $id, 'name' => $name]) {
@@ -241,16 +264,32 @@ class PostCatalog
     }
 
     /**
-     * The product a post made here was made from (the posts are this shop's: PostTarget has no shop of its own).
+     * What the photos of a post made here show (the posts are this shop's: PostTarget has no shop of its own).
      *
      * @param  Builder<PostTarget>  $targets
+     * @return list<array{productId: int, photo: int}>
      */
-    private function productPostedHere(Builder $targets): ?int
+    private function tagsPostedHere(Builder $targets): array
     {
         // whereHas applies Post's shop scope: only this shop's posts.
-        $target = $targets->whereHas('post')->with('post:id,product_id')->get()->first(fn (PostTarget $target): bool => $target->post?->product_id !== null);
+        foreach ($targets->whereHas('post')->with('post')->get() as $target) {
+            $tags = $target->post instanceof Post ? $target->post->productTags() : [];
 
-        return $target?->post?->product_id;
+            if ($tags !== []) {
+                return $tags;
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * @param  Builder<PostTarget>  $targets
+     * @return list<int>
+     */
+    private function productsPostedHere(Builder $targets): array
+    {
+        return array_values(array_unique(array_column($this->tagsPostedHere($targets), 'productId')));
     }
 
     /**
@@ -268,9 +307,7 @@ class PostCatalog
             }
 
             // Posted from here but not brought in yet.
-            $postedHere = $this->productPostedHere(PostTarget::query()->where('permalink', 'like', "%/{$shortcode}/%"));
-
-            return $postedHere !== null ? [$postedHere] : [];
+            return $this->productsPostedHere(PostTarget::query()->where('permalink', 'like', "%/{$shortcode}/%"));
         }
 
         if (preg_match('~(?:facebook\.com|fb\.com|fb\.watch)~i', $url) !== 1) {

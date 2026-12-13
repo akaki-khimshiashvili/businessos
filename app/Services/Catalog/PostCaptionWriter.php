@@ -15,7 +15,7 @@ use App\Support\ShopMarket;
 use Illuminate\Support\Facades\Log;
 
 /**
- * A ready Instagram / Facebook caption for a product: what it is, the price (with a running sale), the sizes in stock and
+ * A ready Instagram / Facebook caption for a post's products: what each is, the price (with a running sale), the sizes in stock and
  * how to order ("write to us in DM"), plus a few hashtags. The owner copies it and posts the photo themselves.
  *
  * With an Anthropic key Claude writes it in the shop's voice; without one (or when Claude fails) a simple template does.
@@ -25,13 +25,14 @@ class PostCaptionWriter
     public function __construct(private PromotionPricer $pricer) {}
 
     /**
+     * @param  non-empty-list<Product>  $products
      * @param  'ka'|'en'  $language
      * @return array{caption: string, byAi: bool}
      */
-    public function write(Product $product, Shop $shop, ?string $language = null): array
+    public function write(array $products, Shop $shop, ?string $language = null): array
     {
         $language ??= $shop->buyerLanguage();
-        $facts = $this->facts($product, $shop);
+        $facts = array_map(fn (Product $product): array => $this->facts($product, $shop), $products);
 
         if ((string) config('services.anthropic.api_key') !== '') {
             try {
@@ -81,23 +82,30 @@ class PostCaptionWriter
     }
 
     /**
-     * @param  array<string, mixed>  $facts
+     * @param  non-empty-list<array<string, mixed>>  $products
      *
      * @throws AnthropicException
      */
-    private function askClaude(array $facts, string $language): ?string
+    private function askClaude(array $products, string $language): ?string
     {
         $languageName = ['ka' => 'Georgian (Georgian letters)', 'en' => 'English'][$language] ?? 'Georgian (Georgian letters)';
-        $lines = collect([
-            "Shop: {$facts['shop']}",
-            "Product: {$facts['name']}",
-            $facts['salePrice'] !== null ? "Price: {$facts['salePrice']} on sale (\"{$facts['saleName']}\"), regular price {$facts['price']}" : "Price: {$facts['price']}",
-            $facts['sizes'] !== [] ? "{$facts['firstOption']} in stock: ".implode(', ', $facts['sizes']) : null,
-            $facts['colors'] !== [] ? "{$facts['secondOption']} in stock: ".implode(', ', $facts['colors']) : null,
-            $facts['soldOut'] ? 'Sold out right now: say it can be pre-ordered by writing to the shop.' : null,
+        // The shop's own facts are the same for every product.
+        $facts = $products[0];
+        $several = count($products) > 1;
+        $lines = collect($products)->flatMap(fn (array $product, int $index): array => [
+            ($several ? 'Product '.($index + 1).': ' : 'Product: ').$product['name'],
+            $product['salePrice'] !== null ? "Price: {$product['salePrice']} on sale (\"{$product['saleName']}\"), regular price {$product['price']}" : "Price: {$product['price']}",
+            $product['sizes'] !== [] ? "{$product['firstOption']} in stock: ".implode(', ', $product['sizes']) : null,
+            $product['colors'] !== [] ? "{$product['secondOption']} in stock: ".implode(', ', $product['colors']) : null,
+            $product['soldOut'] ? 'Sold out right now: say it can be pre-ordered by writing to the shop.' : null,
+        ])->prepend("Shop: {$facts['shop']}")->push(
             $facts['deliveryFee'] !== null ? "Courier delivery all over {$facts['country']}: {$facts['deliveryFee']}" : "Courier delivery all over {$facts['country']}",
             $facts['pickup'] ? 'Buyers can also collect it in person.' : null,
-        ])->filter()->implode("\n");
+        )->filter()->implode("\n");
+
+        $shape = $several
+            ? 'A catchy first line, then one short line for each product with its price (with the sale when there is one) and what is in stock, then delivery'
+            : '3 to 5 short lines: a catchy first line about the product, the price (with the sale when there is one), the sizes or colors in stock, and delivery';
 
         // A fixed, correctly worded last line: the small model's own call to order is often clumsy in Georgian.
         $callToOrder = '📩 '.__('Write to us in DM to order!', [], $language);
@@ -105,8 +113,8 @@ class PostCaptionWriter
         $localTag = $facts['georgian'] ? '' : ", fitting {$facts['country']}";
 
         $system = <<<PROMPT
-            You write Instagram and Facebook post captions for a small online shop in {$facts['country']}. Write one caption in {$languageName} for the product below.
-            - 3 to 5 short lines: a catchy first line about the product, the price (with the sale when there is one), the sizes or colors in stock, and delivery.
+            You write Instagram and Facebook post captions for a small online shop in {$facts['country']}. Write one caption in {$languageName} for what is below.
+            - {$shape}.
             - Then this line exactly as written: {$callToOrder}
             - Then one empty line, then 3 to 5 relevant hashtags on one line (in the caption's language and English{$localTag}). Never more than 5: Instagram allows no more.
             - Friendly and natural, like the shop owner wrote it, in correct, simple {$languageName}. A few fitting emojis, not on every line.
@@ -114,7 +122,7 @@ class PostCaptionWriter
             PROMPT;
 
         $response = app(Client::class)->messages->create(
-            maxTokens: 700,
+            maxTokens: $several ? 1500 : 700,
             messages: [['role' => 'user', 'content' => $lines]],
             model: (string) config('businessos.assistant.model'),
             system: $system,
@@ -156,26 +164,13 @@ class PostCaptionWriter
     /**
      * The caption without AI: the facts in a fixed, friendly shape.
      *
-     * @param  array<string, mixed>  $facts
+     * @param  non-empty-list<array<string, mixed>>  $products
      */
-    private function template(array $facts, string $language): string
+    private function template(array $products, string $language): string
     {
-        $lines = ['✨ '.$facts['name']];
-        $lines[] = $facts['salePrice'] !== null
-            ? '💸 '.__('Now :price instead of :regular', ['price' => $facts['salePrice'], 'regular' => $facts['price']], $language)
-            : '💸 '.__('Price: :price', ['price' => $facts['price']], $language);
-
-        if ($facts['soldOut']) {
-            $lines[] = '⏳ '.__('Sold out right now: write to us to pre-order', [], $language);
-        } else {
-            if ($facts['sizes'] !== []) {
-                $lines[] = '📏 '.__(':option: :values', ['option' => __($facts['firstOption'], [], $language), 'values' => implode(', ', $facts['sizes'])], $language);
-            }
-
-            if ($facts['colors'] !== []) {
-                $lines[] = '🎨 '.__(':option: :values', ['option' => __($facts['secondOption'], [], $language), 'values' => implode(', ', $facts['colors'])], $language);
-            }
-        }
+        $facts = $products[0];
+        $blocks = array_map(fn (array $product): string => implode("\n", $this->productLines($product, $language)), $products);
+        $lines = [implode("\n\n", $blocks).(count($products) > 1 ? "\n" : '')];
 
         $country = Countries::name($facts['countryCode'], $language);
         $lines[] = '🚚 '.($facts['georgian']
@@ -190,5 +185,35 @@ class PostCaptionWriter
         $tag = '#'.preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($facts['shop']));
 
         return implode("\n", $lines)."\n\n".trim($tag.' #'.__('onlineshop', [], $language).($facts['georgian'] ? ' #georgia #tbilisi' : ' #'.preg_replace('/[^a-z]+/', '', mb_strtolower($facts['country']))));
+    }
+
+    /**
+     * One product in the template: its name, price and what is in stock.
+     *
+     * @param  array<string, mixed>  $facts
+     * @return list<string>
+     */
+    private function productLines(array $facts, string $language): array
+    {
+        $lines = ['✨ '.$facts['name']];
+        $lines[] = $facts['salePrice'] !== null
+            ? '💸 '.__('Now :price instead of :regular', ['price' => $facts['salePrice'], 'regular' => $facts['price']], $language)
+            : '💸 '.__('Price: :price', ['price' => $facts['price']], $language);
+
+        if ($facts['soldOut']) {
+            $lines[] = '⏳ '.__('Sold out right now: write to us to pre-order', [], $language);
+
+            return $lines;
+        }
+
+        if ($facts['sizes'] !== []) {
+            $lines[] = '📏 '.__(':option: :values', ['option' => __($facts['firstOption'], [], $language), 'values' => implode(', ', $facts['sizes'])], $language);
+        }
+
+        if ($facts['colors'] !== []) {
+            $lines[] = '🎨 '.__(':option: :values', ['option' => __($facts['secondOption'], [], $language), 'values' => implode(', ', $facts['colors'])], $language);
+        }
+
+        return $lines;
     }
 }

@@ -66,6 +66,7 @@ class SaveProductRequest extends FormRequest
             'name' => ['required', 'string', 'max:160'],
             'name_en' => ['nullable', 'string', 'max:160'],
             'description' => ['nullable', 'string', 'max:3000'],
+            'ai_notes' => ['nullable', 'string', 'max:1000'],
             'category' => ['nullable', 'string', 'max:60'],
             'sku' => [
                 'nullable', 'string', 'max:64',
@@ -137,7 +138,7 @@ class SaveProductRequest extends FormRequest
     }
 
     /**
-     * @return array{name: string, name_en: string|null, description: string|null, category: string|null, sku: string|null, sell_price: int, is_active: bool, cost_price?: int}
+     * @return array{name: string, name_en: string|null, description: string|null, ai_notes: string|null, category: string|null, sku: string|null, sell_price: int, is_active: bool, cost_price?: int}
      */
     public function productAttributes(bool $canSetCost): array
     {
@@ -145,6 +146,7 @@ class SaveProductRequest extends FormRequest
             'name' => trim($this->string('name')->toString()),
             'name_en' => self::blankToNull($this->input('name_en')),
             'description' => self::blankToNull($this->input('description')),
+            'ai_notes' => self::blankToNull($this->input('ai_notes')),
             'category' => self::blankToNull($this->input('category')),
             'sku' => $this->input('sku'),
             'sell_price' => (int) $this->input('sell_price'),

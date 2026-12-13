@@ -82,6 +82,7 @@ interface Draft {
     colors: string[];
     category: string;
     description: string;
+    ai_notes: string;
     stock: number;
     /** Indexes into the suggestion's photos, the main photo first. */
     photos: number[];
@@ -94,6 +95,7 @@ const toDraft = (item: Suggestion): Draft => ({
     colors: item.colors,
     category: item.category ?? "",
     description: item.description ?? "",
+    ai_notes: "",
     stock: 1,
     photos: item.chosenOrder,
 });
@@ -102,7 +104,7 @@ const toDraft = (item: Suggestion): Draft => ({
 type ProductErrors = Partial<Record<keyof Draft | "key", string>>;
 
 /** Which error a tile shows first when a product has several. */
-const ERROR_ORDER: (keyof ProductErrors)[] = ["key", "name", "price", "photos", "stock", "sizes", "colors", "category", "description"];
+const ERROR_ORDER: (keyof ProductErrors)[] = ["key", "name", "price", "photos", "stock", "sizes", "colors", "category", "description", "ai_notes"];
 
 const isLocked = (item: Suggestion) => item.addedProductId !== null;
 const isSelectableByDefault = (item: Suggestion) => item.existingProduct === null && item.addedProductId === null;
@@ -711,7 +713,7 @@ function Suggestions({ scan }: { scan: Scan }) {
         const after = cards.reduce((last, entry, index) => (entry.item.key === base.key ? index : last), 0);
 
         setCards((current) => [...current.slice(0, after + 1), { key, item: base, extra: true }, ...current.slice(after + 1)]);
-        setDrafts((current) => ({ ...current, [key]: { name: "", price: "", sizes: [], colors: [], category: "", description: "", stock: 1, photos: [] } }));
+        setDrafts((current) => ({ ...current, [key]: { name: "", price: "", sizes: [], colors: [], category: "", description: "", ai_notes: "", stock: 1, photos: [] } }));
         setSelected((current) => new Set(current).add(key));
 
         return key;
@@ -757,6 +759,7 @@ function Suggestions({ scan }: { scan: Scan }) {
                     colors: draft.colors,
                     category: draft.category.trim() === "" ? null : draft.category.trim(),
                     description: draft.description.trim() === "" ? null : draft.description.trim(),
+                    ai_notes: draft.ai_notes.trim() === "" ? null : draft.ai_notes.trim(),
                     stock: draft.stock,
                     photos: draft.photos,
                 })),
@@ -1138,6 +1141,17 @@ function ProductEditor({ item, extra, draft, checked, onToggle, onChange, onAddE
                         </div>
                     )}
                 </div>
+
+                <TextArea
+                    label={t("Information for the assistant (optional)")}
+                    value={draft.ai_notes}
+                    onChange={(event) => onChange({ ai_notes: event.target.value })}
+                    error={errors?.ai_notes}
+                    rows={2}
+                    maxLength={1000}
+                    placeholder={t("e.g. Original, comes with an authenticity card, 1 year warranty")}
+                    hint={t("Your auto-responder will know this about the product and help the buyer better. Not shown on your website.")}
+                />
 
                 <div className="flex flex-col gap-2">
                     <button

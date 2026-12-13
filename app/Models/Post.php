@@ -18,10 +18,10 @@ use Illuminate\Support\Facades\Storage;
  *
  * @property int $id
  * @property int $shop_id
- * @property int|null $product_id The product it shows, when made from one
+ * @property int|null $product_id The first product labelled on its photos
  * @property int|null $created_by
  * @property string $caption
- * @property list<array{path: string, width: int, height: int}> $media JPEG photos in order (more than one = a carousel)
+ * @property list<array{path: string, width: int, height: int, productIds?: list<int>}> $media JPEG photos in order (more than one = a carousel), each with the products it shows
  * @property string $status scheduled | publishing | published | partly | failed
  * @property Carbon|null $scheduled_at When it goes out; null = right away
  * @property Carbon|null $published_at When the last account finished
@@ -82,6 +82,30 @@ class Post extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * What each photo shows, as AccountPost::productTags() has it. Products deleted since are left out.
+     *
+     * @return list<array{productId: int, photo: int}>
+     */
+    public function productTags(): array
+    {
+        $tags = [];
+
+        foreach ($this->media as $photo => $item) {
+            foreach ($item['productIds'] ?? [] as $productId) {
+                $tags[] = ['productId' => (int) $productId, 'photo' => $photo];
+            }
+        }
+
+        if ($tags === [] && $this->product_id !== null) {
+            $tags[] = ['productId' => $this->product_id, 'photo' => 0];
+        }
+
+        $existing = $tags === [] ? [] : Product::query()->whereKey(array_column($tags, 'productId'))->pluck('id')->all();
+
+        return array_values(array_filter($tags, fn (array $tag): bool => in_array($tag['productId'], $existing, true)));
     }
 
     /**

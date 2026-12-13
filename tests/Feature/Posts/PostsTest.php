@@ -82,7 +82,7 @@ it('shows the accounts it can post to, with whether Meta allows posting, and the
         ->where('accounts.0.canPublish', false)
         ->where('accounts.1.name', '@ninos.boutique')
         ->where('accounts.1.canPublish', true)
-        ->where('product.name', 'შავი საღამოს კაბა')
+        ->where('productId', $dress->id)
         ->where('products.0.name', 'შავი საღამოს კაბა'));
 });
 
@@ -134,7 +134,7 @@ it('publishes a single photo on Instagram and Facebook, and keeps the links to t
     $this->get(route('posts.media', ['post' => $post->id, 'index' => 0]))->assertForbidden();
 });
 
-it('makes a carousel on Instagram and a multi-photo post on Facebook, the product photo first', function () {
+it('makes a carousel on Instagram and a multi-photo post on Facebook, from the uploaded photos only', function () {
     metaPublishesEverything();
     [$owner, $shop, $instagram, $facebook] = shopWithAccounts();
     $dress = inShop($shop, function () use ($shop) {
@@ -145,9 +145,9 @@ it('makes a carousel on Instagram and a multi-photo post on Facebook, the produc
 
     $this->actingAs($owner)->post('/posts', [
         'caption' => 'კოლექცია',
-        'product_id' => $dress->id,
-        'use_product_photo' => true,
-        'photos' => [UploadedFile::fake()->image('2.jpg', 1000, 1000), UploadedFile::fake()->image('wide.jpg', 3000, 1000)],
+        // The labelled product has its own photo, which does not go into the post.
+        'photo_products' => [1 => [$dress->id]],
+        'photos' => [UploadedFile::fake()->image('1.jpg', 800, 800), UploadedFile::fake()->image('2.jpg', 1000, 1000), UploadedFile::fake()->image('wide.jpg', 3000, 1000)],
         'accounts' => [$instagram->id, $facebook->id],
         'when' => 'now',
     ]);
@@ -155,6 +155,7 @@ it('makes a carousel on Instagram and a multi-photo post on Facebook, the produc
     $post = inShop($shop, fn () => Post::sole());
     expect($post->status)->toBe(Post::PUBLISHED)->and($post->product_id)->toBe($dress->id)
         ->and($post->media)->toHaveCount(3)
+        ->and($post->productTags())->toBe([['productId' => $dress->id, 'photo' => 1]])
         ->and($post->media[0])->toMatchArray(['width' => 800, 'height' => 800])
         // 3:1 is wider than Instagram allows: cropped to 1.91:1 from the middle.
         ->and($post->media[2]['width'] / $post->media[2]['height'])->toBeLessThanOrEqual(1.91);
