@@ -174,13 +174,13 @@ function WaitingStatus({ entry }: { entry: WaitingBuyer }) {
 
 /**
  * Posting this product on Instagram and Facebook happens on the Posts page; this card takes it there with the product
- * ready to label the first photo and write the caption from. The photo can also be saved to post it by hand.
+ * ready to label the first photo with. The photo can also be saved to post it by hand.
  */
 export function PostThisProduct({ productId, imageDownloadUrl }: { productId: number; imageDownloadUrl: string | null }) {
     const t = useT();
 
     return (
-        <Card icon={<Megaphone />} title={t("Post it on Instagram and Facebook")} description={t("The AI writes the caption from the price, sizes and delivery. Publish now or at a time you pick.")}>
+        <Card icon={<Megaphone />} title={t("Post it on Instagram and Facebook")} description={t("Add your photos and text. Publish now or at a time you pick.")}>
             <div className="flex flex-wrap gap-2">
                 <LinkButton href={route("posts.create", { product: productId })} icon={<Sparkles className="size-4.5" />}>
                     {t("Create a post")}

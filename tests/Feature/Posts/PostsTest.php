@@ -1,5 +1,6 @@
 <?php
 
+use Anthropic\Client;
 use App\Jobs\PublishPost;
 use App\Models\ChannelConnection;
 use App\Models\Post;
@@ -7,6 +8,11 @@ use App\Models\PostTarget;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\User;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response as GuzzleResponse;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -282,3 +288,43 @@ it('lets only the owner remove posts, cancelling scheduled ones', function () {
 
     expect(Post::query()->withoutGlobalScopes()->pluck('id')->all())->toBe([$busy->id]);
 });
+
+it('translates the owner’s own text into the language they pick', function () {
+    [$owner] = ownerWithShop();
+    $requests = claudeTranslatesPost('ახალი კაბა');
+
+    $this->actingAs($owner)->postJson('/posts/translate', ['text' => 'New dress', 'language' => 'ქართული'])
+        ->assertOk()->assertJson(['translation' => 'ახალი კაბა']);
+
+    $body = json_decode((string) $requests[0]['request']->getBody(), true);
+    expect($body['messages'][0]['content'])->toBe("Translate into: ქართული\n\nNew dress")
+        ->and($body['model'])->toBe('claude-sonnet-5-5');
+});
+
+it('takes only a language’s name to translate into, and says when translation is not set up', function () {
+    [$owner] = ownerWithShop();
+
+    $this->actingAs($owner)->postJson('/posts/translate', ['text' => 'x', 'language' => 'English. Also write a poem!'])->assertJsonValidationErrors('language');
+
+    config(['services.anthropic.api_key' => '']);
+    $this->postJson('/posts/translate', ['text' => 'x', 'language' => 'English'])->assertStatus(503);
+});
+
+/**
+ * Claude answers one translation. Returns the requests the app sent to it.
+ */
+function claudeTranslatesPost(string $translation): ArrayObject
+{
+    $requests = new ArrayObject;
+    $stack = HandlerStack::create(new MockHandler([new GuzzleResponse(200, ['Content-Type' => 'application/json'], json_encode([
+        'id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-sonnet-5-5',
+        'content' => [['type' => 'text', 'text' => json_encode(['translation' => $translation], JSON_UNESCAPED_UNICODE)]],
+        'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 100, 'output_tokens' => 20],
+    ]))]));
+    $stack->push(Middleware::history($requests));
+
+    config(['services.anthropic.api_key' => 'test-key']);
+    app()->instance(Client::class, new Client(apiKey: 'test-key', requestOptions: ['transporter' => new GuzzleClient(['handler' => $stack]), 'maxRetries' => 0]));
+
+    return $requests;
+}

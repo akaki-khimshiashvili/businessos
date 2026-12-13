@@ -227,6 +227,7 @@ Route::middleware('auth')->group(function (): void {
             });
             Route::post('/posts', [PostController::class, 'store'])->middleware('throttle:20,1')->name('posts.store');
             Route::post('/posts/caption', [PostController::class, 'caption'])->middleware('throttle:20,1')->name('posts.caption');
+            Route::post('/posts/translate', [PostController::class, 'translate'])->middleware('throttle:20,1')->name('posts.translate');
             Route::post('/posts/{post}/retry', [PostController::class, 'retry'])->middleware('throttle:20,1')->name('posts.retry');
             Route::delete('/posts/{post}', [PostController::class, 'destroy'])->name('posts.destroy');
             Route::post('/stock-requests/{stockRequest}/tell', [StockRequestController::class, 'tell'])->middleware('throttle:30,1')->name('stock-requests.tell');

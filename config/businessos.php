@@ -26,6 +26,12 @@ return [
         'invite_ttl_days' => 7,
     ],
 
+    'posts' => [
+        /* Translates a post's text when the owner asks on the New post page. A stronger model than the chats' one: the
+           text goes out publicly, and Georgian from the small model needs correcting. About a cent a translation. */
+        'translation_model' => env('POSTS_TRANSLATION_MODEL', 'claude-sonnet-5-5'),
+    ],
+
     'assistant' => [
         /* Hours of silence after which a buyer's next message starts a fresh AI conversation: the assistant forgets the old
            messages and order (it must not bring up an earlier order). A conversation that keeps going is never cut. */

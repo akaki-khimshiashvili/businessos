@@ -18,6 +18,7 @@ use App\Services\Posts\AccountFeed;
 use App\Services\Posts\PostCatalog;
 use App\Services\Posts\PostPhotos;
 use App\Services\Posts\PostStats;
+use App\Services\Posts\TextTranslator;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +33,7 @@ use Inertia\Response;
 use RuntimeException;
 
 /**
- * Posts for the shop's Instagram account and Facebook Page: written here (with an AI caption from a product), published
+ * Posts for the shop's Instagram account and Facebook Page: written here, published
  * now or at a set time, with each account's result.
  */
 class PostController extends Controller
@@ -140,7 +141,7 @@ class PostController extends Controller
         }
     }
 
-    public function create(Request $request, MetaClient $meta): Response
+    public function create(Request $request, MetaClient $meta, TextTranslator $translator): Response
     {
         Gate::authorize('create', Post::class);
 
@@ -165,6 +166,7 @@ class PostController extends Controller
             ])->all(),
             // Opened from a product's page or a tip: the first photo starts labelled with it.
             'productId' => $product?->is_active ? $product->id : null,
+            'canTranslate' => $translator->available(),
             'limits' => ['photos' => Post::MAX_PHOTOS, 'caption' => Post::MAX_CAPTION],
         ]);
     }
@@ -255,6 +257,30 @@ class PostController extends Controller
         Inertia::flash('success', $wasScheduled ? __('The scheduled post was cancelled.') : __('Removed from the list. It stays on Instagram and Facebook.'));
 
         return back();
+    }
+
+    /**
+     * The owner's own post text in another language, to copy or add to the caption. Nothing is written for them.
+     */
+    public function translate(Request $request, TextTranslator $translator): JsonResponse
+    {
+        Gate::authorize('create', Post::class);
+
+        $data = $request->validate([
+            'text' => ['required', 'string', 'max:'.Post::MAX_CAPTION],
+            // A language's name, in any language ("English", "ქართული"): letters only.
+            'language' => ['required', 'string', 'max:40', 'regex:/^[\p{L}\p{M} ()\-]+$/u'],
+        ]);
+
+        if (! $translator->available()) {
+            return response()->json(['message' => __('Automatic translation is not set up.')], 503);
+        }
+
+        $translation = $translator->translate($data['text'], $data['language'], $this->currentShop->get());
+
+        return $translation === null
+            ? response()->json(['message' => __('The translation did not come through. Try again in a minute.')], 502)
+            : response()->json(['translation' => $translation]);
     }
 
     /**

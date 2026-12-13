@@ -1,13 +1,15 @@
 import { Link, useForm, useHttp } from "@inertiajs/react";
-import { CalendarClock, Check, CircleAlert, ImagePlus, Images, Send, Sparkles, X, Zap } from "lucide-react";
+import { CalendarClock, Check, CircleAlert, Copy, ImagePlus, Images, Languages, Send, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChannelLabel } from "@/Components/inbox/shared";
 import { ProductMenu } from "@/Components/posts/ProductMenu";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Button } from "@/Components/ui/Button";
+import { SegmentedControl } from "@/Components/ui/SegmentedControl";
+import { TextField } from "@/Components/ui/TextField";
 import { cn } from "@/lib/cn";
-import { useLocale, useT } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 
 interface Account {
     id: number;
@@ -30,6 +32,8 @@ interface Props {
     products: ProductOption[];
     /** Opened from a product's page: the first photo starts labelled with it. */
     productId: number | null;
+    /** Whether the owner's text can be translated automatically. */
+    canTranslate: boolean;
     limits: { photos: number; caption: number };
 }
 
@@ -52,7 +56,7 @@ function inAnHour(): string {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:00`;
 }
 
-export default function PostCreate({ accounts, products, productId, limits }: Props) {
+export default function PostCreate({ accounts, products, productId, canTranslate, limits }: Props) {
     const t = useT();
     const usable = accounts.filter((account) => account.active && account.canPublish !== false);
     const form = useForm<FormData>({
@@ -66,10 +70,6 @@ export default function PostCreate({ accounts, products, productId, limits }: Pr
 
     const uploads = useMemo(() => form.data.photos.map((file) => URL.createObjectURL(file)), [form.data.photos]);
     const photoCount = form.data.photos.length;
-    // What the post shows, the first photo's first. Before any photo, the product the page was opened for.
-    const labelled = [...new Set(form.data.photo_products.flat())];
-    const shownProducts = photoCount === 0 && productId !== null ? [productId] : labelled;
-
     const addPhotos = (files: File[]) =>
         form.setData((data) => {
             const photos = [...data.photos, ...files].slice(0, limits.photos);
@@ -121,7 +121,7 @@ export default function PostCreate({ accounts, products, productId, limits }: Pr
                         {photoErrors.length > 0 && <p className="text-footnote text-danger">{photoErrors[0]}</p>}
                     </Card>
 
-                    <CaptionCard form={form} productIds={shownProducts} maxLength={limits.caption} />
+                    <CaptionCard form={form} canTranslate={canTranslate} maxLength={limits.caption} />
                 </div>
 
                 <div className="flex flex-col gap-6 lg:sticky lg:top-6">
@@ -279,67 +279,164 @@ function Thumb({ src, label, onRemove, first }: { src: string; label: string; on
     );
 }
 
-/** The caption, written by hand or by the AI from the labelled products (prices, sizes in stock, delivery, how to order). */
-function CaptionCard({ form, productIds, maxLength }: { form: ReturnType<typeof useForm<FormData>>; productIds: number[]; maxLength: number }) {
+const textAreaClass =
+    "w-full resize-y rounded-xl border border-transparent bg-surface-2 px-4 py-3 text-callout leading-relaxed text-fg outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-fg-3 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]";
+
+/** The caption, in the owner's own words, with a second tab that puts a text into another language. */
+function CaptionCard({ form, canTranslate, maxLength }: { form: ReturnType<typeof useForm<FormData>>; canTranslate: boolean; maxLength: number }) {
     const t = useT();
-    const locale = useLocale();
-    const [language, setLanguage] = useState<"ka" | "en" | "ru">(locale === "en" ? "en" : "ka");
+    const [tab, setTab] = useState<"text" | "translate">("text");
+
+    return (
+        <Card title={t("Caption")} aside={<span className={cn("text-footnote tabular-nums", form.data.caption.length > maxLength ? "text-danger" : "text-fg-3")}>{form.data.caption.length} / {maxLength}</span>}>
+            <SegmentedControl
+                label={t("Caption")}
+                value={tab}
+                onChange={setTab}
+                options={[
+                    { value: "text", label: t("Text") },
+                    { value: "translate", label: t("Translate") },
+                ]}
+            />
+            {tab === "text" && (
+                <textarea
+                    value={form.data.caption}
+                    onChange={(event) => form.setData("caption", event.target.value)}
+                    rows={10}
+                    aria-label={t("Caption")}
+                    placeholder={t("What is it, the price, the sizes, and how to order…")}
+                    className={cn(textAreaClass, form.errors.caption && "border-danger")}
+                />
+            )}
+            {/* Kept while the other tab is open, so the translation is still there on the way back. */}
+            <div className={cn(tab !== "translate" && "hidden")}>
+                <Translator
+                    caption={form.data.caption}
+                    canTranslate={canTranslate}
+                    maxLength={maxLength}
+                    onUse={(caption) => {
+                        form.setData("caption", caption);
+                        setTab("text");
+                    }}
+                />
+            </div>
+            {form.errors.caption && <p className="text-footnote text-danger">{form.errors.caption}</p>}
+        </Card>
+    );
+}
+
+/** Each language as its own speakers call it; any other can be typed. */
+const LANGUAGES = ["ქართული", "English", "Русский", "Türkçe", "Հայերեն", "Azərbaycanca"];
+
+/**
+ * A text in another language, to copy or put into the caption. It starts from the caption until something else is
+ * written in the box.
+ */
+function Translator({ caption, canTranslate, maxLength, onUse }: { caption: string; canTranslate: boolean; maxLength: number; onUse: (caption: string) => void }) {
+    const t = useT();
+    const [own, setOwn] = useState<string | null>(null);
+    const [language, setLanguage] = useState("English");
+    const [other, setOther] = useState("");
+    const [result, setResult] = useState("");
     const [failed, setFailed] = useState(false);
-    const writer = useHttp<Record<string, never>, { caption: string; byAi: boolean }>({});
+    const [copied, setCopied] = useState(false);
+    const translator = useHttp<{ text: string; language: string }, { translation: string }>({ text: "", language: "" });
+    const text = own ?? caption;
+    const target = other.trim() || language;
 
-    const write = async (nextLanguage = language) => {
-        if (productIds.length === 0) {
-            return;
-        }
-
+    const translate = async () => {
         setFailed(false);
+        setCopied(false);
+        translator.transform(() => ({ text, language: target }));
 
         try {
-            const result = await writer.post(route("posts.caption", { products: productIds.slice(0, 10), language: nextLanguage }));
-            form.setData("caption", result.caption);
+            const answer = await translator.post(route("posts.translate"));
+            setResult(answer.translation);
         } catch {
             setFailed(true);
         }
     };
 
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(result);
+            setCopied(true);
+        } catch {
+            setCopied(false);
+        }
+    };
+
+    if (!canTranslate) {
+        return <p className="text-footnote text-fg-3">{t("Automatic translation is not set up.")}</p>;
+    }
+
+    /** The translation under the text already there, without saying the same hashtags twice. */
+    const added = () => {
+        const present = new Set(caption.match(/#[\p{L}\p{N}_]+/gu) ?? []);
+        const extra = result.replace(/#[\p{L}\p{N}_]+/gu, (tag) => (present.has(tag) ? "" : tag)).replace(/[ \t]+$/gm, "").trim();
+
+        return `${caption.trimEnd()}\n\n${extra}`;
+    };
+
     return (
-        <Card title={t("Caption")} aside={<span className={cn("text-footnote tabular-nums", form.data.caption.length > maxLength ? "text-danger" : "text-fg-3")}>{form.data.caption.length} / {maxLength}</span>}>
-            <div className="flex flex-wrap items-center gap-2">
-                {(["ka", "en", "ru"] as const).map((code) => (
+        <div className="flex flex-col gap-3">
+            <textarea value={text} onChange={(event) => setOwn(event.target.value)} rows={5} maxLength={maxLength} aria-label={t("Text to translate")} placeholder={t("Write or paste the text to translate…")} className={textAreaClass} />
+            <div role="radiogroup" aria-label={t("Translate into")} className="flex flex-wrap gap-2">
+                {LANGUAGES.map((name) => (
                     <button
-                        key={code}
+                        key={name}
                         type="button"
-                        aria-pressed={language === code}
-                        onClick={() => setLanguage(code)}
+                        role="radio"
+                        aria-checked={target === name}
+                        onClick={() => {
+                            setLanguage(name);
+                            setOther("");
+                        }}
                         className={cn(
                             "pressable h-9 rounded-full px-3.5 text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset",
-                            language === code ? "bg-fg text-canvas ring-transparent" : "text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg",
+                            target === name ? "bg-fg text-canvas ring-transparent" : "text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg",
                         )}
                     >
-                        {{ ka: "ქართული", en: "English", ru: "Русский" }[code]}
+                        {name}
                     </button>
                 ))}
-                <Button size="sm" variant="secondary" onClick={() => write()} loading={writer.processing} disabled={productIds.length === 0} icon={<Sparkles className="size-4 text-accent" />} className="ml-auto">
-                    {form.data.caption === "" ? t("Write with AI") : t("Write again with AI")}
-                </Button>
             </div>
-            {productIds.length === 0 && <p className="-mt-1 text-footnote text-fg-3">{t("Label a photo with a product and the AI writes the caption from its price, sizes and delivery.")}</p>}
-            <textarea
-                value={form.data.caption}
-                onChange={(event) => form.setData("caption", event.target.value)}
-                rows={10}
-                aria-label={t("Caption")}
-                aria-busy={writer.processing}
-                placeholder={t("What is it, the price, the sizes, and how to order…")}
-                className={cn(
-                    "w-full resize-y rounded-xl border border-transparent bg-surface-2 px-4 py-3 text-callout leading-relaxed text-fg outline-none transition-[border-color,box-shadow,opacity] duration-150 placeholder:text-fg-3 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]",
-                    writer.processing && "opacity-50",
-                    form.errors.caption && "border-danger",
-                )}
+            <TextField
+                label={t("Another language")}
+                value={other}
+                onChange={(event) => setOther(event.target.value)}
+                // Enter here would publish the post.
+                onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                        event.preventDefault();
+                    }
+                }}
+                maxLength={40}
+                placeholder={t("e.g. German")}
             />
-            {failed && <p className="text-footnote text-danger">{t("Could not write a caption. Try again in a moment.")}</p>}
-            {form.errors.caption && <p className="text-footnote text-danger">{form.errors.caption}</p>}
-        </Card>
+            <Button variant="secondary" onClick={() => void translate()} loading={translator.processing} disabled={text.trim() === ""} icon={<Languages className="size-4 text-accent" />} className="self-start">
+                {t("Translate")}
+            </Button>
+            {failed && <p role="alert" className="text-footnote text-danger">{t("The translation did not come through. Try again in a minute.")}</p>}
+            {result !== "" && (
+                <div className="flex flex-col gap-2">
+                    <textarea value={result} onChange={(event) => { setResult(event.target.value); setCopied(false); }} rows={8} aria-label={t("Translation")} className={textAreaClass} />
+                    <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="secondary" onClick={() => void copy()} icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}>
+                            {copied ? t("Copied") : t("Copy")}
+                        </Button>
+                        {caption.trim() !== "" && (
+                            <Button size="sm" variant="secondary" onClick={() => onUse(added())}>
+                                {t("Add under my text")}
+                            </Button>
+                        )}
+                        <Button size="sm" variant="ghost" onClick={() => onUse(result)}>
+                            {caption.trim() === "" ? t("Use as my text") : t("Replace my text")}
+                        </Button>
+                    </div>
+                </div>
+            )}
+        </div>
     );
 }
 

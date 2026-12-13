@@ -147,7 +147,7 @@ export default function PostsIndex({
                     description={
                         hasAccounts
                             ? t(
-                                  "Pick a product, let the AI write the caption, and post it on Instagram and Facebook in one go.",
+                                  "Add your photos and text, and post them on Instagram and Facebook in one go.",
                               )
                             : t(
                                   "Connect your Instagram or Facebook first, then post from here.",
