@@ -71,9 +71,6 @@ class ClaudeChatAssistant implements ChatAssistant
     /** How many of the current request's latest messages are summarised when the assistant takes the chat over from a person. */
     private const SUMMARY_MESSAGES = 60;
 
-    /** At or below this many in stock, the catalog tells the assistant how many are left. */
-    private const FEW_LEFT = 3;
-
     private const HANDOFFS = [
         'requested' => HandoffReason::Requested,
         'order_ready' => HandoffReason::OrderReady,
@@ -1181,7 +1178,7 @@ class ClaudeChatAssistant implements ChatAssistant
             - Tbilisi districts and neighbourhoods (ვაკე, საბურთალო, გლდანი, ისანი, დიდუბე, ნაძალადევი, ვარკეთილი, დიღომი, მთაწმინდა, ჩუღურეთი, კრწანისი, სამგორი, ლილო, ვაჟა-ფშაველა and the like) are in Tbilisi: for them "city" is თბილისი and the district goes into "address".
             - Help buyers order: find out the item (with its {$firstOption} and {$secondOption} when the item has them), how many, their phone number, {$howTheyGetIt}{$howTheyPay}. Ask only for what is still missing. The phone number, city and address are never asked for in "reply": put the ones still missing in "ask_for" and the app adds them to your reply as a fixed list (only the phone when the buyer collects it in person).
             - Buyers name products in their own words or in other languages ("кроссовки", "sneakers" and "კეტები" are the same thing; "pants" are trousers): match them to the catalog by meaning, and only say the shop does not have something after checking the whole catalog.
-            - Sold out: when the {$firstOption} or {$secondOption} the buyer wants is sold out, say so and offer what is in stock instead. When they want more than are left ("only 2 left"), tell them how many are left and offer that many. The app itself then asks whether they want a reminder when it is back, so never promise one yourself. When the buyer answers that question ("yes", a phone number, or "no thanks"), thank them in one short line (for "yes": the shop will let them know when it is back) and keep the sold-out item out of anything you hand over as ready to order.
+            - Sold out: when the {$firstOption} or {$secondOption} the buyer wants is sold out, say so and offer what is in stock instead. Never say how many pieces the shop has, or that only a few are left, even when asked: say only whether it is available. The app itself then asks whether they want a reminder when it is back, so never promise one yourself. When the buyer answers that question ("yes", a phone number, or "no thanks"), thank them in one short line (for "yes": the shop will let them know when it is back) and keep the sold-out item out of anything you hand over as ready to order.
             {$paymentRule}
             - Photos: you send a product's photo by putting its catalog name in "photos" (only when the buyer asks to see a photo or picture of it; the app sends it right after your reply). Never paste links or image addresses. Products marked [photo] have a photo; when the buyer asks for a photo of a product without that mark, say there is no photo of it at the moment and describe it briefly.
             - Many matches: when the buyer's question fits many products (for example "do you have dresses?"), do not list them all. Name at most 3 that fit best, or ask one short question to narrow it down (size, color, price range, style) and use "none".
@@ -1512,13 +1509,13 @@ class ClaudeChatAssistant implements ChatAssistant
     {
         // Without sizes and colors: one entry per variant, as before (the "one version" note follows it).
         if ($product->variants->every(fn ($variant): bool => $variant->size === null && $variant->color === null)) {
-            return $product->variants->map(fn ($variant): string => $variant->stock_qty > 0 ? self::withLeft('in stock', $variant->stock_qty) : 'sold out')->implode('; ');
+            return $product->variants->map(fn ($variant): string => $variant->stock_qty > 0 ? 'in stock' : 'sold out')->implode('; ');
         }
 
         // Only colors (no sizes anywhere): one list of colors.
         if ($product->variants->every(fn ($variant): bool => $variant->size === null)) {
             return self::stockList($secondOption,
-                $product->variants->filter(fn ($variant): bool => $variant->color !== null && $variant->stock_qty > 0)->map(fn ($variant): string => self::withLeft((string) $variant->color, $variant->stock_qty))->values()->all(),
+                $product->variants->filter(fn ($variant): bool => $variant->color !== null && $variant->stock_qty > 0)->map(fn ($variant): string => (string) $variant->color)->values()->all(),
                 $product->variants->filter(fn ($variant): bool => $variant->color !== null && $variant->stock_qty <= 0)->pluck('color')->all());
         }
 
@@ -1531,7 +1528,7 @@ class ClaudeChatAssistant implements ChatAssistant
 
             if ($color === '') {
                 return self::stockList($firstOption,
-                    $sized->filter(fn ($variant): bool => $variant->stock_qty > 0)->map(fn ($variant): string => self::withLeft((string) $variant->size, $variant->stock_qty))->values()->all(),
+                    $sized->filter(fn ($variant): bool => $variant->stock_qty > 0)->map(fn ($variant): string => (string) $variant->size)->values()->all(),
                     $sized->filter(fn ($variant): bool => $variant->stock_qty <= 0)->pluck('size')->all());
             }
 
@@ -1539,22 +1536,13 @@ class ClaudeChatAssistant implements ChatAssistant
 
             // A color without sizes, or with every size sold out, needs no list of sizes.
             if ($sized->isEmpty() || ! $inStock) {
-                return "{$secondOption} {$color}: ".($inStock ? self::withLeft('in stock', (int) $variants->sum('stock_qty')) : 'sold out');
+                return "{$secondOption} {$color}: ".($inStock ? 'in stock' : 'sold out');
             }
 
             return "{$secondOption} {$color}: ".self::stockList($firstOption,
-                $sized->filter(fn ($variant): bool => $variant->stock_qty > 0)->map(fn ($variant): string => self::withLeft((string) $variant->size, $variant->stock_qty))->values()->all(),
+                $sized->filter(fn ($variant): bool => $variant->stock_qty > 0)->map(fn ($variant): string => (string) $variant->size)->values()->all(),
                 $sized->filter(fn ($variant): bool => $variant->stock_qty <= 0)->pluck('size')->all());
         })->filter(fn (string $text): bool => $text !== '')->implode('; ');
-    }
-
-    /**
-     * A value in stock, with how many are left when only a few are ("40 (only 1 left)"), so a buyer asking for three
-     * of the last one hears that instead of an order the shop cannot fill.
-     */
-    private static function withLeft(string $value, int $quantity): string
-    {
-        return $quantity <= self::FEW_LEFT ? "{$value} (only {$quantity} left)" : $value;
     }
 
     /**

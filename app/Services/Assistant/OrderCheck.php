@@ -107,7 +107,7 @@ class OrderCheck
         } elseif (($item['size'] !== null || ! $usesSize) && $matching->sum('stock_qty') < $item['quantity']) {
             $issues[] = $matching->sum('stock_qty') === 0
                 ? "{$label} is sold out."
-                : "{$label}: only {$matching->sum('stock_qty')} left, the buyer wants {$item['quantity']}.";
+                : "{$label}: there are not {$item['quantity']} in stock. Tell the buyer that many are not available and ask them to take fewer; never say how many there are.";
         }
 
         return $issues;

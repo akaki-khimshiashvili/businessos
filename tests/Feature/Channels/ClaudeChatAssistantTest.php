@@ -647,7 +647,7 @@ it('gives Claude the details of a product it looks up in the index, then sends i
     expect($requests)->toHaveCount(2)
         ->and(collect(claudeRequest($requests, 1)['messages'])->last()['content'])
         ->toContain('Details you asked for')
-        ->toContain('- ზამთრის ჩექმა: 219 ₾ — Size 38 (only 2 left) in stock')
+        ->toContain('- ზამთრის ჩექმა: 219 ₾ — Size 38 in stock')
         ->and(repliesSent()[0])->toContain('ზამთრის ჩექმა 38 ზომაში გვაქვს');
 });
 
@@ -695,7 +695,7 @@ it('tells Claude a product without sizes or colors has none, so it does not conf
     buyerSends($connection, 'შარფი M ზომაში გაქვთ?');
 
     expect(claudeRequest($requests)['system'][0]['text'])
-        ->toContain('- აბრეშუმის შარფი: 45 ₾ — in stock (only 3 left) (one version: no Size or Color to choose; never offer or confirm one)')
+        ->toContain('- აბრეშუმის შარფი: 45 ₾ — in stock (one version: no Size or Color to choose; never offer or confirm one)')
         ->not->toContain('შავი საღამოს კაბა: 120 ₾ — Size M in stock, Size L sold out (one version');
 });
 
@@ -1374,7 +1374,7 @@ it('lists a product’s stock grouped by color, so the quick model does not misr
     buyerSends($connection, 'სამბა 43 თეთრი გაქვთ?');
 
     expect(claudeRequest($requests)['system'][0]['text'])
-        ->toContain('- Adidas Samba OG კედი: 329 ₾ — Color თეთრი: Size 40 (only 2 left), 41 (only 1 left), 43 in stock, Size 42, 44 sold out; Color შავი: Size 40 (only 3 left), 42 (only 1 left) in stock, Size 41 sold out; Color წითელი: sold out')
+        ->toContain('- Adidas Samba OG კედი: 329 ₾ — Color თეთრი: Size 40, 41, 43 in stock, Size 42, 44 sold out; Color შავი: Size 40, 42 in stock, Size 41 sold out; Color წითელი: sold out')
         ->not->toContain('Size 43, Color თეთრი');
 });
 
@@ -1397,8 +1397,8 @@ it('lists the sizes of a product without colors in one line, and the colors of o
     buyerSends($connection, 'მაისური გაქვთ?');
 
     expect(claudeRequest($requests)['system'][0]['text'])
-        ->toContain('- ბამბის მაისური: 45 ₾ — Size S (only 2 left), L (only 1 left) in stock, Size M sold out')
-        ->toContain('- აბრეშუმის შარფი: 35 ₾ — Color წითელი (only 1 left), ლურჯი (only 2 left) in stock, Color მწვანე sold out');
+        ->toContain('- ბამბის მაისური: 45 ₾ — Size S, L in stock, Size M sold out')
+        ->toContain('- აბრეშუმის შარფი: 35 ₾ — Color წითელი, ლურჯი in stock, Color მწვანე sold out');
 });
 
 it('never asks how to pay when the shop accepts only one way, and records that way itself', function () {
