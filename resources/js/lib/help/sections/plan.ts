@@ -20,8 +20,8 @@ const section: HelpSection = {
             id: 'used-up',
             q: { en: 'My AI chats ran out. What now?', ka: 'AI ჩატები ამომეწურა. რა ვქნა?' },
             a: { en: 'You can add 100 extra chats (they never expire and are used after the plan’s monthly ones), or move to a bigger plan. Meanwhile your team answers.', ka: 'შეგიძლიათ დაამატოთ 100 ჩატი (ვადა არ გასდის და გეგმის თვიური ჩატების შემდეგ იხარჯება) ან გადახვიდეთ უფრო დიდ გეგმაზე. მანამდე გუნდი პასუხობს.' },
-            steps: { en: ['Open {Plan}.', 'Press {More AI chats}, or {Choose a plan}.'], ka: ['გახსენით {Plan}.', 'დააჭირეთ {More AI chats} ან {Choose a plan}.'] },
-            link: { route: 'settings.plan', label: 'Plan', can: 'manageShop' },
+            steps: { en: ['Open {AI assistant}.', 'Under {Limits}, add extra chats, or open {Plan} for a bigger plan.'], ka: ['გახსენით {AI assistant}.', 'განყოფილებაში {Limits} დაამატეთ ჩატები, ან უფრო დიდი პაკეტისთვის გახსენით {Plan}.'] },
+            link: { route: 'settings.ai', label: 'AI assistant', can: 'manageShop' },
         },
         {
             id: 'plans',

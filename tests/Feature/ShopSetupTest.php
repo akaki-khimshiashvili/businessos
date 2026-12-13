@@ -158,7 +158,7 @@ it('walks a new owner through the first steps, ticking them off from what the sh
 
     $this->get('/orders')->assertInertia(fn (Assert $page) => $page->where('setup', ['done' => 5, 'total' => 7, 'next' => 'assistant']));
 
-    $this->put('/settings/channels/assistant', ['enabled' => true])->assertRedirect();
+    $this->put('/settings/ai/assistant', ['enabled' => true])->assertRedirect();
     $this->get('/orders')->assertInertia(fn (Assert $page) => $page->where('setup', ['done' => 6, 'total' => 7, 'next' => 'website']));
 
     ShopWebsite::factory()->live()->create(['shop_id' => $shop->id]);

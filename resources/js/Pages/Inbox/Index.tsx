@@ -720,7 +720,7 @@ function AssistantOffNote() {
                 <p className="text-callout font-semibold text-fg">{t('The AI assistant is off')}</p>
                 <p className="text-footnote text-pretty text-fg-2">{t('Buyers wait for your team to answer. Turn it on and it replies in seconds, day and night.')}</p>
             </div>
-            <LinkButton href={`${route('settings.channels')}#assistant`} size="sm" className="shrink-0">
+            <LinkButton href={route('settings.ai')} size="sm" className="shrink-0">
                 {t('Turn it on')}
             </LinkButton>
         </div>

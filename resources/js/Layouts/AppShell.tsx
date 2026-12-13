@@ -1,6 +1,7 @@
 import { Link, usePage } from "@inertiajs/react";
 import { setMoneyCurrency } from "@/lib/money";
 import {
+    Bot,
     ClipboardList,
     Ellipsis,
     LifeBuoy,
@@ -114,6 +115,15 @@ function useNavItems(): NavItem[] {
             tone: "green",
         },
         {
+            key: "ai",
+            label: t("AI assistant"),
+            href: route("settings.ai"),
+            icon: Bot,
+            active: is("settings.ai"),
+            desktopOnly: true,
+            tone: "steel",
+        },
+        {
             key: "help",
             label: t("Help"),
             href: route("help.index"),
@@ -127,7 +137,7 @@ function useNavItems(): NavItem[] {
             label: t("More"),
             href: route("more"),
             icon: Ellipsis,
-            active: is("more", "team.*", "settings.*", "account"),
+            active: is("more", "team.*", "settings.*", "account") && !is("settings.ai"),
             activeOnPhone: is(
                 "more",
                 "inbox.*",
@@ -150,6 +160,7 @@ function useNavItems(): NavItem[] {
         new: can.orders,
         inbox: can.chats,
         customers: can.customers,
+        ai: can.manageShop,
         money: can.viewFinancials,
     };
 

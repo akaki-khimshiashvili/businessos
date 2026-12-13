@@ -410,8 +410,8 @@ it('lists handed-over chats first and keeps the assistant’s chats out of the t
 it('lets only the owner switch the assistant on', function () {
     [$owner, $shop] = ownerWithShop();
 
-    $this->actingAs(staffOf($shop))->put('/settings/channels/assistant', ['enabled' => true])->assertForbidden();
-    $this->actingAs($owner)->put('/settings/channels/assistant', ['enabled' => true])->assertRedirect();
+    $this->actingAs(staffOf($shop))->put('/settings/ai/assistant', ['enabled' => true])->assertForbidden();
+    $this->actingAs($owner)->put('/settings/ai/assistant', ['enabled' => true])->assertRedirect();
 
     expect($shop->fresh()->aiRepliesEnabled())->toBeTrue();
 });
@@ -422,7 +422,7 @@ it('lets only the owner switch the assistant on', function () {
 
 it('introduces itself with the owner’s own first message, used as written', function () {
     [$owner, $shop, $connection] = shopWithAssistant();
-    $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => 'სალამი! ნინოს ბუტიკის ბოტი ვარ. ოპერატორთან დასაკავშირებლად დაწერეთ „ოპერატორი“.'])->assertSessionHasNoErrors();
+    $this->actingAs($owner)->put('/settings/ai/intro', ['intro' => 'სალამი! ნინოს ბუტიკის ბოტი ვარ. ოპერატორთან დასაკავშირებლად დაწერეთ „ოპერატორი“.'])->assertSessionHasNoErrors();
 
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
 
@@ -434,7 +434,7 @@ it('introduces itself with the owner’s own first message, used as written', fu
 
 it('adds how to reach a person when the owner’s message does not say it', function () {
     [$owner, , $connection] = shopWithAssistant();
-    $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => 'სალამი, მადლობა რომ მოგვწერეთ!'])->assertSessionHasNoErrors();
+    $this->actingAs($owner)->put('/settings/ai/intro', ['intro' => 'სალამი, მადლობა რომ მოგვწერეთ!'])->assertSessionHasNoErrors();
 
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
 
@@ -443,12 +443,12 @@ it('adds how to reach a person when the owner’s message does not say it', func
 
 it('goes back to the built-in first message when the owner clears theirs, and shows it as the placeholder', function () {
     [$owner, $shop] = shopWithAssistant();
-    $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => 'სალამი!']);
+    $this->actingAs($owner)->put('/settings/ai/intro', ['intro' => 'სალამი!']);
 
-    $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => '   '])->assertSessionHasNoErrors();
+    $this->actingAs($owner)->put('/settings/ai/intro', ['intro' => '   '])->assertSessionHasNoErrors();
 
     expect($shop->fresh()->assistantIntro())->toBeNull();
-    $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn (Assert $page) => $page
+    $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page
         ->where('aiIntro', null)
         ->where('aiIntroDefault', fn (string $text) => str_contains($text, $shop->name)));
 });
@@ -456,8 +456,8 @@ it('goes back to the built-in first message when the owner clears theirs, and sh
 it('lets only the owner change the first message, and keeps it short', function () {
     [$owner, $shop] = shopWithAssistant();
 
-    $this->actingAs(staffOf($shop))->put('/settings/channels/assistant/intro', ['intro' => 'სალამი'])->assertForbidden();
-    $this->actingAs($owner)->put('/settings/channels/assistant/intro', ['intro' => str_repeat('ა', 601)])->assertSessionHasErrors('intro');
+    $this->actingAs(staffOf($shop))->put('/settings/ai/intro', ['intro' => 'სალამი'])->assertForbidden();
+    $this->actingAs($owner)->put('/settings/ai/intro', ['intro' => str_repeat('ა', 601)])->assertSessionHasErrors('intro');
 });
 
 /**
@@ -647,7 +647,7 @@ it('tells the owner at 80% of the month’s AI chats and when they are used up',
         ->and($sent[0]['body'])->toBe('When they run out, new chats come to you until '.now()->addMonthNoOverflow()->startOfMonth()->translatedFormat('j F').'. Business gives 1 200 AI chats a month for 249 ₾.')
         ->and($sent[1]['title'])->toBe('AI chats for this month are used up')
         ->and($sent[1]['body'])->toEndWith('Business gives 1 200 AI chats a month for 249 ₾.')
-        ->and($sent[1]['url'])->toBe(route('settings.plan'));
+        ->and($sent[1]['url'])->toBe(route('settings.ai'));
 });
 
 it('shows the owner how many AI chats are used this month', function () {
@@ -658,7 +658,7 @@ it('shows the owner how many AI chats are used this month', function () {
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
 
-    $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn (Assert $page) => $page
+    $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page
         ->where('aiUsage.used', 2)
         ->where('aiUsage.allowance', 500)
         ->where('aiUsage.resetsOn', now()->addMonthNoOverflow()->startOfMonth()->translatedFormat('j F')));
@@ -735,12 +735,12 @@ it('does not count a chat session as an AI chat until the assistant sends its th
     buyerWrites($connection, 'შავი საღამოს კაბა M ზომა გაქვთ?');
 
     expect(sentToBuyer())->toHaveCount(2);
-    $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn (Assert $page) => $page->where('aiUsage.used', 0));
+    $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page->where('aiUsage.used', 0));
 
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
 
     expect(sentToBuyer())->toHaveCount(3);
-    $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn (Assert $page) => $page->where('aiUsage.used', 1));
+    $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page->where('aiUsage.used', 1));
 });
 
 it('hands a new chat to the team once a counted chat used up the month', function () {

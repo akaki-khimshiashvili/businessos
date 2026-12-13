@@ -1,6 +1,7 @@
 import { usePage } from "@inertiajs/react";
 import {
     BookOpen,
+    Bot,
     CircleHelp,
     FileText,
     Gauge,
@@ -100,6 +101,14 @@ export default function MoreIndex() {
                         )}
                         {can.manageShop && (
                             <Row
+                                icon={<Bot />}
+                                label={t("AI assistant")}
+                                detail={t("Switch it on or off, see its limits and set what it says.")}
+                                href={route("settings.ai")}
+                            />
+                        )}
+                        {can.manageShop && (
+                            <Row
                                 icon={<Store />}
                                 iconTint="bg-[#ff9f0a]"
                                 label={t("Shop details")}
@@ -123,7 +132,7 @@ export default function MoreIndex() {
                                 iconTint="bg-[#7c5cff]"
                                 label={t("Plan")}
                                 detail={t(
-                                    "Your plan, AI chats this month, extra chats",
+                                    "Your plan and payments",
                                 )}
                                 href={route("settings.plan")}
                             />

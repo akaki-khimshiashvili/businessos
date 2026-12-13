@@ -1,5 +1,3 @@
-import { Link } from "@inertiajs/react";
-import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 
@@ -16,15 +14,13 @@ export interface AiUsage {
 
 /**
  * The plan's AI chats this month against its allowance, then the extra chats left. The bar turns amber near the end
- * and red only when both the month's chats and the extra ones are used up. `planLink` adds a way to the plan page.
+ * and red only when both the month's chats and the extra ones are used up.
  */
 export function UsageMeter({
     usage,
-    planLink = false,
     className,
 }: {
     usage: AiUsage;
-    planLink?: boolean;
     className?: string;
 }) {
     const t = useT();
@@ -119,15 +115,6 @@ export function UsageMeter({
                                 { date: usage.resetsOn },
                             )}
             </p>
-            {planLink && (
-                <Link
-                    href={route("settings.plan")}
-                    className="hit-area inline-flex items-center gap-0.5 self-start text-footnote font-semibold text-accent transition-colors duration-100 hover:text-accent-hover"
-                >
-                    {t("Plan and AI chats")}
-                    <ChevronRight className="size-4" aria-hidden="true" />
-                </Link>
-            )}
         </div>
     );
 }

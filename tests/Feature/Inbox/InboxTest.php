@@ -243,6 +243,6 @@ it('reminds the owner, not staff, that the assistant is off while the plan inclu
     $this->actingAs($owner)->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('assistantSwitchedOff', true));
     $this->actingAs($staff)->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('assistantSwitchedOff', false));
 
-    $this->actingAs($owner)->put('/settings/channels/assistant', ['enabled' => true])->assertRedirect();
+    $this->actingAs($owner)->put('/settings/ai/assistant', ['enabled' => true])->assertRedirect();
     $this->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('assistantSwitchedOff', false));
 });

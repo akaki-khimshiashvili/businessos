@@ -794,7 +794,7 @@ ${text}`))}
                             : t('This month’s AI chats are used up, so AI reply suggestions are paused. The AI still sorts your chats and helps create sales.')}
                     </span>
                     {canManageShop && (
-                        <Link href={route('settings.plan')} className="hit-area font-semibold text-accent hover:underline">
+                        <Link href={route(aiDrafts.reason === 'plan' ? 'settings.plan' : 'settings.ai')} className="hit-area font-semibold text-accent hover:underline">
                             {aiDrafts.reason === 'plan' ? t('See plans') : t('Add AI chats')}
                         </Link>
                     )}

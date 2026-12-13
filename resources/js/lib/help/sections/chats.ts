@@ -9,8 +9,8 @@ const section: HelpSection = {
             id: 'turn-on',
             q: { en: 'How do I turn the AI assistant on or off?', ka: 'როგორ ჩავრთო ან გავთიშო AI ასისტენტი?' },
             a: { en: 'It is one switch. It answers prices, sizes, stock and delivery from your products, and asks buyers for what an order needs. When off, your team answers everything and the AI still sorts chats.', ka: 'ეს ერთი გადამრთველია. ასისტენტი თქვენი პროდუქტების მიხედვით პასუხობს ფასს, ზომას, მარაგსა და მიწოდებაზე და მყიდველს სთხოვს შეკვეთისთვის საჭირო მონაცემებს. გათიშულზე ყველაფერს თქვენი გუნდი პასუხობს, AI კი მაინც ახარისხებს ჩატებს.' },
-            steps: { en: ['Open {Connected accounts}.', 'Switch {AI assistant answers buyers} on or off.'], ka: ['გახსენით {Connected accounts}.', 'ჩართეთ ან გათიშეთ {AI assistant answers buyers}.'] },
-            link: { route: 'settings.channels', label: 'Connected accounts', can: 'manageShop' },
+            steps: { en: ['Open {AI assistant}.', 'Switch {AI assistant answers buyers} on or off.'], ka: ['გახსენით {AI assistant}.', 'ჩართეთ ან გათიშეთ {AI assistant answers buyers}.'] },
+            link: { route: 'settings.ai', label: 'AI assistant', can: 'manageShop' },
         },
         {
             id: 'not-answering',
@@ -18,7 +18,7 @@ const section: HelpSection = {
             a: { en: 'Go through these in order. One of them is nearly always the reason.', ka: 'გადაამოწმეთ თანმიმდევრობით. მიზეზი თითქმის ყოველთვის ერთ-ერთი მათგანია.' },
             steps: {
                 en: [
-                    'The switch {AI assistant answers buyers} is on, in {Connected accounts}.',
+                    'The switch {AI assistant answers buyers} is on, in {AI assistant}.',
                     'Your plan has AI replies (Lite does not) and this month’s AI chats are not used up. Check {Plan}.',
                     'The account is connected and does not say {Needs attention}.',
                     'Nobody from your team wrote in that chat in the last 30 minutes.',
@@ -27,7 +27,7 @@ const section: HelpSection = {
                     'It is a direct message. Comments under posts are answered by your team.',
                 ],
                 ka: [
-                    'გადამრთველი {AI assistant answers buyers} ჩართულია გვერდზე {Connected accounts}.',
+                    'გადამრთველი {AI assistant answers buyers} ჩართულია გვერდზე {AI assistant}.',
                     'თქვენს გეგმას აქვს AI პასუხები (Lite-ს არ აქვს) და ამ თვის AI ჩატები არ ამოწურულა. შეამოწმეთ {Plan}.',
                     'ანგარიში დაკავშირებულია და არ აწერია {Needs attention}.',
                     'ბოლო 30 წუთში გუნდის არავის მიუწერია ამ ჩატში.',
@@ -70,8 +70,8 @@ const section: HelpSection = {
             id: 'greeting',
             q: { en: 'How do I change the assistant’s first message?', ka: 'როგორ შევცვალო ასისტენტის პირველი შეტყობინება?' },
             a: { en: 'Write your own text, or leave it empty to use the built-in one.', ka: 'ჩაწერეთ თქვენი ტექსტი, ან დატოვეთ ცარიელი და ჩაშენებული გამოიყენება.' },
-            steps: { en: ['Open {Connected accounts}.', 'Edit {First message to buyers}.', 'Press {Save message}.'], ka: ['გახსენით {Connected accounts}.', 'შეცვალეთ {First message to buyers}.', 'დააჭირეთ {Save message}.'] },
-            link: { route: 'settings.channels', label: 'Connected accounts', can: 'manageShop' },
+            steps: { en: ['Open {AI assistant}.', 'Edit {First message to buyers}.', 'Press {Save message}.'], ka: ['გახსენით {AI assistant}.', 'შეცვალეთ {First message to buyers}.', 'დააჭირეთ {Save message}.'] },
+            link: { route: 'settings.ai', label: 'AI assistant', can: 'manageShop' },
         },
         {
             id: 'block',

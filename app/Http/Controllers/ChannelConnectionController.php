@@ -7,7 +7,6 @@ use App\Models\ChannelConnection;
 use App\Models\Product;
 use App\Models\Scopes\ShopScope;
 use App\Models\ShopifyStore;
-use App\Services\Assistant\AssistantAllowance;
 use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
 use App\Services\Health\Alerter;
@@ -33,7 +32,7 @@ class ChannelConnectionController extends Controller
 
     public function __construct(private CurrentShop $currentShop, private MetaClient $meta, private ShopifyClient $shopify) {}
 
-    public function index(AssistantAllowance $allowance): Response
+    public function index(): Response
     {
         Gate::authorize('update', $this->currentShop->get());
         $shop = $this->currentShop->get();
@@ -53,11 +52,6 @@ class ChannelConnectionController extends Controller
             'aiReplies' => $this->currentShop->get()?->aiRepliesEnabled() ?? false,
             // Lite has no AI replies: the switch is off and points to the plans.
             'aiInPlan' => $shop?->aiAnswersInPlan() ?? false,
-            // This month's AI chats: how many the assistant took on, out of the plan's allowance, and when it starts again.
-            'aiUsage' => $shop !== null ? $allowance->usage($shop) : ['used' => 0, 'allowance' => 0, 'credits' => 0, 'resetsOn' => '', 'trial' => false],
-            // The assistant's first message: the owner's own (null = not written), and the built-in one shown as the placeholder.
-            'aiIntro' => $this->currentShop->get()?->assistantIntro(),
-            'aiIntroDefault' => __('Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $this->currentShop->get()?->name]),
             'configured' => [
                 'facebook' => $this->meta->isConfigured(ChannelProvider::Facebook),
                 'instagram' => $this->meta->isConfigured(ChannelProvider::Instagram),
@@ -178,42 +172,6 @@ class ChannelConnectionController extends Controller
         Inertia::flash('success', trans_choice('{1} Connected. New messages will appear in Chats.|[2,*] :count accounts connected. New messages will appear in Chats.', count($accounts), ['count' => count($accounts)]));
 
         return redirect()->route('settings.channels');
-    }
-
-    /**
-     * The owner's switch for the AI assistant answering buyers in imported chats.
-     */
-    public function assistant(Request $request): RedirectResponse
-    {
-        $shop = $this->currentShop->get();
-        Gate::authorize('update', $shop);
-        $enabled = $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
-
-        $settings = [...($shop->settings ?? []), 'ai_replies' => (bool) $enabled];
-
-        if ($enabled) {
-            $settings['ai_setup_done'] = true;
-        }
-
-        $shop->update(['settings' => $settings]);
-        Inertia::flash('success', $enabled ? __('The assistant now answers new messages.') : __('The assistant is off. Your team answers every chat.'));
-
-        return back();
-    }
-
-    /**
-     * The assistant's first message to buyers. Empty puts the built-in introduction back.
-     */
-    public function assistantIntro(Request $request): RedirectResponse
-    {
-        $shop = $this->currentShop->get();
-        Gate::authorize('update', $shop);
-        $intro = trim((string) $request->validate(['intro' => ['nullable', 'string', 'max:600']])['intro']);
-
-        $shop->update(['settings' => [...($shop->settings ?? []), 'ai_intro' => $intro !== '' ? $intro : null]]);
-        Inertia::flash('success', $intro !== '' ? __('First message saved.') : __('The built-in first message is back.'));
-
-        return back();
     }
 
     /**

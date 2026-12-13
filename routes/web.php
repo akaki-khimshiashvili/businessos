@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\AdminPaymentController;
 use App\Http\Controllers\Admin\AdminSecurityController;
 use App\Http\Controllers\Admin\AdminShopController;
 use App\Http\Controllers\Admin\AdminSupportController;
+use App\Http\Controllers\AiSettingsController;
 use App\Http\Controllers\AppPagesController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\InviteAcceptanceController;
@@ -328,6 +329,10 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/settings/shop/export', [ShopSettingsController::class, 'export'])->middleware('throttle:6,1')->name('settings.shop.export');
             Route::delete('/settings/shop', [ShopSettingsController::class, 'destroy'])->middleware('throttle:6,1')->name('settings.shop.destroy');
 
+            Route::get('/settings/ai', [AiSettingsController::class, 'show'])->name('settings.ai');
+            Route::put('/settings/ai/assistant', [AiSettingsController::class, 'assistant'])->name('settings.ai.assistant');
+            Route::put('/settings/ai/intro', [AiSettingsController::class, 'intro'])->name('settings.ai.intro');
+
             Route::get('/settings/plan', [PlanController::class, 'show'])->name('settings.plan');
             Route::put('/settings/plan', [PlanController::class, 'update'])->middleware('throttle:10,1')->name('settings.plan.update');
             Route::post('/settings/plan/top-up', [PlanController::class, 'topUp'])->middleware('throttle:10,1')->name('settings.plan.top-up');
@@ -343,8 +348,6 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/settings/channels/{provider}/connect', [ChannelConnectionController::class, 'connect'])->name('settings.channels.connect');
             Route::get('/settings/channels/{provider}/callback', [ChannelConnectionController::class, 'callback'])->name('settings.channels.callback');
             Route::delete('/settings/channels/{connection}', [ChannelConnectionController::class, 'destroy'])->name('settings.channels.destroy');
-            Route::put('/settings/channels/assistant', [ChannelConnectionController::class, 'assistant'])->name('settings.channels.assistant');
-            Route::put('/settings/channels/assistant/intro', [ChannelConnectionController::class, 'assistantIntro'])->name('settings.channels.assistant.intro');
         });
     });
 });

@@ -301,7 +301,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                     </div>
                 </Card>
 
-                <Card title={t("Orders and payments")}>
+                <Card id="payments" title={t("Orders and payments")}>
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
                         <fieldset className="flex flex-col gap-2.5 lg:col-span-2">
                             <legend className="text-footnote font-semibold text-fg">{t("How buyers can pay")}</legend>
@@ -541,7 +541,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                     {errors.faq && <p className="px-1 text-footnote text-danger">{errors.faq}</p>}
                 </Card>
 
-                <Card title={t("Returns and exchanges")} description={t("The AI assistant tells buyers exactly this when they ask.")}>
+                <Card id="returns" title={t("Returns and exchanges")} description={t("The AI assistant tells buyers exactly this when they ask.")}>
                     <Toggle
                         checked={form.data.accepts_returns}
                         onChange={(checked) => form.setData("accepts_returns", checked)}

@@ -49,7 +49,7 @@ export const SETUP_STEPS: Record<SetupStepKey, SetupStepInfo> = {
         title: 'Turn on the AI assistant',
         text: 'It starts switched off. Once on, it answers buyers in Instagram and Facebook chats day and night and collects their orders for you to confirm.',
         action: 'Turn it on',
-        href: () => `${route('settings.channels')}#assistant`,
+        href: () => route('settings.ai'),
     },
     website: {
         icon: Globe,

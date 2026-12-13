@@ -1,10 +1,10 @@
-import { router } from "@inertiajs/react";
-import { Briefcase, Building2, CalendarClock, Check, CircleAlert, CircleCheck, CircleMinus, CreditCard, Crown, Flame, Gift, ListChecks, Lock, PauseCircle, Plus, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
+import { Link, router } from "@inertiajs/react";
+import { Briefcase, Building2, CalendarClock, Check, ChevronRight, CircleAlert, CircleCheck, CircleMinus, CreditCard, Crown, Flame, Gift, ListChecks, Lock, PauseCircle, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { PlanIncludes } from "@/Components/plan/PlanIncludes";
-import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
+import type { AiUsage } from "@/Components/plan/UsageMeter";
 import { Button } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
@@ -216,7 +216,10 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                     </div>
                     {trial && <TrialStatus trial={trial} />}
                     {trial?.ended ? null : current.answersChats ? (
-                        <UsageMeter usage={usage} />
+                        <Link href={route("settings.ai")} className="hit-area inline-flex items-center gap-0.5 self-start text-callout font-semibold text-accent hover:text-accent-hover">
+                            {t("AI chats and limits")}
+                            <ChevronRight className="size-4" aria-hidden="true" />
+                        </Link>
                     ) : (
                         <p className="text-callout text-pretty text-fg-2">{t("Your team answers the chats. The AI sorts every new message and helps you create sales.")}</p>
                     )}
@@ -224,16 +227,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                 </section>
 
                 <aside className="flex flex-col gap-8">
-                    <Group title={t("More AI chats")}>
-                        {current.answersChats && !trial && (
-                            <Row
-                                icon={<Plus />}
-                                iconTint="bg-accent"
-                                label={t("+:count AI chats", { count: topUp.aiChats })}
-                                detail={t("They do not expire: used only after your monthly chats run out.")}
-                                trailing={<TopUpButton price={topUp.price} selfServe={selfServe} viaFlitt={viaFlitt} />}
-                            />
-                        )}
+                    <Group>
                         <Row
                             icon={<Building2 />}
                             iconTint="bg-[#8e8e93]"
@@ -614,7 +608,7 @@ function ChangePlanSheet({
                             </Button>
                             {usage.allowance > 0 && (
                                 <p className="text-center text-footnote text-fg-3">
-                                    {t("Need more chats now? Add :count AI chats for :price below.", { count: topUp.aiChats, price: money(topUp.price) })}
+                                    {t("Need more chats now? Add :count AI chats for :price on the AI assistant page.", { count: topUp.aiChats, price: money(topUp.price) })}
                                 </p>
                             )}
                         </div>
@@ -832,19 +826,5 @@ function Notice({ tone, icon, children, className }: { tone: "success" | "warnin
             {icon}
             <span>{children}</span>
         </div>
-    );
-}
-
-function TopUpButton({ price, selfServe, viaFlitt }: { price: number; selfServe: boolean; viaFlitt: boolean }) {
-    const t = useT();
-    const money = useMoney();
-    const [processing, setProcessing] = useState(false);
-
-    const add = () => router.post(route("settings.plan.top-up"), {}, { preserveScroll: true, onStart: () => setProcessing(true), onFinish: () => setProcessing(false) });
-
-    return (
-        <Button variant="secondary" size="sm" disabled={!selfServe} loading={processing} onClick={add} className="shrink-0 tabular-nums">
-            {selfServe ? (viaFlitt ? t("Pay :price", { price: money(price) }) : money(price)) : t("Coming soon")}
-        </Button>
     );
 }

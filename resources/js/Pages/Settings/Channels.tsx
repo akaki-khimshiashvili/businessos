@@ -1,16 +1,14 @@
 import { Link, router, useForm, usePoll } from "@inertiajs/react";
-import { BookOpen, Bot, ChevronRight, CircleAlert, CircleCheck, Clock, Hand, MessageSquareText, MessagesSquare, Plug, RotateCcw, Send, Settings2, Unplug } from "lucide-react";
+import { BookOpen, Bot, ChevronRight, CircleAlert, CircleCheck, Clock, MessagesSquare, Plug, RotateCcw, Send, Settings2, Unplug } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BrandIcon, type Brand } from "@/Components/icons/BrandIcon";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
-import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
+import { Group, Row } from "@/Components/ui/Group";
 import { Badge } from "@/Components/ui/Badge";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { Spinner } from "@/Components/ui/Spinner";
 import { TextField } from "@/Components/ui/TextField";
-import { TextArea } from "@/Components/ui/TextArea";
-import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 
@@ -56,12 +54,6 @@ interface Props {
     configured: Record<Provider, boolean>;
     /** Whether the AI assistant answers buyers (off by default). */
     aiReplies: boolean;
-    /** The assistant's first message as the owner wrote it; null = the built-in one. */
-    aiIntro: string | null;
-    /** The built-in first message, shown as the placeholder. */
-    aiIntroDefault: string;
-    /** This month's AI chats: taken on so far, the plan's allowance, and the day it starts again. */
-    aiUsage: AiUsage;
     /** False on Lite: the plan has no AI replies (the AI still sorts chats and drafts sales). */
     aiInPlan: boolean;
 }
@@ -70,7 +62,7 @@ interface Props {
 /**
  * Connected accounts: log in with Meta once, and new Messenger / Instagram / WhatsApp messages arrive in Chats by themselves.
  */
-export default function ChannelSettings({ connections, shopify, configured, aiReplies, aiIntro, aiIntroDefault, aiUsage, aiInPlan }: Props) {
+export default function ChannelSettings({ connections, shopify, configured, aiReplies, aiInPlan }: Props) {
     const t = useT();
 
     return (
@@ -114,11 +106,16 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
 
                 {shopify.store && <ShopifyStorePanel store={shopify.store} />}
 
-                {aiInPlan ? (
-                    <AssistantCard enabled={aiReplies} hasConnections={connections.length > 0} intro={aiIntro} introDefault={aiIntroDefault} usage={aiUsage} />
-                ) : (
-                    <AssistantNotInPlan />
-                )}
+                {/* The assistant's switch, limits and settings live in their own section. */}
+                <Group>
+                    <Row
+                        icon={<Bot />}
+                        label={t("AI assistant")}
+                        detail={t("Switch it on or off, see its limits and set what it says.")}
+                        value={!aiInPlan ? undefined : aiReplies ? t("On") : t("Off")}
+                        href={route("settings.ai")}
+                    />
+                </Group>
 
                 <section className="grid grid-cols-1 gap-3 rounded-xl bg-surface p-5 shadow-card sm:grid-cols-3 sm:gap-5 sm:p-6">
                     <Fact icon={<MessagesSquare />} title={t("One chat per person")}>
@@ -133,171 +130,6 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
                 </section>
             </div>
         </Page>
-    );
-}
-
-/**
- * The owner's switch for the AI assistant, with what it does and when it hands over, in plain words.
- */
-function AssistantCard({ enabled, hasConnections, intro, introDefault, usage }: { enabled: boolean; hasConnections: boolean; intro: string | null; introDefault: string; usage: AiUsage }) {
-    const t = useT();
-
-    const [isOn, setIsOn] = useState(enabled);
-    const [saving, setSaving] = useState(false);
-
-    useEffect(() => {
-        setIsOn(enabled);
-    }, [enabled]);
-
-    /** Flip at once and save in the background; a failed save puts the switch back. */
-    const toggle = (next: boolean) => {
-        if (saving) {
-            return;
-        }
-
-        const previous = isOn;
-        setIsOn(next);
-        setSaving(true);
-        router.put(
-            route("settings.channels.assistant"),
-            { enabled: next },
-            {
-                preserveScroll: true,
-                onError: () => setIsOn(previous),
-                onHttpException: () => setIsOn(previous),
-                onNetworkError: () => setIsOn(previous),
-                onFinish: () => setSaving(false),
-            },
-        );
-    };
-
-    return (
-        <section id="assistant" className="flex scroll-mt-24 flex-col gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6">
-            <div className="flex items-start gap-3.5">
-                <span
-                    className={cn(
-                        "flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-200",
-                        isOn ? "sheen bg-accent text-accent-fg" : "bg-surface-2 text-fg-3",
-                    )}
-                    aria-hidden="true"
-                >
-                    <Bot className="size-5.5" />
-                </span>
-                <fieldset disabled={saving} aria-busy={saving} className="contents">
-                    <Toggle
-                        className="min-w-0 flex-1"
-                        checked={isOn}
-                        onChange={toggle}
-                        label={<span className="text-headline">{t("AI assistant answers buyers")}</span>}
-                        description={
-                            hasConnections
-                                ? t("It replies to new Instagram and Facebook messages in a few seconds, any time of day.")
-                                : t("Connect Instagram or Facebook first: the assistant answers the messages that arrive there.")
-                        }
-                    />
-                </fieldset>
-            </div>
-
-            <UsageMeter usage={usage} planLink />
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5">
-                <Fact icon={<MessagesSquare />} title={t("What it does")}>
-                    {t("Answers prices, sizes, stock and delivery from your products, and asks buyers for the size, phone and address an order needs.")}
-                </Fact>
-                <Fact icon={<Hand />} title={t("When you take over")}>
-                    {t("When a buyer asks for a person, an order is ready to confirm, or there is a return or problem, the chat moves to “Needs a person” and your team is notified.")}
-                </Fact>
-            </div>
-
-            <IntroForm intro={intro} introDefault={introDefault} />
-        </section>
-    );
-}
-
-/** Lite: no AI replies to buyers. Says what the AI still does, and where to get replies. */
-function AssistantNotInPlan() {
-    const t = useT();
-
-    return (
-        <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg-3" aria-hidden="true">
-                <Bot className="size-5.5" />
-            </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <h2 className="text-headline text-fg">{t("AI replies are not in your plan")}</h2>
-                <p className="text-footnote text-fg-2">{t("Your team answers every chat. The AI still sorts new messages into orders, questions and returns, and helps you create sales.")}</p>
-            </div>
-            <LinkButton href={route("settings.plan")} variant="secondary" size="sm" className="shrink-0 self-start sm:self-center">
-                {t("See plans")}
-            </LinkButton>
-        </section>
-    );
-}
-
-/**
- * The assistant's first message. Empty shows (and sends) the built-in one, so the placeholder is always the real fallback.
- */
-function IntroForm({ intro, introDefault }: { intro: string | null; introDefault: string }) {
-    const t = useT();
-    const form = useForm({ intro: intro ?? "" });
-    const saved = intro ?? "";
-    const changed = form.data.intro.trim() !== saved;
-
-    const save = (value: string) => {
-        form.transform(() => ({ intro: value }));
-        form.put(route("settings.channels.assistant.intro"), {
-            preserveScroll: true,
-            onSuccess: () => form.setDefaults({ intro: value.trim() }),
-        });
-    };
-
-    return (
-        <form
-            className="flex flex-col gap-3 border-t border-separator pt-5"
-            onSubmit={(event) => {
-                event.preventDefault();
-                save(form.data.intro);
-            }}
-        >
-            <div className="flex items-center gap-2">
-                <MessageSquareText className="size-4.5 text-accent" aria-hidden="true" />
-                <h3 className="text-callout font-semibold text-fg">{t("First message to buyers")}</h3>
-                {saved === "" && <Badge className="ml-auto">{t("Built-in")}</Badge>}
-            </div>
-
-            <TextArea
-                label={t("What the assistant says the first time it answers someone")}
-                value={form.data.intro}
-                onChange={(event) => form.setData("intro", event.target.value)}
-                placeholder={introDefault}
-                maxLength={600}
-                rows={3}
-                error={form.errors.intro}
-            />
-            <p className="-mt-1 px-1 text-footnote text-fg-3">
-                {t("Leave it empty to use the text shown in grey. If your text does not say how to reach a person, a short line about writing “operator” is added.")}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-                <Button type="submit" size="sm" loading={form.processing} disabled={!changed}>
-                    {t("Save message")}
-                </Button>
-                {saved !== "" && (
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        icon={<RotateCcw className="size-4" />}
-                        onClick={() => {
-                            form.setData("intro", "");
-                            save("");
-                        }}
-                    >
-                        {t("Use the built-in message")}
-                    </Button>
-                )}
-                <span className="ml-auto text-caption text-fg-3 tabular-nums">{form.data.intro.length}/600</span>
-            </div>
-        </form>
     );
 }
 

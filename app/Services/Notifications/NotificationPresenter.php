@@ -211,7 +211,7 @@ class NotificationPresenter
             ]);
         }
 
-        return [$title, $body, route('settings.plan')];
+        return [$title, $body, route('settings.ai')];
     }
 
     /**
