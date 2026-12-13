@@ -24,7 +24,7 @@ class AccountFeed
     public function __construct(private MetaClient $meta, private PostCatalog $catalog) {}
 
     /**
-     * @return array{items: list<array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, imageUrls: list<string>, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null, fromApp: bool, productId: int|null}>, next: string|null, picture: string|null}
+     * @return array{items: list<array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, imageUrls: list<string>, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null, fromApp: bool, productId: int|null, productIds: list<int>, productTags: list<array{productId: int, photo: int}>}>, next: string|null, picture: string|null}
      *
      * @throws MetaApiException
      */
@@ -33,7 +33,12 @@ class AccountFeed
         $page = $this->postsPage($connection, $after, $perPage);
         // Kept, with the product each shows: buyers who answer, share or link a post are told its price.
         $products = $this->catalog->listed($connection, $page['items']);
-        $page['items'] = array_map(fn (array $item): array => $item + ['productId' => $products[$item['id']] ?? null], $page['items']);
+        $page['items'] = array_map(function (array $item) use ($products): array {
+            $tags = $products[$item['id']] ?? [];
+            $ids = array_values(array_unique(array_column($tags, 'productId')));
+
+            return $item + ['productId' => $ids[0] ?? null, 'productIds' => $ids, 'productTags' => $tags];
+        }, $page['items']);
 
         return $page;
     }

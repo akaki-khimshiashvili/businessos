@@ -1,0 +1,167 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\ChannelProvider;
+use App\Models\ChannelConnection;
+use App\Models\Post;
+use App\Services\Channels\MetaApiException;
+use App\Services\Posts\PostEngagement;
+use Closure;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * One opened post on the shop's Instagram account or Facebook Page: its media and comments, and what is done with them.
+ */
+class PostEngagementController extends Controller
+{
+    /** Meta's ids are digits and underscores; a demo account's have letters, dashes and colons. */
+    private const ID = 'regex:/^[A-Za-z0-9_:-]+$/';
+
+    public function __construct(private PostEngagement $engagement) {}
+
+    public function show(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', Post::class);
+
+        [$connection, $postId, $data] = $this->target($request, ['after' => ['nullable', 'string', 'max:500']]);
+        $after = $data['after'] ?? null;
+
+        return $this->attempt($connection, function () use ($connection, $postId, $after): array {
+            $comments = $this->engagement->comments($connection, $postId, $after);
+
+            // Later pages bring only more comments.
+            return $after === null ? $this->engagement->details($connection, $postId) + $comments : $comments;
+        });
+    }
+
+    public function update(Request $request): JsonResponse
+    {
+        Gate::authorize('create', Post::class);
+
+        [$connection, $postId, $data] = $this->target($request, [
+            'liked' => ['sometimes', 'boolean'],
+            'commentsEnabled' => ['sometimes', 'boolean'],
+            'caption' => ['sometimes', 'string', 'max:'.Post::MAX_CAPTION],
+        ]);
+        $changes = array_intersect_key($data, ['liked' => true, 'commentsEnabled' => true, 'caption' => true]);
+
+        foreach (['liked', 'commentsEnabled'] as $flag) {
+            if (isset($changes[$flag])) {
+                $changes[$flag] = (bool) $changes[$flag];
+            }
+        }
+
+        return $this->attempt($connection, function () use ($connection, $postId, $changes): array {
+            $this->engagement->changePost($connection, $postId, $changes);
+
+            return ['ok' => true];
+        });
+    }
+
+    public function destroy(Request $request): JsonResponse
+    {
+        // Like taking a post off the list: only someone allowed to delete.
+        Gate::authorize('deleteAny', Post::class);
+
+        [$connection, $postId] = $this->target($request);
+
+        return $this->attempt($connection, function () use ($connection, $postId): array {
+            $this->engagement->deletePost($connection, $postId);
+
+            return ['ok' => true];
+        });
+    }
+
+    public function storeComment(Request $request): JsonResponse
+    {
+        Gate::authorize('create', Post::class);
+
+        [$connection, $postId, $data] = $this->target($request, [
+            'comment' => ['nullable', 'string', 'max:100', self::ID],
+            'message' => ['required', 'string', 'max:2000'],
+        ]);
+
+        return $this->attempt($connection, function () use ($connection, $postId, $data): array {
+            $this->engagement->comment($connection, $postId, $data['comment'] ?? null, trim($data['message']));
+
+            return $this->engagement->comments($connection, $postId);
+        });
+    }
+
+    public function updateComment(Request $request): JsonResponse
+    {
+        Gate::authorize('create', Post::class);
+
+        [$connection, $postId, $data] = $this->target($request, [
+            'comment' => ['required', 'string', 'max:100', self::ID],
+            'hidden' => ['sometimes', 'boolean'],
+            'liked' => ['sometimes', 'boolean'],
+        ]);
+
+        return $this->attempt($connection, function () use ($connection, $postId, $data): array {
+            $this->engagement->changeComment(
+                $connection, $postId, $data['comment'],
+                isset($data['hidden']) ? (bool) $data['hidden'] : null,
+                isset($data['liked']) ? (bool) $data['liked'] : null,
+            );
+
+            return ['ok' => true];
+        });
+    }
+
+    public function destroyComment(Request $request): JsonResponse
+    {
+        Gate::authorize('create', Post::class);
+
+        [$connection, $postId, $data] = $this->target($request, ['comment' => ['required', 'string', 'max:100', self::ID]]);
+
+        return $this->attempt($connection, function () use ($connection, $postId, $data): array {
+            $this->engagement->deleteComment($connection, $postId, $data['comment']);
+
+            return ['ok' => true];
+        });
+    }
+
+    /**
+     * The shop's account and the post the request is about.
+     *
+     * @param  array<string, array<int, mixed>>  $rules
+     * @return array{0: ChannelConnection, 1: string, 2: array<string, mixed>}
+     */
+    private function target(Request $request, array $rules = []): array
+    {
+        $data = $request->validate($rules + [
+            'account' => ['required', 'integer'],
+            'post' => ['required', 'string', 'max:100', self::ID],
+        ]);
+        $connection = ChannelConnection::query()->where('status', ChannelConnection::STATUS_ACTIVE)->whereNot('provider', ChannelProvider::Whatsapp)->findOrFail($data['account']);
+
+        return [$connection, $data['post'], $data];
+    }
+
+    /**
+     * @param  Closure(): array<string, mixed>  $action
+     */
+    private function attempt(ChannelConnection $connection, Closure $action): JsonResponse
+    {
+        try {
+            return response()->json($action());
+        } catch (MetaApiException $exception) {
+            Log::info('Meta refused a post action', ['account' => $connection->id, 'error' => $exception->getMessage()]);
+
+            if ($exception->isExpiredLogin()) {
+                $connection->markLoginExpired($exception->getMessage());
+            }
+
+            return response()->json(['message' => match (true) {
+                $exception->isExpiredLogin() => __('The login to this account expired. Reconnect it in Connected accounts.'),
+                $exception->getCode() === 403 || str_contains($exception->getMessage(), '(#10)') || str_contains($exception->getMessage(), '(#200)') => __('Meta does not allow this with the current login. Reconnect the account in Connected accounts, or do it in the app.'),
+                default => __('Instagram or Facebook did not accept it. Try again, or do it in the app.'),
+            }], 502);
+        }
+    }
+}

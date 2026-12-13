@@ -169,22 +169,19 @@ export default function PostsIndex({
                     }
                 />
             ) : (
-                <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_21rem]">
-                    <aside
-                        aria-labelledby="pending-posts"
-                        className={cn(
-                            "flex flex-col gap-3 lg:sticky lg:top-6 lg:order-2",
-                            pending.length === 0 && "max-lg:hidden",
-                        )}
-                    >
-                        <h2
-                            id="pending-posts"
-                            className="px-1 text-headline text-fg"
+                <div className="flex flex-col gap-6">
+                    {pending.length > 0 && (
+                        <section
+                            aria-labelledby="pending-posts"
+                            className="flex flex-col gap-3"
                         >
-                            {t("Not out yet")}
-                        </h2>
-                        {pending.length > 0 ? (
-                            <ul className="flex flex-col gap-3">
+                            <h2
+                                id="pending-posts"
+                                className="px-1 text-headline text-fg"
+                            >
+                                {t("Not out yet")}
+                            </h2>
+                            <ul className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
                                 {pending.map((post) => (
                                     <PostRow
                                         key={post.id}
@@ -193,23 +190,15 @@ export default function PostsIndex({
                                     />
                                 ))}
                             </ul>
-                        ) : (
-                            <p className="rounded-xl bg-surface p-5 text-callout text-pretty text-fg-2 shadow-card">
-                                {t(
-                                    "Nothing waiting. Scheduled posts, and any that did not go out, show here.",
-                                )}
-                            </p>
-                        )}
-                    </aside>
+                        </section>
+                    )}
 
-                    <section
-                        aria-label={t("Your posts")}
-                        className="mx-auto w-full max-w-[40rem] lg:order-1 lg:mx-0"
-                    >
+                    <section aria-label={t("Your posts")}>
                         {accounts.length > 0 ? (
                             <AccountFeed
                                 accounts={accounts}
                                 products={products}
+                                canDelete={canDelete}
                             />
                         ) : (
                             <EmptyState

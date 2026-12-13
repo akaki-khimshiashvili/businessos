@@ -35,6 +35,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderStatusController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\PostController;
+use App\Http\Controllers\PostEngagementController;
 use App\Http\Controllers\PostMediaController;
 use App\Http\Controllers\PostProductScanController;
 use App\Http\Controllers\PreferencesController;
@@ -216,6 +217,14 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/posts/feed', [PostController::class, 'feed'])->middleware('throttle:60,1')->name('posts.feed');
             Route::put('/posts/feed/product', [PostController::class, 'product'])->middleware('throttle:60,1')->name('posts.product');
             Route::get('/posts/feed/stats', [PostController::class, 'stats'])->middleware('throttle:60,1')->name('posts.stats');
+            Route::middleware('throttle:60,1')->group(function (): void {
+                Route::get('/posts/feed/post', [PostEngagementController::class, 'show'])->name('posts.open');
+                Route::patch('/posts/feed/post', [PostEngagementController::class, 'update'])->name('posts.change');
+                Route::delete('/posts/feed/post', [PostEngagementController::class, 'destroy'])->name('posts.remove');
+                Route::post('/posts/feed/comments', [PostEngagementController::class, 'storeComment'])->name('posts.comments.store');
+                Route::patch('/posts/feed/comments', [PostEngagementController::class, 'updateComment'])->name('posts.comments.update');
+                Route::delete('/posts/feed/comments', [PostEngagementController::class, 'destroyComment'])->name('posts.comments.destroy');
+            });
             Route::post('/posts', [PostController::class, 'store'])->middleware('throttle:20,1')->name('posts.store');
             Route::post('/posts/caption', [PostController::class, 'caption'])->middleware('throttle:20,1')->name('posts.caption');
             Route::post('/posts/{post}/retry', [PostController::class, 'retry'])->middleware('throttle:20,1')->name('posts.retry');
@@ -269,6 +278,7 @@ Route::middleware('auth')->group(function (): void {
             Route::delete('/marketing/ads', [AdAccountController::class, 'destroy'])->name('marketing.ads.destroy');
             Route::post('/marketing/advice', [AdAccountController::class, 'advice'])->middleware('throttle:10,1')->name('marketing.advice');
             Route::put('/marketing/advisor', [MarketingAdvisorController::class, 'update'])->name('marketing.advisor.update');
+            Route::post('/marketing/plan', [MarketingAdvisorController::class, 'plan'])->middleware('throttle:10,1')->name('marketing.plan');
 
             // Analytics moved into its section (products, customers, marketing): old links and bookmarks still work.
             Route::get('/insights', fn () => redirect()->route('products.analytics'));

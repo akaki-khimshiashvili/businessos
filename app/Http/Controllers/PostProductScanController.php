@@ -298,6 +298,7 @@ class PostProductScanController extends Controller
             }
 
             $post->fill(['product_id' => $product->id, 'product_source' => AccountPost::SOURCE_OWNER])->save();
+            $post->products()->detach();
         }
     }
 }

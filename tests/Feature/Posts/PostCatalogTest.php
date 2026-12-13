@@ -272,12 +272,12 @@ it('shows each post’s product on the Posts page, and the owner can set it', fu
         ->assertJsonPath('items.0.productId', $bag->id)
         ->assertJsonPath('items.1.productId', null);
 
-    $this->actingAs($owner)->putJson('/posts/feed/product', ['account' => $connection->id, 'post' => 'm-2', 'product' => $dress->id])
+    $this->actingAs($owner)->putJson('/posts/feed/product', ['account' => $connection->id, 'post' => 'm-2', 'products' => [$dress->id]])
         ->assertOk()
-        ->assertJsonPath('productId', $dress->id);
-    $this->actingAs($owner)->putJson('/posts/feed/product', ['account' => $connection->id, 'post' => 'm-1', 'product' => $foreign->id])
-        ->assertJsonValidationErrors('product');
-    $this->actingAs($owner)->putJson('/posts/feed/product', ['account' => $connection->id, 'post' => 'unknown', 'product' => $dress->id])
+        ->assertJsonPath('productIds', [$dress->id]);
+    $this->actingAs($owner)->putJson('/posts/feed/product', ['account' => $connection->id, 'post' => 'm-1', 'products' => [$foreign->id]])
+        ->assertJsonValidationErrors('products.0');
+    $this->actingAs($owner)->putJson('/posts/feed/product', ['account' => $connection->id, 'post' => 'unknown', 'products' => [$dress->id]])
         ->assertNotFound();
 
     // Kept on the next load, and buyers pasting its link get the dress.
@@ -291,7 +291,7 @@ it('does not let one shop set the product of another shop’s post', function ()
     $otherConnection = ChannelConnection::factory()->create(['shop_id' => $otherShop->id]);
     $post = storedPost($otherShop, $otherConnection, null, ['external_id' => 'theirs']);
 
-    $this->actingAs($owner)->putJson('/posts/feed/product', ['account' => $otherConnection->id, 'post' => 'theirs', 'product' => null])
+    $this->actingAs($owner)->putJson('/posts/feed/product', ['account' => $otherConnection->id, 'post' => 'theirs', 'products' => []])
         ->assertNotFound();
 
     expect($post->fresh()->product_source)->toBeNull();

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Marketing\UpdateMarketingAdvisorRequest;
+use App\Services\Ads\GoalPlanner;
 use App\Support\Tenancy\CurrentShop;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 
@@ -26,6 +28,17 @@ class MarketingAdvisorController extends Controller
         ]]]);
 
         Inertia::flash('success', __('Saved.'));
+
+        return back();
+    }
+
+    /**
+     * Keeps the owner's target and has the plan for it tailored; the plain plan shows at once.
+     */
+    public function plan(UpdateMarketingAdvisorRequest $request, CurrentShop $currentShop, GoalPlanner $planner): RedirectResponse
+    {
+        $this->update($request, $currentShop);
+        $planner->request($currentShop->get(), CarbonImmutable::now(), app()->getLocale());
 
         return back();
     }

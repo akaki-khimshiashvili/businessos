@@ -9,8 +9,10 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ShopAdvice;
 use App\Services\Ads\AdviceTranslator;
+use App\Services\Ads\GoalPlanner;
 use App\Services\Ads\MetaAdsClient;
 use App\Services\Ads\ShopAdvisor;
+use App\Services\Ads\ShopTips;
 use App\Services\Reports\AdInsights;
 use App\Services\Reports\CustomerInsights;
 use App\Services\Reports\ProductInsights;
@@ -67,6 +69,8 @@ class InsightsController extends Controller
             'ads' => [
                 'configured' => $meta->isConfigured(),
                 'report' => $account !== null ? $insights->build($shop, $account, $days, $now) : null,
+                'tips' => app(ShopTips::class)->for($shop, $now),
+                'plan' => app(GoalPlanner::class)->for($shop, $now, app()->getLocale()),
                 'ranges' => AdInsights::RANGES,
                 'days' => $days,
                 'adviceHidden' => ! $adviceVisible,

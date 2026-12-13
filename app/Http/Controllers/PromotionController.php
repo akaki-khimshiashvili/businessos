@@ -49,7 +49,7 @@ class PromotionController extends Controller
         $ai = $request->session()->get('promotion_draft');
 
         return Inertia::render('Sales/Edit', [
-            'promotion' => $ai['draft'] ?? $this->blank(),
+            'promotion' => $ai['draft'] ?? $this->blank($request->integer('product')),
             'promotionId' => null,
             'products' => $this->catalog(),
             'ai' => $ai === null ? null : ['key' => $ai['key'], 'text' => $ai['text'], 'understood' => $ai['understood'], 'summary' => $ai['summary'], 'unmatched' => $ai['unmatched'], 'byAi' => $ai['byAi']],
@@ -202,11 +202,14 @@ class PromotionController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function blank(): array
+    private function blank(int $productId = 0): array
     {
+        // A link from the tips starts the sale with its product already picked.
+        $productIds = $productId > 0 && Product::query()->whereKey($productId)->exists() ? [$productId] : [];
+
         return [
             'name' => '', 'type' => PromotionType::Percent->value, 'percent' => '', 'amount' => '', 'price' => '', 'buy' => '1', 'get' => '1',
-            'get_mode' => 'percent', 'get_percent' => '100', 'get_price' => '', 'discount_on' => 'cheapest', 'quantity' => '2', 'min_total' => '', 'gift_product_id' => null, 'all_products' => false, 'product_ids' => [],
+            'get_mode' => 'percent', 'get_percent' => '100', 'get_price' => '', 'discount_on' => 'cheapest', 'quantity' => '2', 'min_total' => '', 'gift_product_id' => null, 'all_products' => false, 'product_ids' => $productIds,
             'starts_on' => '', 'ends_on' => '', 'is_active' => true, 'note' => '',
         ];
     }

@@ -91,7 +91,8 @@ class PostController extends Controller
     }
 
     /**
-     * The owner says which product a post on the account shows (or none): buyers asking about the post get its price.
+     * The owner says which products one photo of a post on the account shows (or none): buyers asking about the post
+     * get their prices.
      */
     public function product(Request $request, PostCatalog $catalog): JsonResponse
     {
@@ -100,13 +101,15 @@ class PostController extends Controller
         $data = $request->validate([
             'account' => ['required', 'integer'],
             'post' => ['required', 'string', 'max:100'],
-            'product' => ['nullable', 'integer', Rule::exists('products', 'id')->where('shop_id', $this->currentShop->id())],
+            'photo' => ['sometimes', 'integer', 'min:0', 'max:19'],
+            'products' => ['present', 'array', 'max:10'],
+            'products.*' => ['integer', 'distinct', Rule::exists('products', 'id')->where('shop_id', $this->currentShop->id())],
         ]);
         $post = AccountPost::query()->where('channel_connection_id', $data['account'])->where('external_id', $data['post'])->firstOrFail();
 
-        $catalog->choose($post, $data['product'] ?? null);
+        $catalog->choose($post, array_map(intval(...), $data['products']), (int) ($data['photo'] ?? 0));
 
-        return response()->json(['productId' => $post->product_id]);
+        return response()->json(['productIds' => $post->productIds(), 'productTags' => $post->productTags()]);
     }
 
     /**
@@ -118,7 +121,7 @@ class PostController extends Controller
 
         $data = $request->validate([
             'account' => ['required', 'integer'],
-            'post' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'post' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9_:-]+$/'],
         ]);
         $connection = ChannelConnection::query()->where('status', ChannelConnection::STATUS_ACTIVE)->whereNot('provider', ChannelProvider::Whatsapp)->findOrFail($data['account']);
 

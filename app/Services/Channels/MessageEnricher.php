@@ -3,6 +3,7 @@
 namespace App\Services\Channels;
 
 use App\Models\ChannelConnection;
+use App\Models\Product;
 use App\Services\Catalog\ProductPhotoMatcher;
 use App\Services\Catalog\ProductPhotoReader;
 use App\Services\Catalog\VideoFrames;
@@ -72,15 +73,16 @@ class MessageEnricher
             [$productIds, $matchedBy] = $this->products($pictures, $context['caption'] ?? null, $context['title'] ?? null);
 
             // A screenshot of one of the shop's posts (its picture need not be a product photo).
-            $postProduct = $productIds === [] && $pictures !== [] ? $this->posts->productForPicture($pictures) : null;
+            $postProducts = $productIds === [] && $pictures !== [] ? $this->posts->productsForPicture($pictures) : [];
 
-            if ($postProduct !== null) {
-                [$productIds, $matchedBy, $fromPost] = [[$postProduct], 'post', [$postProduct]];
+            if ($postProducts !== []) {
+                [$productIds, $matchedBy, $fromPost] = [$postProducts, 'post', $postProducts];
             }
         }
 
         $seen = null;
-        $seenItems = [];
+        // A post showing several products: they are listed, so the buyer is asked which one they mean.
+        $seenItems = count($fromPost) > 1 ? $this->listed($fromPost) : [];
 
         if (! $incoming->fromShop && $linked === [] && $fromPost === []) {
             if ($frames !== []) {
@@ -113,14 +115,28 @@ class MessageEnricher
      */
     private function productsFromPosts(ChannelConnection $connection, ?array $context, string $text): array
     {
-        $answered = $context === null ? null : $this->posts->productForPost(
+        $answered = $context === null ? [] : $this->posts->productsForPost(
             $connection,
             is_string($context['mediaId'] ?? null) ? $context['mediaId'] : null,
             is_string($context['postId'] ?? null) ? $context['postId'] : null,
         );
         $linked = $this->posts->productsForLinks(implode(' ', array_filter([$text, is_string($context['permalink'] ?? null) ? $context['permalink'] : null])));
 
-        return array_values(array_unique(array_filter([$answered, ...$linked], fn (?int $id): bool => $id !== null)));
+        return array_values(array_unique([...$answered, ...$linked]));
+    }
+
+    /**
+     * @param  list<int>  $productIds
+     * @return list<array{description: string, productId: int}>
+     */
+    private function listed(array $productIds): array
+    {
+        $names = Product::query()->whereKey($productIds)->pluck('name', 'id');
+
+        return array_values(array_map(
+            fn (int $id): array => ['description' => (string) $names[$id], 'productId' => $id],
+            array_filter($productIds, fn (int $id): bool => isset($names[$id])),
+        ));
     }
 
     /**

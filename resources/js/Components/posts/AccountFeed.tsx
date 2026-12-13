@@ -13,11 +13,14 @@ import {
     Tag,
     ThumbsUp,
 } from "lucide-react";
-import { useCallback, useEffect, useId, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import { useCallback, useEffect, useState } from "react";
 import { PostStatsSheet } from "@/Components/posts/PostStatsSheet";
+import { PostViewer } from "@/Components/posts/PostViewer";
+import { ProductPicker } from "@/Components/posts/ProductPicker";
+import { Avatar, BrandMark, relativeTime } from "@/Components/posts/shared";
 import { Button } from "@/Components/ui/Button";
 import { cn } from "@/lib/cn";
-import { xsrfToken } from "@/lib/realtime";
 import { useLocale, useT } from "@/lib/i18n";
 
 export interface FeedAccount {
@@ -32,6 +35,7 @@ export interface FeedPost {
     caption: string | null;
     permalink: string | null;
     imageUrl: string | null;
+    imageUrls: string[];
     photos: number;
     video: boolean;
     publishedAt: string | null;
@@ -40,6 +44,14 @@ export interface FeedPost {
     shares: number | null;
     fromApp: boolean;
     productId: number | null;
+    productIds: number[];
+    /** What each photo shows, photos counted from 0. */
+    productTags: ProductTag[];
+}
+
+export interface ProductTag {
+    productId: number;
+    photo: number;
 }
 
 export interface FeedProduct {
@@ -67,14 +79,16 @@ const EMPTY: FeedState = {
 
 /**
  * Everything on the shop's Instagram account or Facebook Page, shown as it looks there, ten posts at a time with
- * "Load more". Each account keeps what it loaded while switching between them.
+ * "Load more". Each account keeps what it loaded while switching between them. A post opens in its own window.
  */
 export function AccountFeed({
     accounts,
     products,
+    canDelete,
 }: {
     accounts: FeedAccount[];
     products: FeedProduct[];
+    canDelete: boolean;
 }) {
     const t = useT();
     const [activeId, setActiveId] = useState(accounts[0]?.id);
@@ -82,6 +96,34 @@ export function AccountFeed({
     const account =
         accounts.find((item) => item.id === activeId) ?? accounts[0];
     const feed = (account && feeds[account.id]) ?? EMPTY;
+    const [openId, setOpenId] = useState<string | null>(null);
+    const opened = feed.items.find((post) => post.id === openId);
+
+    /** Changes one loaded post of the shown account; null takes it off. */
+    const rewrite = (
+        postId: string,
+        change: (post: FeedPost) => FeedPost | null,
+    ) => {
+        if (!account) {
+            return;
+        }
+
+        setFeeds((all) => {
+            const state = all[account.id] ?? EMPTY;
+
+            return {
+                ...all,
+                [account.id]: {
+                    ...state,
+                    items: state.items.flatMap((post) => {
+                        const next = post.id === postId ? change(post) : post;
+
+                        return next ? [next] : [];
+                    }),
+                },
+            };
+        });
+    };
 
     const load = useCallback(
         async (accountId: number, after: string | null) => {
@@ -193,6 +235,8 @@ export function AccountFeed({
                 <ul className={FEED_GRID} aria-hidden="true">
                     <PostSkeleton />
                     <PostSkeleton />
+                    <PostSkeleton />
+                    <PostSkeleton />
                 </ul>
             ) : feed.items.length === 0 && feed.error === null ? (
                 <div className="rounded-xl bg-surface px-6 py-12 text-center shadow-card">
@@ -218,6 +262,13 @@ export function AccountFeed({
                                 account={account}
                                 picture={feed.picture}
                                 products={products}
+                                onOpen={() => setOpenId(post.id)}
+                                onChange={(change) =>
+                                    rewrite(post.id, (current) => ({
+                                        ...current,
+                                        ...change,
+                                    }))
+                                }
                             />
                         </li>
                     ))}
@@ -256,7 +307,7 @@ export function AccountFeed({
             {feed.loaded && feed.next !== null && feed.error === null && (
                 <Button
                     variant="secondary"
-                    fullWidth
+                    className="w-full max-w-sm self-center"
                     loading={feed.loading}
                     onClick={() => void load(account.id, feed.next)}
                 >
@@ -272,12 +323,37 @@ export function AccountFeed({
                         {t("That is everything on this account.")}
                     </p>
                 )}
+
+            <AnimatePresence>
+                {opened && (
+                    <PostViewer
+                        key={opened.id}
+                        post={opened}
+                        account={account}
+                        picture={feed.picture}
+                        products={products}
+                        canDelete={canDelete}
+                        onClose={() => setOpenId(null)}
+                        onChange={(change) =>
+                            rewrite(opened.id, (current) => ({
+                                ...current,
+                                ...change,
+                            }))
+                        }
+                        onRemoved={() => {
+                            setOpenId(null);
+                            rewrite(opened.id, () => null);
+                        }}
+                    />
+                )}
+            </AnimatePresence>
         </div>
     );
 }
 
-/** Posts side by side: two columns at any width, three once the column is wide enough to keep them readable. */
-const FEED_GRID = "grid grid-cols-2 gap-2.5 @lg:gap-4 @4xl:grid-cols-3";
+/** Posts side by side: four in a row on a computer, three on a tablet, two on a phone. */
+const FEED_GRID =
+    "grid grid-cols-2 gap-2.5 @lg:gap-4 @xl:grid-cols-3 @3xl:grid-cols-4";
 
 /**
  * A post as a compact card: who posted it and when, the photo as a square, the start of the text, and how people
@@ -288,11 +364,15 @@ function SocialPost({
     account,
     picture,
     products,
+    onOpen,
+    onChange,
 }: {
     post: FeedPost;
     account: FeedAccount;
     picture: string | null;
     products: FeedProduct[];
+    onOpen: () => void;
+    onChange: (change: Partial<FeedPost>) => void;
 }) {
     const t = useT();
     const locale = useLocale();
@@ -341,8 +421,8 @@ function SocialPost({
 
             <button
                 type="button"
-                onClick={() => setStatsOpen(true)}
-                aria-label={t("See how this post did")}
+                onClick={onOpen}
+                aria-label={t("Open the post")}
                 className="group/photo relative block aspect-square w-full cursor-pointer bg-surface-2 text-left outline-offset-[-2px] transition-[filter] duration-150 active:brightness-90"
             >
                 {hasImage ? (
@@ -449,8 +529,10 @@ function SocialPost({
                         </span>
                     )}
                     {post.comments !== null && (
-                        <span
-                            className="flex items-center gap-1"
+                        <button
+                            type="button"
+                            onClick={onOpen}
+                            className="flex items-center gap-1 hover:text-fg"
                             title={t(":count comments", {
                                 count: count(post.comments ?? 0),
                             })}
@@ -460,7 +542,7 @@ function SocialPost({
                                 aria-hidden="true"
                             />
                             {count(post.comments ?? 0)}
-                        </span>
+                        </button>
                     )}
                     {post.shares !== null && (
                         <span
@@ -477,11 +559,23 @@ function SocialPost({
             )}
 
             {products.length > 0 && (
-                <PostProduct
-                    post={post}
-                    account={account}
-                    products={products}
-                />
+                <div className="px-2.5 pt-2.5 @[15rem]/post:px-3.5">
+                    {post.photos > 1 ? (
+                        // Several photos: each gets its own products, picked next to the photo.
+                        <PhotoProducts
+                            post={post}
+                            products={products}
+                            onOpen={onOpen}
+                        />
+                    ) : (
+                        <ProductPicker
+                            post={post}
+                            account={account}
+                            products={products}
+                            onChange={onChange}
+                        />
+                    )}
+                </div>
             )}
 
             <footer className="mx-2.5 mt-auto pt-2.5 @[15rem]/post:mx-3.5">
@@ -539,203 +633,45 @@ function SocialPost({
     );
 }
 
-/**
- * Which product the post shows: buyers who answer the post, share it or send its link are told this product's price
- * and stock. Found automatically (posted from here, named in the text, or its photo); the owner can set it.
- */
-function PostProduct({
+/** A carousel's products at a glance; choosing them opens the post. */
+function PhotoProducts({
     post,
-    account,
     products,
+    onOpen,
 }: {
     post: FeedPost;
-    account: FeedAccount;
     products: FeedProduct[];
+    onOpen: () => void;
 }) {
     const t = useT();
-    const id = useId();
-    const [productId, setProductId] = useState(post.productId);
-    const [saving, setSaving] = useState(false);
-    const [failed, setFailed] = useState(false);
-
-    const choose = async (value: number | null) => {
-        const previous = productId;
-        setProductId(value);
-        setSaving(true);
-        setFailed(false);
-
-        try {
-            const response = await fetch(route("posts.product"), {
-                method: "PUT",
-                headers: {
-                    Accept: "application/json",
-                    "Content-Type": "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
-                    "X-XSRF-TOKEN": xsrfToken(),
-                },
-                body: JSON.stringify({
-                    account: account.id,
-                    post: post.id,
-                    product: value,
-                }),
-            });
-
-            if (!response.ok) {
-                throw new Error();
-            }
-        } catch {
-            setProductId(previous);
-            setFailed(true);
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    return (
-        <div className="px-2.5 pt-2.5 @[15rem]/post:px-3.5">
-            <label htmlFor={id} className="sr-only">
-                {t("Product in this post")}
-            </label>
-            <div
-                className={cn(
-                    "relative flex min-h-9 items-center gap-1.5 rounded-lg bg-fg/4.5 pr-2 pl-2.5 transition-opacity duration-150 focus-within:outline-2 focus-within:outline-accent",
-                    saving && "opacity-60",
-                )}
-                title={t(
-                    "Buyers who answer this post, share it or send its link are told this product's price.",
-                )}
-            >
-                <Tag
-                    className={cn(
-                        "size-3.5 shrink-0",
-                        productId === null ? "text-fg-3" : "text-accent",
-                    )}
-                    aria-hidden="true"
-                />
-                <select
-                    id={id}
-                    value={productId ?? ""}
-                    disabled={saving}
-                    onChange={(event) =>
-                        void choose(
-                            event.target.value === ""
-                                ? null
-                                : Number(event.target.value),
-                        )
-                    }
-                    className={cn(
-                        "min-w-0 flex-1 cursor-pointer appearance-none truncate bg-transparent py-1.5 text-caption font-semibold outline-none",
-                        productId === null ? "text-fg-3" : "text-fg",
-                    )}
-                >
-                    <option value="">{t("Which product is this?")}</option>
-                    {products.map((product) => (
-                        <option key={product.id} value={product.id}>
-                            {product.name}
-                        </option>
-                    ))}
-                </select>
-            </div>
-            {failed && (
-                <p role="alert" className="mt-1 text-caption text-danger">
-                    {t("Not saved. Try again.")}
-                </p>
-            )}
-        </div>
+    const names = post.productIds.flatMap((id) =>
+        products.filter((product) => product.id === id),
     );
-}
-
-function Avatar({
-    account,
-    picture,
-    className,
-}: {
-    account: FeedAccount;
-    picture: string | null;
-    className?: string;
-}) {
-    const [failed, setFailed] = useState(false);
-
-    if (picture && !failed) {
-        return (
-            <img
-                src={picture}
-                alt=""
-                onError={() => setFailed(true)}
-                className={cn(
-                    "shrink-0 rounded-full bg-surface-2 object-cover",
-                    account.provider === "instagram" &&
-                        "ring-2 ring-[#e1306c] ring-offset-2 ring-offset-surface",
-                    className,
-                )}
-            />
-        );
-    }
-
-    return <BrandMark provider={account.provider} className={className} />;
-}
-
-/** Facebook's round "f" or Instagram's camera, drawn simply, so each account is recognisable at a glance. */
-export function BrandMark({
-    provider,
-    className,
-}: {
-    provider: "instagram" | "facebook";
-    className?: string;
-}) {
-    const gradient = useId();
-
-    if (provider === "facebook") {
-        return (
-            <svg
-                viewBox="0 0 24 24"
-                className={cn("shrink-0", className)}
-                aria-hidden="true"
-            >
-                <circle cx="12" cy="12" r="12" fill="#1877F2" />
-                <path
-                    fill="#fff"
-                    d="M13.5 20v-6.2h2.1l.3-2.5h-2.4V9.8c0-.7.2-1.2 1.2-1.2H16V6.4c-.2 0-1-.1-1.9-.1-1.9 0-3.1 1.1-3.1 3.2v1.8H9v2.5h2V20z"
-                />
-            </svg>
-        );
-    }
 
     return (
-        <svg
-            viewBox="0 0 24 24"
-            className={cn("shrink-0", className)}
-            aria-hidden="true"
+        <button
+            type="button"
+            onClick={onOpen}
+            className="pressable flex min-h-9 w-full items-start gap-1.5 rounded-lg bg-fg/4.5 px-2.5 py-2 text-left text-caption font-semibold hover:bg-fg/8"
         >
-            <defs>
-                <linearGradient id={gradient} x1="0" y1="1" x2="1" y2="0">
-                    <stop offset="0" stopColor="#FEDA75" />
-                    <stop offset="0.35" stopColor="#FA7E1E" />
-                    <stop offset="0.6" stopColor="#D62976" />
-                    <stop offset="1" stopColor="#4F5BD5" />
-                </linearGradient>
-            </defs>
-            <circle cx="12" cy="12" r="12" fill={`url(#${gradient})`} />
-            <rect
-                x="6.5"
-                y="6.5"
-                width="11"
-                height="11"
-                rx="3.2"
-                fill="none"
-                stroke="#fff"
-                strokeWidth="1.6"
+            <Tag
+                className={cn(
+                    "mt-px size-3.5 shrink-0",
+                    names.length === 0 ? "text-fg-3" : "text-accent",
+                )}
+                aria-hidden="true"
             />
-            <circle
-                cx="12"
-                cy="12"
-                r="2.6"
-                fill="none"
-                stroke="#fff"
-                strokeWidth="1.6"
-            />
-            <circle cx="15.3" cy="8.7" r="0.8" fill="#fff" />
-        </svg>
+            <span
+                className={cn(
+                    "min-w-0 flex-1 text-pretty",
+                    names.length === 0 ? "text-fg-3" : "text-fg",
+                )}
+            >
+                {names.length === 0
+                    ? t("Choose products photo by photo")
+                    : names.map((product) => product.name).join(", ")}
+            </span>
+        </button>
     );
 }
 
@@ -759,36 +695,3 @@ function PostSkeleton() {
     );
 }
 
-/** "Just now", "5 min", "3 h", "2 d", then the date, like social apps show it. */
-function relativeTime(iso: string, locale: string): string {
-    const date = new Date(iso);
-    const seconds = (Date.now() - date.getTime()) / 1000;
-    const relative = new Intl.RelativeTimeFormat(locale, {
-        numeric: "auto",
-        style: "short",
-    });
-
-    if (seconds < 60) {
-        return relative.format(0, "second");
-    }
-
-    if (seconds < 3600) {
-        return relative.format(-Math.floor(seconds / 60), "minute");
-    }
-
-    if (seconds < 86400) {
-        return relative.format(-Math.floor(seconds / 3600), "hour");
-    }
-
-    if (seconds < 7 * 86400) {
-        return relative.format(-Math.floor(seconds / 86400), "day");
-    }
-
-    return new Intl.DateTimeFormat(locale, {
-        day: "numeric",
-        month: "long",
-        ...(date.getFullYear() !== new Date().getFullYear()
-            ? { year: "numeric" }
-            : {}),
-    }).format(date);
-}

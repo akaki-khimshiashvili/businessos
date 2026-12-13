@@ -926,6 +926,190 @@ class MetaClient
     }
 
     /**
+     * What opening one post needs beyond the feed: every photo and video to show, whether the account liked it (Facebook)
+     * and whether it takes comments (Instagram).
+     *
+     * @return array{media: list<array{type: string, url: string, poster: string|null}>, liked: bool|null, commentsEnabled: bool|null}
+     *
+     * @throws MetaApiException
+     */
+    public function postDetails(ChannelConnection $connection, string $postId): array
+    {
+        $instagram = $connection->provider === ChannelProvider::Instagram;
+        $response = $this->engage($connection, 'get', $postId, ['fields' => $instagram
+            ? 'media_type,media_url,thumbnail_url,is_comment_enabled,children{media_type,media_url,thumbnail_url}'
+            : 'attachments{type,media{image{src},source},subattachments.limit(20){type,media{image{src},source}}},likes.summary(true).limit(0)',
+        ], 'open the post');
+
+        $parts = $instagram
+            ? (data_get($response->json(), 'children.data') ?? [$response->json()])
+            : (data_get($response->json(), 'attachments.data.0.subattachments.data') ?? data_get($response->json(), 'attachments.data') ?? []);
+        $media = [];
+
+        foreach ($parts as $part) {
+            $video = $instagram ? in_array($part['media_type'] ?? null, ['VIDEO', 'REELS'], true) : str_contains((string) ($part['type'] ?? ''), 'video');
+            $poster = $instagram ? ($part['thumbnail_url'] ?? null) : data_get($part, 'media.image.src');
+            $source = $instagram ? ($part['media_url'] ?? null) : ($video ? data_get($part, 'media.source') : $poster);
+
+            if (is_string($source) && $source !== '') {
+                $media[] = ['type' => $video ? 'video' : 'image', 'url' => $source, 'poster' => is_string($poster) ? $poster : null];
+            }
+        }
+
+        return [
+            'media' => $media,
+            'liked' => $instagram ? null : (bool) $response->json('likes.summary.has_liked'),
+            'commentsEnabled' => $instagram ? (bool) ($response->json('is_comment_enabled') ?? true) : null,
+        ];
+    }
+
+    /**
+     * The comments under a post, newest first, each with its replies.
+     *
+     * @return array{comments: list<array{id: string, author: string|null, avatar: string|null, text: string, time: string|null, likes: int, liked: bool|null, hidden: bool, own: bool, replies: list<array<string, mixed>>}>, next: string|null}
+     *
+     * @throws MetaApiException
+     */
+    public function postComments(ChannelConnection $connection, string $postId, ?string $after = null): array
+    {
+        if ($connection->provider === ChannelProvider::Instagram) {
+            $fields = 'id,text,username,timestamp,like_count,hidden';
+            $query = ['fields' => "{$fields},replies.limit(50){{$fields}}"];
+        } else {
+            $fields = 'id,message,from{id,name,picture},created_time,like_count,user_likes,is_hidden';
+            $query = ['fields' => "{$fields},comments.limit(50){{$fields}}", 'order' => 'reverse_chronological'];
+        }
+
+        $response = $this->engage($connection, 'get', "{$postId}/comments", array_filter($query + ['limit' => 25, 'after' => $after]), 'read the comments');
+        $next = $response->json('paging.next') !== null ? $response->json('paging.cursors.after') : null;
+
+        return [
+            'comments' => array_values(array_map(fn (array $row): array => $this->comment($connection, $row), (array) $response->json('data'))),
+            'next' => is_string($next) && $next !== '' ? $next : null,
+        ];
+    }
+
+    /**
+     * The account's own comment under a post.
+     *
+     * @throws MetaApiException
+     */
+    public function commentOnPost(ChannelConnection $connection, string $postId, string $text): void
+    {
+        $this->engage($connection, 'post', "{$postId}/comments", ['message' => $text], 'comment on the post');
+    }
+
+    /**
+     * Fails when the id is not a comment (a post has no such field), so comment actions can never touch a post.
+     *
+     * @throws MetaApiException
+     */
+    public function ensureComment(ChannelConnection $connection, string $commentId): void
+    {
+        $this->engage($connection, 'get', $commentId, ['fields' => $connection->provider === ChannelProvider::Instagram ? 'hidden,text' : 'can_hide,can_remove'], 'find the comment');
+    }
+
+    /**
+     * @throws MetaApiException
+     */
+    public function hideComment(ChannelConnection $connection, string $commentId, bool $hidden): void
+    {
+        $field = $connection->provider === ChannelProvider::Instagram ? 'hide' : 'is_hidden';
+
+        $this->engage($connection, 'post', $commentId, [$field => $hidden], 'hide the comment');
+    }
+
+    /**
+     * Deletes a comment or a post.
+     *
+     * @throws MetaApiException
+     */
+    public function deleteObject(ChannelConnection $connection, string $objectId): void
+    {
+        $this->engage($connection, 'delete', $objectId, [], 'delete it');
+    }
+
+    /**
+     * Likes or unlikes a post or comment as the Page. Instagram has no such call.
+     *
+     * @throws MetaApiException
+     */
+    public function like(ChannelConnection $connection, string $objectId, bool $liked): void
+    {
+        $this->engage($connection, $liked ? 'post' : 'delete', "{$objectId}/likes", [], 'like it');
+    }
+
+    /**
+     * @throws MetaApiException
+     */
+    public function setCommentsEnabled(ChannelConnection $connection, string $mediaId, bool $enabled): void
+    {
+        // Instagram reads this one from the address, as a word.
+        $this->engage($connection, 'post', $mediaId.'?comment_enabled='.($enabled ? 'true' : 'false'), [], 'change who can comment');
+    }
+
+    /**
+     * Changes a Page post's text (Meta allows it for posts published by this app).
+     *
+     * @throws MetaApiException
+     */
+    public function editPostText(ChannelConnection $connection, string $postId, string $text): void
+    {
+        $this->engage($connection, 'post', $postId, ['message' => $text], 'change the post');
+    }
+
+    /**
+     * @param  'get'|'post'|'delete'  $method
+     * @param  array<string, mixed>  $data
+     *
+     * @throws MetaApiException
+     */
+    private function engage(ChannelConnection $connection, string $method, string $path, array $data, string $action): Response
+    {
+        try {
+            $response = $this->graph($connection)->{$method}($path, $data);
+        } catch (ConnectionException $exception) {
+            throw new MetaApiException('Meta did not answer: '.$exception->getMessage(), 504);
+        }
+
+        if ($response->failed()) {
+            throw MetaApiException::fromResponse($response, $action);
+        }
+
+        return $response;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array{id: string, author: string|null, avatar: string|null, text: string, time: string|null, likes: int, liked: bool|null, hidden: bool, own: bool, replies: list<array<string, mixed>>}
+     */
+    private function comment(ChannelConnection $connection, array $row): array
+    {
+        $instagram = $connection->provider === ChannelProvider::Instagram;
+        $author = $instagram ? ($row['username'] ?? null) : data_get($row, 'from.name');
+        $time = $row[$instagram ? 'timestamp' : 'created_time'] ?? null;
+        $replies = (array) data_get($row, ($instagram ? 'replies' : 'comments').'.data', []);
+
+        // Instagram lists replies newest first; a thread reads from the oldest.
+        if ($instagram) {
+            $replies = array_reverse($replies);
+        }
+
+        return [
+            'id' => (string) $row['id'],
+            'author' => is_string($author) ? $author : null,
+            'avatar' => data_get($row, 'from.picture.data.url'),
+            'text' => (string) ($row[$instagram ? 'text' : 'message'] ?? ''),
+            'time' => is_string($time) ? Carbon::parse($time)->toIso8601String() : null,
+            'likes' => (int) ($row['like_count'] ?? 0),
+            'liked' => $instagram ? null : (bool) ($row['user_likes'] ?? false),
+            'hidden' => (bool) ($row[$instagram ? 'hidden' : 'is_hidden'] ?? false),
+            'own' => $instagram ? $author === $connection->username : (string) data_get($row, 'from.id') === $connection->external_id,
+            'replies' => array_values(array_map(fn (array $reply): array => $this->comment($connection, $reply), $replies)),
+        ];
+    }
+
+    /**
      * A post's results as Meta counts them: reach, views, saves, clicks and the like, by Meta's metric name. A metric
      * Meta does not have for this kind of post (a reel's watch time on a photo) is left out. A number is a total; a
      * breakdown (clicks or reactions by type) is a list of counts by type.

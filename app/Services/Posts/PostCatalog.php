@@ -61,10 +61,10 @@ class PostCatalog
 
     /**
      * Keeps the posts the Posts page just listed (their pictures are fingerprinted at the next hourly sync) and returns
-     * the product each shows, by Meta's id: so the owner can see and set it right away.
+     * what each photo of each shows, by Meta's id: so the owner can see and set it right away.
      *
      * @param  list<array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, publishedAt: string|null}>  $items
-     * @return array<string, int|null>
+     * @return array<string, list<array{productId: int, photo: int}>>
      */
     public function listed(ChannelConnection $connection, array $items): array
     {
@@ -72,26 +72,34 @@ class PostCatalog
         $products = [];
 
         foreach ($items as $item) {
-            $products[$item['id']] = $this->remember($connection, $item, $names, withPicture: false)->product_id;
+            $products[$item['id']] = $this->remember($connection, $item, $names, withPicture: false)->productTags();
         }
 
         return $products;
     }
 
     /**
-     * The product of the post a message points at (a story reply, a shared post or reel, a comment): by Meta's id.
+     * The products of the post a message points at (a story reply, a shared post or reel, a comment): by Meta's id.
+     *
+     * @return list<int>
      */
-    public function productForPost(ChannelConnection $connection, ?string $mediaId, ?string $postId): ?int
+    public function productsForPost(ChannelConnection $connection, ?string $mediaId, ?string $postId): array
     {
         $ids = array_values(array_filter([$mediaId, $postId], fn (?string $id): bool => $id !== null && $id !== ''));
 
         if ($ids === []) {
-            return null;
+            return [];
         }
 
-        $post = AccountPost::query()->where('channel_connection_id', $connection->id)->whereIn('external_id', $ids)->whereNotNull('product_id')->first();
+        $post = AccountPost::query()->where('channel_connection_id', $connection->id)->whereIn('external_id', $ids)->showingProducts()->first();
 
-        return $post !== null ? $post->product_id : $this->productPostedHere(PostTarget::query()->where('channel_connection_id', $connection->id)->whereIn('external_id', $ids));
+        if ($post !== null) {
+            return $post->productIds();
+        }
+
+        $postedHere = $this->productPostedHere(PostTarget::query()->where('channel_connection_id', $connection->id)->whereIn('external_id', $ids));
+
+        return $postedHere !== null ? [$postedHere] : [];
     }
 
     /**
@@ -105,41 +113,39 @@ class PostCatalog
         $ids = [];
 
         foreach ($matches[0] as $url) {
-            $id = $this->productForLink($url);
-
-            if ($id !== null) {
-                $ids[] = $id;
-            }
+            array_push($ids, ...$this->productsForLink($url));
         }
 
         return array_values(array_unique($ids));
     }
 
     /**
-     * The product of the shop's post a screenshot (or a saved copy) of the post shows, when the post's picture clearly
+     * The products of the shop's post a screenshot (or a saved copy) of the post shows, when the post's picture clearly
      * is in one of the pictures.
      *
      * @param  list<string>  $pictures
+     * @return list<int>
      */
-    public function productForPicture(array $pictures): ?int
+    public function productsForPicture(array $pictures): array
     {
         $variants = array_merge([], ...array_map(fn (string $bytes): array => $this->fingerprint->variants($bytes), $pictures));
 
         if ($variants === []) {
-            return null;
+            return [];
         }
 
-        // Several posts may show the same product: what counts is the product, so the closest post per product.
+        // Several posts may show the same products: what counts is what they show, so the closest post for each.
         $scores = AccountPost::query()
             ->whereNotNull('image_hash')
-            ->whereNotNull('product_id')
-            ->get(['product_id', 'image_hash'])
+            ->showingProducts()
+            ->with('products')
+            ->get()
             ->map(fn (AccountPost $post): array => [
-                'productId' => (int) $post->product_id,
+                'productIds' => $post->productIds(),
                 'distance' => min(array_map(fn (string $hash): int => $this->fingerprint->distance($hash, (string) $post->image_hash), $variants)),
             ])
             ->sortBy('distance')
-            ->unique('productId')
+            ->unique(fn (array $score): string => implode(',', $score['productIds']))
             ->values();
 
         $best = $scores->first();
@@ -147,18 +153,34 @@ class PostCatalog
 
         if ($best === null || $best['distance'] > ImageFingerprint::MAX_DISTANCE
             || ($runnerUp !== null && $runnerUp['distance'] - $best['distance'] < self::MARGIN)) {
-            return null;
+            return [];
         }
 
-        return $best['productId'];
+        return $best['productIds'];
     }
 
     /**
-     * The owner sets (or clears) the product a post shows: kept whatever the automatic checks find later.
+     * The owner sets (or clears) the products one photo of a post shows: kept whatever the automatic checks find later.
+     *
+     * @param  list<int>  $productIds
      */
-    public function choose(AccountPost $post, ?int $productId): void
+    public function choose(AccountPost $post, array $productIds, int $photo = 0): void
     {
-        $post->update(['product_id' => $productId, 'product_source' => AccountPost::SOURCE_OWNER]);
+        $tags = [
+            ...array_filter($post->productTags(), fn (array $tag): bool => $tag['photo'] !== $photo),
+            ...array_map(fn (int $id): array => ['productId' => $id, 'photo' => $photo], $productIds),
+        ];
+        // Stable, so the products of one photo stay in the order they were picked.
+        usort($tags, fn (array $a, array $b): int => $a['photo'] <=> $b['photo']);
+
+        $post->products()->detach();
+
+        foreach ($tags as ['productId' => $id, 'photo' => $on]) {
+            $post->products()->attach($id, ['photo' => $on]);
+        }
+
+        $post->update(['product_id' => $tags[0]['productId'] ?? null, 'product_source' => AccountPost::SOURCE_OWNER]);
+        $post->unsetRelation('products');
     }
 
     /**
@@ -231,23 +253,28 @@ class PostCatalog
         return $target?->post?->product_id;
     }
 
-    private function productForLink(string $url): ?int
+    /**
+     * @return list<int>
+     */
+    private function productsForLink(string $url): array
     {
         $shortcode = AccountPost::shortcodeOf($url);
 
         if ($shortcode !== null) {
-            $post = AccountPost::query()->where('shortcode', $shortcode)->whereNotNull('product_id')->first();
+            $post = AccountPost::query()->where('shortcode', $shortcode)->showingProducts()->first();
 
             if ($post !== null) {
-                return $post->product_id;
+                return $post->productIds();
             }
 
             // Posted from here but not brought in yet.
-            return $this->productPostedHere(PostTarget::query()->where('permalink', 'like', "%/{$shortcode}/%"));
+            $postedHere = $this->productPostedHere(PostTarget::query()->where('permalink', 'like', "%/{$shortcode}/%"));
+
+            return $postedHere !== null ? [$postedHere] : [];
         }
 
         if (preg_match('~(?:facebook\.com|fb\.com|fb\.watch)~i', $url) !== 1) {
-            return null;
+            return [];
         }
 
         // Facebook links come in many shapes: the stored link itself, or one with the post's number in it.
@@ -259,7 +286,7 @@ class PostCatalog
             // The number may be in the query ("permalink.php?story_fbid=…"), so the whole link is searched for it.
             return ($post->permalink !== null && $this->normalized($post->permalink) === $link)
                 || preg_match('~(?<!\d)'.preg_quote($number, '~').'(?!\d)~', $url) === 1;
-        })?->product_id;
+        })?->productIds() ?? [];
     }
 
     /**
@@ -268,9 +295,10 @@ class PostCatalog
     private function facebookPosts(): Collection
     {
         return AccountPost::query()
-            ->whereNotNull('product_id')
+            ->showingProducts()
             ->whereNull('shortcode')
-            ->get(['id', 'external_id', 'permalink', 'product_id']);
+            ->with('products')
+            ->get();
     }
 
     private function normalized(string $url): string
