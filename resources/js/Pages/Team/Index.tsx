@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from "@inertiajs/react";
-import { ArrowUpRight, Check, ChevronRight, Copy, Mail, Phone, Send, UserPlus, Users } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Mail, Phone, Send, UserPlus, Users } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
@@ -15,13 +15,14 @@ import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 import { phoneFieldProps } from "@/lib/phone";
 import { useIsGeorgian } from "@/lib/shop";
+import { ShareInvite } from "@/Components/team/ShareInvite";
 
 interface Member {
     id: number;
     name: string;
     email: string;
     phone: string | null;
-    role: "owner" | "staff";
+    role: "owner" | "staff" | "doctor";
     isYou: boolean;
     /** What they may do; all on for the owner. */
     permissions: Permissions;
@@ -135,12 +136,14 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                             detail={
                                 member.role === "owner"
                                     ? member.phone ?? member.email
-                                    : accessSummary(member.permissions, permissionList, t)
+                                    : member.role === "doctor"
+                                      ? t("Sees only their own calendar")
+                                      : accessSummary(member.permissions, permissionList, t)
                             }
                             trailing={
                                 <span className="flex items-center gap-1.5">
                                     <Badge tone={member.role === "owner" ? "accent" : "neutral"}>
-                                        {member.role === "owner" ? t("Owner") : t("Staff")}
+                                        {member.role === "owner" ? t("Owner") : member.role === "doctor" ? t("Doctor") : t("Staff")}
                                     </Badge>
                                     {member.role !== "owner" && (
                                         <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden="true" />
@@ -294,6 +297,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
 
             <MemberAccessSheet
                 member={openMember}
+                isDoctor={openMember?.role === "doctor"}
                 list={permissionList}
                 onClose={() => setOpenMemberId(null)}
             />
@@ -331,69 +335,6 @@ function TeamFull({ seats, onDone }: { seats: Seats; onDone: () => void }) {
                     {t("Close")}
                 </Button>
             </div>
-        </div>
-    );
-}
-
-function ShareInvite({ url, onDone }: { url: string; onDone: () => void }) {
-    const t = useT();
-    const [copied, setCopied] = useState(false);
-    const message = t("Join my shop on BusinessOS: :url", { url });
-
-    const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(url);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1800);
-        } catch {
-            window.prompt(t("Copy the link"), url);
-        }
-    };
-
-    const share = async () => {
-        if (navigator.share) {
-            try {
-                await navigator.share({ text: message });
-
-                return;
-            } catch {
-                // Cancelled; fall through to WhatsApp.
-            }
-        }
-
-        window.open(
-            `https://wa.me/?text=${encodeURIComponent(message)}`,
-            "_blank",
-            "noopener",
-        );
-    };
-
-    return (
-        <div className="flex flex-col gap-4 pt-2">
-            <div className="rounded-lg bg-surface-2 p-3 font-mono text-footnote break-all text-fg-2 select-all">
-                {url}
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-                <Button
-                    variant="secondary"
-                    onClick={copy}
-                    icon={
-                        copied ? (
-                            <Check className="size-4.5 text-success" />
-                        ) : (
-                            <Copy className="size-4.5" />
-                        )
-                    }
-                >
-                    {copied ? t("Copied") : t("Copy link")}
-                </Button>
-                <Button onClick={share} icon={<Send className="size-4.5" />}>
-                    {t("Share")}
-                </Button>
-            </div>
-            <Button variant="ghost" fullWidth onClick={onDone}>
-                {t("Done")}
-            </Button>
         </div>
     );
 }

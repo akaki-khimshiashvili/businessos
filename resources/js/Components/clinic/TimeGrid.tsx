@@ -1,0 +1,268 @@
+import { Check, CircleDashed, LogIn, TriangleAlert, UserX } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { STATUS, toMinutes, toTime, type Appointment, type Range, type TimeOffBlock } from '@/lib/clinic';
+import { cn } from '@/lib/cn';
+import { useT } from '@/lib/i18n';
+
+/** A column of the grid: one doctor on one day. */
+export interface GridColumn {
+    key: string;
+    header: ReactNode;
+    doctorId: number;
+    date: string;
+    color: string;
+    shifts: Range[];
+    timeOff: TimeOffBlock[];
+    appointments: Appointment[];
+}
+
+interface Props {
+    columns: GridColumn[];
+    /** Earliest to latest time to draw. */
+    range: Range;
+    step: number;
+    now: { date: string; minutes: number };
+    onSlot?: (column: GridColumn, time: string) => void;
+    onOpen: (appointment: Appointment) => void;
+    onTimeOff: (block: TimeOffBlock) => void;
+    /** Changes when another day is shown, to scroll to its start again. */
+    scrollKey: string;
+}
+
+const PX_PER_MINUTE = 1.6;
+/** Room above the first hour and below the last, so their labels are not cut. */
+const PAD = 8;
+
+type Placed = { appointment: Appointment; lane: number; lanes: number };
+
+/** Overlapping visits (a forced squeeze-in) share the width side by side. */
+function place(appointments: Appointment[]): Placed[] {
+    const sorted = [...appointments].sort((a, b) => toMinutes(a.time) - toMinutes(b.time) || a.id - b.id);
+    const placed: Placed[] = [];
+    let cluster: Placed[] = [];
+    let ends: number[] = [];
+
+    const close = () => {
+        cluster.forEach((item) => (item.lanes = ends.length));
+        placed.push(...cluster);
+        cluster = [];
+        ends = [];
+    };
+
+    for (const appointment of sorted) {
+        const start = toMinutes(appointment.time);
+
+        if (ends.length > 0 && start >= Math.max(...ends)) {
+            close();
+        }
+
+        const free = ends.findIndex((taken) => taken <= start);
+        const lane = free === -1 ? ends.length : free;
+        ends[lane] = start + appointment.durationMinutes;
+        cluster.push({ appointment, lane, lanes: 1 });
+    }
+
+    close();
+
+    return placed;
+}
+
+/**
+ * The day as a time grid. It scrolls inside itself (both ways), so the doctors' names stay on top and the hours at the
+ * left however far you go.
+ */
+export function TimeGrid({ columns, range, step, now, onSlot, onOpen, onTimeOff, scrollKey }: Props) {
+    const scroller = useRef<HTMLDivElement>(null);
+    const from = Math.floor(toMinutes(range.start) / 60) * 60;
+    const to = Math.max(from + 60, Math.ceil(toMinutes(range.end) / 60) * 60);
+    const height = (to - from) * PX_PER_MINUTE + PAD * 2;
+    const hours = Array.from({ length: (to - from) / 60 + 1 }, (_, i) => from + i * 60);
+    const y = (minutes: number) => (minutes - from) * PX_PER_MINUTE + PAD;
+    const nowVisible = columns.some((column) => column.date === now.date) && now.minutes >= from && now.minutes <= to;
+
+    // Opens a little above now (today) or at the top (other days).
+    useEffect(() => {
+        const node = scroller.current;
+
+        if (node) {
+            node.scrollTop = nowVisible ? Math.max(0, y(now.minutes) - 160) : 0;
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [scrollKey]);
+
+    return (
+        <div ref={scroller} className="scroll-area relative max-h-[max(26rem,calc(100dvh-10rem))] overflow-auto rounded-xl bg-surface shadow-card">
+            <div className="flex w-full">
+                <div className="sticky left-0 z-20 w-13 shrink-0 border-r border-separator bg-surface">
+                    <div className="sticky top-0 z-10 h-15 border-b border-separator bg-surface" />
+                    <div className="relative" style={{ height }} aria-hidden="true">
+                        {hours.map((minutes) => (
+                            <span key={minutes} className="absolute right-2 -translate-y-1/2 text-caption text-fg-3 tabular-nums" style={{ top: y(minutes) }}>
+                                {toTime(minutes)}
+                            </span>
+                        ))}
+                        {nowVisible && (
+                            <span className="absolute right-0.5 z-10 -translate-y-1/2 rounded-full bg-danger px-1.5 text-caption font-bold text-white tabular-nums dark:text-canvas" style={{ top: y(now.minutes) }}>
+                                {toTime(now.minutes)}
+                            </span>
+                        )}
+                    </div>
+                </div>
+                {columns.map((column) => (
+                    <Column key={column.key} column={column} from={from} to={to} hours={hours} step={step} now={now} onSlot={onSlot} onOpen={onOpen} onTimeOff={onTimeOff} />
+                ))}
+            </div>
+        </div>
+    );
+}
+
+function Column({
+    column,
+    from,
+    to,
+    hours,
+    step,
+    now,
+    onSlot,
+    onOpen,
+    onTimeOff,
+}: { column: GridColumn; from: number; to: number; hours: number[] } & Pick<Props, 'step' | 'now' | 'onSlot' | 'onOpen' | 'onTimeOff'>) {
+    const t = useT();
+    const [hover, setHover] = useState<number | null>(null);
+    const y = (minutes: number) => (minutes - from) * PX_PER_MINUTE + PAD;
+    const size = (minutes: number) => minutes * PX_PER_MINUTE;
+
+    const minuteAt = (event: MouseEvent<HTMLDivElement>) => {
+        const offset = event.clientY - event.currentTarget.getBoundingClientRect().top - PAD;
+        const minutes = from + offset / PX_PER_MINUTE;
+
+        return Math.min(to - step, Math.max(from, Math.floor(minutes / step) * step));
+    };
+    // Only the empty grid itself books; visits and time off handle their own clicks.
+    const onEmpty = (event: MouseEvent) => !(event.target as HTMLElement).closest('button');
+
+    return (
+        <div className="min-w-[9rem] flex-1 basis-0 border-r border-separator last:border-r-0">
+            <div className="sticky top-0 z-10 flex h-15 items-center justify-center border-b border-separator bg-surface px-2">{column.header}</div>
+            <div
+                className={cn('relative bg-surface-2', onSlot && 'cursor-pointer')}
+                style={{ height: size(to - from) + PAD * 2 }}
+                onClick={onSlot && ((event) => onEmpty(event) && onSlot(column, toTime(minuteAt(event))))}
+                onPointerMove={onSlot && ((event) => setHover(event.pointerType === 'mouse' && onEmpty(event) ? minuteAt(event) : null))}
+                onPointerLeave={() => setHover(null)}
+            >
+                {/* Working hours are lit; the rest of the day stays dim. */}
+                {column.shifts.map((shift, index) => (
+                    <div key={index} className="absolute inset-x-0 bg-surface" style={{ top: y(toMinutes(shift.start)), height: size(toMinutes(shift.end) - toMinutes(shift.start)) }} aria-hidden="true" />
+                ))}
+                {hours.map((minutes) => (
+                    <div key={minutes} className="pointer-events-none absolute inset-x-0 border-t border-separator" style={{ top: y(minutes) }} aria-hidden="true">
+                        {minutes < to && <div className="border-t border-dashed border-line" style={{ marginTop: size(30) - 1 }} />}
+                    </div>
+                ))}
+
+                {column.timeOff.map((block) => {
+                    const start = Math.max(from, toMinutes(block.start));
+                    const end = Math.min(to, toMinutes(block.end));
+
+                    return end > start ? (
+                        <button
+                            key={block.id}
+                            type="button"
+                            onClick={() => onTimeOff(block)}
+                            className="hatched absolute inset-x-0 flex items-start justify-center overflow-hidden bg-surface-2 pt-2"
+                            style={{ top: y(start), height: size(end - start) }}
+                        >
+                            <span className="rounded-full bg-surface px-2.5 py-0.5 text-caption font-semibold text-fg-2 shadow-[0_0_0_1px_var(--line)]">
+                                {block.doctorId === null ? t('Clinic closed') : block.reasonLabel}
+                            </span>
+                        </button>
+                    ) : null;
+                })}
+
+                {hover !== null && (
+                    <div
+                        className="pointer-events-none absolute inset-x-1 flex items-center rounded-lg border border-dashed border-accent bg-accent-soft px-2 text-caption font-semibold text-accent tabular-nums"
+                        style={{ top: y(hover), height: Math.max(22, size(step)) }}
+                        aria-hidden="true"
+                    >
+                        + {toTime(hover)}
+                    </div>
+                )}
+
+                {place(column.appointments).map(({ appointment, lane, lanes }) => (
+                    <Block
+                        key={appointment.id}
+                        appointment={appointment}
+                        color={column.color}
+                        onOpen={onOpen}
+                        style={{
+                            top: y(toMinutes(appointment.time)) + 1,
+                            height: Math.max(22, size(appointment.durationMinutes) - 2),
+                            left: `calc(${(lane / lanes) * 100}% + 3px)`,
+                            width: `calc(${100 / lanes}% - 6px)`,
+                        }}
+                    />
+                ))}
+
+                {column.date === now.date && now.minutes >= from && now.minutes <= to && (
+                    <div className="pointer-events-none absolute inset-x-0 border-t-2 border-danger" style={{ top: y(now.minutes) - 1 }} aria-hidden="true" />
+                )}
+            </div>
+        </div>
+    );
+}
+
+export function statusIcon(appointment: Appointment) {
+    if (appointment.attention) {
+        return <TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden="true" />;
+    }
+
+    const Icon = { pending: CircleDashed, arrived: LogIn, completed: Check, no_show: UserX, confirmed: null, cancelled: null }[appointment.status];
+
+    return Icon ? <Icon className={cn('size-3.5 shrink-0', appointment.status === 'no_show' ? 'text-danger' : 'text-fg-2')} aria-hidden="true" /> : null;
+}
+
+/** A visit's look in its doctor's colour (the element needs data-doc). */
+export function blockClasses(appointment: Appointment): string {
+    const faded = appointment.status === 'completed' || appointment.status === 'no_show';
+
+    return cn(
+        'shadow-[inset_3px_0_0_var(--doc)] transition-colors duration-100',
+        faded
+            ? 'bg-[color-mix(in_oklab,var(--doc)_8%,var(--surface))] text-fg-2 hover:bg-[color-mix(in_oklab,var(--doc)_16%,var(--surface))]'
+            : 'bg-[color-mix(in_oklab,var(--doc)_18%,var(--surface))] text-fg hover:bg-[color-mix(in_oklab,var(--doc)_28%,var(--surface))]',
+        appointment.status === 'pending' && 'outline-1 -outline-offset-1 outline-(--doc) outline-dashed',
+        appointment.attention && 'ring-2 ring-warning ring-inset',
+    );
+}
+
+function Block({ appointment, color, onOpen, style }: { appointment: Appointment; color: string; onOpen: Props['onOpen']; style: CSSProperties }) {
+    const t = useT();
+    const short = appointment.durationMinutes < 25;
+
+    return (
+        <button
+            type="button"
+            data-doc={color}
+            onClick={() => onOpen(appointment)}
+            title={[`${appointment.time}–${appointment.endTime}`, appointment.patientName, appointment.serviceName, t(STATUS[appointment.status].label), appointment.attentionLabel].filter(Boolean).join(' · ')}
+            className={cn('absolute flex flex-col overflow-hidden rounded-lg pr-1.5 pl-2.5 text-left', short ? 'justify-center' : 'justify-start pt-1', blockClasses(appointment))}
+            style={style}
+        >
+            <span className="flex min-w-0 shrink-0 items-center gap-1 text-caption leading-4 font-semibold">
+                {statusIcon(appointment)}
+                <span className={cn('truncate', appointment.status === 'no_show' && 'line-through')}>{appointment.patientName}</span>
+            </span>
+            {!short && (
+                <span className="shrink-0 truncate text-caption leading-4 text-fg-2 tabular-nums">
+                    {appointment.time}
+                    {appointment.serviceName && ` · ${appointment.serviceName}`}
+                </span>
+            )}
+            <span className="sr-only">
+                {appointment.time}, {t(STATUS[appointment.status].label)}
+            </span>
+        </button>
+    );
+}

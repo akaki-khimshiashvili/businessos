@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Enums\ShopRole;
 use App\Models\User;
 use App\Services\Notifications\NotificationPresenter;
 use Illuminate\Bus\Queueable;
@@ -38,7 +39,18 @@ abstract class ShopNotification extends Notification
      */
     public function via(object $notifiable): array
     {
+        // A clinic's doctor hears about their own appointments only, never chats or the business.
+        if (! $this->reachesDoctors() && $notifiable instanceof User
+            && $notifiable->memberships()->where('shop_id', $this->shopId)->where('role', ShopRole::Doctor)->exists()) {
+            return [];
+        }
+
         return ['database', 'broadcast'];
+    }
+
+    public function reachesDoctors(): bool
+    {
+        return false;
     }
 
     public function broadcastAs(): string

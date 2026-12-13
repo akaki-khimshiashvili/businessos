@@ -1,0 +1,342 @@
+<?php
+
+namespace App\Services\Booking;
+
+use App\Enums\AppointmentSource;
+use App\Enums\AppointmentStatus;
+use App\Enums\BookingAudience;
+use App\Exceptions\BookingRefused;
+use App\Models\Appointment;
+use App\Models\ChatConversation;
+use App\Models\Customer;
+use App\Models\Doctor;
+use App\Models\Service;
+use App\Models\Shop;
+use App\Models\User;
+use App\Support\BookingRules;
+use App\Support\Tenancy\CurrentShop;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Every change to appointments goes through here. Writes happen in a transaction holding a lock on the doctor, and
+ * availability is checked again under that lock: two people can never take the same time.
+ */
+class AppointmentService
+{
+    public function __construct(private CurrentShop $currentShop, private SlotFinder $slots, private ClinicNotifier $notifier) {}
+
+    /**
+     * Books a visit. Without a doctor, one is chosen by the clinic's assignment rule.
+     *
+     * @param  array{doctor_id?: int|null, service_id?: int|null, starts_at: CarbonImmutable, duration_minutes?: int|null, patient_name: string, patient_phone?: string|null, customer_id?: int|null, note?: string|null, chat_conversation_id?: int|null}  $data
+     *
+     * @throws BookingRefused
+     */
+    public function book(
+        array $data,
+        BookingAudience $audience = BookingAudience::Staff,
+        AppointmentSource $source = AppointmentSource::Staff,
+        ?User $actor = null,
+        bool $force = false,
+    ): Appointment {
+        $force = $force && $audience === BookingAudience::Staff;
+        $shop = $this->shop();
+        $start = $data['starts_at']->setTimezone((string) config('app.timezone'))->startOfMinute();
+
+        $appointment = DB::transaction(function () use ($data, $audience, $source, $actor, $force, $shop, $start): Appointment {
+            $service = ($data['service_id'] ?? null) !== null ? Service::query()->findOrFail($data['service_id']) : null;
+            $doctorId = $data['doctor_id'] ?? null;
+
+            if ($audience === BookingAudience::Patient && $service === null) {
+                throw new BookingRefused('service_required');
+            }
+
+            $this->lockDoctors($doctorId !== null ? [$doctorId] : null);
+            $date = ClinicTime::date($shop, $start);
+            $schedule = ClinicSchedule::load($shop, $date, $date);
+
+            $doctor = match (true) {
+                $doctorId !== null => $schedule->doctor($doctorId),
+                $service !== null => $this->slots->assign($schedule, $service, $start, $audience),
+                default => null,
+            };
+
+            if ($doctor === null) {
+                throw new BookingRefused('no_doctor');
+            }
+
+            $minutes = (int) ($data['duration_minutes'] ?? ($service !== null ? $doctor->durationFor($service) : 30));
+            $problem = $this->slots->problem($schedule, $doctor, $service, $start, $minutes, $audience);
+            $this->refuseUnless($problem, $force);
+
+            // Patients are only ever given offered times, so no unusable gaps appear.
+            if ($audience === BookingAudience::Patient && $service !== null
+                && ! collect($this->slots->slots($schedule, $service, $doctor, $date, $audience))->contains(fn (Slot $slot): bool => $slot->start->equalTo($start))) {
+                throw new BookingRefused('not_a_slot');
+            }
+
+            $end = $start->addMinutes($minutes);
+            $phone = $data['patient_phone'] ?? null;
+            $customer = $this->customerFor($data, $phone);
+
+            if (! $force && $this->patientIsBusy($customer?->id, $phone, $start, $end)) {
+                throw new BookingRefused('patient_busy');
+            }
+
+            if ($audience === BookingAudience::Patient
+                && ($this->patientQuery($customer?->id, $phone)?->where('starts_at', '>', now())->whereIn('status', AppointmentStatus::upcoming())->count() ?? 0) >= $schedule->rules->maxUpcoming) {
+                throw new BookingRefused('too_many');
+            }
+
+            return Appointment::create([
+                'doctor_id' => $doctor->id,
+                'service_id' => $service?->id,
+                'service_name' => $service?->name,
+                'price' => $service?->price,
+                'customer_id' => $customer?->id,
+                'patient_name' => $data['patient_name'],
+                'patient_phone' => $phone,
+                'starts_at' => $start,
+                'ends_at' => $end,
+                'status' => $audience === BookingAudience::Patient && $schedule->rules->confirmation === 'manual' ? AppointmentStatus::Pending : AppointmentStatus::Confirmed,
+                'source' => $source,
+                'chat_conversation_id' => $data['chat_conversation_id'] ?? null,
+                'note' => $data['note'] ?? null,
+                'is_forced' => $problem === 'outside_hours',
+                'created_by' => $actor?->id,
+            ]);
+        });
+
+        $this->notifier->booked($appointment, $actor);
+
+        return $appointment;
+    }
+
+    /**
+     * Moves a visit to another time or doctor, or changes its details. Only what is given changes.
+     *
+     * @param  array{doctor_id?: int, starts_at?: CarbonImmutable, duration_minutes?: int|null, service_id?: int|null, patient_name?: string, patient_phone?: string|null, note?: string|null}  $changes
+     *
+     * @throws BookingRefused
+     */
+    public function move(Appointment $appointment, array $changes, BookingAudience $audience = BookingAudience::Staff, ?User $actor = null, bool $force = false): Appointment
+    {
+        $force = $force && $audience === BookingAudience::Staff;
+        $shop = $this->shop();
+        $oldDoctorId = $appointment->doctor_id;
+        $oldStart = CarbonImmutable::instance($appointment->starts_at);
+
+        DB::transaction(function () use (&$appointment, $changes, $audience, $force, $shop): void {
+            $newDoctorId = (int) ($changes['doctor_id'] ?? $appointment->doctor_id);
+            $this->lockDoctors([$appointment->doctor_id, $newDoctorId]);
+            $appointment = Appointment::query()->lockForUpdate()->findOrFail($appointment->id);
+
+            $start = isset($changes['starts_at'])
+                ? $changes['starts_at']->setTimezone((string) config('app.timezone'))->startOfMinute()
+                : CarbonImmutable::instance($appointment->starts_at);
+            $serviceId = array_key_exists('service_id', $changes) ? $changes['service_id'] : $appointment->service_id;
+            $doctorChanged = $newDoctorId !== $appointment->doctor_id;
+            $serviceChanged = $serviceId !== $appointment->service_id;
+            $service = $serviceId !== null ? Service::query()->findOrFail($serviceId) : null;
+            $date = ClinicTime::date($shop, $start);
+            $schedule = ClinicSchedule::load($shop, $date, $date);
+            $doctor = $schedule->doctor($newDoctorId) ?? throw new BookingRefused('no_doctor');
+
+            $minutes = (int) ($changes['duration_minutes']
+                ?? (($doctorChanged || $serviceChanged) && $service !== null ? $doctor->durationFor($service) : $appointment->durationMinutes()));
+            $end = $start->addMinutes($minutes);
+
+            if ($doctorChanged || $serviceChanged || ! $start->equalTo($appointment->starts_at) || $minutes !== $appointment->durationMinutes()) {
+                if (! in_array($appointment->status, [...AppointmentStatus::upcoming(), AppointmentStatus::Arrived], true)) {
+                    throw new BookingRefused('not_movable');
+                }
+
+                if ($audience === BookingAudience::Patient) {
+                    $this->assertNotTooLate($appointment, $schedule->rules);
+                }
+
+                $problem = $this->slots->problem($schedule, $doctor, $service, $start, $minutes, $audience, $appointment->id);
+                $this->refuseUnless($problem, $force);
+
+                if (! $force && $this->patientIsBusy($appointment->customer_id, $appointment->patient_phone, $start, $end, $appointment->id)) {
+                    throw new BookingRefused('patient_busy');
+                }
+
+                $original = $appointment->original_doctor_id ?? ($doctorChanged ? $appointment->doctor_id : null);
+
+                $appointment->fill([
+                    'doctor_id' => $doctor->id,
+                    'original_doctor_id' => $original === $doctor->id ? null : $original,
+                    'starts_at' => $start,
+                    'ends_at' => $end,
+                    'attention' => null,
+                    'is_forced' => $problem === 'outside_hours',
+                ]);
+            }
+
+            if ($serviceChanged) {
+                $appointment->fill(['service_id' => $service?->id, 'service_name' => $service?->name, 'price' => $service?->price]);
+            }
+
+            $appointment->fill(array_intersect_key($changes, array_flip(['patient_name', 'patient_phone', 'note'])))->save();
+        });
+
+        $this->notifier->moved($appointment, $oldDoctorId, $oldStart, $actor);
+
+        return $appointment;
+    }
+
+    /**
+     * @throws BookingRefused
+     */
+    public function cancel(Appointment $appointment, BookingAudience $audience = BookingAudience::Staff, ?User $actor = null, ?string $reason = null): Appointment
+    {
+        if (! $appointment->status->canBecome(AppointmentStatus::Cancelled)) {
+            throw new BookingRefused('bad_status');
+        }
+
+        if ($audience === BookingAudience::Patient) {
+            $this->assertNotTooLate($appointment, BookingRules::for($this->shop()));
+        }
+
+        $appointment->update(['status' => AppointmentStatus::Cancelled, 'cancel_reason' => $reason, 'attention' => null]);
+        $this->notifier->cancelled($appointment, $actor);
+
+        return $appointment;
+    }
+
+    /**
+     * Confirmed, arrived, completed, no-show, cancelled. A cancelled visit comes back only if its time is still free.
+     *
+     * @throws BookingRefused
+     */
+    public function setStatus(Appointment $appointment, AppointmentStatus $status, ?User $actor = null, bool $force = false): Appointment
+    {
+        if ($status === AppointmentStatus::Cancelled) {
+            return $this->cancel($appointment, actor: $actor);
+        }
+
+        if (! $appointment->status->canBecome($status)) {
+            throw new BookingRefused('bad_status');
+        }
+
+        $restored = $appointment->status === AppointmentStatus::Cancelled;
+
+        DB::transaction(function () use ($appointment, $status, $restored, $force): void {
+            if ($restored && ! $force) {
+                $shop = $this->shop();
+                $this->lockDoctors([$appointment->doctor_id]);
+                $start = CarbonImmutable::instance($appointment->starts_at);
+                $date = ClinicTime::date($shop, $start);
+                $schedule = ClinicSchedule::load($shop, $date, $date);
+                $doctor = $schedule->doctor($appointment->doctor_id) ?? throw new BookingRefused('no_doctor');
+                $problem = $this->slots->problem($schedule, $doctor, null, $start, $appointment->durationMinutes(), BookingAudience::Staff, $appointment->id);
+
+                if ($problem !== null && $problem !== 'past' && ! ($problem === 'outside_hours' && $appointment->is_forced)) {
+                    throw new BookingRefused($problem);
+                }
+            }
+
+            $appointment->update([
+                'status' => $status,
+                'attention' => in_array($status, AppointmentStatus::upcoming(), true) ? $appointment->attention : null,
+                'cancel_reason' => null,
+            ]);
+        });
+
+        if ($restored) {
+            $this->notifier->booked($appointment, $actor);
+        }
+
+        return $appointment;
+    }
+
+    /**
+     * The patient's appointments, known by customer or phone; null when neither is known.
+     *
+     * @return Builder<Appointment>|null
+     */
+    public function patientQuery(?int $customerId, ?string $phone): ?Builder
+    {
+        if ($customerId === null && $phone === null) {
+            return null;
+        }
+
+        return Appointment::query()->where(function (Builder $query) use ($customerId, $phone): void {
+            if ($customerId !== null) {
+                $query->orWhere('customer_id', $customerId);
+            }
+
+            if ($phone !== null) {
+                $query->orWhere('patient_phone', $phone);
+            }
+        });
+    }
+
+    private function patientIsBusy(?int $customerId, ?string $phone, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreId = null): bool
+    {
+        return $this->patientQuery($customerId, $phone)
+            ?->when($ignoreId !== null, fn (Builder $query) => $query->whereKeyNot($ignoreId))
+            ->where('starts_at', '<', $end)
+            ->where('ends_at', '>', $start)
+            ->whereIn('status', AppointmentStatus::active())
+            ->exists() ?? false;
+    }
+
+    private function shop(): Shop
+    {
+        // Fresh, so a rule changed a moment ago is the one applied.
+        return $this->currentShop->get()->refresh();
+    }
+
+    /**
+     * @param  list<int>|null  $ids  Null: every doctor (one is yet to be chosen)
+     */
+    private function lockDoctors(?array $ids): void
+    {
+        // Always in the same order, so two moves between the same doctors cannot deadlock.
+        Doctor::query()->when($ids !== null, fn (Builder $query) => $query->whereKey($ids))->orderBy('id')->lockForUpdate()->pluck('id');
+    }
+
+    private function refuseUnless(?string $problem, bool $force): void
+    {
+        if ($problem === null) {
+            return;
+        }
+
+        $refusal = new BookingRefused($problem);
+
+        if (! $force || ! $refusal->forceable()) {
+            throw $refusal;
+        }
+    }
+
+    private function assertNotTooLate(Appointment $appointment, BookingRules $rules): void
+    {
+        if ($appointment->starts_at->lt(now()->addHours($rules->cancelNoticeHours))) {
+            throw new BookingRefused('too_late');
+        }
+    }
+
+    /**
+     * The person in the clinic's customers: the one given or in the chat, else found by phone, else added.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function customerFor(array $data, ?string $phone): ?Customer
+    {
+        $id = $data['customer_id'] ?? (($data['chat_conversation_id'] ?? null) !== null
+            ? ChatConversation::query()->find($data['chat_conversation_id'])?->customer_id
+            : null);
+        $customer = $id !== null ? Customer::query()->lockForUpdate()->find($id) : null;
+
+        if ($customer !== null || $phone === null) {
+            return $customer;
+        }
+
+        return Customer::query()->where('phone', $phone)->lockForUpdate()->first()
+            ?? Customer::query()->create(['name' => $data['patient_name'], 'phone' => $phone]);
+    }
+}

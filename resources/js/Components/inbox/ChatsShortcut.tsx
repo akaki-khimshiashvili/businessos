@@ -28,9 +28,14 @@ export function ChatCountBadge({ count, className }: { count: number; className?
  */
 export function ChatsShortcut({ className }: { className?: string }) {
     const t = useT();
-    const { openChats } = usePage().props;
+    const { openChats, shop } = usePage().props;
     const count = openChats ?? 0;
     const here = route().current('inbox.*');
+
+    // A clinic has Chats in its tab bar.
+    if (shop?.businessType === 'clinic') {
+        return null;
+    }
 
     return (
         <Link prefetch

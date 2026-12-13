@@ -39,7 +39,7 @@ class RemindTrials extends Command
             }
 
             // Buying a plan is the owner's: staff are not told.
-            Notification::send($shop->recipients(ShopRole::Owner), new TrialNotification($shop->id, $stage, $endsAt->toIso8601String(), $trial['plan']));
+            Notification::send($shop->recipients(ShopRole::Owner), new TrialNotification($shop->id, $stage, $endsAt->toIso8601String(), $shop->trialPlan()->value));
 
             $shop->update(['settings' => [...$shop->settings, 'trial' => [
                 ...$trial,

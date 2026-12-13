@@ -34,7 +34,9 @@ class ShopSettingsController extends Controller
         $shop = $this->currentShop->get();
         Gate::authorize('update', $shop);
         // Shops from before detection existed catch up here, so the page always shows the current result.
-        $this->shopType->refresh($shop);
+        if (! $shop->isClinic()) {
+            $this->shopType->refresh($shop);
+        }
 
         // Not called "shop": that key is the shared current-shop prop (with the role) and must not be shadowed.
         return Inertia::render('Settings/Shop', [
@@ -52,7 +54,7 @@ class ShopSettingsController extends Controller
                 // null = detected automatically; otherwise the type the owner picked.
                 'type' => $shop->hasManualType() ? $shop->type()->value : null,
                 // What the products point to right now (null: no products yet, or a mixed catalog).
-                'detectedType' => $this->shopType->detect($shop)?->value,
+                'detectedType' => $shop->isClinic() ? null : $this->shopType->detect($shop)?->value,
                 'optionFirst' => $shop->settings['option_labels'][0] ?? null,
                 'optionSecond' => $shop->settings['option_labels'][1] ?? null,
                 'acceptsReturns' => $shop->acceptsReturns(),

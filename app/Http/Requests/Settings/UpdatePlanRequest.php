@@ -23,7 +23,8 @@ class UpdatePlanRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'plan' => ['required', Rule::enum(Plan::class)],
+            // Only the plans of this business's type: a shop cannot buy a clinic plan, nor the other way round.
+            'plan' => ['required', Rule::enum(Plan::class)->only(Plan::forType(app(CurrentShop::class)->get()->business_type))],
             'period' => ['required', Rule::in(['monthly', 'yearly'])],
         ];
     }

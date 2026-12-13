@@ -3,6 +3,7 @@
 namespace App\Services\Auth;
 
 use App\Enums\AuthEventType;
+use App\Enums\BusinessType;
 use App\Enums\Currency;
 use App\Enums\ShopRole;
 use App\Models\Shop;
@@ -18,7 +19,7 @@ class RegistrationService
     /**
      * Creates the owner account, their shop and the owner membership in one transaction.
      *
-     * @param  array{name: string, email: string, phone?: string|null, password: string, shop_name: string, locale: string, country?: string, currency?: string|null}  $data
+     * @param  array{name: string, email: string, phone?: string|null, password: string, shop_name: string, locale: string, country?: string, currency?: string|null, business_type?: string|null}  $data
      * @return array{user: User, shop: Shop}
      */
     public function registerOwner(array $data): array
@@ -50,6 +51,7 @@ class RegistrationService
 
             $shop = Shop::create([
                 'name' => $data['shop_name'],
+                'business_type' => BusinessType::tryFrom((string) ($data['business_type'] ?? '')) ?? BusinessType::Shop,
                 'phone' => $phone,
                 'country' => $country,
                 'currency' => $currency->value,

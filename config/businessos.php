@@ -114,17 +114,26 @@ return [
         'start' => ['price' => ['GEL' => 12900, 'USD' => 4900, 'EUR' => 4500], 'regular' => ['GEL' => 18400, 'USD' => 7000, 'EUR' => 6400], 'ai_chats' => 400, 'team' => 2, 'ai_advice' => 1],
         'business' => ['price' => ['GEL' => 24900, 'USD' => 9900, 'EUR' => 8900], 'regular' => ['GEL' => 35600, 'USD' => 14100, 'EUR' => 12700], 'ai_chats' => 1200, 'team' => 5, 'ai_advice' => 4],
         'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => 71300, 'USD' => 28400, 'EUR' => 25600], 'ai_chats' => 2800, 'team' => null, 'ai_advice' => 8],
+
+        /* Clinics: priced by bookable (active) doctors ("doctors"). Doctor logins never use "team" seats. */
+        'clinic_solo' => ['price' => ['GEL' => 7900, 'USD' => 2900, 'EUR' => 2700], 'regular' => null, 'ai_chats' => 200, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0],
+        'clinic_practice' => ['price' => ['GEL' => 17900, 'USD' => 6900, 'EUR' => 6500], 'regular' => null, 'ai_chats' => 600, 'team' => 4, 'doctors' => 4, 'ai_advice' => 0],
+        'clinic_team' => ['price' => ['GEL' => 32900, 'USD' => 12900, 'EUR' => 11900], 'regular' => null, 'ai_chats' => 1500, 'team' => 10, 'doctors' => 10, 'ai_advice' => 0],
+        'clinic_center' => ['price' => ['GEL' => 59900, 'USD' => 22900, 'EUR' => 20900], 'regular' => null, 'ai_chats' => 3500, 'team' => null, 'doctors' => 25, 'ai_advice' => 0],
     ],
 
     'billing' => [
         /* The plan a shop has until the owner picks one. */
         'default_plan' => env('BILLING_DEFAULT_PLAN', 'start'),
+        'clinic_default_plan' => env('BILLING_CLINIC_DEFAULT_PLAN', 'clinic_practice'),
 
         /* A year paid at once costs this many months (two months free). */
         'yearly_months' => 10,
 
         /* Shops that need more than the biggest plan: a custom plan from this price per month (minor units, per currency). */
         'custom_from' => ['GEL' => 59000, 'USD' => 21900, 'EUR' => 19900],
+        /* The same for clinics with more doctors than the biggest clinic plan. */
+        'clinic_custom_from' => ['GEL' => 89900, 'USD' => 34900, 'EUR' => 31900],
 
         /* The sale shown next to the crossed-out regular prices: its name and, optionally, its last day (Y-m-d). */
         'sale' => [
@@ -137,6 +146,7 @@ return [
            are reminded "remind_days_before" days before the end. One trial per phone number when one is given (phone is optional). */
         'trial' => [
             'plan' => env('BILLING_TRIAL_PLAN', 'business'),
+            'clinic_plan' => env('BILLING_CLINIC_TRIAL_PLAN', 'clinic_team'),
             'days' => (int) env('BILLING_TRIAL_DAYS', 14),
             'ai_chats' => (int) env('BILLING_TRIAL_AI_CHATS', 200),
             'remind_days_before' => 3,

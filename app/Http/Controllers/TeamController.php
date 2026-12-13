@@ -6,6 +6,7 @@ use App\Enums\AuthEventType;
 use App\Enums\StaffPermission;
 use App\Http\Requests\Team\StoreInviteRequest;
 use App\Http\Requests\Team\UpdateMemberPermissionsRequest;
+use App\Models\Doctor;
 use App\Models\Invite;
 use App\Models\Shop;
 use App\Models\ShopMember;
@@ -52,6 +53,7 @@ class TeamController extends Controller
                 'id' => $invite->id,
                 'contact' => $invite->email ?? PhoneNormalizer::format($invite->phone),
                 'channel' => $invite->email !== null ? 'email' : 'phone',
+                'role' => $invite->role->value,
                 // Formatted here: browsers' Intl often lacks Georgian month names.
                 'expiresOn' => $invite->expires_at->locale(app()->getLocale())->translatedFormat('j F'),
             ]);
@@ -61,13 +63,15 @@ class TeamController extends Controller
             'invites' => $invites,
             'inviteTtlDays' => config('businessos.auth.invite_ttl_days'),
             'seats' => $this->seats($shop),
-            'permissionList' => collect(StaffPermission::cases())->map(fn (StaffPermission $permission): array => [
-                'key' => $permission->value,
-                'label' => __($permission->label()),
-                'description' => __($permission->description()),
-                'area' => $permission->area(),
-                'default' => $permission->isOnByDefault(),
-            ])->values(),
+            'permissionList' => collect(StaffPermission::cases())
+                ->filter(fn (StaffPermission $permission): bool => ! $shop->isClinic() || $permission->appliesToClinic())
+                ->map(fn (StaffPermission $permission): array => [
+                    'key' => $permission->value,
+                    'label' => __($permission->label()),
+                    'description' => __($permission->description()),
+                    'area' => $permission->area(),
+                    'default' => $permission->isOnByDefault(),
+                ])->values(),
         ]);
     }
 
@@ -115,6 +119,8 @@ class TeamController extends Controller
     {
         Gate::authorize('delete', $member);
 
+        // A doctor stays on the calendar; only their login goes.
+        Doctor::query()->where('user_id', $member->user_id)->update(['user_id' => null]);
         $member->delete();
         $events->log(AuthEventType::MemberRemoved, auth()->user(), null, ['user_id' => $member->user_id]);
 

@@ -51,7 +51,8 @@ class SetupGuide
      */
     public function isOpen(Shop $shop): bool
     {
-        if ($this->isHidden($shop)) {
+        // The steps are a shop's (products, delivery, website): a clinic has none.
+        if ($shop->isClinic() || $this->isHidden($shop)) {
             return false;
         }
 
@@ -60,13 +61,20 @@ class SetupGuide
 
     /**
      * Where an owner lands after signing in: the first steps while their shop is brand new (no products yet and the
-     * guide not hidden), otherwise the orders. Staff always start at the orders.
+     * guide not hidden), otherwise the orders. Staff always start at the orders. Clinics start at their services.
      */
     public function landingRoute(User $user): string
     {
         $shop = $user->shops()->wherePivot('role', ShopRole::Owner->value)->oldest('shops.id')->first();
 
-        if ($shop === null || $this->isHidden($shop)) {
+        // The shop the app will open (see ResolveCurrentShop): a clinic has no orders or setup steps.
+        $opened = $user->memberships()->with('shop')->orderBy('id')->first()?->shop;
+
+        if ($opened?->isClinic() === true) {
+            return 'calendar.index';
+        }
+
+        if ($shop === null || $shop->isClinic() || $this->isHidden($shop)) {
             return 'orders.index';
         }
 

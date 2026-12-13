@@ -68,6 +68,7 @@ class NotificationPresenter
                 route('orders.index'),
             ],
             'expense' => $this->expense($data),
+            'appointment' => $this->appointment($data),
             'test' => [$this->sound($data) === 'order' ? __('Order ready to confirm') : __('New message'), __('This is a test message: alerts work.'), route('inbox.index')],
             'assistant' => $this->assistant($data),
             'billing' => $this->billing($data),
@@ -110,6 +111,36 @@ class NotificationPresenter
             ($data['preview'] ?? '') !== '' ? (string) $data['preview'] : __($intent->label()),
             route('inbox.show', $data['conversationId']),
         ];
+    }
+
+    /**
+     * A clinic's appointments. Times are stored with the clinic's offset, so they read on its clock.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{string, string, string}
+     */
+    private function appointment(array $data): array
+    {
+        $at = isset($data['at']) ? Carbon::parse((string) $data['at'])->locale(app()->getLocale()) : null;
+        $who = implode(' · ', array_filter([$data['patientName'] ?? null, $at?->translatedFormat('j F, H:i')]));
+        $url = isset($data['appointmentId'])
+            ? route('calendar.index', ['date' => $at?->toDateString(), 'appointment' => $data['appointmentId']])
+            : route('calendar.index');
+        $count = (int) ($data['count'] ?? 0);
+
+        return match ($data['event'] ?? '') {
+            'new' => [__('New appointment'), $who, $url],
+            'moved' => [__('Appointment moved'), $who, $url],
+            'moved_away' => [__('An appointment was moved to another doctor'), $who, route('calendar.index')],
+            'cancelled' => [__('Appointment cancelled'), $who, $url],
+            'ai_booking' => [__('The AI assistant booked a visit'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
+            'doctor_sick' => [__(':doctor is sick', ['doctor' => (string) ($data['doctorName'] ?? '')]), __('From :date', ['date' => (string) $at?->translatedFormat('j F')]), route('calendar.index', ['date' => $at?->toDateString()])],
+            default => [
+                trans_choice('{1} 1 appointment needs attention|[2,*] :count appointments need attention', $count, ['count' => $count]),
+                __('Open the calendar to sort them out.'),
+                route('calendar.index'),
+            ],
+        };
     }
 
     /**

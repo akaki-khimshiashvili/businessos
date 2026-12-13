@@ -16,7 +16,7 @@ import { SHOP_TYPES } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 import { phoneFieldProps } from "@/lib/phone";
-import { useMoneyAdornment } from "@/lib/shop";
+import { useMoneyAdornment, useIsClinic } from "@/lib/shop";
 import type { CurrencyCode, ShopType } from "@/types/global";
 
 interface CountryOption {
@@ -104,6 +104,8 @@ const TYPE_ICONS: Record<ShopType, LucideIcon> = {
 export default function ShopSettings({ details, presets, countries }: Props) {
     const t = useT();
     const moneyAdornment = useMoneyAdornment();
+    // A clinic sells no products and takes no orders: those cards are not there, and their values are not sent.
+    const isClinic = useIsClinic();
     const detectedType = details.detectedType;
     // One empty pair to write in when there are none yet.
     const initialFaq = details.faqItems.length > 0 ? details.faqItems : [{ question: "", answer: "" }];
@@ -166,7 +168,13 @@ export default function ShopSettings({ details, presets, countries }: Props) {
     const submit = (event: FormEvent) => {
         event.preventDefault();
         // Sent only when edited: answers written as one text earlier never block saving something else.
-        form.transform(({ faq, ...data }) => (JSON.stringify(faq) === JSON.stringify(initialFaq) ? data : { ...data, faq }));
+        form.transform(({ faq, ...data }) => {
+            const sent = isClinic
+                ? { name: data.name, phone: data.phone, country: data.country, currency: data.currency, timezone: data.timezone, address: data.address, city: data.city }
+                : data;
+
+            return JSON.stringify(faq) === JSON.stringify(initialFaq) ? sent : { ...sent, faq };
+        });
         form.put(route("settings.shop.update"), { preserveScroll: true });
     };
 
@@ -174,9 +182,10 @@ export default function ShopSettings({ details, presets, countries }: Props) {
 
     return (
         <Page narrow>
-            <PageHeader back={{ href: route("more"), label: t("More") }} title={t("Shop details")} subtitle={t("Used on delivery lists and messages to buyers.")} />
+            <PageHeader back={{ href: route("more"), label: t("More") }} title={isClinic ? t("Clinic details") : t("Shop details")} subtitle={isClinic ? t("The assistant gives patients this address and phone.") : t("Used on delivery lists and messages to buyers.")} />
 
             <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
+                {!isClinic && (
                 <Card title={t("What do you sell?")} description={t("Worked out from your products, so products, orders and replies use the right words.")}>
                     {/* The result in one line. Picking by hand is tucked away: most shops never need it. */}
                     <div className="glass-well flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-4 py-3.5">
@@ -250,8 +259,9 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                         </div>
                     )}
                 </Card>
+                )}
 
-                <Card title={t("Where you sell")} description={t("Sets your currency, phone numbers and time zone.")}>
+                <Card title={isClinic ? t("Where your clinic is") : t("Where you sell")} description={t("Sets your currency, phone numbers and time zone.")}>
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
                         <MenuSelect label={t("Country")} value={form.data.country} onChange={chooseCountry} groups={[{ options: countries.map((option) => ({ value: option.code, label: option.name })) }]} />
                         <MenuSelect
@@ -278,11 +288,11 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                     </div>
                 </Card>
 
-                <Card title={t("Shop")}>
+                <Card title={isClinic ? t("Clinic") : t("Shop")}>
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
-                        <TextField label={t("Shop name")} value={form.data.name} onChange={(e) => form.setData("name", e.target.value)} error={form.errors.name} />
+                        <TextField label={isClinic ? t("Clinic name") : t("Shop name")} value={form.data.name} onChange={(e) => form.setData("name", e.target.value)} error={form.errors.name} />
                         <TextField
-                            label={t("Shop phone")}
+                            label={isClinic ? t("Clinic phone") : t("Shop phone")}
                             type="tel"
                             inputMode="tel"
                             {...phoneField}
@@ -292,7 +302,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                         />
                         <TextField label={t("City")} autoComplete="address-level2" value={form.data.city} onChange={(e) => form.setData("city", e.target.value)} error={form.errors.city} />
                         <TextField
-                            label={t("Pickup address")}
+                            label={isClinic ? t("Address") : t("Pickup address")}
                             autoComplete="street-address"
                             value={form.data.address}
                             onChange={(e) => form.setData("address", e.target.value)}
@@ -301,6 +311,8 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                     </div>
                 </Card>
 
+                {!isClinic && (
+                <>
                 <Card id="payments" title={t("Orders and payments")}>
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
                         <fieldset className="flex flex-col gap-2.5 lg:col-span-2">
@@ -488,8 +500,14 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                         />
                     </div>
                 </Card>
+                </>
+                )}
 
-                <Card id="answers" title={t("Questions buyers often ask")} description={t("Shown on your website, and the AI assistant answers from it.")}>
+                <Card
+                    id="answers"
+                    title={isClinic ? t("Questions patients often ask") : t("Questions buyers often ask")}
+                    description={isClinic ? t("The AI assistant answers from it.") : t("Shown on your website, and the AI assistant answers from it.")}
+                >
                     <ol className="flex flex-col gap-3">
                         {form.data.faq.map((item, index) => {
                             const change = (part: Partial<FaqItem>) => form.setData("faq", form.data.faq.map((other, i) => (i === index ? { ...other, ...part } : other)));
@@ -513,7 +531,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                                         maxLength={200}
                                         onChange={(e) => change({ question: e.target.value })}
                                         error={errors[`faq.${index}.question`]}
-                                        placeholder={t("How long does delivery take?")}
+                                        placeholder={isClinic ? t("Do you see children?") : t("How long does delivery take?")}
                                     />
                                     <TextArea
                                         label={t("Answer")}
@@ -522,7 +540,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                                         maxLength={1000}
                                         onChange={(e) => change({ answer: e.target.value })}
                                         error={errors[`faq.${index}.answer`]}
-                                        placeholder={t("In Tbilisi the next day, elsewhere in 2–3 days.")}
+                                        placeholder={isClinic ? t("Yes, from the age of 4, with a parent.") : t("In Tbilisi the next day, elsewhere in 2–3 days.")}
                                     />
                                 </li>
                             );
@@ -541,6 +559,8 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                     {errors.faq && <p className="px-1 text-footnote text-danger">{errors.faq}</p>}
                 </Card>
 
+                {!isClinic && (
+                <>
                 <Card id="returns" title={t("Returns and exchanges")} description={t("The AI assistant tells buyers exactly this when they ask.")}>
                     <Toggle
                         checked={form.data.accepts_returns}
@@ -575,6 +595,8 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                         description={t("Orders to confirm and send, chats waiting, sizes running out and payments due. In the bell and by email, to the owner.")}
                     />
                 </Card>
+                </>
+                )}
 
                 <div className="flex justify-end">
                     <Button type="submit" loading={form.processing} disabled={!form.isDirty} className="w-full sm:w-auto sm:min-w-40">
@@ -585,27 +607,35 @@ export default function ShopSettings({ details, presets, countries }: Props) {
 
             {/* The shop's data: a full copy any time, and deleting everything for good. */}
             <Group
-                title={t("Your shop's data")}
-                footer={t("The export is one file with your products, orders, customers, chats and finances. Deleting the shop removes all of it at once, with photos and videos, and cannot be undone.")}
+                title={isClinic ? t("Your clinic's data") : t("Your shop's data")}
+                footer={
+                    isClinic
+                        ? t("The export is one file with your services, AI knowledge and chats. Deleting the clinic removes all of it at once, with photos and videos, and cannot be undone.")
+                        : t("The export is one file with your products, orders, customers, chats and finances. Deleting the shop removes all of it at once, with photos and videos, and cannot be undone.")
+                }
                 className="mt-10"
             >
                 <Row
                     icon={<Download />}
                     iconTint="bg-[#30b0c7]"
-                    label={t("Export the shop's data")}
+                    label={isClinic ? t("Export the clinic's data") : t("Export the shop's data")}
                     detail={t("Download everything as a file")}
                     onClick={() => window.location.assign(route("settings.shop.export"))}
                 />
-                <Row icon={<Trash2 />} iconTint="bg-danger" label={t("Delete the shop")} onClick={() => setDeleteOpen(true)} danger />
+                <Row icon={<Trash2 />} iconTint="bg-danger" label={isClinic ? t("Delete the clinic") : t("Delete the shop")} onClick={() => setDeleteOpen(true)} danger />
             </Group>
 
             <ConfirmDeletionSheet
                 open={deleteOpen}
                 onOpenChange={setDeleteOpen}
-                title={t("Delete the shop?")}
-                description={t("Products, orders, customers, chats with their photos and videos, finances, the team and connected accounts are deleted at once. It cannot be undone. Export the data first if you want a copy. Enter your password to confirm.")}
+                title={isClinic ? t("Delete the clinic?") : t("Delete the shop?")}
+                description={
+                    isClinic
+                        ? t("Services, AI knowledge, chats with their photos and videos, the team and connected accounts are deleted at once. It cannot be undone. Export the data first if you want a copy. Enter your password to confirm.")
+                        : t("Products, orders, customers, chats with their photos and videos, finances, the team and connected accounts are deleted at once. It cannot be undone. Export the data first if you want a copy. Enter your password to confirm.")
+                }
                 action={route("settings.shop.destroy")}
-                confirmLabel={t("Delete the shop")}
+                confirmLabel={isClinic ? t("Delete the clinic") : t("Delete the shop")}
             />
         </Page>
     );

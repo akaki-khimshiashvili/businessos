@@ -6,6 +6,7 @@ use App\Enums\ChatIntent;
 use App\Enums\HandoffReason;
 use App\Models\ChatConversation;
 use App\Services\Assistant\ChatAssistant;
+use App\Support\Tenancy\CurrentShop;
 
 /**
  * The reply suggested when someone from the team presses "AI suggestion": the assistant reads the actual conversation
@@ -16,6 +17,7 @@ class SuggestedReplyDrafter
     public function __construct(
         private ChatAssistant $assistant,
         private ChatPresenter $presenter,
+        private CurrentShop $currentShop,
     ) {}
 
     /**
@@ -27,7 +29,10 @@ class SuggestedReplyDrafter
         $decision = $this->assistant->decide($conversation);
         $reply = trim((string) $decision->reply);
 
-        if ($reply !== '' && in_array($decision->handoff, [null, HandoffReason::OrderReady], true)) {
+        // A clinic's booking request is handed over with a reply that is just as good coming from a colleague.
+        $usable = [null, HandoffReason::OrderReady, ...($this->currentShop->get()?->isClinic() ? [HandoffReason::Requested] : [])];
+
+        if ($reply !== '' && in_array($decision->handoff, $usable, true)) {
             return $reply;
         }
 

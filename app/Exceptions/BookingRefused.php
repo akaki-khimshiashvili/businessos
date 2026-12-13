@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Exceptions;
+
+use RuntimeException;
+
+/**
+ * A booking, move or status change that the schedule or the clinic's rules do not allow.
+ */
+class BookingRefused extends RuntimeException
+{
+    /** Reasons the team may override on purpose (an emergency squeeze-in). */
+    private const FORCEABLE = ['past', 'too_far', 'clinic_closed', 'doctor_off', 'outside_hours', 'taken', 'day_full', 'patient_busy'];
+
+    public function __construct(public readonly string $reason)
+    {
+        parent::__construct($this->text($reason));
+    }
+
+    public function forceable(): bool
+    {
+        return in_array($this->reason, self::FORCEABLE, true);
+    }
+
+    private function text(string $reason): string
+    {
+        return match ($reason) {
+            'doctor_inactive' => __('This doctor no longer takes appointments.'),
+            'service_not_offered' => __('This doctor does not do this service.'),
+            'service_inactive', 'service_required' => __('Choose a service.'),
+            'booking_off', 'not_bookable' => __('Booking is not open for this doctor.'),
+            'too_far' => __('This date is too far ahead.'),
+            'too_soon' => __('This time is too soon to book.'),
+            'past' => __('This time has already passed.'),
+            'clinic_closed' => __('The clinic is closed then.'),
+            'doctor_off' => __('The doctor is away then.'),
+            'outside_hours' => __('This is outside the doctor’s working hours.'),
+            'taken', 'not_a_slot' => __('This time is already taken.'),
+            'day_full' => __('The doctor’s day is full.'),
+            'patient_busy' => __('This patient already has an appointment at this time.'),
+            'too_many' => __('This patient already has the most upcoming appointments allowed.'),
+            'too_late' => __('It is too close to the visit to change it online. Please call the clinic.'),
+            'no_doctor' => __('No doctor is free at this time.'),
+            default => __('This appointment cannot be changed like that.'),
+        };
+    }
+}

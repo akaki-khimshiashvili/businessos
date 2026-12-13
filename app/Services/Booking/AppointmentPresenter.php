@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Services\Booking;
+
+use App\Enums\AppointmentStatus;
+use App\Enums\ShopRole;
+use App\Enums\StaffPermission;
+use App\Models\Appointment;
+use App\Models\Shop;
+use App\Services\Auth\PhoneNormalizer;
+use App\Support\Tenancy\CurrentShop;
+
+/**
+ * Appointments as the screens show them. A doctor gets no money, no chat and only their own patients' history with them.
+ */
+class AppointmentPresenter
+{
+    public function __construct(private CurrentShop $currentShop, private AppointmentService $appointments, private PatientMessage $messages) {}
+
+    /**
+     * @param  Appointment  $appointment  With originalDoctor loaded
+     * @return array<string, mixed>
+     */
+    public function summary(Appointment $appointment, Shop $shop): array
+    {
+        $start = ClinicTime::local($shop, $appointment->starts_at);
+        $isDoctor = $this->currentShop->role() === ShopRole::Doctor;
+
+        return [
+            'id' => $appointment->id,
+            'doctorId' => $appointment->doctor_id,
+            'serviceId' => $appointment->service_id,
+            'serviceName' => $appointment->service_name,
+            'price' => $isDoctor ? null : $appointment->price,
+            'patientName' => $appointment->patient_name,
+            'patientPhone' => PhoneNormalizer::format($appointment->patient_phone),
+            'date' => $start->toDateString(),
+            'time' => $start->format('H:i'),
+            'endTime' => ClinicTime::local($shop, $appointment->ends_at)->format('H:i'),
+            'startsAt' => $start->toIso8601String(),
+            'durationMinutes' => $appointment->durationMinutes(),
+            'status' => $appointment->status->value,
+            'source' => $appointment->source->value,
+            'note' => $appointment->note,
+            'attention' => $appointment->attention?->value,
+            'attentionLabel' => $appointment->attention !== null ? __($appointment->attention->label()) : null,
+            'originalDoctorName' => $appointment->originalDoctor?->name,
+            'cancelReason' => $appointment->cancel_reason,
+            'hasChat' => ! $isDoctor && $appointment->chat_conversation_id !== null,
+        ];
+    }
+
+    /**
+     * Everything the appointment sheet shows.
+     *
+     * @return array<string, mixed>
+     */
+    public function detail(Appointment $appointment, Shop $shop): array
+    {
+        $appointment->load(['originalDoctor', 'doctor', 'conversation.channelConnection']);
+        $isDoctor = $this->currentShop->role() === ShopRole::Doctor;
+
+        $history = $this->appointments->patientQuery($appointment->customer_id, $appointment->patient_phone)
+            ?->whereKeyNot($appointment->id)
+            ->when($isDoctor, fn ($query) => $query->where('doctor_id', $appointment->doctor_id));
+        $noShows = $history === null ? 0 : (clone $history)->where('status', AppointmentStatus::NoShow)->count();
+
+        $visits = $history?->with('doctor:id,name')->latest('starts_at')->limit(10)->get()->map(function (Appointment $visit) use ($shop): array {
+            $start = ClinicTime::local($shop, $visit->starts_at)->locale(app()->getLocale());
+
+            return [
+                'id' => $visit->id,
+                'date' => $start->toDateString(),
+                'label' => $start->translatedFormat('j F Y, H:i'),
+                'serviceName' => $visit->service_name,
+                'doctorName' => $visit->doctor?->name,
+                'status' => $visit->status->value,
+                'note' => $visit->note,
+            ];
+        })->all() ?? [];
+
+        return [
+            ...$this->summary($appointment, $shop),
+            'doctorName' => $appointment->doctor->name,
+            'history' => $visits,
+            'noShows' => $noShows,
+            'chatUrl' => ! $isDoctor && $appointment->chat_conversation_id !== null ? route('inbox.show', $appointment->chat_conversation_id) : null,
+            'message' => $isDoctor ? null : [
+                'text' => $this->messages->text($appointment, $shop),
+                'canSend' => $this->currentShop->allows(StaffPermission::Chats) && $appointment->conversation?->canReplyInApp(byPerson: true) === true,
+                'tel' => $appointment->patient_phone !== null ? 'tel:'.$appointment->patient_phone : null,
+            ],
+            'allowedStatuses' => array_values(array_map(
+                fn (AppointmentStatus $status): string => $status->value,
+                array_filter($appointment->status->transitions(), fn (AppointmentStatus $status): bool => ! $isDoctor || $appointment->status->doctorMaySet($status)),
+            )),
+            'canEdit' => ! $isDoctor,
+        ];
+    }
+}

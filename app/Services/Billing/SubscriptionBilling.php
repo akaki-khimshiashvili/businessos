@@ -58,8 +58,8 @@ class SubscriptionBilling
     /**
      * How another plan can be bought while a paid plan runs, so nothing paid for is wasted:
      *
-     * - "now": no paid plan is running, this month's AI chats are used up, or the new plan adds AI replies the current
-     *   one lacks (Lite). It starts today with all its AI chats; unused days of the old plan become extra time.
+     * - "now": no paid plan is running, this month's AI chats are used up, the new plan adds AI replies the current
+     *   one lacks (Lite), or a clinic with no free doctor seat picks a plan with more. It starts today with all its AI chats; unused days of the old plan become extra time.
      * - "queue": the last days of the current plan (config billing.next_plan_days). It keeps working with its chats until
      *   it ends; then the new plan starts with fresh AI chats and the saved card is charged.
      * - "locked": earlier than that, with AI chats left. The owner can add extra chats meanwhile.
@@ -78,7 +78,10 @@ class SubscriptionBilling
         $addsAiReplies = $plan->answersChats() && ! $subscription->plan->answersChats();
         $chatsUsedUp = $subscription->plan->answersChats() && ! $this->allowance->hasChatsLeft($shop);
 
-        if ($addsAiReplies || $chatsUsedUp) {
+        // A clinic with every doctor seat taken must be able to move up to add the next doctor.
+        $needsDoctorSeats = $plan->doctorSeats() > $subscription->plan->doctorSeats() && ! $shop->hasFreeDoctorSeat();
+
+        if ($addsAiReplies || $chatsUsedUp || $needsDoctorSeats) {
             return $now;
         }
 

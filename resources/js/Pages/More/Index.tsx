@@ -2,6 +2,7 @@ import { usePage } from "@inertiajs/react";
 import {
     BookOpen,
     Bot,
+    CalendarCog,
     CircleHelp,
     FileText,
     Gauge,
@@ -15,6 +16,7 @@ import {
     ShieldCheck,
     Sparkles,
     Store,
+    UserRound,
     Users,
     Wallet,
 } from "lucide-react";
@@ -27,6 +29,9 @@ import { useT } from "@/lib/i18n";
 export default function MoreIndex() {
     const t = useT();
     const { auth, shop, can } = usePage().props;
+    const isClinic = shop?.businessType === "clinic";
+    // A clinic's doctor opens only their calendar, their account and the help.
+    const isDoctor = shop?.role === "doctor";
     const initials = (auth.user?.name ?? "?")
         .split(/\s+/)
         .map((part) => part[0])
@@ -50,13 +55,32 @@ export default function MoreIndex() {
                         </p>
                         <p className="truncate text-footnote text-fg-2">
                             {shop?.name} ·{" "}
-                            {shop?.role === "owner" ? t("Owner") : t("Staff")}
+                            {shop?.role === "owner" ? t("Owner") : isDoctor ? t("Doctor") : t("Staff")}
                         </p>
                     </div>
                 </div>
 
                 <div className="contents lg:flex lg:flex-col lg:gap-8">
                 {/* The sections that are in the desktop sidebar but not in the phone tab bar. */}
+                {isClinic && !isDoctor && (
+                <Group className="lg:hidden">
+                    {can.manageShop && (
+                        <Row
+                            icon={<UserRound />}
+                            label={t("Doctors")}
+                            detail={t("Hours, time off and logins")}
+                            href={route("doctors.index")}
+                        />
+                    )}
+                    <Row
+                        icon={<BookOpen />}
+                        label={t("AI knowledge")}
+                        detail={t("What you want patients to be told")}
+                        href={route("knowledge.index")}
+                    />
+                </Group>
+                )}
+                {!isClinic && (
                 <Group className="lg:hidden">
                     {can.chats && (
                         <Row
@@ -86,10 +110,11 @@ export default function MoreIndex() {
                         />
                     )}
                 </Group>
+                )}
 
                 {(can.manageShop || can.manageTeam) && (
-                    <Group title={t("Shop")}>
-                        {can.manageShop && (
+                    <Group title={isClinic ? t("Clinic") : t("Shop")}>
+                        {can.manageShop && !isClinic && (
                             <Row
                                 icon={<ListChecks />}
                                 iconTint="bg-[#34c759]"
@@ -97,6 +122,14 @@ export default function MoreIndex() {
                                 detail={t("Show the setup checklist again")}
                                 href={route("start.restart")}
                                 method="post"
+                            />
+                        )}
+                        {can.manageShop && isClinic && (
+                            <Row
+                                icon={<CalendarCog />}
+                                label={t("Booking settings")}
+                                detail={t("Opening hours, holidays and booking rules")}
+                                href={route("booking.settings")}
                             />
                         )}
                         {can.manageShop && (
@@ -111,7 +144,7 @@ export default function MoreIndex() {
                             <Row
                                 icon={<Store />}
                                 iconTint="bg-[#ff9f0a]"
-                                label={t("Shop details")}
+                                label={isClinic ? t("Clinic details") : t("Shop details")}
                                 href={route("settings.shop")}
                             />
                         )}
@@ -182,6 +215,8 @@ export default function MoreIndex() {
                         detail={t("Answers to common questions, step by step.")}
                         href={route("help.index")}
                     />
+                    {!isDoctor && (
+                    <>
                     <Row
                         icon={<BookOpen />}
                         iconTint="bg-[#34c759]"
@@ -200,6 +235,8 @@ export default function MoreIndex() {
                         )}
                         href={route("support.index")}
                     />
+                    </>
+                    )}
                 </Group>
 
                 <Group title={t("Legal")}>

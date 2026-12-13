@@ -2,15 +2,20 @@
 
 namespace App\Services\Account;
 
+use App\Models\Appointment;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Customer;
+use App\Models\Doctor;
 use App\Models\Expense;
+use App\Models\KnowledgeEntry;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\RecurringExpense;
+use App\Models\Service;
 use App\Models\Shop;
 use App\Models\ShopMember;
+use App\Models\TimeOff;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -47,6 +52,12 @@ class ShopData
                 'phone' => $member->user?->phone,
                 'role' => $member->role->value,
             ])->all(),
+            // A clinic's own lists (empty for an online shop).
+            'services' => Service::query()->orderBy('id')->get()->map(fn (Service $service): array => $service->attributesToArray())->all(),
+            'doctors' => Doctor::query()->with(['hours', 'dateHours', 'services:id,name'])->orderBy('id')->get()->map(fn (Doctor $doctor): array => $doctor->toArray())->all(),
+            'time_off' => TimeOff::query()->orderBy('id')->get()->map(fn (TimeOff $off): array => $off->attributesToArray())->all(),
+            'appointments' => Appointment::query()->orderBy('id')->get()->map(fn (Appointment $appointment): array => $appointment->attributesToArray())->all(),
+            'ai_knowledge' => KnowledgeEntry::query()->orderBy('id')->get()->map(fn (KnowledgeEntry $entry): array => $entry->attributesToArray())->all(),
             'products' => Product::query()->with('variants')->orderBy('id')->get()->map(fn (Product $product): array => [
                 ...$product->only(['id', 'name', 'sku', 'sell_price', 'cost_price', 'is_active', 'created_at']),
                 'variants' => $product->variants->map(fn ($variant): array => $variant->only(['size', 'color', 'stock_qty']))->all(),

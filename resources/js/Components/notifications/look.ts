@@ -1,4 +1,4 @@
-import { CalendarClock, CreditCard, Hand, LifeBuoy, MessageCircle, PackageCheck, PackageMinus, PackageX, ShoppingBag, Sparkles, Sun, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CreditCard, Hand, LifeBuoy, MessageCircle, PackageCheck, PackageMinus, PackageX, ShoppingBag, Sparkles, Sun, type LucideIcon } from 'lucide-react';
 import { intentMeta } from '@/Components/inbox/shared';
 import type { GlossTone } from '@/Components/ui/Glass';
 import type { NotificationItem } from '@/types/global';
@@ -22,6 +22,11 @@ export function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossT
         }
 
         return { icon: Hand, tone: 'rose', label: 'Needs a person' };
+    }
+
+    // A clinic's visit: booked, moved, cancelled or needing attention.
+    if (item.kind === 'appointment') {
+        return { icon: CalendarCheck, tone: 'teal' };
     }
 
     if (item.kind === 'test') {

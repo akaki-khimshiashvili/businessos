@@ -1,5 +1,5 @@
 import { router, useForm } from "@inertiajs/react";
-import { Bot, Building2, CircleHelp, CreditCard, Hand, Megaphone, MessageSquareText, MessagesSquare, Package, Plus, RotateCcw, Truck, Undo2 } from "lucide-react";
+import { Bot, Building2, CircleHelp, CreditCard, Hand, Megaphone, MessageSquareText, MessagesSquare, Package, Plus, RotateCcw, Truck, Undo2, BookOpen, Stethoscope } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
@@ -12,6 +12,7 @@ import { TextArea } from "@/Components/ui/TextArea";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { useIsClinic } from "@/lib/shop";
 import type { CurrencyCode } from "@/types/global";
 
 interface Props {
@@ -38,6 +39,7 @@ interface Props {
  * where the facts it answers from are written.
  */
 export default function AiSettings({ aiReplies, aiInPlan, hasConnections, aiUsage, aiIntro, aiIntroDefault, topUp, advice }: Props) {
+    const isClinic = useIsClinic();
     const t = useT();
 
     return (
@@ -78,6 +80,7 @@ export default function AiSettings({ aiReplies, aiInPlan, hasConnections, aiUsag
                                 </div>
                             </div>
                         )}
+                        {!isClinic && (
                         <Row
                             icon={<Megaphone />}
                             label={t("AI ads advice")}
@@ -88,19 +91,29 @@ export default function AiSettings({ aiReplies, aiInPlan, hasConnections, aiUsag
                             }
                             href={route("marketing.ads")}
                         />
-                        <Row icon={<CreditCard />} label={t("Plan")} detail={t("Bigger plans have more AI chats and ads advice.")} href={route("settings.plan")} />
+                        )}
+                        <Row icon={<CreditCard />} label={t("Plan")} detail={isClinic ? t("Bigger plans have more AI chats.") : t("Bigger plans have more AI chats and ads advice.")} href={route("settings.plan")} />
                     </Group>
                 </section>
 
                 {aiInPlan && <IntroForm intro={aiIntro} introDefault={aiIntroDefault} />}
 
-                <Group title={t("What the assistant answers from")} footer={t("Change these and the assistant’s answers change with them.")}>
-                    <Row icon={<Package />} label={t("Products")} detail={t("Prices, sizes and stock")} href={route("products.index")} />
-                    <Row icon={<Truck />} label={t("Delivery")} href={`${route("settings.shop")}#delivery`} />
-                    <Row icon={<Building2 />} label={t("Orders and payments")} href={`${route("settings.shop")}#payments`} />
-                    <Row icon={<Undo2 />} label={t("Returns and exchanges")} href={`${route("settings.shop")}#returns`} />
-                    <Row icon={<CircleHelp />} label={t("Questions buyers often ask")} href={`${route("settings.shop")}#answers`} />
-                </Group>
+                {isClinic ? (
+                    <Group title={t("What the assistant answers from")} footer={t("Change these and the assistant’s answers change with them.")}>
+                        <Row icon={<Stethoscope />} label={t("Services")} detail={t("Prices and durations")} href={route("services.index")} />
+                        <Row icon={<BookOpen />} label={t("AI knowledge")} detail={t("What you want patients to be told")} href={route("knowledge.index")} />
+                        <Row icon={<Building2 />} label={t("Clinic details")} detail={t("Name, address and phone")} href={route("settings.shop")} />
+                        <Row icon={<CircleHelp />} label={t("Questions patients often ask")} href={`${route("settings.shop")}#answers`} />
+                    </Group>
+                ) : (
+                    <Group title={t("What the assistant answers from")} footer={t("Change these and the assistant’s answers change with them.")}>
+                        <Row icon={<Package />} label={t("Products")} detail={t("Prices, sizes and stock")} href={route("products.index")} />
+                        <Row icon={<Truck />} label={t("Delivery")} href={`${route("settings.shop")}#delivery`} />
+                        <Row icon={<Building2 />} label={t("Orders and payments")} href={`${route("settings.shop")}#payments`} />
+                        <Row icon={<Undo2 />} label={t("Returns and exchanges")} href={`${route("settings.shop")}#returns`} />
+                        <Row icon={<CircleHelp />} label={t("Questions buyers often ask")} href={`${route("settings.shop")}#answers`} />
+                    </Group>
+                )}
             </div>
         </Page>
     );
@@ -110,6 +123,7 @@ export default function AiSettings({ aiReplies, aiInPlan, hasConnections, aiUsag
  * The owner's switch for the AI assistant, with what it does and when it hands over, in plain words.
  */
 function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConnections: boolean }) {
+    const isClinic = useIsClinic();
     const t = useT();
 
     const [isOn, setIsOn] = useState(enabled);
@@ -171,10 +185,14 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5">
                 <Fact icon={<MessagesSquare />} title={t("What it does")}>
-                    {t("Answers prices, sizes, stock and delivery from your products, and asks buyers for the size, phone and address an order needs.")}
+                    {isClinic
+                        ? t("Answers about your services, prices and visits from what you wrote, and notes when a patient wants to book. It never gives medical advice.")
+                        : t("Answers prices, sizes, stock and delivery from your products, and asks buyers for the size, phone and address an order needs.")}
                 </Fact>
                 <Fact icon={<Hand />} title={t("When you take over")}>
-                    {t("When a buyer asks for a person, an order is ready to confirm, or there is a return or problem, the chat moves to “Needs a person” and your team is notified.")}
+                    {isClinic
+                        ? t("When a patient asks for a person, wants to book, or describes something urgent, the chat moves to “Needs a person” and your team is notified.")
+                        : t("When a buyer asks for a person, an order is ready to confirm, or there is a return or problem, the chat moves to “Needs a person” and your team is notified.")}
                 </Fact>
             </div>
         </section>
@@ -183,6 +201,7 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
 
 /** Lite: no AI replies to buyers. Says what the AI still does, and where to get replies. */
 function AssistantNotInPlan() {
+    const isClinic = useIsClinic();
     const t = useT();
 
     return (
@@ -192,7 +211,7 @@ function AssistantNotInPlan() {
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <h2 className="text-headline text-fg">{t("AI replies are not in your plan")}</h2>
-                <p className="text-footnote text-fg-2">{t("Your team answers every chat. The AI still sorts new messages into orders, questions and returns, and helps you create sales.")}</p>
+                <p className="text-footnote text-fg-2">{isClinic ? t("Your team answers every chat. The AI still sorts new messages.") : t("Your team answers every chat. The AI still sorts new messages into orders, questions and returns, and helps you create sales.")}</p>
             </div>
             <LinkButton href={route("settings.plan")} variant="secondary" size="sm" className="shrink-0 self-start sm:self-center">
                 {t("See plans")}

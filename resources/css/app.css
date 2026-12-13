@@ -142,6 +142,100 @@
     --title-ink: linear-gradient(180deg, #ffffff 30%, #b9bfcc 100%);
 }
 
+/* ------------------------------------------------------------------
+   Clinic accounts have their own palette (<html data-business="clinic">):
+   white and blue by day, a deep teal night with an aqua accent. Shops keep the graphite one above.
+   ------------------------------------------------------------------ */
+:root[data-business='clinic'] {
+    --canvas: #edf4fd;
+    --surface: #ffffff;
+    --surface-2: #eaf2fd;
+    --surface-3: #dbe8fa;
+    --line: rgb(26 79 160 / 0.1);
+    --separator: rgb(26 79 160 / 0.17);
+
+    --fg: #0e1f3a;
+    --fg-2: #43567a;
+    --fg-3: #566789;
+
+    --accent: #1b63d9;
+    --accent-hover: #1553bc;
+    --accent-fg: #ffffff;
+    --accent-soft: rgb(27 99 217 / 0.1);
+
+    --material: rgb(243 248 255 / 0.8);
+    --material-edge: rgb(255 255 255 / 0.7);
+    --scrim: rgb(9 30 66 / 0.34);
+
+    /* Shadows are tinted blue, so cards float on the wash instead of looking grey. */
+    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(26 79 160 / 0.07), 0 1px 2px rgb(26 79 160 / 0.06), 0 14px 32px -16px rgb(27 99 217 / 0.28);
+    --shadow-raised: 0 0 0 1px rgb(26 79 160 / 0.08), 0 14px 34px -8px rgb(27 99 217 / 0.26), 0 2px 6px rgb(26 79 160 / 0.07);
+    --shadow-sheet: 0 -8px 40px rgb(9 50 120 / 0.18);
+
+    --chart-revenue: #1b63d9;
+    --chart-grid: rgb(26 79 160 / 0.1);
+
+    --glass-fill: linear-gradient(180deg, #ffffff 35%, #f6faff 100%);
+    --glass-shadow: 0 0 0 1px rgb(26 79 160 / 0.09), 0 1px 2px rgb(26 79 160 / 0.05), 0 14px 32px -18px rgb(27 99 217 / 0.3);
+    --glass-well: rgb(27 99 217 / 0.06);
+    --glass-well-edge: rgb(27 99 217 / 0.09);
+    --gloss-fill: linear-gradient(180deg, #ffffff 35%, #f4f9ff 100%);
+    --gloss-shadow: 0 0 0 1px rgb(26 79 160 / 0.09), 0 14px 32px -18px rgb(27 99 217 / 0.3);
+    --dots: rgb(27 99 217 / 0.11);
+    /* Soft blue light falling from the top of the page. */
+    --ambient: radial-gradient(70rem 36rem at 85% -12%, rgb(64 156 255 / 0.22), transparent 70%), radial-gradient(56rem 32rem at -8% 0%, rgb(27 99 217 / 0.14), transparent 70%), linear-gradient(180deg, #e2eefe 0%, transparent 55%);
+
+    --scrollbar-thumb: rgb(27 99 217 / 0.24);
+    --scrollbar-thumb-hover: rgb(27 99 217 / 0.4);
+    --scrollbar-thumb-active: rgb(27 99 217 / 0.52);
+
+    --title-ink: linear-gradient(180deg, #0e2a57 30%, #1b63d9 115%);
+}
+
+:root[data-business='clinic'][data-theme='dark'] {
+    --canvas: #061416;
+    --surface: #0d2225;
+    --surface-2: #132d31;
+    --surface-3: #1b3b40;
+    --line: rgb(125 232 220 / 0.1);
+    --separator: rgb(125 232 220 / 0.15);
+
+    --fg: #ecfaf8;
+    --fg-2: #a9c9c6;
+    --fg-3: #89aba9;
+
+    --accent: #4fd8c4;
+    --accent-hover: #75e5d5;
+    --accent-fg: #04211e;
+    --accent-soft: rgb(79 216 196 / 0.14);
+
+    --material: rgb(10 30 33 / 0.82);
+    --material-edge: rgb(125 232 220 / 0.09);
+    --scrim: rgb(1 9 10 / 0.66);
+
+    --shadow-card: inset 0 1px 0 rgb(160 255 240 / 0.07), 0 0 0 1px rgb(125 232 220 / 0.09), 0 2px 6px rgb(0 0 0 / 0.35), 0 18px 36px -18px rgb(0 0 0 / 0.75);
+    --shadow-raised: 0 0 0 1px rgb(125 232 220 / 0.11), 0 14px 34px rgb(0 0 0 / 0.55);
+    --shadow-sheet: 0 0 0 1px rgb(125 232 220 / 0.1), 0 -12px 40px rgb(0 0 0 / 0.6);
+
+    --chart-revenue: #4fd8c4;
+    --chart-grid: rgb(125 232 220 / 0.1);
+
+    --glass-fill: linear-gradient(180deg, #10282c 0%, #0b1f22 100%);
+    --glass-shadow: inset 0 0 0 1px rgb(125 232 220 / 0.11), 0 16px 32px -20px rgb(0 0 0 / 0.8);
+    --glass-well: rgb(0 0 0 / 0.24);
+    --glass-well-edge: rgb(125 232 220 / 0.08);
+    --gloss-fill: linear-gradient(180deg, #10282c 0%, #0b1f22 100%);
+    --gloss-shadow: inset 0 0 0 1px rgb(125 232 220 / 0.11), 0 16px 32px -20px rgb(0 0 0 / 0.8);
+    --dots: rgb(125 232 220 / 0.08);
+    --ambient: radial-gradient(70rem 36rem at 85% -12%, rgb(45 212 191 / 0.17), transparent 70%), radial-gradient(56rem 32rem at -8% 0%, rgb(14 116 144 / 0.2), transparent 70%);
+
+    --scrollbar-thumb: rgb(125 232 220 / 0.18);
+    --scrollbar-thumb-hover: rgb(125 232 220 / 0.32);
+    --scrollbar-thumb-active: rgb(125 232 220 / 0.46);
+
+    --title-ink: linear-gradient(180deg, #ffffff 30%, #7fe3d4 110%);
+}
+
 @theme inline {
     --font-sans: 'Inter Variable', 'Noto Sans Georgian Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
     /* Headings: an editorial serif with naturally tall Georgian letters. It carries Georgian and Latin;
@@ -897,4 +991,37 @@ body:has(#app > *) .boot-splash {
         width: 100%;
         opacity: 0.6;
     }
+}
+
+/* ------------------------------------------------------------------
+   A doctor's calendar colour: <… data-doc="teal"> sets --doc. It only ever tints (bars, dots, soft fills mixed into
+   the surface); words on it stay in the theme's ink, so they read in both themes.
+   ------------------------------------------------------------------ */
+[data-doc='blue'] { --doc: #2563eb; }
+[data-doc='green'] { --doc: #16a34a; }
+[data-doc='orange'] { --doc: #ea580c; }
+[data-doc='purple'] { --doc: #9333ea; }
+[data-doc='pink'] { --doc: #db2777; }
+[data-doc='teal'] { --doc: #0d9488; }
+[data-doc='red'] { --doc: #dc2626; }
+[data-doc='indigo'] { --doc: #4f46e5; }
+[data-doc='brown'] { --doc: #92602e; }
+[data-doc='yellow'] { --doc: #c99700; }
+
+:root[data-theme='dark'] {
+    [data-doc='blue'] { --doc: #60a5fa; }
+    [data-doc='green'] { --doc: #4ade80; }
+    [data-doc='orange'] { --doc: #fb923c; }
+    [data-doc='purple'] { --doc: #c084fc; }
+    [data-doc='pink'] { --doc: #f472b6; }
+    [data-doc='teal'] { --doc: #2dd4bf; }
+    [data-doc='red'] { --doc: #f87171; }
+    [data-doc='indigo'] { --doc: #a5b4fc; }
+    [data-doc='brown'] { --doc: #d3a06a; }
+    [data-doc='yellow'] { --doc: #facc15; }
+}
+
+/* Time off in the calendar: quiet diagonal stripes, so it reads as "not available" rather than as a visit. */
+@utility hatched {
+    background-image: repeating-linear-gradient(135deg, color-mix(in oklab, var(--fg-3) 16%, transparent) 0 4px, transparent 4px 10px);
 }

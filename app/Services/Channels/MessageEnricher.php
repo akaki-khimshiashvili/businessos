@@ -10,6 +10,7 @@ use App\Services\Catalog\VideoFrames;
 use App\Services\Chat\ChatAnalyzer;
 use App\Services\Posts\PostCatalog;
 use App\Services\Website\StorefrontLinks;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -44,6 +45,8 @@ class MessageEnricher
         $pictures = [];
         $frames = [];
         $media = [];
+        // A clinic has no products to recognise: files are only saved, nothing is matched or looked at.
+        $isClinic = app(CurrentShop::class)->get()?->isClinic() === true;
 
         foreach ($incoming->media as $item) {
             $file = $this->fetch($connection, $item['url']);
@@ -51,7 +54,7 @@ class MessageEnricher
 
             if ($file !== null && in_array($item['type'], ['image', 'sticker'], true)) {
                 $pictures[] = $file['bytes'];
-            } elseif ($file !== null && $item['type'] === 'video') {
+            } elseif ($file !== null && $item['type'] === 'video' && ! $isClinic) {
                 // A screen recording of a post, or a video of the item (or of several): frames from its whole length.
                 $videoFrames = $this->videos->of($file['bytes']);
                 array_push($pictures, ...$videoFrames);
@@ -60,6 +63,11 @@ class MessageEnricher
         }
 
         $context = $incoming->context === null ? null : $this->context($connection, $incoming->context, $pictures, $frames);
+
+        if ($isClinic) {
+            return ['media' => $media, 'context' => $context, 'productIds' => [], 'matchedBy' => null, 'seen' => null, 'seenItems' => []];
+        }
+
         // A link copied from the shop's website names the product exactly; so does one of the shop's own posts (the one
         // answered, shared or commented on, or its link). Otherwise photos and the post's caption.
         $linked = $this->links->productIds($incoming->text);

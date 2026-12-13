@@ -198,13 +198,19 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{payment_details: string|null, delivery_fee: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool}
+     * @return array{payment_details?: string|null, delivery_fee?: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels?: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool}
      */
     public function settings(): array
     {
         $details = trim((string) $this->validated('payment_details', ''));
         $fee = $this->validated('delivery_fee');
         $blankToNull = fn (mixed $value): ?string => is_string($value) && trim($value) !== '' ? trim($value) : null;
+        $faq = $this->has('faq') ? ['faq' => array_values(array_map(fn (array $item): array => ['question' => (string) $item['question'], 'answer' => (string) $item['answer']], (array) $this->validated('faq', [])))] : [];
+
+        // A clinic's form has no payment, delivery, product or return fields: nothing of theirs is written or cleared.
+        if (app(CurrentShop::class)->get()?->isClinic()) {
+            return $faq;
+        }
 
         return [
             'payment_details' => $details !== '' ? $details : null,
@@ -236,7 +242,7 @@ class UpdateShopRequest extends FormRequest
                 'delivery_slots' => array_values(array_map('strval', (array) $this->validated('delivery_slots', []))),
                 'same_day_until' => $blankToNull($this->validated('same_day_until')),
             ] : []),
-            ...($this->has('faq') ? ['faq' => array_values(array_map(fn (array $item): array => ['question' => (string) $item['question'], 'answer' => (string) $item['answer']], (array) $this->validated('faq', [])))] : []),
+            ...$faq,
         ];
     }
 }

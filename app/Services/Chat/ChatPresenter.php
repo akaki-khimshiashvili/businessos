@@ -4,9 +4,11 @@ namespace App\Services\Chat;
 
 use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
+use App\Models\Appointment;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Booking\ClinicTime;
 use App\Services\Catalog\PromotionPricer;
 use App\Support\Countries;
 use App\Support\Money;
@@ -195,8 +197,43 @@ class ChatPresenter
                 ? ['id' => $order->id, 'number' => $order->number, 'status' => $order->status->value]
                 : null,
             'transcript' => $conversation->transcript,
+            // A clinic's visits booked from this chat (by the assistant or the team).
+            'appointments' => $this->appointments($conversation),
             'date' => ShopTime::local($conversation->created_at)->locale(app()->getLocale())->translatedFormat('j F, H:i'),
         ];
+    }
+
+    /**
+     * @return list<array{id: int, date: string, time: string, serviceName: string|null, doctorName: string|null, status: string}>
+     */
+    private function appointments(ChatConversation $conversation): array
+    {
+        $shop = app(CurrentShop::class)->get();
+
+        if ($shop === null || ! $shop->isClinic()) {
+            return [];
+        }
+
+        return Appointment::query()
+            ->with('doctor')
+            ->where('chat_conversation_id', $conversation->id)
+            ->latest('starts_at')
+            ->limit(5)
+            ->get()
+            ->map(function (Appointment $visit) use ($shop): array {
+                $at = ClinicTime::local($shop, $visit->starts_at)->locale(app()->getLocale());
+
+                return [
+                    'id' => $visit->id,
+                    'date' => $at->translatedFormat('j F'),
+                    'time' => $at->format('H:i'),
+                    'serviceName' => $visit->service_name,
+                    'doctorName' => $visit->doctor?->name,
+                    'status' => __($visit->status->label()),
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     /**
@@ -442,6 +479,11 @@ class ChatPresenter
         $lang = $conversation->language;
         $tr = fn (string $key, array $replace = []): string => __($key, $replace, $lang);
         $lines = [$this->greeting($conversation->buyer_name, $tr)];
+
+        // The template replies are about products: a clinic gets the neutral one.
+        if ($this->currentShop->get()?->isClinic()) {
+            return implode("\n", [...$lines, $tr('Thank you for your message! How can we help you?')]);
+        }
 
         $topics = array_values(array_unique([$conversation->intent, ...array_map(fn (string $tag): ChatIntent => ChatIntent::from($tag), $conversation->tags)], SORT_REGULAR));
 

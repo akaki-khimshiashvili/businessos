@@ -1,4 +1,4 @@
-import { useHttp } from '@inertiajs/react';
+import { useHttp, usePage } from '@inertiajs/react';
 import { SearchX, Sparkles } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { HelpArticles } from '@/Components/help/HelpArticles';
@@ -6,7 +6,8 @@ import { SearchField } from '@/Components/SearchField';
 import { Button } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { useLocale, useT } from '@/lib/i18n';
-import { HELP_SECTIONS } from '@/lib/help';
+import { useIsClinic } from '@/lib/shop';
+import { helpSectionsFor } from '@/lib/help';
 import { searchHelp } from '@/lib/help/search';
 
 /** What the AI answered, and for which search: it is hidden once the search changes. */
@@ -17,12 +18,15 @@ export function HelpSearch({ aiSearch, children }: { aiSearch: boolean; children
     const t = useT();
     const locale = useLocale() === 'ka' ? 'ka' : 'en';
     const [query, setQuery] = useState('');
-    const matches = searchHelp(HELP_SECTIONS, query, t);
+    const isClinic = useIsClinic();
+    const isDoctor = usePage().props.shop?.role === 'doctor';
+    const sections = helpSectionsFor(isClinic, isDoctor);
+    const matches = searchHelp(sections, query, t);
     const asker = useHttp<Record<string, never>, { matches: string[] | null }>({});
     const [answer, setAnswer] = useState<Answer | null>(null);
     const asked = query.trim();
     const current = answer?.query === asked ? answer : null;
-    const suggested = HELP_SECTIONS.flatMap((section) => section.articles.map((article) => ({ key: `${section.slug}/${article.id}`, article, section: section.title[locale] })))
+    const suggested = sections.flatMap((section) => section.articles.map((article) => ({ key: `${section.slug}/${article.id}`, article, section: section.title[locale] })))
         .filter((item) => current?.matches?.includes(item.key))
         .sort((a, b) => current!.matches!.indexOf(a.key) - current!.matches!.indexOf(b.key));
 

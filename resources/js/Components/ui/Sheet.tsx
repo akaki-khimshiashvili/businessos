@@ -10,6 +10,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n";
 import { project, spring } from "@/lib/motion";
+import { cn } from "@/lib/cn";
 
 interface SheetProps {
     open: boolean;
@@ -17,6 +18,8 @@ interface SheetProps {
     title: string;
     description?: string;
     children: ReactNode;
+    /** A broader dialog on larger screens, for plans and two-column forms. */
+    wide?: boolean;
 }
 
 function useIsDesktop() {
@@ -47,6 +50,7 @@ export function Sheet({
     title,
     description,
     children,
+    wide = false,
 }: SheetProps) {
     const t = useT();
     const desktop = useIsDesktop();
@@ -106,7 +110,7 @@ export function Sheet({
                             className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center outline-none sm:items-center sm:p-4"
                         >
                             <motion.div
-                                className="pointer-events-auto flex max-h-[92dvh] w-full flex-col rounded-t-xl bg-surface pb-[max(1rem,var(--safe-bottom))] shadow-sheet sm:max-w-md sm:rounded-xl sm:pb-6"
+                                className={cn("pointer-events-auto flex max-h-[92dvh] w-full flex-col rounded-t-xl bg-surface pb-[max(1rem,var(--safe-bottom))] shadow-sheet sm:rounded-xl sm:pb-6", wide ? "sm:max-w-2xl" : "sm:max-w-md")}
                                 initial={hidden}
                                 animate={shown}
                                 exit={hidden}

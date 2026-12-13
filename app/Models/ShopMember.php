@@ -38,11 +38,12 @@ class ShopMember extends Model
     }
 
     /**
-     * Whether this person may do it: owners always; staff as the owner switched it (the default when never chosen).
+     * Whether this person may do it: owners always; staff as the owner switched it (the default when never chosen);
+     * doctors never.
      */
     public function allows(StaffPermission $permission): bool
     {
-        return $this->role === ShopRole::Owner || $this->permissionMap()[$permission->value];
+        return $this->permissionMap()[$permission->value];
     }
 
     /**
@@ -54,6 +55,11 @@ class ShopMember extends Model
     {
         if ($this->role === ShopRole::Owner) {
             return array_map(fn (): bool => true, StaffPermission::defaults());
+        }
+
+        // A doctor sees their own calendar and nothing a switch is about.
+        if ($this->role === ShopRole::Doctor) {
+            return array_map(fn (): bool => false, StaffPermission::defaults());
         }
 
         return StaffPermission::resolve($this->permissions);

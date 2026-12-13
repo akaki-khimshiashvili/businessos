@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $email
  * @property string|null $phone
  * @property ShopRole $role
+ * @property int|null $doctor_id The doctor this login is for
  * @property array<string, bool>|null $permissions The access chosen when inviting; given to the member on joining
  * @property string $token_hash
  * @property Carbon $expires_at
@@ -28,7 +29,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $revoked_at
  * @property Carbon $created_at
  */
-#[Fillable(['shop_id', 'invited_by', 'email', 'phone', 'role', 'permissions', 'token_hash', 'expires_at'])]
+#[Fillable(['shop_id', 'invited_by', 'email', 'phone', 'role', 'doctor_id', 'permissions', 'token_hash', 'expires_at'])]
 #[Hidden(['token_hash'])]
 class Invite extends Model
 {

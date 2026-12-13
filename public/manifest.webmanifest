@@ -3,7 +3,7 @@
     "short_name": "BusinessOS",
     "description": "შეკვეთები, კურიერი და ფული ერთ ადგილას",
     "lang": "ka",
-    "start_url": "/orders",
+    "start_url": "/",
     "scope": "/",
     "display": "standalone",
     "orientation": "portrait",

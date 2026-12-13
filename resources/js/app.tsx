@@ -78,6 +78,22 @@ const followLocale = (props: unknown) => {
 router.on('navigate', (event) => followLocale(event.detail.page.props));
 router.on('success', (event) => followLocale(event.detail.page.props));
 
+// A clinic account has its own colours (see app.css). The server marks <html> on a full load; this keeps the mark
+// right after signing in or out. The signup page sets it itself, from the choice being made.
+const followBusiness = (page: { component: string; props: unknown }) => {
+    if (page.component === 'Auth/Register') {
+        return;
+    }
+
+    if ((page.props as { shop?: { businessType?: string } | null }).shop?.businessType === 'clinic') {
+        document.documentElement.dataset.business = 'clinic';
+    } else {
+        delete document.documentElement.dataset.business;
+    }
+};
+router.on('navigate', (event) => followBusiness(event.detail.page));
+router.on('success', (event) => followBusiness(event.detail.page));
+
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch(() => {

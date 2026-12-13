@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Http\Requests\Services;
+
+use App\Models\Service;
+use App\Support\Money;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+
+/**
+ * Create or change a service. The price arrives as typed text and is stored in minor units; empty means "on request".
+ */
+class SaveServiceRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        $service = $this->route('service');
+
+        return $service instanceof Service
+            ? ($this->user()?->can('update', $service) ?? false)
+            : ($this->user()?->can('create', Service::class) ?? false);
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $price = $this->input('price');
+
+        if (is_string($price)) {
+            $this->merge(['price' => trim($price) === '' ? null : (Money::parse($price) ?? $price)]);
+        }
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:160'],
+            'category' => ['nullable', 'string', 'max:60'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'price_from' => ['boolean'],
+            'duration_minutes' => ['required', 'integer', 'min:5', 'max:720'],
+            'is_active' => ['boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'price.integer' => __('Enter a price like 25 or 25.50.'),
+            'duration_minutes.integer' => __('Enter the duration in minutes, from 5 to 720.'),
+            'duration_minutes.required' => __('Enter the duration in minutes, from 5 to 720.'),
+            'duration_minutes.min' => __('Enter the duration in minutes, from 5 to 720.'),
+            'duration_minutes.max' => __('Enter the duration in minutes, from 5 to 720.'),
+        ];
+    }
+
+    /**
+     * @return array{name: string, category: string|null, description: string|null, price: int|null, price_from: bool, duration_minutes: int, is_active: bool}
+     */
+    public function serviceAttributes(): array
+    {
+        $blankToNull = fn (mixed $value): ?string => is_string($value) && trim($value) !== '' ? trim($value) : null;
+        $price = $this->validated('price');
+
+        return [
+            'name' => trim((string) $this->validated('name')),
+            'category' => $blankToNull($this->validated('category')),
+            'description' => $blankToNull($this->validated('description')),
+            'price' => $price !== null ? (int) $price : null,
+            // "From" only means something with a price.
+            'price_from' => $price !== null && $this->boolean('price_from'),
+            'duration_minutes' => (int) $this->validated('duration_minutes'),
+            'is_active' => $this->boolean('is_active', true),
+        ];
+    }
+}

@@ -1,7 +1,9 @@
 import { Link, usePage } from "@inertiajs/react";
 import { setMoneyCurrency } from "@/lib/money";
 import {
+    BookOpen,
     Bot,
+    CalendarDays,
     ClipboardList,
     Ellipsis,
     LifeBuoy,
@@ -9,6 +11,8 @@ import {
     MessagesSquare,
     Package,
     Plus,
+    Stethoscope,
+    UserRound,
     Users,
     Wallet,
     type LucideIcon,
@@ -36,6 +40,8 @@ interface NavItem {
     /** Phone tab bar only: pages that live under this tab there but have their own sidebar item on desktop. */
     activeOnPhone?: boolean;
     primary?: boolean;
+    /** The primary button's full name. */
+    actionLabel?: string;
     /** Sidebar only; on phones it lives under More so the tab bar keeps five items. */
     desktopOnly?: boolean;
     /** Gloss color of the sidebar icon tile. */
@@ -46,11 +52,13 @@ interface NavItem {
 
 function useNavItems(): NavItem[] {
     const t = useT();
-    const { can, openChats } = usePage().props;
+    const { can, openChats, shop } = usePage().props;
     const is = (...names: string[]) =>
         names.some((name) => route().current(name));
 
-    const items: NavItem[] = [
+    const isClinic = shop?.businessType === "clinic";
+
+    const shopItems: NavItem[] = [
         {
             key: "orders",
             label: t("Orders"),
@@ -81,6 +89,7 @@ function useNavItems(): NavItem[] {
         {
             key: "new",
             label: t("New"),
+            actionLabel: t("New order"),
             href: route("orders.create"),
             icon: Plus,
             active: is("orders.create"),
@@ -154,10 +163,95 @@ function useNavItems(): NavItem[] {
         },
     ];
 
+    const shared = (key: string) => shopItems.find((item) => item.key === key)!;
+
+    const isDoctor = shop?.role === "doctor";
+
+    // A clinic: its calendar first. On phones: Calendar, Chats, + (a new appointment), Services, More.
+    const clinicItems: NavItem[] = [
+        {
+            key: "calendar",
+            label: t("Calendar"),
+            href: route("calendar.index"),
+            icon: CalendarDays,
+            active: is("calendar.*"),
+            tone: "blue",
+        },
+        { ...shared("inbox"), desktopOnly: false },
+        {
+            key: "new",
+            label: t("New"),
+            actionLabel: t("New appointment"),
+            href: route("calendar.index", { new: 1 }),
+            icon: Plus,
+            active: false,
+            primary: true,
+        },
+        {
+            key: "services",
+            label: t("Services"),
+            href: route("services.index"),
+            icon: Stethoscope,
+            active: is("services.*"),
+            tone: "amber",
+        },
+        {
+            key: "doctors",
+            label: t("Doctors"),
+            href: route("doctors.index"),
+            icon: UserRound,
+            active: is("doctors.*"),
+            desktopOnly: true,
+            tone: "teal",
+        },
+        {
+            key: "knowledge",
+            label: t("AI knowledge"),
+            href: route("knowledge.index"),
+            icon: BookOpen,
+            active: is("knowledge.*"),
+            desktopOnly: true,
+            tone: "green",
+        },
+        shared("ai"),
+        {
+            key: "team",
+            label: t("Team"),
+            href: route("team.index"),
+            icon: Users,
+            active: is("team.*"),
+            desktopOnly: true,
+            tone: "rose",
+        },
+        shared("help"),
+        {
+            ...shared("more"),
+            active: is("more", "settings.*", "account", "booking.*") && !is("settings.ai"),
+            activeOnPhone: is(
+                "more",
+                "team.*",
+                "settings.*",
+                "account",
+                "booking.*",
+                "doctors.*",
+                "knowledge.*",
+                "help.*",
+                "guide",
+                "support.*",
+            ),
+        },
+    ];
+
+    const items = isClinic ? clinicItems : shopItems;
+
     // Staff see only the sections the owner switched on for them (Team → their access).
     const allowed: Record<string, boolean> = {
         orders: can.orders,
-        new: can.orders,
+        new: isClinic ? !isDoctor : can.orders,
+        services: !isDoctor,
+        doctors: can.manageShop,
+        knowledge: !isDoctor,
+        team: can.manageTeam,
         inbox: can.chats,
         customers: can.customers,
         ai: can.manageShop,
@@ -207,7 +301,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                 <p className="text-footnote text-fg-3">
                                     {shop?.role === "owner"
                                         ? t("Owner")
-                                        : t("Staff")}
+                                        : shop?.role === "doctor"
+                                          ? t("Doctor")
+                                          : t("Staff")}
                                 </p>
                             </div>
                         </div>
@@ -218,7 +314,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                     key={item.key}
                                     href={item.href}
                                     prefetch="hover"
-                                    aria-label={t("New order")}
+                                    aria-label={item.actionLabel}
                                     className="pressable sheen flex h-12 shrink-0 items-center gap-2 overflow-hidden rounded-xl bg-accent pl-3.5 text-callout font-semibold text-accent-fg hover:bg-accent-hover"
                                 >
                                     <item.icon
@@ -231,7 +327,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                             reveal,
                                         )}
                                     >
-                                        {t("New order")}
+                                        {item.actionLabel}
                                     </span>
                                 </Link>
                             ))}
@@ -341,7 +437,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                     <Link
                                         href={item.href}
                                         prefetch="hover"
-                                        aria-label={t("New order")}
+                                        aria-label={item.actionLabel}
                                         className="flex flex-1 items-center justify-center"
                                     >
                                         <span className="pressable sheen flex size-11 items-center justify-center rounded-full bg-accent text-accent-fg">

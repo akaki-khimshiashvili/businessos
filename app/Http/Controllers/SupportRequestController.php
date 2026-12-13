@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\ShopRole;
 use App\Enums\Support\SupportCategory;
 use App\Enums\Support\SupportStatus;
 use App\Models\SupportMessage;
@@ -102,7 +101,7 @@ class SupportRequestController extends Controller
 
         $alerter->announce(
             sprintf('%s from %s: %s', SupportCategory::from($data['category'])->label(), (string) $shop?->name, $support->subject),
-            Str::limit($support->message, 600)."\n\n— ".($user !== null ? "{$user->name} ({$user->email}), ".($this->currentShop->role() === ShopRole::Owner ? 'owner' : 'staff') : 'unknown'),
+            Str::limit($support->message, 600)."\n\n— ".($user !== null ? "{$user->name} ({$user->email}), ".$this->currentShop->role()?->value : 'unknown'),
             rtrim((string) config('app.url'), '/').route('admin.requests.show', $support->id, false),
         );
 

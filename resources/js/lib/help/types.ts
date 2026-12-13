@@ -20,6 +20,10 @@ export interface HelpArticle {
     steps?: { en: string[]; ka: string[] };
     /** A button that goes to the place the answer is about. */
     link?: { route: string; label: string; can?: HelpAbility };
+    /** About the online shop's plans or screens: not shown to clinics. */
+    shopOnly?: boolean;
+    /** Also shown to a clinic's doctor. */
+    forDoctors?: boolean;
 }
 
 export interface HelpSection {

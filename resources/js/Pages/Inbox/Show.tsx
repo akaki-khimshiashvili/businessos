@@ -1,5 +1,5 @@
 import { Link, router, useHttp, usePage } from '@inertiajs/react';
-import { Ban, Bot, Check, ChevronRight, CircleCheck, ClipboardPaste, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, MessageSquareQuote, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
+import { Ban, Bot, CalendarDays, CalendarPlus, Check, ChevronRight, CircleCheck, ClipboardPaste, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, MessageSquareQuote, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
 import { SavedRepliesSheet, type SavedReplies } from '@/Components/inbox/SavedRepliesSheet';
@@ -13,6 +13,7 @@ import { MenuSelect, type MenuSelectOption } from '@/Components/ui/MenuSelect';
 import { cn } from '@/lib/cn';
 import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
+import { useIsClinic } from '@/lib/shop';
 import { formatMoney } from '@/lib/money';
 
 type StockState = 'in' | 'low' | 'out' | 'choose' | 'missing';
@@ -94,6 +95,8 @@ interface ChatDetail {
     total: number | null;
     missing: MissingField[];
     customer: { id: number; name: string; isRisky: boolean; refusedCount: number; isLead: boolean; chatsCount: number } | null;
+    /** A clinic's visits booked from this chat. */
+    appointments: { id: number; date: string; time: string; serviceName: string | null; doctorName: string | null; status: string }[];
     /** The order made from this chat. */
     order: { id: number; number: number; status: OrderStatus } | null;
     date: string;
@@ -128,6 +131,7 @@ interface AiDrafts {
 }
 
 export default function InboxShow({ conversation, canDelete, aiDrafts, savedReplies }: { conversation: ChatDetail; canDelete: boolean; aiDrafts: AiDrafts; savedReplies: SavedReplies }) {
+    const isClinic = useIsClinic();
     const t = useT();
     const done = conversation.status === 'done';
 
@@ -174,13 +178,15 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
                 <div className="contents xl:flex xl:flex-col xl:gap-4">
                     <AnalysisCard conversation={conversation} onMove={(intent) => update({ intent })} />
 
-                    <OrderLink conversation={conversation} />
+                    {!isClinic && <OrderLink conversation={conversation} />}
 
-                    {conversation.items.length > 0 && <ItemsCard items={conversation.items} total={conversation.total} />}
+                    {isClinic && <AppointmentsCard conversation={conversation} />}
+
+                    {!isClinic && conversation.items.length > 0 && <ItemsCard items={conversation.items} total={conversation.total} />}
                 </div>
 
                 <div className="contents xl:flex xl:flex-col xl:gap-4">
-                    {conversation.customer?.isRisky && (
+                    {!isClinic && conversation.customer?.isRisky && (
                         <div role="note" className="order-1 flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-warning xl:order-0">
                             <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                             <div>
@@ -389,6 +395,7 @@ function MessageGroup({ messages }: { messages: Message[] }) {
  * Who has the chat, at the top of the thread: the AI assistant (with "Take over"), or a person and why it came to them.
  */
 function HandlerBar({ conversation }: { conversation: ChatDetail }) {
+    const isClinic = useIsClinic();
     const t = useT();
     const [busy, setBusy] = useState<string | null>(null);
 
@@ -498,7 +505,7 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
                     <Bot className="size-3.5" />
                 </span>
                 <p className="min-w-0 flex-[1_1_14rem] text-footnote text-fg-2">
-                    <span className="font-semibold text-fg">{t('The AI assistant is answering')}</span> · {t('It hands the chat to you when the buyer asks for a person or an order is ready.')}
+                    <span className="font-semibold text-fg">{t('The AI assistant is answering')}</span> · {isClinic ? t('It books visits itself and hands the chat to you when the patient needs a person.') : t('It hands the chat to you when the buyer asks for a person or an order is ready.')}
                 </p>
                 <div className="flex flex-wrap gap-2">
                     {takeOverButton}
@@ -595,6 +602,7 @@ function Card({ title, aside, children, className }: { title?: ReactNode; aside?
 
 function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMove: (intent: ChatIntent) => void }) {
     const t = useT();
+    const isClinic = useIsClinic();
     const sorted = conversation.confidence === 100;
 
     return (
@@ -637,14 +645,18 @@ function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMo
                 label={t('Wrong topic? Move it')}
                 value={conversation.intent}
                 onChange={onMove}
-                groups={[
-                    { options: [topicOption('order', t('Orders'))] },
-                    {
-                        label: t('Questions'),
-                        options: INTENTS.filter((intent) => intent.value !== 'order' && intent.value !== 'return').map((intent) => topicOption(intent.value, t(intent.label))),
-                    },
-                    { options: [topicOption('return', t('Returns'))] },
-                ]}
+                groups={
+                    isClinic
+                        ? [{ label: t('Questions'), options: INTENTS.filter((intent) => intent.value === 'price' || intent.value === 'info').map((intent) => topicOption(intent.value, t(intent.label))) }]
+                        : [
+                              { options: [topicOption('order', t('Orders'))] },
+                              {
+                                  label: t('Questions'),
+                                  options: INTENTS.filter((intent) => intent.value !== 'order' && intent.value !== 'return').map((intent) => topicOption(intent.value, t(intent.label))),
+                              },
+                              { options: [topicOption('return', t('Returns'))] },
+                          ]
+                }
             />
         </section>
     );
@@ -664,6 +676,7 @@ function Composer({ conversation, aiDrafts, savedReplies, done, onStatus }: { co
     const aiAnswering = conversation.handler === 'ai' && conversation.isImported && !conversation.blocked && !done;
     // Only the owner manages the plan.
     const canManageShop = usePage().props.can.manageShop;
+    const isClinic = useIsClinic();
     const suggestion = useHttp<Record<string, never>, { reply: string | null }>({});
     const [suggestionNote, setSuggestionNote] = useState<string | null>(null);
 
@@ -790,8 +803,12 @@ ${text}`))}
                     <Sparkles className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
                     <span className="min-w-0 flex-[1_1_14rem]">
                         {aiDrafts.reason === 'plan'
-                            ? t('AI reply suggestions are not in your plan. The AI still sorts your chats and helps create sales.')
-                            : t('This month’s AI chats are used up, so AI reply suggestions are paused. The AI still sorts your chats and helps create sales.')}
+                            ? isClinic
+                                ? t('AI reply suggestions are not in your plan. The AI still sorts your chats.')
+                                : t('AI reply suggestions are not in your plan. The AI still sorts your chats and helps create sales.')
+                            : isClinic
+                              ? t('This month’s AI chats are used up, so AI reply suggestions are paused. The AI still sorts your chats.')
+                              : t('This month’s AI chats are used up, so AI reply suggestions are paused. The AI still sorts your chats and helps create sales.')}
                     </span>
                     {canManageShop && (
                         <Link href={route(aiDrafts.reason === 'plan' ? 'settings.plan' : 'settings.ai')} className="hit-area font-semibold text-accent hover:underline">
@@ -1005,8 +1022,10 @@ function StockBadge({ item }: { item: ChatItem }) {
  */
 function BuyerCard({ conversation }: { conversation: ChatDetail }) {
     const t = useT();
+    // A clinic has no customer pages and sends nothing to an address: just the name and phone.
+    const isClinic = useIsClinic();
     const customer = conversation.customer;
-    const footer = customer
+    const footer = customer && !isClinic
         ? customer.isLead
             ? customer.chatsCount > 1
                 ? t('Potential customer, wrote :count times. Saved automatically.', { count: customer.chatsCount })
@@ -1016,23 +1035,50 @@ function BuyerCard({ conversation }: { conversation: ChatDetail }) {
 
     return (
         <div className="order-4 flex flex-col gap-3 xl:order-0">
-            <Group title={t('Buyer')} footer={footer}>
+            <Group title={isClinic ? t('Patient') : t('Buyer')} footer={footer}>
                 <Row
                     icon={<UserRound />}
                     iconTint={customer?.isLead === false ? 'bg-success' : 'bg-[#7088b0]'}
                     label={customer?.name ?? conversation.buyerName ?? t('Name not given')}
-                    detail={customer ? (customer.isLead ? t('Potential customer') : t('Customer')) : undefined}
-                    href={customer ? route('customers.show', customer.id) : undefined}
+                    detail={customer && !isClinic ? (customer.isLead ? t('Potential customer') : t('Customer')) : undefined}
+                    href={customer && !isClinic ? route('customers.show', customer.id) : undefined}
                 />
                 <Row icon={<Phone />} iconTint="bg-[#34c759]" label={conversation.phone ?? t('No phone in the chat')} href={conversation.phoneE164 ? `tel:${conversation.phoneE164}` : undefined} />
-                <Row icon={<MapPin />} iconTint="bg-[#ff9f0a]" label={conversation.address ?? t('No address in the chat')} detail={conversation.city ?? undefined} />
+                {!isClinic && <Row icon={<MapPin />} iconTint="bg-[#ff9f0a]" label={conversation.address ?? t('No address in the chat')} detail={conversation.city ?? undefined} />}
             </Group>
 
-            {!customer && (
+            {!customer && !isClinic && (
                 <Button variant="secondary" onClick={() => router.post(route('inbox.customer', conversation.id), {}, { preserveScroll: true })} icon={<UserPlus className="size-4.5" />}>
                     {t('Save as potential customer')}
                 </Button>
             )}
+        </div>
+    );
+}
+
+/** A clinic's visits from this chat, each opening in the calendar, and a button to book one for this patient. */
+function AppointmentsCard({ conversation }: { conversation: ChatDetail }) {
+    const t = useT();
+
+    return (
+        <div className="order-1 flex flex-col gap-2 xl:order-0">
+            {conversation.appointments.length > 0 && (
+                <Group title={t('Appointments from this chat')}>
+                    {conversation.appointments.map((visit) => (
+                        <Row
+                            key={visit.id}
+                            icon={<CalendarDays />}
+                            iconTint="bg-accent"
+                            label={`${visit.date}, ${visit.time}`}
+                            detail={[visit.serviceName, visit.doctorName, visit.status].filter(Boolean).join(' · ')}
+                            href={route('calendar.index', { appointment: visit.id })}
+                        />
+                    ))}
+                </Group>
+            )}
+            <LinkButton href={route('calendar.index', { new: 1, chat: conversation.id })} variant="secondary" icon={<CalendarPlus className="size-4.5" />}>
+                {t('New appointment')}
+            </LinkButton>
         </div>
     );
 }

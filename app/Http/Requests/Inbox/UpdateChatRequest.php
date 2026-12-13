@@ -5,6 +5,7 @@ namespace App\Http\Requests\Inbox;
 use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
 use App\Models\ChatConversation;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -26,8 +27,11 @@ class UpdateChatRequest extends FormRequest
      */
     public function rules(): array
     {
+        // A clinic has no orders or returns piles to move a chat into.
+        $intent = app(CurrentShop::class)->get()?->isClinic() ? Rule::enum(ChatIntent::class)->only(ChatIntent::questions()) : Rule::enum(ChatIntent::class);
+
         return [
-            'intent' => ['sometimes', Rule::enum(ChatIntent::class)],
+            'intent' => ['sometimes', $intent],
             'status' => ['sometimes', Rule::enum(ChatStatus::class)],
         ];
     }

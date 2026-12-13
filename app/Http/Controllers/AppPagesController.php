@@ -16,7 +16,7 @@ use Inertia\Response;
 class AppPagesController extends Controller
 {
     /** The help center's sections; their questions are in resources/js/lib/help/sections. */
-    public const HELP_SECTIONS = ['getting-started', 'accounts', 'chats', 'orders', 'products', 'customers', 'website', 'marketing', 'money', 'plan', 'team-account'];
+    public const HELP_SECTIONS = ['getting-started', 'accounts', 'chats', 'orders', 'products', 'customers', 'website', 'marketing', 'money', 'plan', 'team-account', 'clinic'];
 
     public function home(CurrentShop $currentShop): RedirectResponse
     {
@@ -53,7 +53,7 @@ class AppPagesController extends Controller
     {
         $query = $request->validate(['q' => ['required', 'string', 'min:3', 'max:200']])['q'];
 
-        return response()->json(['matches' => $search->search($query, (int) $currentShop->id())]);
+        return response()->json(['matches' => $search->search($query, (int) $currentShop->id(), $currentShop->get()?->isClinic() === true)]);
     }
 
     public function account(): Response
@@ -64,7 +64,7 @@ class AppPagesController extends Controller
     public function noShop(Request $request, CurrentShop $currentShop): Response|RedirectResponse
     {
         if ($currentShop->check()) {
-            return redirect()->route('orders.index');
+            return redirect()->route($currentShop->startRoute());
         }
 
         return Inertia::render('NoShop', ['email' => $request->user()?->email]);

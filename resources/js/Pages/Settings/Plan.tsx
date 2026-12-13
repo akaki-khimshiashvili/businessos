@@ -12,6 +12,7 @@ import { Sheet } from "@/Components/ui/Sheet";
 import { Spinner } from "@/Components/ui/Spinner";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
+import { useIsClinic } from "@/lib/shop";
 import { formatMoney } from "@/lib/money";
 import type { CurrencyCode } from "@/types/global";
 
@@ -42,6 +43,8 @@ interface PlanOffer {
     aiChats: number;
     /** People besides the owner who may join the team; null: no limit. */
     teamSeats: number | null;
+    /** Bookable doctors on a clinic plan; null on shop plans. */
+    doctorSeats: number | null;
     /** AI ads advice a month. */
     aiAdvice: number;
     /** False on Lite: no AI replies to buyers (the AI sorts chats and drafts sales). */
@@ -133,6 +136,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
     const t = useT();
     const locale = useLocale();
     const money = useMoney();
+    const isClinic = useIsClinic();
     const [period, setPeriod] = useState<Period>(current.period);
     const [processing, setProcessing] = useState<string | null>(null);
 
@@ -231,7 +235,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                         <Row
                             icon={<Building2 />}
                             iconTint="bg-[#8e8e93]"
-                            label={t("Bigger shop?")}
+                            label={isClinic ? t("Bigger clinic?") : t("Bigger shop?")}
                             detail={t("From :price a month. Write to us.", { price: money(customFrom, { whole: true }) })}
                         />
                     </Group>
@@ -257,7 +261,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
             <section className="flex flex-col gap-5" aria-label={t("Choose a plan")}>
                 <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between">
                     <div className="flex min-w-0 flex-col gap-1">
-                        <p className="text-callout text-pretty text-fg-2">{t("Every plan has the whole app and AI that sorts your chats. Bigger plans answer more buyers, fit a bigger team and get more ads advice.")}</p>
+                        <p className="text-callout text-pretty text-fg-2">{isClinic ? t("Every plan has the whole app and an AI that answers your patients. Bigger plans fit more doctors and staff and answer more chats.") : t("Every plan has the whole app and AI that sorts your chats. Bigger plans answer more buyers, fit a bigger team and get more ads advice.")}</p>
                     </div>
                     <SegmentedControl<Period>
                         label={t("Billing period")}
@@ -365,6 +369,10 @@ const PLAN_ICONS: Record<string, typeof Sprout> = {
     start: Rocket,
     business: Briefcase,
     pro: Crown,
+    clinic_solo: Sprout,
+    clinic_practice: Rocket,
+    clinic_team: Briefcase,
+    clinic_center: Crown,
 };
 
 /** One line of what a plan includes; "lead" lines are the ones that set it apart, "excluded" says what it lacks. */
@@ -380,6 +388,7 @@ interface Feature {
  */
 function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: string | null; features: Feature[] } {
     const t = useT();
+    const isClinic = useIsClinic();
     const chats = (count: number) => count.toLocaleString("en").replace(/,/g, " ");
 
     const team = (lead: boolean): Feature => ({
@@ -390,6 +399,21 @@ function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: stri
         text: plan.aiAdvice === 1 ? t("1 AI ads advice a month") : t(":count AI ads advice a month", { count: plan.aiAdvice }),
         lead,
     });
+
+    // A clinic plan grows by doctors and staff; it has no ads advice.
+    if (isClinic) {
+        const features: Feature[] = [
+            { text: t(":count AI chats a month", { count: chats(plan.aiChats) }), lead: true },
+            { text: plan.doctorSeats === 1 ? t("1 doctor") : t("Up to :count doctors", { count: plan.doctorSeats ?? 0 }), lead: true },
+            { text: plan.teamSeats === null ? t("Unlimited staff members") : t("Up to :count staff members", { count: plan.teamSeats }) },
+        ];
+
+        if (previous === null) {
+            features.push({ text: t("AI answers patients in seconds, day and night") }, { text: t("AI reply suggestions in every chat") });
+        }
+
+        return { intro: previous ? t("Everything in :plan, plus:", { plan: previous.name }) : null, features };
+    }
 
     if (!plan.answersChats) {
         return {
@@ -667,6 +691,7 @@ function ChangePlanSheet({
  * The free trial in plain words: how long it runs and what it includes, or that it ended and the AI waits for a plan.
  */
 function TrialStatus({ trial }: { trial: Trial }) {
+    const isClinic = useIsClinic();
     const t = useT();
 
     if (trial.ended) {
@@ -674,7 +699,7 @@ function TrialStatus({ trial }: { trial: Trial }) {
             <Notice tone="warning" icon={<PauseCircle />}>
                 {trial.repeat
                     ? t("This phone number already had a free trial, so this shop starts without one. Choose a plan to turn on the AI assistant.")
-                    : t("Your free trial has ended, so the AI assistant is paused. Orders, chats and everything else still work. Choose a plan to turn it back on.")}
+                    : (isClinic ? t("Your free trial has ended, so the AI assistant is paused. Chats and everything else still work. Choose a plan to turn it back on.") : t("Your free trial has ended, so the AI assistant is paused. Orders, chats and everything else still work. Choose a plan to turn it back on."))}
             </Notice>
         );
     }
@@ -695,6 +720,7 @@ function TrialStatus({ trial }: { trial: Trial }) {
  * Where the paid plan stands: renews on a date, ends on a date, waits for a card, or has ended; with the one action that fits.
  */
 function SubscriptionStatus({ subscription }: { subscription: Subscription }) {
+    const isClinic = useIsClinic();
     const t = useT();
     const money = useMoney();
     const [processing, setProcessing] = useState(false);
@@ -706,7 +732,7 @@ function SubscriptionStatus({ subscription }: { subscription: Subscription }) {
     if (!subscription.aiActive) {
         return (
             <Notice tone="danger" icon={<CircleAlert />}>
-                {t("Your plan was not renewed, so the AI assistant is off. Orders, chats and everything else still work. Choose a plan to turn the AI back on.")}
+                {(isClinic ? t("Your plan was not renewed, so the AI assistant is off. Chats and everything else still work. Choose a plan to turn the AI back on.") : t("Your plan was not renewed, so the AI assistant is off. Orders, chats and everything else still work. Choose a plan to turn the AI back on."))}
             </Notice>
         );
     }

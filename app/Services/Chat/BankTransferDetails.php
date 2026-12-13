@@ -64,7 +64,8 @@ class BankTransferDetails
 
     private function offered(Shop $shop): bool
     {
-        return $shop->paymentDetails() !== null && in_array(PaymentType::BankTransfer, $shop->paymentMethods(), true);
+        // A clinic takes no orders, so there is nothing to transfer money for.
+        return ! $shop->isClinic() && $shop->paymentDetails() !== null && in_array(PaymentType::BankTransfer, $shop->paymentMethods(), true);
     }
 
     private function owed(ChatConversation $conversation, Shop $shop): bool

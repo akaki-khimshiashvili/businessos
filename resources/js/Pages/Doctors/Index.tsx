@@ -1,0 +1,286 @@
+import { router, usePage } from '@inertiajs/react';
+import { CalendarClock, KeyRound, Pencil, Plus, Stethoscope, Trash2, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import { AddMeSheet, DoctorFormSheet, LoginSheet, ScheduleSheet, type ClinicService, type Doctor, type ScheduleTab } from '@/Components/clinic/DoctorSheets';
+import { PlanLimit } from '@/Components/clinic/PlanLimit';
+import { ReassignmentSheet, type ReassignmentScope } from '@/Components/clinic/ReassignmentSheet';
+import { DoctorAvatar, Notice } from '@/Components/clinic/shared';
+import { Page } from '@/Components/Page';
+import { PageHeader } from '@/Components/PageHeader';
+import { Badge } from '@/Components/ui/Badge';
+import { Button, LinkButton } from '@/Components/ui/Button';
+import { EmptyState } from '@/Components/ui/EmptyState';
+import { useClinicNow, WEEKDAYS, type WeekRange } from '@/lib/clinic';
+import { cn } from '@/lib/cn';
+import { useLocale, useT } from '@/lib/i18n';
+
+interface Props {
+    doctors: Doctor[];
+    services: ClinicService[];
+    colors: string[];
+    clinicHours: WeekRange[];
+    seats: { limit: number | null; active: number };
+    canAddSelf: boolean;
+}
+
+export default function DoctorsIndex({ doctors, services, colors, clinicHours, seats, canAddSelf }: Props) {
+    const t = useT();
+    const { shop } = usePage().props;
+    const today = useClinicNow(shop?.timezone ?? 'Asia/Tbilisi').date;
+    const [form, setForm] = useState<{ doctor: number | null } | null>(null);
+    const [schedule, setSchedule] = useState<number | null>(null);
+    const [tab, setTab] = useState<ScheduleTab>('week');
+    const [login, setLogin] = useState<number | null>(null);
+    const [addingMe, setAddingMe] = useState(false);
+    const [reassign, setReassign] = useState<ReassignmentScope | null>(null);
+    const [planError, setPlanError] = useState<string>();
+    const find = (id: number | null) => doctors.find((doctor) => doctor.id === id) ?? null;
+    const full = seats.limit !== null && seats.active >= seats.limit;
+    // The first colour nobody has yet.
+    const nextColor = colors.find((color) => !doctors.some((doctor) => doctor.color === color)) ?? colors[doctors.length % colors.length];
+
+    const setActive = (doctor: Doctor, active: boolean) => {
+        const question = active ? null : doctor.upcoming > 0 ? t(':name has :count coming visits. They are kept, and you choose what happens to each. Deactivate?', { name: doctor.name, count: doctor.upcoming }) : t('Deactivate :name? They can be switched on again.', { name: doctor.name });
+
+        if (question && !window.confirm(question)) {
+            return;
+        }
+
+        setPlanError(undefined);
+        router.patch(
+            route('doctors.active', doctor.id),
+            { is_active: active },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onError: (errors) => setPlanError(errors.plan),
+                onSuccess: (page) => {
+                    const fresh = (page.props as unknown as Props).doctors.find((one) => one.id === doctor.id);
+
+                    if (!active && fresh && fresh.needsAttention > 0) {
+                        setReassign({ doctor: doctor.id });
+                    }
+                },
+            },
+        );
+    };
+
+    const remove = (doctor: Doctor) => {
+        if (window.confirm(t('Delete “:name”?', { name: doctor.name }))) {
+            router.delete(route('doctors.destroy', doctor.id), { preserveScroll: true });
+        }
+    };
+
+    return (
+        <Page>
+            <PageHeader
+                title={t('Doctors')}
+                subtitle={seats.limit === null ? t('Who patients can be booked with.') : t(':active of :limit doctors on your plan.', { active: seats.active, limit: seats.limit })}
+                back={{ href: route('more'), label: t('More'), mobileOnly: true }}
+                actions={
+                    <>
+                        {canAddSelf && doctors.length > 0 && (
+                            <Button variant="secondary" onClick={() => setAddingMe(true)} icon={<UserRound className="size-4.5" />}>
+                                {t('I am a doctor too')}
+                            </Button>
+                        )}
+                        <Button onClick={() => setForm({ doctor: null })} icon={<Plus className="size-4.5" />}>
+                            {t('Add a doctor')}
+                        </Button>
+                    </>
+                }
+            />
+
+            <div className="flex flex-col gap-4">
+                {planError && <PlanLimit message={planError} />}
+                {!planError && full && (
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-accent-soft px-4 py-3 text-callout text-fg">
+                        {t('All doctor places on your plan are taken.')}
+                        <LinkButton href={route('settings.plan')} size="sm" variant="ghost">
+                            {t('See plans')}
+                        </LinkButton>
+                    </p>
+                )}
+
+                {doctors.length === 0 ? (
+                    <EmptyState
+                        icon={<Stethoscope />}
+                        title={t('No doctors yet')}
+                        description={t('Add who sees patients. Then choose their services and working hours.')}
+                        action={
+                            <div className="flex flex-wrap justify-center gap-2.5">
+                                <Button onClick={() => setForm({ doctor: null })} icon={<Plus className="size-4.5" />}>
+                                    {t('Add a doctor')}
+                                </Button>
+                                {canAddSelf && (
+                                    <Button variant="secondary" onClick={() => setAddingMe(true)}>
+                                        {t('I am a doctor too')}
+                                    </Button>
+                                )}
+                            </div>
+                        }
+                    />
+                ) : (
+                    <ul className="grid items-start gap-4 xl:grid-cols-2">
+                        {doctors.map((doctor) => (
+                            <li key={doctor.id}>
+                                <DoctorCard
+                                    doctor={doctor}
+                                    services={services}
+                                    onEdit={() => setForm({ doctor: doctor.id })}
+                                    onSchedule={() => {
+                                        setTab('week');
+                                        setSchedule(doctor.id);
+                                    }}
+                                    onTimeOff={() => {
+                                        setTab('off');
+                                        setSchedule(doctor.id);
+                                    }}
+                                    onLogin={() => setLogin(doctor.id)}
+                                    onActive={(active) => setActive(doctor, active)}
+                                    onDelete={() => remove(doctor)}
+                                    onReassign={() => setReassign({ doctor: doctor.id })}
+                                />
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </div>
+
+            <DoctorFormSheet open={form !== null} doctor={find(form?.doctor ?? null)} services={services} colors={colors} nextColor={nextColor} onClose={() => setForm(null)} />
+            <ScheduleSheet doctor={find(schedule)} clinicHours={clinicHours} today={today} tab={tab} onTab={setTab} onClose={() => setSchedule(null)} />
+            <LoginSheet doctor={find(login)} onClose={() => setLogin(null)} />
+            <AddMeSheet open={addingMe} unlinked={doctors.filter((doctor) => doctor.login.status === 'none')} onClose={() => setAddingMe(false)} />
+            <ReassignmentSheet scope={reassign} onClose={() => setReassign(null)} />
+        </Page>
+    );
+}
+
+/** "Mon–Fri 10:00–18:00", one part per set of days with the same hours. */
+function useHoursSummary(hours: WeekRange[]): string {
+    const names = WEEKDAYS[useLocale() === 'ka' ? 'ka' : 'en'];
+    const short = (weekday: number) => names[weekday - 1].slice(0, 3);
+    const groups: { from: number; to: number; text: string }[] = [];
+
+    for (let weekday = 1; weekday <= 7; weekday++) {
+        const text = hours
+            .filter((row) => row.weekday === weekday)
+            .map((row) => `${row.start}–${row.end}`)
+            .join(', ');
+        const last = groups[groups.length - 1];
+
+        if (text === '') {
+            continue;
+        }
+
+        if (last && last.to === weekday - 1 && last.text === text) {
+            last.to = weekday;
+        } else {
+            groups.push({ from: weekday, to: weekday, text });
+        }
+    }
+
+    return groups.map((group) => `${short(group.from)}${group.to > group.from ? `–${short(group.to)}` : ''} ${group.text}`).join(' · ');
+}
+
+function DoctorCard({
+    doctor,
+    services,
+    onEdit,
+    onSchedule,
+    onTimeOff,
+    onLogin,
+    onActive,
+    onDelete,
+    onReassign,
+}: {
+    doctor: Doctor;
+    services: ClinicService[];
+    onEdit: () => void;
+    onSchedule: () => void;
+    onTimeOff: () => void;
+    onLogin: () => void;
+    onActive: (active: boolean) => void;
+    onDelete: () => void;
+    onReassign: () => void;
+}) {
+    const t = useT();
+    const hours = useHoursSummary(doctor.hours);
+    const own = services.filter((service) => doctor.services.some((one) => one.id === service.id));
+    const away = doctor.timeOff[0];
+
+    return (
+        <article className={cn('flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card', !doctor.isActive && 'bg-surface/60')}>
+            <div className="flex items-start gap-3">
+                <DoctorAvatar name={doctor.name} color={doctor.color} className={cn('size-12 text-callout', !doctor.isActive && 'opacity-50')} />
+                <div className="min-w-0 flex-1">
+                    <h2 className="text-headline text-pretty break-words text-fg">{doctor.name}</h2>
+                    <p className="text-footnote text-fg-2">{[doctor.specialty, doctor.phone].filter(Boolean).join(' · ') || t('No specialty written')}</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                        {!doctor.isActive && <Badge tone="warning">{t('Deactivated')}</Badge>}
+                        {doctor.isMe && <Badge tone="accent">{t('You')}</Badge>}
+                        {doctor.isActive && !doctor.acceptsBookings && <Badge>{t('No patient bookings')}</Badge>}
+                        {doctor.login.status === 'linked' && !doctor.isMe && <Badge tone="success">{t('Has a login')}</Badge>}
+                        {doctor.login.status === 'invited' && <Badge>{t('Invited')}</Badge>}
+                        {doctor.dailyLimit !== null && <Badge>{t('Up to :count a day', { count: doctor.dailyLimit })}</Badge>}
+                    </div>
+                </div>
+                <button type="button" onClick={onEdit} aria-label={t('Edit :name', { name: doctor.name })} className="pressable flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-2 hover:text-fg">
+                    <Pencil className="size-4.5" />
+                </button>
+            </div>
+
+            <dl className="grid gap-x-6 gap-y-2 text-footnote sm:grid-cols-[8rem_minmax(0,1fr)]">
+                <dt className="text-fg-3">{t('Services')}</dt>
+                <dd className="text-fg max-sm:mb-1">
+                    {own.length === 0 ? <span className="text-warning">{t('None chosen yet')}</span> : own.slice(0, 4).map((service) => service.name).join(', ') + (own.length > 4 ? ` +${own.length - 4}` : '')}
+                </dd>
+                <dt className="text-fg-3">{t('Working hours')}</dt>
+                <dd className="text-fg tabular-nums max-sm:mb-1">{hours || t('Same as the clinic’s hours')}</dd>
+                <dt className="text-fg-3">{t('Coming visits')}</dt>
+                <dd className="text-fg tabular-nums">
+                    {doctor.upcoming}
+                    {away && <span className="text-fg-2"> · {t('Away: :dates', { dates: away.label })}</span>}
+                </dd>
+            </dl>
+
+            {doctor.needsAttention > 0 && (
+                <Notice
+                    action={
+                        <Button size="sm" variant="secondary" className="self-start" onClick={onReassign}>
+                            {t('Sort them out')}
+                        </Button>
+                    }
+                >
+                    {doctor.needsAttention === 1 ? t('1 visit needs attention') : t(':count visits need attention', { count: doctor.needsAttention })}
+                </Notice>
+            )}
+
+            <div className="flex flex-wrap gap-2 border-t border-separator pt-4">
+                {doctor.isActive ? (
+                    <>
+                        <Button size="sm" variant="secondary" onClick={onSchedule} icon={<CalendarClock className="size-4" />}>
+                            {t('Hours')}
+                        </Button>
+                        <Button size="sm" variant="secondary" onClick={onTimeOff}>
+                            {t('Time off')}
+                        </Button>
+                        {!doctor.isMe && (
+                            <Button size="sm" variant="secondary" onClick={onLogin} icon={<KeyRound className="size-4" />}>
+                                {doctor.login.status === 'none' ? t('Give login') : t('Login')}
+                            </Button>
+                        )}
+                        <Button size="sm" variant="ghost" className="ml-auto text-fg-2" onClick={() => onActive(false)}>
+                            {t('Deactivate')}
+                        </Button>
+                    </>
+                ) : (
+                    <Button size="sm" variant="secondary" onClick={() => onActive(true)}>
+                        {t('Switch on again')}
+                    </Button>
+                )}
+                {doctor.canDelete && <Button size="sm" variant="danger-soft" onClick={onDelete} aria-label={t('Delete :name', { name: doctor.name })} icon={<Trash2 className="size-4" />} />}
+            </div>
+        </article>
+    );
+}

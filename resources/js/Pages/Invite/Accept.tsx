@@ -1,5 +1,5 @@
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
-import { Store } from "lucide-react";
+import { Stethoscope, Store } from "lucide-react";
 import type { FormEvent } from "react";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { PasswordField, TextField } from "@/Components/ui/TextField";
@@ -13,6 +13,7 @@ interface Props {
     email: string | null;
     phone: string | null;
     alreadyMember: boolean;
+    role: "staff" | "doctor";
 }
 
 export default function Accept({
@@ -22,6 +23,7 @@ export default function Accept({
     email,
     phone,
     alreadyMember,
+    role,
 }: Props) {
     const t = useT();
     const { auth } = usePage().props;
@@ -48,16 +50,15 @@ export default function Accept({
 
             <div className="mb-7 flex flex-col items-center gap-3 text-center">
                 <div className="flex size-14 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                    <Store className="size-7" />
+                    {role === "doctor" ? <Stethoscope className="size-7" /> : <Store className="size-7" />}
                 </div>
                 <h1 className="text-title text-fg">
                     {t("Join :shop", { shop: shopName })}
                 </h1>
                 <p className="text-callout text-fg-2">
-                    {t(
-                        ":name invited you to help run the shop on BusinessOS.",
-                        { name: inviterName },
-                    )}
+                    {role === "doctor"
+                        ? t(":name invited you to see your patients’ visits in the clinic calendar.", { name: inviterName })
+                        : t(":name invited you to help run the shop on BusinessOS.", { name: inviterName })}
                 </p>
             </div>
 
@@ -72,7 +73,7 @@ export default function Accept({
 
             {auth.user ? (
                 alreadyMember ? (
-                    <LinkButton href={route("orders.index")} fullWidth>
+                    <LinkButton href={route("home")} fullWidth>
                         {t("You are already on this team. Open the app")}
                     </LinkButton>
                 ) : (

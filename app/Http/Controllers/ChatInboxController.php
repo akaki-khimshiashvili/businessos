@@ -113,7 +113,7 @@ class ChatInboxController extends Controller
 
         // Without a choice, open the first pile that needs someone: handed-over chats, long AI chats, then orders, questions, returns.
         $section = $filters['section']
-            ?? collect(['person', 'review', 'orders', 'questions', 'returns'])->first(fn (string $name): bool => $counts[$name] > 0, $aiEnabled && $counts['ai'] > 0 ? 'ai' : 'orders');
+            ?? collect(['person', 'review', 'orders', 'questions', 'returns'])->first(fn (string $name): bool => $counts[$name] > 0, $aiEnabled && $counts['ai'] > 0 ? 'ai' : ($currentShop->get()?->isClinic() ? 'questions' : 'orders'));
         $topic = $section === 'questions' ? ($filters['topic'] ?? null) : null;
         $showingDone = $search === '' && $section === 'done';
         $period = $showingDone ? ($filters['period'] ?? 'today') : null;
@@ -189,7 +189,7 @@ class ChatInboxController extends Controller
             $request->user(),
         );
 
-        if ($request->string('then')->toString() === 'order') {
+        if ($request->string('then')->toString() === 'order' && ! $currentShop->get()?->isClinic()) {
             Inertia::flash('success', __('Filled in from the chat. Check everything before saving.'));
 
             return redirect()->route('orders.create', ['chat' => $conversation->id]);
@@ -344,7 +344,10 @@ class ChatInboxController extends Controller
             ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
         }
 
-        Inertia::flash('success', __('Blocked from AI replies and added to the blacklist (Customers). The chat waits for you in “Blocked from AI”.'));
+        // A clinic has no Customers page to point at.
+        Inertia::flash('success', app(CurrentShop::class)->get()?->isClinic()
+            ? __('Blocked from AI replies. The chat waits for you in “Blocked from AI”.')
+            : __('Blocked from AI replies and added to the blacklist (Customers). The chat waits for you in “Blocked from AI”.'));
 
         return back();
     }

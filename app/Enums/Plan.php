@@ -10,6 +10,9 @@ use App\Support\Tenancy\CurrentShop;
  * The shop's subscription plan. Every plan has the whole app (orders, products, chats, finances, team, website) and the
  * AI that sorts chats and drafts sales; they differ in how many chats the AI assistant may answer each month (none on
  * Lite), how many people may join the team and how much AI ads advice the shop gets. Prices and limits live in config('businessos.plans').
+ *
+ * Clinics have a family of their own (the Clinic* cases), priced by bookable doctors. A business only ever sees and buys
+ * the plans of its own type: list them with forType(), never cases().
  */
 enum Plan: string
 {
@@ -23,6 +26,52 @@ enum Plan: string
     case Business = 'business';
 
     case Pro = 'pro';
+
+    /** Shown as "Solo". */
+    case ClinicSolo = 'clinic_solo';
+
+    /** Shown as "Practice": the most popular clinic plan. */
+    case ClinicPractice = 'clinic_practice';
+
+    /** Shown as "Clinic". */
+    case ClinicTeam = 'clinic_team';
+
+    /** Shown as "Center". */
+    case ClinicCenter = 'clinic_center';
+
+    public function businessType(): BusinessType
+    {
+        return match ($this) {
+            self::Lite, self::Start, self::Business, self::Pro => BusinessType::Shop,
+            self::ClinicSolo, self::ClinicPractice, self::ClinicTeam, self::ClinicCenter => BusinessType::Clinic,
+        };
+    }
+
+    /**
+     * The plans one type of business can have, smallest first.
+     *
+     * @return list<self>
+     */
+    public static function forType(BusinessType $type): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $plan): bool => $plan->businessType() === $type));
+    }
+
+    /**
+     * The plan a business has until the owner picks one.
+     */
+    public static function defaultFor(BusinessType $type): self
+    {
+        return self::from((string) config($type === BusinessType::Clinic ? 'businessos.billing.clinic_default_plan' : 'businessos.billing.default_plan'));
+    }
+
+    /**
+     * The plan the free trial gives.
+     */
+    public static function trialFor(BusinessType $type): self
+    {
+        return self::from((string) config($type === BusinessType::Clinic ? 'businessos.billing.trial.clinic_plan' : 'businessos.billing.trial.plan'));
+    }
 
     /**
      * Monthly price in minor units (tetri / cents) in the given currency; null means the billing currency of the
@@ -97,6 +146,16 @@ enum Plan: string
     }
 
     /**
+     * How many bookable (active) doctors the plan allows; null for shop plans, which have no doctors.
+     */
+    public function doctorSeats(): ?int
+    {
+        $seats = config("businessos.plans.{$this->value}.doctors");
+
+        return $seats === null ? null : (int) $seats;
+    }
+
+    /**
      * How many times a month the AI may write the shop's ads advice.
      */
     public function aiAdvicePerMonth(): int
@@ -105,11 +164,11 @@ enum Plan: string
     }
 
     /**
-     * The next plan up, the one to suggest when this one runs out; null for the biggest.
+     * The next plan up in the same family, the one to suggest when this one runs out; null for the biggest.
      */
     public function next(): ?self
     {
-        $cases = self::cases();
+        $cases = self::forType($this->businessType());
         $index = array_search($this, $cases, true);
 
         return $cases[$index + 1] ?? null;
@@ -126,7 +185,7 @@ enum Plan: string
 
     public function isPopular(): bool
     {
-        return $this === self::Business;
+        return $this === self::Business || $this === self::ClinicPractice;
     }
 
     /**
@@ -139,6 +198,10 @@ enum Plan: string
             self::Start => 'Starter',
             self::Business => 'Business',
             self::Pro => 'Pro',
+            self::ClinicSolo => 'Solo',
+            self::ClinicPractice => 'Practice',
+            self::ClinicTeam => 'Clinic',
+            self::ClinicCenter => 'Center',
         };
     }
 
@@ -152,6 +215,10 @@ enum Plan: string
             self::Start => 'For a shop that is just starting.',
             self::Business => 'For a shop that sells every day.',
             self::Pro => 'For busy shops with a big team.',
+            self::ClinicSolo => 'For a doctor who works alone.',
+            self::ClinicPractice => 'For a small practice with a few doctors.',
+            self::ClinicTeam => 'For a clinic with several specialists.',
+            self::ClinicCenter => 'For a large medical center.',
         };
     }
 }

@@ -45,7 +45,7 @@ class PlanController extends Controller
         $current = $shop->plan();
         $topUp = config('businessos.billing.top_up');
         $currency = SubscriptionBilling::currencyFor($shop);
-        $sale = $this->sale($currency);
+        $sale = $this->sale($currency, Plan::forType($shop->business_type));
 
         return Inertia::render('Settings/Plan', [
             // What every price on the page is in: the subscription's currency, else the shop's.
@@ -68,17 +68,19 @@ class PlanController extends Controller
                 'aiChats' => $plan->aiChats(),
                 // People besides the owner (null: no limit) and AI ads advice a month: they grow with the plan.
                 'teamSeats' => $plan->teamSeats(),
+                // Clinic plans only (null on shop plans).
+                'doctorSeats' => $plan->doctorSeats(),
                 'aiAdvice' => $plan->aiAdvicePerMonth(),
                 'answersChats' => $plan->answersChats(),
                 // How it can be bought now while a paid plan runs (see SubscriptionBilling::changeRule).
                 'change' => $this->changeProps($shop, $plan),
                 'popular' => $plan->isPopular(),
-            ], Plan::cases()),
+            ], Plan::forType($shop->business_type)),
             'usage' => $allowance->usage($shop),
             // The free trial: running (days and chats left), or ended without a plan. Null once a plan is bought.
             'trial' => $this->trialProps($shop),
             'topUp' => ['aiChats' => (int) $topUp['ai_chats'], 'price' => Plan::amountIn($topUp['price'], $currency) ?? 0],
-            'customFrom' => Plan::amountIn(config('businessos.billing.custom_from'), $currency) ?? 0,
+            'customFrom' => Plan::amountIn(config($shop->isClinic() ? 'businessos.billing.clinic_custom_from' : 'businessos.billing.custom_from'), $currency) ?? 0,
             'sale' => $sale,
             'freeMonths' => 12 - (int) config('businessos.billing.yearly_months'),
             'selfServe' => $this->billing->isEnabled() || (bool) config('businessos.billing.self_serve'),
@@ -107,6 +109,19 @@ class PlanController extends Controller
         $shop = $this->currentShop->get();
         $plan = Plan::from($request->validated('plan'));
         $period = (string) $request->validated('period');
+
+        // A plan with fewer doctor seats than the clinic has active doctors is refused.
+        $seats = $plan->doctorSeats();
+
+        if ($seats !== null && ($doctors = $shop->activeDoctorCount()) > $seats) {
+            Inertia::flash('error', __(':plan allows :count doctors and you have :doctors active. Deactivate doctors first, or choose a bigger plan.', [
+                'plan' => __($plan->label()),
+                'count' => $seats,
+                'doctors' => $doctors,
+            ]));
+
+            return back();
+        }
 
         if ($this->billing->isEnabled()) {
             return $this->changeThroughFlitt($shop, $request, $plan, $period);
@@ -284,7 +299,7 @@ class PlanController extends Controller
             return null;
         }
 
-        $plan = Plan::tryFrom($trial['plan']) ?? Plan::Business;
+        $plan = $shop->trialPlan();
         $endsAt = $shop->trialEndsAt();
 
         return [
@@ -348,13 +363,14 @@ class PlanController extends Controller
     /**
      * The sale behind the crossed-out prices: its name and last day. Null when no plan is on sale or it has ended.
      *
+     * @param  list<Plan>  $plans
      * @return array{label: string, endsOn: string|null}|null
      */
-    private function sale(Currency $currency): ?array
+    private function sale(Currency $currency, array $plans): ?array
     {
         $endsOn = config('businessos.billing.sale.ends_on');
         $ended = $endsOn !== null && now()->startOfDay()->greaterThan(Carbon::parse($endsOn));
-        $onSale = collect(Plan::cases())->contains(fn (Plan $plan): bool => $plan->regularPrice($currency) !== null);
+        $onSale = collect($plans)->contains(fn (Plan $plan): bool => $plan->regularPrice($currency) !== null);
 
         if ($ended || ! $onSale) {
             return null;

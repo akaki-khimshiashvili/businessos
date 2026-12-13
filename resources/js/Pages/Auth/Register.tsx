@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from "@inertiajs/react";
-import { useMemo, type FormEvent } from "react";
+import { useEffect, useMemo, type FormEvent } from "react";
 import { TermsConsent } from "@/Components/legal/TermsConsent";
 import { Button } from "@/Components/ui/Button";
 import { MenuSelect } from "@/Components/ui/MenuSelect";
@@ -7,7 +7,7 @@ import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { PasswordField, TextField } from "@/Components/ui/TextField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { useT } from "@/lib/i18n";
-import type { CurrencyCode } from "@/types/global";
+import type { BusinessType, CurrencyCode } from "@/types/global";
 
 export interface CountryOption {
     code: string;
@@ -21,14 +21,17 @@ const CURRENCY_NAMES: Record<CurrencyCode, string> = { GEL: "Georgian lari", USD
 
 /** The free trial every new shop gets. */
 interface Props {
-    trial: { plan: string; days: number; aiChats: number };
+    trial: { plan: string; clinicPlan: string; days: number; aiChats: number };
     /** Georgia first, then by name. */
     countries: CountryOption[];
+    /** Preselected by ?type=clinic. */
+    businessType: BusinessType;
 }
 
-export default function Register({ trial, countries }: Props) {
+export default function Register({ trial, countries, businessType }: Props) {
     const t = useT();
     const form = useForm({
+        business_type: businessType,
         name: "",
         shop_name: "",
         country: "GE",
@@ -42,6 +45,16 @@ export default function Register({ trial, countries }: Props) {
 
     const country = useMemo(() => countries.find((option) => option.code === form.data.country) ?? countries[0], [countries, form.data.country]);
     const isGeorgia = country.code === "GE";
+    const isClinic = form.data.business_type === "clinic";
+
+    // The page takes on the clinic's colours as soon as "Clinic" is picked.
+    useEffect(() => {
+        if (isClinic) {
+            document.documentElement.dataset.business = "clinic";
+        } else {
+            delete document.documentElement.dataset.business;
+        }
+    }, [isClinic]);
     const phoneExample = isGeorgia ? "555 12 34 56" : "";
 
     /** Georgia sells in lari; elsewhere the owner picks dollars or euros, starting from the country's usual one. */
@@ -62,28 +75,40 @@ export default function Register({ trial, countries }: Props) {
 
     return (
         <>
-            <Head title={t("Create a shop")} />
+            <Head title={isClinic ? t("Create your clinic") : t("Create a shop")} />
             <AuthHeading
-                title={t("Create your shop")}
+                title={isClinic ? t("Create your clinic") : t("Create your shop")}
                 subtitle={t(
                     "Try :plan free for :days days, with :chats AI chats. No card needed.",
-                    { plan: trial.plan, days: trial.days, chats: trial.aiChats },
+                    { plan: isClinic ? trial.clinicPlan : trial.plan, days: trial.days, chats: trial.aiChats },
                 )}
             />
 
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+                <div className="flex flex-col gap-1.5">
+                    <span className="px-1 text-footnote font-medium text-fg-2">{t("What do you run?")}</span>
+                    <SegmentedControl<BusinessType>
+                        label={t("What do you run?")}
+                        value={form.data.business_type}
+                        onChange={(type) => form.setData("business_type", type)}
+                        options={[
+                            { value: "shop", label: t("Online shop") },
+                            { value: "clinic", label: t("Clinic") },
+                        ]}
+                    />
+                </div>
                 <TextField
-                    label={t("Shop name")}
+                    label={isClinic ? t("Clinic name") : t("Shop name")}
                     name="shop_name"
                     autoComplete="organization"
-                    placeholder={t("e.g. Nino Boutique")}
+                    placeholder={isClinic ? t("e.g. Smile Clinic") : t("e.g. Nino Boutique")}
                     value={form.data.shop_name}
                     onChange={(e) => form.setData("shop_name", e.target.value)}
                     error={form.errors.shop_name}
                     autoFocus
                 />
                 <MenuSelect
-                    label={t("Where is your shop?")}
+                    label={isClinic ? t("Where is your clinic?") : t("Where is your shop?")}
                     value={form.data.country}
                     onChange={chooseCountry}
                     groups={[{ options: countries.map((option) => ({ value: option.code, label: option.name })) }]}
@@ -165,7 +190,7 @@ export default function Register({ trial, countries }: Props) {
                     loading={form.processing}
                     className="mt-2"
                 >
-                    {t("Create shop")}
+                    {isClinic ? t("Create clinic") : t("Create shop")}
                 </Button>
             </form>
 

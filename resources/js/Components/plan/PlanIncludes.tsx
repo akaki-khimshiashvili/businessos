@@ -1,5 +1,6 @@
-import { ChartColumn, Globe, MessagesSquare, ShoppingBag, Smartphone, Sparkles, Tag, Wallet, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChartColumn, Globe, MessagesSquare, ShoppingBag, Smartphone, Sparkles, Tag, Wallet, type LucideIcon } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { useIsClinic } from "@/lib/shop";
 
 interface IncludedGroup {
     title: string;
@@ -62,9 +63,34 @@ const GROUPS: IncludedGroup[] = [
     },
 ];
 
+/** The clinic app: services and patients' chats instead of products, orders, a website and money reports. */
+const CLINIC_GROUPS: IncludedGroup[] = [
+    {
+        title: "AI assistant",
+        icon: Sparkles,
+        items: ["Answers Instagram and Facebook patients in seconds, day and night", "Knows your services, prices and clinic information"],
+    },
+    {
+        title: "Chats",
+        icon: MessagesSquare,
+        items: ["Instagram and Facebook in one inbox, WhatsApp can be pasted in", "Every new chat sorted by the AI"],
+    },
+    {
+        title: "Calendar",
+        icon: CalendarDays,
+        items: ["Appointments for every doctor in one calendar", "Working hours, breaks and time off", "Each doctor can have a login with their own calendar"],
+    },
+    {
+        title: "App",
+        icon: Smartphone,
+        items: ["Works on your phone like an app", "Instant notifications about new chats"],
+    },
+];
+
 /** "Every plan includes": the whole app in groups, so owners see what they get without asking. */
 export function PlanIncludes() {
     const t = useT();
+    const isClinic = useIsClinic();
 
     return (
         <section className="flex flex-col gap-6" aria-labelledby="plan-includes-title">
@@ -72,11 +98,15 @@ export function PlanIncludes() {
                 <h2 id="plan-includes-title" className="font-display text-[clamp(1.5rem,1.2rem+1.2vw,2.1rem)] leading-tight font-medium tracking-[-0.02em] text-fg">
                     {t("Every plan includes")}
                 </h2>
-                <p className="text-callout text-pretty text-fg-2">{t("The whole app, on every plan. The AI assistant that answers buyers comes with Starter and up; bigger plans add AI chats, team members and ads advice.")}</p>
+                <p className="text-callout text-pretty text-fg-2">
+                    {isClinic
+                        ? t("The whole app, on every plan. Bigger plans add doctors, staff and AI chats.")
+                        : t("The whole app, on every plan. The AI assistant that answers buyers comes with Starter and up; bigger plans add AI chats, team members and ads advice.")}
+                </p>
             </div>
 
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16.5rem),1fr))] gap-4 lg:gap-5">
-                {GROUPS.map(({ title, icon: Icon, items, from }) => (
+                {(isClinic ? CLINIC_GROUPS : GROUPS).map(({ title, icon: Icon, items, from }) => (
                     <li key={title} className="flex flex-col gap-3.5 rounded-xl bg-surface p-6 shadow-[inset_0_0_0_1px_var(--line)]">
                         <div className="flex flex-col items-start gap-2">
                             {/* The icon is pinned to the title's first line, so it sits at the same height on every card even when a title wraps. */}

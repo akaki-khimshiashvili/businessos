@@ -156,6 +156,10 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
         $buyerText = implode("\n", array_column($buyerMessages, 'text'));
         $lower = mb_strtolower($buyerText);
 
+        if ($this->currentShop->get()?->isClinic()) {
+            return $this->clinicAnalysis($messages, $buyerMessages, $buyerText, $lower);
+        }
+
         $phone = $this->findPhone($buyerText);
         $address = $this->findAddress($buyerMessages);
         $city = $this->findCity($lower);
@@ -186,6 +190,32 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
             city: $city,
             address: $address,
             items: $items,
+        );
+    }
+
+    /**
+     * A clinic has no products or orders: a chat is a question about a price or something else, with the buyer's name
+     * and phone when they are in it.
+     *
+     * @param  list<array{author: string|null, fromShop: bool, text: string, time: string|null}>  $messages
+     * @param  list<array{author: string|null, fromShop: bool, text: string, time: string|null}>  $buyerMessages
+     */
+    private function clinicAnalysis(array $messages, array $buyerMessages, string $buyerText, string $lower): ChatAnalysis
+    {
+        $scores = $this->score($lower);
+        [$intent, , $confidence] = $this->decide(['price' => $scores['price'], 'info' => $scores['info']]);
+
+        return new ChatAnalysis(
+            intent: $intent,
+            tags: [],
+            confidence: $confidence,
+            language: $this->language($buyerText, $lower),
+            messages: $messages,
+            buyerName: $this->buyerName($buyerMessages),
+            phone: $this->findPhone($buyerText),
+            city: null,
+            address: null,
+            items: [],
         );
     }
 

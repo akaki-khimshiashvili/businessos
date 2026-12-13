@@ -36,6 +36,14 @@ enum StaffPermission: string
     }
 
     /**
+     * Whether a clinic has anything this switch is about: chats and deleting. The rest are a shop's sections.
+     */
+    public function appliesToClinic(): bool
+    {
+        return in_array($this, [self::Chats, self::Delete], true);
+    }
+
+    /**
      * Short name (translation key).
      */
     public function label(): string

@@ -16,7 +16,7 @@ class ShopMemberPolicy
      */
     public function update(User $user, ShopMember $member): bool
     {
-        return $this->delete($user, $member);
+        return $this->delete($user, $member) && $member->role === ShopRole::Staff;
     }
 
     /**

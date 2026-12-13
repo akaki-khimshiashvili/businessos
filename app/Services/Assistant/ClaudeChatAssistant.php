@@ -19,6 +19,7 @@ use App\Services\Chat\WebsiteOrderMessage;
 use App\Services\Health\Alerter;
 use App\Support\Money;
 use App\Support\ShopMarket;
+use App\Support\ShopTime;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -103,6 +104,8 @@ class ClaudeChatAssistant implements ChatAssistant
         private AiUsageMeter $meter,
         private GeorgianEditor $georgian,
         private WebsiteOrderMessage $websiteOrder,
+        private ClinicPrompt $clinic,
+        private ClinicBooking $booking,
     ) {}
 
     public function decide(ChatConversation $conversation): AssistantDecision
@@ -125,6 +128,11 @@ class ClaudeChatAssistant implements ChatAssistant
         // Asking for a person is answered at once and the same way every time, without asking Claude.
         if ($shop === null || $messages === [] || RuleBasedChatAssistant::mentionsPerson($this->latestBuyerText($conversation))) {
             return $this->fallback->decide($conversation);
+        }
+
+        // A clinic has its own instructions and answers: no catalog, order, photos or totals.
+        if ($shop->isClinic()) {
+            return $this->answerClinic($conversation, $shop, $messages);
         }
 
         // A video nothing recognised: Claude cannot watch it either, so the buyer is asked for a screenshot or the model.
@@ -209,8 +217,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 }
             }
         } catch (AnthropicException $exception) {
-            app(Alerter::class)->raise('ai.unavailable', 'error', 'Claude is not answering: buyers get the simpler rule-based replies',
-                $exception->getMessage()."\nCheck the Anthropic status page, the API key and the account's credit.", ['conversation' => $conversation->id], $conversation->shop_id);
+            $this->alertUnavailable($conversation, $exception);
 
             return $this->fallback->decide($conversation);
         } catch (\Throwable $exception) {
@@ -278,6 +285,157 @@ class ClaudeChatAssistant implements ChatAssistant
     }
 
     /**
+     * A clinic's patient: the reply from the clinic's own facts, a visit booked, moved or cancelled (see ClinicBooking),
+     * or a handover. There is never an order, so no order is ever "ready".
+     *
+     * @param  list<array{role: string, content: string}>  $messages
+     */
+    private function answerClinic(ChatConversation $conversation, Shop $shop, array $messages): AssistantDecision
+    {
+        $takingOver = $conversation->isAiTakingOver();
+
+        if ($takingOver) {
+            $this->summarise($conversation);
+        }
+
+        // "Tomorrow" and "Friday" mean something only with today's date.
+        $note = 'Write the reply in '.$this->replyLanguage($conversation).".\nToday is ".ShopTime::now()->format('l, j F Y, H:i').'.';
+
+        if ($conversation->ai_session_summary !== null) {
+            $note .= "\nWhat this chat was about before you took over: {$conversation->ai_session_summary}";
+        }
+
+        if ($takingOver) {
+            $note .= "\nA person from the clinic was answering this patient until now (the clinic's latest replies are theirs). Continue the chat: do not greet again, do not repeat what they already said, and answer only the messages after their last reply.";
+        }
+
+        $canBook = $this->booking->isOpen($shop);
+        $locale = $this->patientLocale($conversation);
+
+        if ($canBook) {
+            $note .= "\n".$this->booking->note($conversation, $shop, $locale, $this->latestBuyerText($conversation));
+        }
+
+        $ask = fn (string $note, bool $withAction): array|string|null => $this->ask(
+            model: (string) config('businessos.assistant.model'),
+            effort: 'low',
+            system: [['type' => 'text', 'text' => $this->clinic->instructions($shop, $canBook), 'cacheControl' => ['type' => 'ephemeral']]],
+            messages: [...$messages, ['role' => 'system', 'content' => $note]],
+            conversation: $conversation,
+            schema: $this->clinic->schema($withAction),
+        );
+
+        try {
+            $draft = $ask($note, $canBook);
+
+            // With something to do in the calendar, the app writes (or asks again for) the words: these are not sent.
+            if (is_array($draft) && ($draft['action']['type'] ?? 'none') === 'none' && $this->inWrongScript($draft['reply'], $conversation)) {
+                $retry = $ask($note."\nYour previous answer was in the wrong language. Write the reply in ".$this->replyLanguage($conversation).'.', $canBook);
+                $draft = is_array($retry) && ! $this->inWrongScript($retry['reply'], $conversation) ? $retry : null;
+            }
+        } catch (AnthropicException $exception) {
+            $this->alertUnavailable($conversation, $exception);
+
+            return $this->fallback->decide($conversation);
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return $this->fallback->decide($conversation);
+        }
+
+        if ($draft === 'refusal') {
+            return AssistantDecision::handOff(HandoffReason::Unsure);
+        }
+
+        if ($draft === null) {
+            return $this->fallback->decide($conversation);
+        }
+
+        $handoff = match ($draft['handoff']) {
+            null, HandoffReason::Unsure => $draft['handoff'],
+            default => HandoffReason::Requested,
+        };
+        $reply = $draft['reply'];
+        $language = self::appLocale($draft['language'] ?? null);
+
+        // Never an action on an emergency or a complaint: a person takes those.
+        if ($canBook && ($draft['action']['type'] ?? 'none') !== 'none') {
+            if ($handoff !== HandoffReason::Unsure && ! str_contains((string) $reply, '112')) {
+                return $this->actInCalendar($draft['action'], $conversation, $shop, $locale, $language, fn (string $feedback): array|string|null => $ask($note."\n\n".$feedback, false));
+            }
+
+            $handoff = HandoffReason::Unsure;
+        }
+
+        // Asking the patient something while handing over would leave their answer unread (never for an emergency).
+        if ($handoff === HandoffReason::Unsure && $reply !== null && str_contains($reply, '?') && ! str_contains($reply, '112')) {
+            $handoff = null;
+        }
+
+        if ($reply !== null && $conversation->buyerLocale() === 'ka') {
+            $reply = $this->georgian->edit($reply, $this->latestBuyerText($conversation));
+        }
+
+        if ($canBook) {
+            $reply = $this->booking->withoutClaim($reply, $conversation, $shop, $locale);
+        }
+
+        return $reply === null && $handoff === null
+            ? new AssistantDecision(null, HandoffReason::Unsure, language: $language)
+            : new AssistantDecision($reply, $handoff, language: $language);
+    }
+
+    private function alertUnavailable(ChatConversation $conversation, AnthropicException $exception): void
+    {
+        app(Alerter::class)->raise('ai.unavailable', 'error', 'Claude is not answering: buyers get the simpler rule-based replies',
+            $exception->getMessage()."\nCheck the Anthropic status page, the API key and the account's credit.", ['conversation' => $conversation->id], $conversation->shop_id);
+    }
+
+    /**
+     * The calendar part of a clinic's answer. A confirmation is written by the app; when free times are to be offered
+     * (or something could not be done), Claude is told and asked once more, and its words are used only if they name no
+     * other times and claim no booking.
+     *
+     * @param  array<string, mixed>  $action
+     * @param  callable(string): (array<string, mixed>|string|null)  $askAgain
+     */
+    private function actInCalendar(array $action, ChatConversation $conversation, Shop $shop, string $locale, ?string $language, callable $askAgain): AssistantDecision
+    {
+        $outcome = $this->booking->perform($action, $conversation, $shop, $locale);
+        $reply = $outcome['reply'] === '' ? null : $outcome['reply'];
+
+        if ($outcome['feedback'] !== null) {
+            try {
+                $second = $askAgain($outcome['feedback']);
+            } catch (\Throwable $exception) {
+                report($exception);
+                $second = null;
+            }
+
+            $said = is_array($second) ? $second['reply'] : null;
+
+            if ($said !== null && ! $this->inWrongScript($said, $conversation) && ! $this->booking->claims($said)
+                && ($outcome['times'] === [] || $this->booking->onlyTimes($said, $outcome['times']))) {
+                $reply = $conversation->buyerLocale() === 'ka' ? $this->georgian->edit($said, $this->latestBuyerText($conversation)) : $said;
+            }
+        }
+
+        return new AssistantDecision($reply, $outcome['handoff'], language: $language ?? ($locale === 'ka' ? 'ka' : null));
+    }
+
+    /**
+     * The language of the app's own lines to a patient: ru for Cyrillic, else the chat's (ka or en).
+     */
+    private function patientLocale(ChatConversation $conversation): string
+    {
+        if (preg_match('/\p{Cyrillic}/u', $this->latestBuyerText($conversation)) === 1) {
+            return 'ru';
+        }
+
+        return $this->writesGeorgian($conversation) ? 'ka' : $conversation->buyerLocale();
+    }
+
+    /**
      * 'ka' when Claude says the buyer writes Georgian; null otherwise (the chat's own detection decides then). The
      * keyword analyzer misses Georgian typed in Latin letters ("ra zomebia?"), Claude does not.
      */
@@ -323,7 +481,9 @@ class ClaudeChatAssistant implements ChatAssistant
                 maxTokens: 400,
                 messages: [['role' => 'user', 'content' => "The chat so far:\n{$lines}"]],
                 model: (string) config('businessos.assistant.model'),
-                system: 'You read a chat between a buyer and an online shop (the shop team and an automatic assistant answer for the shop). Write a factual summary in English of 2 to 4 sentences: what the buyer wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
+                system: $this->currentShop->get()?->isClinic()
+                    ? 'You read a chat between a patient and a clinic (the clinic team and an automatic assistant answer for it). Write a factual summary in English of 2 to 4 sentences: what the patient wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.'
+                    : 'You read a chat between a buyer and an online shop (the shop team and an automatic assistant answer for the shop). Write a factual summary in English of 2 to 4 sentences: what the buyer wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
                 outputConfig: OutputConfig::with(effort: 'low'),
             );
 
@@ -443,13 +603,14 @@ class ClaudeChatAssistant implements ChatAssistant
      * @param  string|list<array{type: string, text: string, cacheControl?: array{type: string}}>  $system
      * @param  list<array{role: string, content: string}>  $messages
      * @param  list<string>|null  $betas  Set for the reviewer (beta endpoint with refusal fallbacks)
+     * @param  array<string, mixed>|null  $schema  A clinic's answer has its own shape (see ClinicPrompt)
      * @return array{reply: string|null, handoff: HandoffReason|null, order: array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}|null, unmatched: list<string>, photos: list<string>}|'refusal'|null
      *
      * @throws AnthropicException
      */
-    private function ask(string $model, string $effort, string|array $system, array $messages, ChatConversation $conversation, ?array $betas = null, bool $withLookup = false): array|string|null
+    private function ask(string $model, string $effort, string|array $system, array $messages, ChatConversation $conversation, ?array $betas = null, bool $withLookup = false, ?array $schema = null): array|string|null
     {
-        $schema = $this->schema($withLookup);
+        $schema ??= $this->schema($withLookup);
         $format = ['type' => 'json_schema', 'schema' => $schema];
 
         $response = $betas === null
@@ -510,6 +671,8 @@ class ClaudeChatAssistant implements ChatAssistant
             'handoff' => self::HANDOFFS[$decision['handoff']] ?? null,
             'order' => $this->order($decision['order'] ?? null, $unmatched),
             'unmatched' => $unmatched,
+            // A clinic's calendar action (see ClinicPrompt::schema); null for shops.
+            'action' => is_array($decision['action'] ?? null) ? $decision['action'] : null,
             'lookup' => array_values(array_filter(array_map(self::text(...), is_array($decision['lookup'] ?? null) ? $decision['lookup'] : []))),
             'photos' => array_values(array_filter(array_map(self::text(...), is_array($decision['photos'] ?? null) ? $decision['photos'] : []))),
             // Missing or not a list (the reviewer, older answers): nothing to ask for.

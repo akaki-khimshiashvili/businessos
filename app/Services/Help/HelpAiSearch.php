@@ -35,13 +35,13 @@ class HelpAiSearch
      *
      * @return list<string>|null
      */
-    public function search(string $query, int $shopId): ?array
+    public function search(string $query, int $shopId, bool $isClinic = false): ?array
     {
         if (! $this->available()) {
             return null;
         }
 
-        $questions = $this->questions();
+        $questions = $this->questions($isClinic);
         $query = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $query)));
         $key = 'help-ai-search:'.md5(self::INSTRUCTIONS.implode('|', $questions).'|'.$query);
 
@@ -70,14 +70,19 @@ class HelpAiSearch
 
     /**
      * Every help question in English, keyed "section/article", read from the files the help pages show.
+     * Shops never see the clinic section, so it is left out of their search (it is last, so numbering is stable).
      *
      * @return array<string, string>
      */
-    public function questions(): array
+    public function questions(bool $withClinic = true): array
     {
         $questions = [];
 
         foreach (AppPagesController::HELP_SECTIONS as $section) {
+            if ($section === 'clinic' && ! $withClinic) {
+                continue;
+            }
+
             $content = (string) file_get_contents(resource_path("js/lib/help/sections/{$section}.ts"));
             preg_match_all("/id: '([^']+)',\s*q: \{ en: '((?:\\\\.|[^'\\\\])*)'/", $content, $found, PREG_SET_ORDER);
 

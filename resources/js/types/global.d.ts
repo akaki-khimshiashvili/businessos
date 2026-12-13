@@ -11,7 +11,9 @@ export type CurrencyCode = 'GEL' | 'USD' | 'EUR';
 
 export type Locale = 'ka' | 'en';
 export type ThemePreference = 'system' | 'light' | 'dark';
-export type ShopRole = 'owner' | 'staff';
+export type ShopRole = 'owner' | 'staff' | 'doctor';
+/** An online shop, or a clinic (services instead of products and orders). */
+export type BusinessType = 'shop' | 'clinic';
 export type ShopType = 'clothing' | 'shoes' | 'cosmetics' | 'jewelry' | 'electronics' | 'food' | 'home' | 'other';
 
 export interface AuthUser {
@@ -26,7 +28,7 @@ export interface AuthUser {
     isAdmin: boolean;
 }
 
-export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'restock' | 'summary' | 'expense' | 'assistant' | 'billing' | 'trial' | 'support' | 'test';
+export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'restock' | 'summary' | 'expense' | 'assistant' | 'billing' | 'trial' | 'support' | 'appointment' | 'test';
 
 /** One entry in the bell, already worded in the reader's language. */
 export interface NotificationItem {
@@ -56,7 +58,7 @@ export interface SharedProps {
     [key: string]: unknown;
     app: { name: string; locale: Locale; locales: Locale[] };
     auth: { user: AuthUser | null };
-    shop: { id: number; name: string; role: ShopRole; country: string; isGeorgian: boolean; currency: CurrencyCode; timezone: string } | null;
+    shop: { id: number; name: string; businessType: BusinessType; role: ShopRole; country: string; isGeorgian: boolean; currency: CurrencyCode; timezone: string; doctorId: number | null } | null;
     /** Signed in to the admin console (its own sign-in); only on /admin pages. */
     admin: { name: string; email: string; environment: string; testPayments: boolean; openAlerts: number; newRequests: number } | null;
     /** What the signed-in person may do here: the owner everything, staff what the owner switched on (Team). */

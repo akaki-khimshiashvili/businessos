@@ -23,6 +23,7 @@ import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
 import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
+import { useIsClinic } from '@/lib/shop';
 import { formatMoney } from '@/lib/money';
 import type { NotificationBroadcast } from '@/types/global';
 
@@ -107,6 +108,7 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
     const t = useT();
     const [importOpen, setImportOpen] = useState(false);
     const { shop, can } = usePage().props;
+    const isClinic = useIsClinic();
     const reloadTimer = useRef<number | undefined>(undefined);
 
     // Any chat changing (a new message on Instagram / Messenger, a reply sent by a teammate) refreshes the list.
@@ -176,13 +178,15 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
     if (!hasAnyChats) {
         return (
             <Page>
-                <PageHeader back={{ href: route('more'), label: t('More'), mobileOnly: true }} title={t('Chats')} />
+                <PageHeader back={isClinic ? undefined : { href: route('more'), label: t('More'), mobileOnly: true }} title={t('Chats')} />
                 <EmptyState
                     icon={<MessagesSquare />}
-                    title={t('Sort buyer chats in one place')}
+                    title={isClinic ? t('Patient chats in one place') : t('Sort buyer chats in one place')}
                     description={
-                        hasConnections
-                            ? t('New Instagram and Facebook messages will appear here by themselves, sorted by what the buyer wants.')
+                        hasConnections && isClinic
+                            ? t('New Instagram and Facebook messages from patients will appear here by themselves.')
+                            : hasConnections
+                              ? t('New Instagram and Facebook messages will appear here by themselves, sorted by what the buyer wants.')
                             : t('Connect Instagram and Facebook and new messages arrive here by themselves, already sorted.')
                     }
                     action={
@@ -206,7 +210,7 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
     return (
         <Page>
             <PageHeader
-                back={{ href: route('more'), label: t('More'), mobileOnly: true }}
+                back={isClinic ? undefined : { href: route('more'), label: t('More'), mobileOnly: true }}
                 title={t('Chats')}
                 subtitle={openCount > 0 ? t(':count waiting for a reply', { count: openCount }) : t('All caught up')}
                 actions={
@@ -311,8 +315,10 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
 /** The four piles: a 2×2 grid of pills on phones (all visible, nothing scrolls off screen), a glass side widget on desktop. */
 function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSection | null; counts: Props['counts']; aiEnabled: boolean; onSelect: (section: InboxSection) => void }) {
     const t = useT();
+    const isClinic = useIsClinic();
     // The assistant's piles show while it is on, or while something is still in them.
-    const sections = SECTIONS.filter((section) =>
+    // A clinic takes no orders and no returns, so it has no piles for them.
+    const sections = SECTIONS.filter((section) => !isClinic || (section.value !== 'orders' && section.value !== 'returns')).filter((section) =>
         section.onlyWhenFilled ? counts[section.value] > 0 || current === section.value : !section.assistant || aiEnabled || counts[section.value] > 0,
     );
 
@@ -676,6 +682,7 @@ function MarkDoneButton({ id }: { id: number }) {
 function SectionEmpty({ section, onImport }: { section: InboxSection; onImport: () => void }) {
     const t = useT();
     const meta = SECTIONS.find((entry) => entry.value === section) ?? SECTIONS[0];
+    const isClinic = useIsClinic();
 
     const copy: Record<InboxSection, { title: string; description: string }> = {
         person: { title: t('Nobody is waiting for a person'), description: t('When a buyer asks for a person, or the assistant needs help, the chat comes here.') },
@@ -686,7 +693,10 @@ function SectionEmpty({ section, onImport }: { section: InboxSection; onImport: 
         blocked: { title: t('Nobody is blocked'), description: t('Buyers you block from AI replies wait here. Only people answer them, whenever you like.') },
         ai: { title: t('The assistant is not answering anyone'), description: t('New Instagram and Facebook chats it is answering show up here. You can take over any of them.') },
         orders: { title: t('No orders waiting'), description: t('Chats where a buyer wants to buy show up here, with what is still missing.') },
-        questions: { title: t('No questions waiting'), description: t('Questions about sizes, prices, stock and delivery land here with a reply ready to copy.') },
+        questions: {
+            title: t('No questions waiting'),
+            description: isClinic ? t('Questions about services, prices and visits land here with a reply ready to copy.') : t('Questions about sizes, prices, stock and delivery land here with a reply ready to copy.'),
+        },
         returns: { title: t('No returns or problems'), description: t('Exchange requests and complaints are kept here so they never get lost.') },
         done: { title: t('Nothing handled yet'), description: t('Chats you mark as finished move here.') },
     };

@@ -11,6 +11,7 @@ import { Spinner } from "@/Components/ui/Spinner";
 import { TextField } from "@/Components/ui/TextField";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { useIsClinic } from "@/lib/shop";
 
 type Provider = "instagram" | "facebook" | "whatsapp";
 
@@ -63,6 +64,7 @@ interface Props {
  * Connected accounts: log in with Meta once, and new Messenger / Instagram / WhatsApp messages arrive in Chats by themselves.
  */
 export default function ChannelSettings({ connections, shopify, configured, aiReplies, aiInPlan }: Props) {
+    const isClinic = useIsClinic();
     const t = useT();
 
     return (
@@ -89,7 +91,7 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
                     <ProviderWidget provider="instagram" title="Instagram" connections={connections.filter((connection) => connection.provider === "instagram")} configured={configured.instagram} />
                     <ProviderWidget provider="facebook" title="Facebook" connections={connections.filter((connection) => connection.provider === "facebook")} configured={configured.facebook} />
                     <ProviderWidget provider="whatsapp" title="WhatsApp" connections={connections.filter((connection) => connection.provider === "whatsapp")} configured={configured.whatsapp} />
-                    <ShopifyWidget configured={shopify.configured} store={shopify.store} />
+                    {!isClinic && <ShopifyWidget configured={shopify.configured} store={shopify.store} />}
                 </div>
 
                 {/* What is connected, in detail: each account with its numbers, and the Shopify sync. */}
@@ -104,7 +106,7 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
                     </section>
                 )}
 
-                {shopify.store && <ShopifyStorePanel store={shopify.store} />}
+                {!isClinic && shopify.store && <ShopifyStorePanel store={shopify.store} />}
 
                 {/* The assistant's switch, limits and settings live in their own section. */}
                 <Group>

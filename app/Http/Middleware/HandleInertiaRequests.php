@@ -4,9 +4,9 @@ namespace App\Http\Middleware;
 
 use App\Enums\ChatStatus;
 use App\Enums\Locale;
-use App\Enums\Plan;
 use App\Enums\StaffPermission;
 use App\Models\ChatConversation;
+use App\Models\Doctor;
 use App\Models\OpsAlert;
 use App\Models\Scopes\ShopScope;
 use App\Models\SupportRequest;
@@ -75,6 +75,10 @@ class HandleInertiaRequests extends Middleware
                 'id' => $shop->id,
                 'name' => $shop->name,
                 'role' => $currentShop->role()?->value,
+                // The signed-in person's own doctor row in a clinic (a doctor, or an owner who also treats).
+                'doctorId' => $shop->isClinic() && $user !== null ? Doctor::query()->where('user_id', $user->id)->value('id') : null,
+                // An online shop or a clinic: a clinic has services and no orders, catalog or website.
+                'businessType' => $shop->business_type->value,
                 // Where the shop sells: Georgia-only screens and every money amount follow these.
                 'country' => $shop->country,
                 'isGeorgian' => $shop->isGeorgian(),
@@ -82,7 +86,7 @@ class HandleInertiaRequests extends Middleware
                 'timezone' => $shop->timezone(),
             ],
             // What a product's options are called in this shop, so every screen says "Size" or "Volume" alike.
-            'catalog' => $shop === null ? null : fn (): array => [
+            'catalog' => $shop === null || $shop->isClinic() ? null : fn (): array => [
                 'type' => $shop->type()->value,
                 'options' => $shop->optionLabels(),
                 'quickValues' => $shop->type()->quickValues(),
@@ -90,10 +94,11 @@ class HandleInertiaRequests extends Middleware
             'can' => [
                 'manageShop' => $isOwner,
                 'manageTeam' => $isOwner,
-                // What this person may do (Team → their switches); owners may do everything.
-                'viewFinancials' => $shop !== null && $currentShop->allows(StaffPermission::Money),
+                // What this person may do (Team → their switches); owners may do everything. A clinic has no shop-only
+                // sections, so for them nobody "may": every screen and link that asks hides itself.
+                'viewFinancials' => $shop !== null && ! $shop->isClinic() && $currentShop->allows(StaffPermission::Money),
                 ...collect(StaffPermission::cases())->mapWithKeys(fn (StaffPermission $permission): array => [
-                    $permission->value => $shop !== null && $currentShop->allows($permission),
+                    $permission->value => $shop !== null && (! $shop->isClinic() || $permission->appliesToClinic()) && $currentShop->allows($permission),
                 ])->all(),
             ],
             // Buyer chats still waiting to be handled: a badge on the Chats shortcut, so they are never out of sight on phones.
@@ -105,7 +110,7 @@ class HandleInertiaRequests extends Middleware
                 ->count(),
             // The free trial, for the owner's banner: days and AI chats left, or that it ended. Null once a plan is bought.
             'trial' => $shop === null || ! $isOwner || $shop->trial() === null ? null : fn (): array => [
-                'plan' => __((Plan::tryFrom($shop->trial()['plan']) ?? Plan::Business)->label()),
+                'plan' => __($shop->trialPlan()->label()),
                 'daysLeft' => $shop->isOnTrial() ? max(1, (int) ceil(now()->diffInDays($shop->trialEndsAt()))) : 0,
                 'chatsLeft' => max(0, $shop->aiChatsPerMonth() - app(AssistantAllowance::class)->used($shop)),
                 'ended' => $shop->trialHasEnded(),

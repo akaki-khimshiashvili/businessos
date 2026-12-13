@@ -5,6 +5,7 @@ namespace App\Services\Auth;
 use App\Enums\AuthEventType;
 use App\Enums\ShopRole;
 use App\Mail\InviteMail;
+use App\Models\Doctor;
 use App\Models\Invite;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
@@ -25,7 +26,7 @@ class InviteService
      *
      * @return array{invite: Invite, url: string}
      */
-    public function create(Shop $shop, User $inviter, ?string $email, ?string $phone, ShopRole $role = ShopRole::Staff, ?array $permissions = null): array
+    public function create(Shop $shop, User $inviter, ?string $email, ?string $phone, ShopRole $role = ShopRole::Staff, ?array $permissions = null, ?int $doctorId = null): array
     {
         $token = Str::random(48);
 
@@ -35,6 +36,7 @@ class InviteService
             'email' => $email !== null ? mb_strtolower($email) : null,
             'phone' => $phone,
             'role' => $role,
+            'doctor_id' => $doctorId,
             // What they may do once they join (null: the defaults).
             'permissions' => $permissions,
             'token_hash' => hash('sha256', $token),
@@ -84,6 +86,15 @@ class InviteService
             if ($member->wasRecentlyCreated && $locked->permissions !== null) {
                 $member->update(['permissions' => $locked->permissions]);
             }
+            // A doctor's login: the doctor is this person from now on (unless they already are another doctor here).
+            if ($locked->doctor_id !== null) {
+                $doctors = Doctor::withoutGlobalScope(ShopScope::class)->where('shop_id', $locked->shop_id);
+
+                if (! (clone $doctors)->where('user_id', $user->id)->exists()) {
+                    $doctors->whereKey($locked->doctor_id)->whereNull('user_id')->update(['user_id' => $user->id]);
+                }
+            }
+
             $locked->forceFill(['accepted_at' => now(), 'accepted_by' => $user->id])->save();
 
             return true;

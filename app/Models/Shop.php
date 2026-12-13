@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BusinessType;
 use App\Enums\Currency;
 use App\Enums\MarketingGoal;
 use App\Enums\PaymentType;
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * @property int $id
@@ -30,9 +33,10 @@ use Illuminate\Support\Carbon;
  * @property string $country ISO 3166 alpha-2, e.g. "GE"
  * @property string $currency ISO 4217 code of a Currency case
  * @property string $timezone
+ * @property BusinessType $business_type
  * @property Carbon|null $created_at
  */
-#[Fillable(['name', 'phone', 'address', 'city', 'settings', 'country', 'currency', 'timezone'])]
+#[Fillable(['name', 'phone', 'address', 'city', 'settings', 'country', 'currency', 'timezone', 'business_type'])]
 class Shop extends Model
 {
     /** @use HasFactory<ShopFactory> */
@@ -47,6 +51,7 @@ class Shop extends Model
         'country' => 'GE',
         'currency' => 'GEL',
         'timezone' => 'Asia/Tbilisi',
+        'business_type' => 'shop',
     ];
 
     /**
@@ -57,6 +62,7 @@ class Shop extends Model
         return [
             'settings' => 'array',
             'order_seq' => 'integer',
+            'business_type' => BusinessType::class,
         ];
     }
 
@@ -116,6 +122,14 @@ class Shop extends Model
     public function addMember(User $user, ShopRole $role): ShopMember
     {
         return $this->members()->firstOrCreate(['user_id' => $user->id], ['role' => $role]);
+    }
+
+    /**
+     * A clinic has services instead of products, and no orders, stock or website.
+     */
+    public function isClinic(): bool
+    {
+        return $this->business_type === BusinessType::Clinic;
     }
 
     /**
@@ -207,16 +221,28 @@ class Shop extends Model
     }
 
     /**
+     * The plan the running (or ended) free trial gives. A stored plan of the other business type does not count.
+     */
+    public function trialPlan(): Plan
+    {
+        $plan = Plan::tryFrom((string) ($this->settings['trial']['plan'] ?? ''));
+
+        return $plan?->businessType() === $this->business_type ? $plan : Plan::trialFor($this->business_type);
+    }
+
+    /**
      * The subscription plan: the trial's plan while the free trial runs, otherwise the one bought (the default one
      * until the owner picks).
      */
     public function plan(): Plan
     {
         if ($this->isOnTrial()) {
-            return Plan::tryFrom((string) $this->settings['trial']['plan']) ?? Plan::Business;
+            return $this->trialPlan();
         }
 
-        return Plan::tryFrom((string) ($this->settings['plan'] ?? '')) ?? Plan::from((string) config('businessos.billing.default_plan'));
+        $plan = Plan::tryFrom((string) ($this->settings['plan'] ?? ''));
+
+        return $plan?->businessType() === $this->business_type ? $plan : Plan::defaultFor($this->business_type);
     }
 
     /**
@@ -241,7 +267,7 @@ class Shop extends Model
         $now = now();
 
         $this->update(['settings' => [...($this->settings ?? []), 'trial' => [
-            'plan' => (string) config('businessos.billing.trial.plan'),
+            'plan' => Plan::trialFor($this->business_type)->value,
             'ai_chats' => (int) config('businessos.billing.trial.ai_chats'),
             'started_at' => $now->toIso8601String(),
             'ends_at' => ($eligible ? $now->copy()->addDays((int) config('businessos.billing.trial.days')) : $now)->toIso8601String(),
@@ -341,12 +367,13 @@ class Shop extends Model
     }
 
     /**
-     * Team seats in use: everyone besides the owners, plus invites not yet accepted (each one will take a seat).
+     * Team seats in use: everyone besides the owners, plus invites not yet accepted (each one will take a seat). Doctor
+     * logins and their invites never take a seat: a clinic plan counts doctors separately (see doctorSeats).
      */
     public function teamSeatsTaken(): int
     {
-        $staff = $this->members()->where('role', '!=', ShopRole::Owner->value)->count();
-        $invites = Invite::query()->withoutGlobalScopes()->where('shop_id', $this->id)->pending()->count();
+        $staff = $this->members()->whereNotIn('role', [ShopRole::Owner->value, 'doctor'])->count();
+        $invites = Invite::query()->withoutGlobalScopes()->where('shop_id', $this->id)->where('role', '!=', 'doctor')->pending()->count();
 
         return $staff + $invites;
     }
@@ -362,11 +389,50 @@ class Shop extends Model
     }
 
     /**
+     * How many active doctors the clinic may have; null means no limit (custom plans, and shops, which have no doctors).
+     * A smaller plan already queued for the renewal counts right away, so the clinic cannot outgrow it before it starts.
+     */
+    public function doctorSeats(): ?int
+    {
+        if (! $this->isClinic() || $this->hasCustomPlan()) {
+            return null;
+        }
+
+        $seats = $this->plan()->doctorSeats();
+        $queued = $this->loadMissing('subscription')->subscription?->pending_plan?->doctorSeats();
+
+        return $queued === null || $seats === null ? $seats : min($seats, $queued);
+    }
+
+    /**
+     * Doctors who can be booked: each takes one of the plan's doctor seats.
+     */
+    public function activeDoctorCount(): int
+    {
+        // The doctors table comes with the clinic calendar.
+        if (! Schema::hasTable('doctors')) {
+            return 0;
+        }
+
+        return DB::table('doctors')->where('shop_id', $this->id)->where('is_active', true)->count();
+    }
+
+    /**
+     * Whether one more doctor may be added or switched back on.
+     */
+    public function hasFreeDoctorSeat(): bool
+    {
+        $seats = $this->doctorSeats();
+
+        return $seats === null || $this->activeDoctorCount() < $seats;
+    }
+
+    /**
      * How many times a month the AI may write this shop's ads advice. A custom plan gets the biggest plan's.
      */
     public function aiAdvicePerMonth(): int
     {
-        return $this->hasCustomPlan() ? Plan::Pro->aiAdvicePerMonth() : $this->plan()->aiAdvicePerMonth();
+        return $this->hasCustomPlan() ? ($this->isClinic() ? Plan::ClinicCenter : Plan::Pro)->aiAdvicePerMonth() : $this->plan()->aiAdvicePerMonth();
     }
 
     /**

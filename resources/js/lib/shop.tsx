@@ -8,6 +8,11 @@ export function useIsGeorgian(): boolean {
     return usePage<SharedProps>().props.shop?.isGeorgian ?? true;
 }
 
+/** Whether the current business is a clinic: no products or orders there, so their screens and buttons are hidden. */
+export function useIsClinic(): boolean {
+    return usePage<SharedProps>().props.shop?.businessType === 'clinic';
+}
+
 /**
  * Props for a price TextField: the shop's currency symbol after the number for lari ("25 ₾"),
  * before it for dollars and euros ("$25").

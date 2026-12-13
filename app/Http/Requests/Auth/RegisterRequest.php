@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Enums\BusinessType;
 use App\Enums\Currency;
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Rules\MobileNumber;
@@ -31,6 +32,8 @@ class RegisterRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /* An online shop (the default) or a clinic. */
+            'business_type' => ['nullable', Rule::enum(BusinessType::class)],
             'name' => ['required', 'string', 'max:120'],
             'shop_name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'string', 'email:rfc', 'max:255', Rule::unique('users', 'email')],

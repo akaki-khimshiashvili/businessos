@@ -36,7 +36,9 @@ class AiSettingsController extends Controller
             'aiUsage' => $allowance->usage($shop),
             // The assistant's first message: the owner's own (null = not written), and the built-in one shown as the placeholder.
             'aiIntro' => $shop->assistantIntro(),
-            'aiIntroDefault' => __('Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $shop->name]),
+            'aiIntroDefault' => __($shop->isClinic()
+                ? 'Hi! I am the automatic assistant of the clinic :shop. Write “operator” any time to talk to a person.'
+                : 'Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $shop->name]),
             'topUp' => $this->topUp($shop, $billing),
             'advice' => [
                 'left' => $advisor->aiLeft($advisor->latest(), CarbonImmutable::now()),

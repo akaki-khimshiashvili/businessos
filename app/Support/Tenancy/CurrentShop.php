@@ -70,15 +70,24 @@ class CurrentShop
     }
 
     /**
-     * Where this person starts: orders, else chats, else products (which every member sees).
+     * Where this person starts: orders, else chats, else products (which every member sees). A clinic starts at its calendar.
      */
     public function homeRoute(): string
     {
         return match (true) {
+            $this->shop?->isClinic() === true => 'calendar.index',
             $this->allows(StaffPermission::Orders) => 'orders.index',
             $this->allows(StaffPermission::Chats) => 'inbox.index',
             default => 'products.index',
         };
+    }
+
+    /**
+     * The page to send someone to after signing in or joining: a shop's orders, a clinic's calendar.
+     */
+    public function startRoute(): string
+    {
+        return $this->shop?->isClinic() === true ? 'calendar.index' : 'orders.index';
     }
 
     /**

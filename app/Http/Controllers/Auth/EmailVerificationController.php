@@ -11,6 +11,7 @@ use App\Services\Account\SetupGuide;
 use App\Services\Auth\AuthCodeService;
 use App\Services\Auth\AuthEventLogger;
 use App\Services\Auth\TrustedDeviceService;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -28,7 +29,7 @@ class EmailVerificationController extends Controller
         $user = $request->user();
 
         if ($user->hasVerifiedEmail()) {
-            return redirect()->route('orders.index');
+            return redirect()->route(app(CurrentShop::class)->startRoute());
         }
 
         if (! $codes->hasActiveCode($user, AuthCodePurpose::VerifyEmail) && $codes->send($user, AuthCodePurpose::VerifyEmail) === 0) {
@@ -48,7 +49,7 @@ class EmailVerificationController extends Controller
         $user = $request->user();
 
         if ($user->hasVerifiedEmail()) {
-            return redirect()->route('orders.index');
+            return redirect()->route(app(CurrentShop::class)->startRoute());
         }
 
         $result = $codes->verify($user, AuthCodePurpose::VerifyEmail, $request->string('code')->toString());

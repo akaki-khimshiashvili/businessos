@@ -8,6 +8,7 @@ const section: HelpSection = {
         {
             id: 'trial',
             q: { en: 'How does the free trial work?', ka: 'როგორ მუშაობს უფასო საცდელი პერიოდი?' },
+            shopOnly: true,
             a: { en: '14 days with 200 AI chats in all. When either runs out, only the AI pauses; orders, chats and everything else keep working. One trial per phone number.', ka: '14 დღე და სულ 200 AI ჩატი. როცა რომელიმე ამოიწურება, ჩერდება მხოლოდ AI; შეკვეთები, ჩატები და დანარჩენი მუშაობს. ერთ ტელეფონის ნომერზე ერთი საცდელი პერიოდი.' },
             link: { route: 'settings.plan', label: 'Plan', can: 'manageShop' },
         },
@@ -26,6 +27,7 @@ const section: HelpSection = {
         {
             id: 'plans',
             q: { en: 'What is the difference between the plans?', ka: 'რით განსხვავდება გეგმები?' },
+            shopOnly: true,
             a: { en: 'Every plan has the whole app. They differ in AI replies (Lite none, Starter 400, Business 1,200, Pro 2,800 chats a month), team size (2, 2, 5, unlimited) and AI ads advice. Prices are on the Plan page; a year costs 10 months.', ka: 'ყველა გეგმაში აპი სრულია. განსხვავდება AI პასუხები (Lite-ში არ არის; Starter 400, Business 1200, Pro 2800 ჩატი თვეში), გუნდის ზომა (2, 2, 5, შეუზღუდავი) და AI სარეკლამო რჩევები. ფასები გვერდზე „გეგმა“; წლიური გადახდა 10 თვის ფასია.' },
             link: { route: 'settings.plan', label: 'Plan', can: 'manageShop' },
         },

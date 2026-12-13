@@ -1,0 +1,57 @@
+import type { HelpSection } from '../types';
+
+const section: HelpSection = {
+    slug: 'clinic',
+    title: { en: 'Calendar and doctors', ka: 'კალენდარი და ექიმები' },
+    summary: { en: 'Appointments, working hours, booking rules and clinic plans', ka: 'ვიზიტები, სამუშაო საათები, ჩაწერის წესები და კლინიკის ტარიფები' },
+    articles: [
+        {
+            id: 'book',
+            q: { en: 'How do I book, move or cancel a visit?', ka: 'როგორ ჩავწერო, გადავიტანო ან გავაუქმო ვიზიტი?' },
+            a: { en: 'Everything happens in the calendar. A time that is taken or outside working hours is refused; your team can still book it anyway.', ka: 'ყველაფერი კალენდარში კეთდება. დაკავებულ ან სამუშაო საათების გარეთა დროზე ჩაწერა არ ხერხდება, თუმცა თქვენს გუნდს მაინც შეუძლია ჩაწეროს.' },
+            steps: {
+                en: ['Open {Calendar} and press an empty place in a doctor’s column, or {New appointment}.', 'To move or cancel, press the visit, then {Move or change} or {Cancel the visit}.'],
+                ka: ['გახსენით {Calendar} და დააჭირეთ ცარიელ ადგილს ექიმის სვეტში, ან ღილაკს {New appointment}.', 'გადასატანად ან გასაუქმებლად დააჭირეთ ვიზიტს, შემდეგ {Move or change} ან {Cancel the visit}.'],
+            },
+            link: { route: 'calendar.index', label: 'Calendar' },
+        },
+        {
+            id: 'status',
+            q: { en: 'How do I mark that a patient arrived or did not come?', ka: 'როგორ მოვნიშნო, რომ პაციენტი მოვიდა ან არ მოვიდა?' },
+            forDoctors: true,
+            a: { en: 'Press the visit in {Calendar} and choose {Patient arrived}, {Visit done} or {Did not come}. You can also write a note on the visit.', ka: 'დააჭირეთ ვიზიტს გვერდზე {Calendar} და აირჩიეთ {Patient arrived}, {Visit done} ან {Did not come}. ვიზიტზე ჩანაწერის დამატებაც შეგიძლიათ.' },
+            link: { route: 'calendar.index', label: 'Calendar' },
+        },
+        {
+            id: 'sick',
+            q: { en: 'A doctor is sick or away. What happens to their visits?', ka: 'ექიმი ავადაა ან არ იქნება. რა ემართება მის ვიზიტებს?' },
+            forDoctors: true,
+            a: { en: 'Add time off (a doctor presses {I will be away}). Nothing is deleted: the visits are marked as needing attention, and {Sort them out} suggests another doctor or time for each. A new time is set only after the patient agrees.', ka: 'დაამატეთ გაცდენა (ექიმი აჭერს {I will be away}). არაფერი იშლება: ვიზიტები მოინიშნება როგორც ყურადღების საჭირო, ხოლო {Sort them out} თითოეულს სხვა ექიმს ან დროს შესთავაზებს. ახალი დრო მხოლოდ პაციენტის თანხმობის შემდეგ ინიშნება.' },
+            link: { route: 'calendar.index', label: 'Calendar' },
+        },
+        {
+            id: 'doctors',
+            q: { en: 'How do I add a doctor and set their hours?', ka: 'როგორ დავამატო ექიმი და მივუთითო მისი საათები?' },
+            a: { en: 'Only the owner can do this. A doctor without hours of their own follows the clinic’s opening hours.', ka: 'ამის გაკეთება მხოლოდ მფლობელს შეუძლია. ექიმი, რომელსაც საკუთარი საათები არ აქვს, კლინიკის სამუშაო საათებით მუშაობს.' },
+            steps: {
+                en: ['Open {Doctors} and press {Add a doctor}. Choose the services they do.', 'Press {Hours} for their week, single dates and time off.', 'Press {Give login} so they see their own calendar.'],
+                ka: ['გახსენით {Doctors} და დააჭირეთ {Add a doctor}. აირჩიეთ მისი მომსახურებები.', '{Hours} ღილაკზე მიუთითეთ კვირის საათები, ცალკეული თარიღები და გაცდენები.', 'დააჭირეთ {Give login}, რომ საკუთარი კალენდარი ნახოს.'],
+            },
+            link: { route: 'doctors.index', label: 'Doctors', can: 'manageShop' },
+        },
+        {
+            id: 'rules',
+            q: { en: 'How far ahead can patients book?', ka: 'რამდენი ხნით ადრე შეუძლიათ პაციენტებს ჩაწერა?' },
+            a: { en: 'You decide in {Booking settings}: how many days ahead, the shortest notice, whether your team confirms each booking, and how late a patient may cancel. These limits are for patients only.', ka: 'ამას თქვენ წყვეტთ გვერდზე {Booking settings}: რამდენი დღით ადრე, მინიმუმ რამდენი ხნით ადრე, სჭირდება თუ არა ჩაწერას თქვენი გუნდის დადასტურება და როდემდე შეუძლია პაციენტს გაუქმება. ეს შეზღუდვები მხოლოდ პაციენტებს ეხება.' },
+            link: { route: 'booking.settings', label: 'Booking settings', can: 'manageShop' },
+        },
+        {
+            id: 'plans',
+            q: { en: 'How do clinic plans differ?', ka: 'რით განსხვავდება კლინიკის ტარიფები?' },
+            a: { en: 'Every plan has the whole app. They differ in the number of active doctors, team seats and AI chats a month. A doctor’s own login never takes a team seat.', ka: 'ყველა ტარიფში მთელი აპია. განსხვავდება აქტიური ექიმების რაოდენობა, გუნდის ადგილები და თვიური AI ჩატები. ექიმის საკუთარი შესვლა გუნდის ადგილს არ იკავებს.' },
+            link: { route: 'settings.plan', label: 'Plan', can: 'manageShop' },
+        },
+    ],
+};
+
+export default section;

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\BusinessType;
 use App\Models\Shop;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -22,5 +23,10 @@ class ShopFactory extends Factory
             'city' => fake()->randomElement(['თბილისი', 'ბათუმი', 'ქუთაისი', 'რუსთავი']),
             'settings' => [],
         ];
+    }
+
+    public function clinic(): static
+    {
+        return $this->state(['business_type' => BusinessType::Clinic]);
     }
 }

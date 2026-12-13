@@ -1,0 +1,160 @@
+<?php
+
+use App\Enums\AppointmentStatus;
+use App\Enums\ShopRole;
+use App\Enums\StaffPermission;
+use App\Models\Appointment;
+use App\Models\ChatConversation;
+use App\Models\Doctor;
+use App\Models\Invite;
+use App\Models\TimeOff;
+use App\Models\User;
+use App\Notifications\AppointmentNotification;
+use App\Notifications\NewChatNotification;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
+
+it('adds doctors with their own times, and keeps those with appointments', function () {
+    [$owner, $shop] = bookingClinic();
+    $service = clinicService($shop);
+    $this->actingAs($owner);
+
+    $this->post(route('doctors.store'), ['name' => 'Dr A', 'color' => 'green', 'daily_limit' => 8, 'services' => [['id' => $service->id, 'duration_minutes' => 45]]])
+        ->assertSessionHasNoErrors();
+    $doctor = inShop($shop, fn () => Doctor::with('services')->sole());
+    expect($doctor->durationFor($service))->toBe(45);
+
+    $this->get(route('doctors.index'))->assertInertia(fn (Assert $page) => $page->component('Doctors/Index', false)
+        ->where('doctors.0.services.0.duration', 45)
+        ->where('doctors.0.login.status', 'none')
+        ->where('seats.active', 1)
+        ->where('canAddSelf', true));
+
+    clinicVisit($doctor, '2026-12-15 11:00');
+    $this->delete(route('doctors.destroy', $doctor))->assertSessionHasErrors('doctor');
+});
+
+it('stops at the plan’s number of doctors', function () {
+    [$owner, $shop] = bookingClinic();
+    foreach (range(1, (int) $shop->doctorSeats()) as $i) {
+        clinicDoctor($shop, []);
+    }
+    $this->actingAs($owner);
+
+    $this->post(route('doctors.store'), ['name' => 'One more', 'color' => 'blue'])->assertSessionHasErrors('plan');
+    $this->post(route('doctors.me'))->assertSessionHasErrors('plan');
+});
+
+it('lets the owner be a doctor and switch to their own appointments', function () {
+    [$owner, $shop] = bookingClinic();
+    clinicVisit(clinicDoctor($shop, []), '2026-12-14 11:00');
+    $this->actingAs($owner);
+
+    $this->post(route('doctors.me'))->assertSessionHasNoErrors();
+    $mine = inShop($shop, fn () => Doctor::query()->where('user_id', $owner->id)->sole());
+    clinicVisit($mine, '2026-12-14 12:00');
+
+    $this->get(route('calendar.index'))->assertInertia(fn (Assert $page) => $page->has('appointments', 2)->where('myDoctorId', $mine->id)->where('shop.doctorId', $mine->id));
+    $this->get(route('calendar.index', ['mine' => 1]))->assertInertia(fn (Assert $page) => $page->has('appointments', 1)->has('doctors', 1));
+});
+
+it('gives a doctor a login that costs no team seat, and takes it back without losing the doctor', function () {
+    Mail::fake();
+    [$owner, $shop] = bookingClinic();
+    $doctor = clinicDoctor($shop, []);
+
+    $this->actingAs($owner)->post(route('doctors.login.invite', $doctor), ['channel' => 'email', 'email' => 'doc@example.com'])->assertSessionHasNoErrors();
+    $invite = inShop($shop, fn () => Invite::sole());
+    expect($invite->role)->toBe(ShopRole::Doctor)
+        ->and($invite->doctor_id)->toBe($doctor->id)
+        ->and($shop->teamSeatsTaken())->toBe(0);
+    $url = session('inertia.flash_data.inviteUrl');
+
+    auth()->logout();
+    $this->post($url, ['name' => 'Doc', 'email' => 'doc@example.com', 'password' => 'Tbilisi-Shop-2026', 'password_confirmation' => 'Tbilisi-Shop-2026', 'terms' => '1'])
+        ->assertRedirect(route('calendar.index'));
+
+    $user = User::query()->where('email', 'doc@example.com')->sole();
+    $membership = $user->memberships()->sole();
+    expect($membership->role)->toBe(ShopRole::Doctor)
+        ->and(inShop($shop, fn () => $doctor->fresh()->user_id))->toBe($user->id)
+        ->and(collect(StaffPermission::cases())->contains(fn (StaffPermission $permission): bool => $membership->allows($permission)))->toBeFalse();
+
+    $this->actingAs($owner)->delete(route('team.members.destroy', $membership))->assertSessionHasNoErrors();
+
+    expect(inShop($shop, fn () => $doctor->fresh()->user_id))->toBeNull()
+        ->and(inShop($shop, fn () => Doctor::count()))->toBe(1);
+});
+
+it('shows a doctor only their own calendar, and nothing else of the clinic', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop);
+    [$me, $colleague] = [clinicDoctor($shop, [$service]), clinicDoctor($shop, [$service])];
+    $mine = clinicVisit($me, '2026-12-14 11:00', 30, ['patient_phone' => '+995555000001']);
+    $theirs = clinicVisit($colleague, '2026-12-14 12:00', 30, ['patient_phone' => '+995555000001']);
+    $this->actingAs(doctorUser($me));
+
+    $this->get(route('home'))->assertRedirect(route('calendar.index'));
+    $this->get(route('calendar.index', ['appointment' => $theirs->id]))->assertInertia(fn (Assert $page) => $page
+        ->has('doctors', 1)->has('appointments', 1)->where('appointments.0.id', $mine->id)
+        ->where('appointments.0.price', null)
+        ->where('openAppointmentId', null)->where('attention', null)->where('checklist', null)->has('services', 0)
+        ->where('abilities.book', false)->where('openChats', null)->where('trial', null));
+    $this->getJson(route('appointments.show', $mine))->assertOk()
+        ->assertJsonPath('history', [])->assertJsonPath('message', null)->assertJsonPath('chatUrl', null);
+    $this->getJson(route('appointments.show', $theirs))->assertForbidden();
+    $this->patch(route('appointments.status', $theirs), ['status' => 'arrived'])->assertForbidden();
+    $this->patch(route('appointments.note', $theirs), ['note' => 'x'])->assertForbidden();
+
+    foreach (['inbox.index', 'team.index', 'services.index', 'knowledge.index', 'doctors.index', 'booking.settings', 'settings.shop', 'settings.plan', 'settings.ai', 'settings.channels', 'settings.shop.export', 'support.index', 'appointments.reassignment.preview'] as $route) {
+        $this->get(route($route))->assertForbidden();
+    }
+
+    $this->get(route('services.calendar', $service))->assertForbidden();
+    $this->post(route('appointments.store'), [])->assertForbidden();
+    $this->post(route('appointments.cancel', $mine))->assertForbidden();
+    $this->get(route('more'))->assertOk();
+});
+
+it('lets a doctor mark their visits, add a note and report themselves sick', function () {
+    Notification::fake();
+    [$owner, $shop] = bookingClinic();
+    [$me, $colleague] = [clinicDoctor($shop, []), clinicDoctor($shop, [])];
+    $visit = clinicVisit($me, '2026-12-14 11:00');
+    $user = doctorUser($me);
+    $this->actingAs($user);
+
+    $this->patch(route('appointments.status', $visit), ['status' => 'cancelled'])->assertForbidden();
+    $this->patch(route('appointments.status', $visit), ['status' => 'arrived'])->assertSessionHasNoErrors();
+    $this->patch(route('appointments.note', $visit), ['note' => 'Follow up in a month'])->assertSessionHasNoErrors();
+    expect(inShop($shop, fn () => Appointment::findOrFail($visit->id))->status)->toBe(AppointmentStatus::Arrived);
+
+    $off = ['reason' => 'sick', 'from_date' => '2026-12-15', 'to_date' => '2026-12-16'];
+    $this->post(route('time-off.store'), [...$off, 'doctor_id' => $colleague->id])->assertForbidden();
+    $this->post(route('time-off.store'), $off)->assertForbidden();
+    $this->post(route('time-off.store'), [...$off, 'doctor_id' => $me->id])->assertSessionHasNoErrors();
+
+    expect(inShop($shop, fn () => TimeOff::sole()->doctor_id))->toBe($me->id);
+    Notification::assertSentTo($owner, AppointmentNotification::class, fn (AppointmentNotification $sent): bool => $sent->toArray($owner)['event'] === 'doctor_sick');
+    Notification::assertNotSentTo($user, AppointmentNotification::class);
+});
+
+it('tells a doctor about their appointments, and never about chats', function () {
+    [$owner, $shop] = bookingClinic();
+    $doctor = clinicDoctor($shop, [$service = clinicService($shop)]);
+    $user = doctorUser($doctor);
+
+    $this->actingAs($owner)->post(route('appointments.store'), [
+        'doctor_id' => $doctor->id, 'service_id' => $service->id, 'date' => '2026-12-15', 'time' => '11:00', 'patient_name' => 'Ana',
+    ])->assertSessionHasNoErrors();
+
+    $notification = $user->notifications()->sole();
+    expect($notification->data['event'])->toBe('new');
+    $this->actingAs($user)->get(route('notifications.open', $notification->id))
+        ->assertRedirect(route('calendar.index', ['date' => '2026-12-15', 'appointment' => $notification->data['appointmentId']]));
+
+    $chat = inShop($shop, fn () => ChatConversation::factory()->create(['shop_id' => $shop->id]));
+    expect((new NewChatNotification($chat, 'hi'))->via($user))->toBe([])
+        ->and((new NewChatNotification($chat, 'hi'))->via($owner))->not->toBe([]);
+});

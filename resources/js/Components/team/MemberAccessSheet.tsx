@@ -13,10 +13,13 @@ export function MemberAccessSheet({
     member,
     list,
     onClose,
+    isDoctor = false,
 }: {
     member: { id: number; name: string; permissions: Permissions } | null;
     list: PermissionInfo[];
     onClose: () => void;
+    /** A clinic's doctor has no switches: they only see their own calendar. */
+    isDoctor?: boolean;
 }) {
     const t = useT();
     const form = useForm<{ permissions: Permissions }>({ permissions: member?.permissions ?? {} });
@@ -56,19 +59,23 @@ export function MemberAccessSheet({
         <Sheet
             open={member !== null}
             onOpenChange={(open) => !open && onClose()}
-            title={member ? t("What :name can do", { name: member.name }) : ""}
-            description={t("Switch on what they need. It applies the next time they open a page.")}
+            title={member ? (isDoctor ? member.name : t("What :name can do", { name: member.name })) : ""}
+            description={isDoctor ? t("Removing their login keeps the doctor and their visits on the calendar.") : t("Switch on what they need. It applies the next time they open a page.")}
         >
             <form onSubmit={save} className="flex flex-col gap-5 pt-2" noValidate>
-                <PermissionSwitches
-                    permissions={form.data.permissions}
-                    list={list}
-                    onChange={(permissions) => form.setData("permissions", permissions)}
-                />
+                {!isDoctor && (
+                    <PermissionSwitches
+                        permissions={form.data.permissions}
+                        list={list}
+                        onChange={(permissions) => form.setData("permissions", permissions)}
+                    />
+                )}
                 <div className="flex flex-col gap-2.5">
-                    <Button type="submit" size="lg" fullWidth loading={form.processing}>
-                        {t("Save")}
-                    </Button>
+                    {!isDoctor && (
+                        <Button type="submit" size="lg" fullWidth loading={form.processing}>
+                            {t("Save")}
+                        </Button>
+                    )}
                     <Button
                         type="button"
                         variant="danger-soft"

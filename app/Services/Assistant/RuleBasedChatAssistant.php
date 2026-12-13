@@ -7,6 +7,7 @@ use App\Enums\HandoffReason;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Services\Chat\ChatPresenter;
+use App\Support\Tenancy\CurrentShop;
 
 /**
  * The assistant without an AI service: it answers questions with the same replies the team sees as suggestions
@@ -35,10 +36,16 @@ class RuleBasedChatAssistant implements ChatAssistant
         'оператор', 'человек', 'менеджер', 'консультант',
     ];
 
-    public function __construct(private ChatPresenter $presenter) {}
+    public function __construct(private ChatPresenter $presenter, private CurrentShop $currentShop) {}
 
     public function decide(ChatConversation $conversation): AssistantDecision
     {
+        // A clinic's patient gets nothing made up from a product catalog: without Claude, a person answers, and the
+        // patient is told so in neutral words (the handover line).
+        if ($this->currentShop->get()?->isClinic()) {
+            return AssistantDecision::handOff(self::mentionsPerson($this->latestBuyerText($conversation)) ? HandoffReason::Requested : HandoffReason::Unsure);
+        }
+
         if (self::mentionsPerson($this->latestBuyerText($conversation))) {
             return AssistantDecision::handOff(HandoffReason::Requested);
         }
