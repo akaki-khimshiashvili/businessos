@@ -29,10 +29,8 @@ class AiSettingsController extends Controller
 
         return Inertia::render('Settings/Ai', [
             'aiReplies' => $shop->aiRepliesEnabled(),
-            // Lite has no AI replies: the switch gives way to a pointer to the plans.
-            'aiInPlan' => $shop->aiAnswersInPlan(),
             'hasConnections' => ChannelConnection::query()->exists(),
-            // This month's AI chats: how many the assistant took on, out of the plan's allowance, and when it starts again.
+            // This month's AI replies: how many the assistant sent, out of the plan's allowance, and when it starts again.
             'aiUsage' => $allowance->usage($shop),
             // The assistant's first message: the owner's own (null = not written), and the built-in one shown as the placeholder.
             'aiIntro' => $shop->assistantIntro(),
@@ -90,13 +88,13 @@ class AiSettingsController extends Controller
     }
 
     /**
-     * Extra AI chats come on top of a paid plan with AI replies: not on the free trial, and not on Lite.
+     * Extra AI replies come on top of a paid plan: not on the free trial.
      *
-     * @return array{aiChats: int, price: int, currency: string, selfServe: bool, viaFlitt: bool}|null
+     * @return array{aiReplies: int, price: int, currency: string, selfServe: bool, viaFlitt: bool}|null
      */
     private function topUp(Shop $shop, SubscriptionBilling $billing): ?array
     {
-        if ($shop->trial() !== null || ! $shop->aiAnswersInPlan()) {
+        if ($shop->trial() !== null) {
             return null;
         }
 
@@ -104,7 +102,7 @@ class AiSettingsController extends Controller
         $currency = SubscriptionBilling::currencyFor($shop);
 
         return [
-            'aiChats' => (int) $pack['ai_chats'],
+            'aiReplies' => (int) $pack['ai_replies'],
             'price' => Plan::amountIn($pack['price'], $currency) ?? 0,
             'currency' => $currency->value,
             'selfServe' => $billing->isEnabled() || (bool) config('businessos.billing.self_serve'),

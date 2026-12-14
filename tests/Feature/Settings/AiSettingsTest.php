@@ -12,20 +12,17 @@ it('shows the owner the assistant and its limits, with extra chats for sale', fu
     $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page
         ->component('Settings/Ai')
         ->where('aiReplies', false)
-        ->where('aiInPlan', true)
         ->where('hasConnections', false)
         ->where('aiUsage.used', 0)
-        ->where('topUp.aiChats', (int) config('businessos.billing.top_up.ai_chats'))
+        ->where('topUp.aiReplies', (int) config('businessos.billing.top_up.ai_replies'))
         ->where('advice.left', fn (int $left) => $left > 0));
 });
 
-it('sells no extra chats to a plan without AI replies', function () {
+it('sells no extra chats on the free trial', function () {
     [$owner, $shop] = ownerWithShop();
-    $shop->update(['settings' => [...($shop->settings ?? []), 'plan' => 'lite']]);
+    $shop->startTrial();
 
-    $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page
-        ->where('aiInPlan', false)
-        ->where('topUp', null));
+    $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page->where('topUp', null));
 });
 
 it('keeps the AI section from staff', function () {

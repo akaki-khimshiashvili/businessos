@@ -6,6 +6,7 @@ import { AssistantIcon } from '@/Components/help/AssistantIcon';
 import { Button } from '@/Components/ui/Button';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { useIsPhone, useVisibleViewport } from '@/lib/viewport';
 
 type SupportDraft = { category: string; subject: string; message: string };
 type Message = { role: 'user' | 'assistant'; text: string; support?: SupportDraft | null; sent?: boolean };
@@ -59,6 +60,9 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
     const restored = useRef(false);
     // Counts switches between chats, so an answer arriving after a switch is not shown in the wrong one.
     const shown = useRef(0);
+    // On a phone the window takes the whole screen and follows the keyboard.
+    const phone = useIsPhone();
+    const visible = useVisibleViewport(open && phone);
 
     useEffect(() => {
         if (localStorage.getItem(greetedKey) !== null) {
@@ -75,7 +79,22 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
         if (open && view === 'chat') {
             requestAnimationFrame(() => end.current?.scrollIntoView({ block: 'end' }));
         }
-    }, [open, view, messages, asker.processing, failed]);
+    }, [open, view, messages, asker.processing, failed, visible?.height]);
+
+    // The page behind a full-screen window must not scroll under the finger.
+    useEffect(() => {
+        if (!open || !phone) {
+            return;
+        }
+
+        const root = document.documentElement;
+        const before = root.style.overflow;
+        root.style.overflow = 'hidden';
+
+        return () => {
+            root.style.overflow = before;
+        };
+    }, [open, phone]);
 
     const remember = (id: number | null) => {
         setChatId(id);
@@ -213,9 +232,9 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
         });
     };
 
-    // On a phone the window covers most of the screen, so it steps aside to show the page a link leads to.
+    // On a phone the window covers the screen, so it steps aside to show the page a link leads to.
     const followed = () => {
-        if (!window.matchMedia('(min-width: 640px)').matches) {
+        if (phone) {
             setOpen(false);
         }
     };
@@ -229,14 +248,20 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
                 {open && (
                     <motion.section
                         aria-label={t('Assistant')}
-                        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 12 }}
+                        initial={reduceMotion ? { opacity: 0 } : phone ? { opacity: 0, y: 32 } : { opacity: 0, scale: 0.94, y: 12 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+                        exit={reduceMotion ? { opacity: 0 } : phone ? { opacity: 0, y: 24 } : { opacity: 0, scale: 0.96, y: 8 }}
                         transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
                         onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}
-                        className={cn('fixed inset-x-2 z-40 flex h-[min(34rem,65dvh)] origin-bottom-right flex-col overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--line),0_24px_60px_-18px_rgb(0_0_0/0.4)] sm:left-auto sm:w-96 lg:right-6 lg:h-[min(36rem,calc(100dvh-3rem))]', anchor)}
+                        style={phone && visible ? { top: visible.top, height: visible.height } : undefined}
+                        className={cn(
+                            'fixed flex flex-col overflow-hidden bg-surface',
+                            phone
+                                ? 'inset-x-0 top-0 z-50 h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]'
+                                : cn('right-2 z-40 h-[min(34rem,65dvh)] w-96 origin-bottom-right rounded-xl shadow-[0_0_0_1px_var(--line),0_24px_60px_-18px_rgb(0_0_0/0.4)] lg:right-6 lg:h-[min(36rem,calc(100dvh-3rem))]', anchor),
+                        )}
                     >
-                        <header className="flex items-center gap-2 border-b border-separator py-2 pr-2 pl-3">
+                        <header className={cn('flex shrink-0 items-center gap-2 border-b border-separator py-2 pr-2 pl-3', phone && 'pt-[max(0.5rem,var(--safe-top))]')}>
                             <AssistantIcon className="size-9" />
                             <div className="min-w-0 flex-1">
                                 <h2 className="truncate text-callout font-semibold text-fg">{view === 'history' ? t('Past chats') : t('Assistant')}</h2>
@@ -254,7 +279,7 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
                         </header>
 
                         {view === 'history' ? (
-                            <div className="scroll-area flex-1 overflow-y-auto p-2">
+                            <div className={cn('scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain p-2', phone && 'pb-[max(0.5rem,var(--safe-bottom))]')}>
                                 {chats === null ? (
                                     <p className="animate-pulse p-3 text-callout text-fg-3">{t('Loading…')}</p>
                                 ) : chats.length === 0 ? (
@@ -277,7 +302,7 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
                             </div>
                         ) : (
                             <>
-                                <div className="scroll-area flex flex-1 flex-col gap-3 overflow-y-auto p-3">
+                                <div className="scroll-area flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
                                     {messages.length === 0 && !opener.processing && (
                                         <div className="flex flex-col items-start gap-2">
                                             <div className="mb-2 flex items-center gap-3">
@@ -318,7 +343,7 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
                                     {failed && <p role="alert" className="text-footnote text-danger">{t('The assistant is not available right now. Try again, or write to us on Help and ideas.')}</p>}
                                     <div ref={end} />
                                 </div>
-                                <form onSubmit={send} className="flex items-end gap-2 border-t border-separator p-2">
+                                <form onSubmit={send} className={cn('flex shrink-0 items-end gap-2 border-t border-separator p-2', phone && !visible?.keyboard && 'pb-[max(0.5rem,var(--safe-bottom))]')}>
                                     <textarea
                                         value={text}
                                         onChange={(event) => setText(event.target.value)}
@@ -327,9 +352,9 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
                                         maxLength={1000}
                                         aria-label={t('Your question')}
                                         placeholder={t('Your question')}
-                                        className="field-sizing-content max-h-32 min-h-11 flex-1 resize-none rounded-lg border border-transparent bg-surface-2 px-4 py-2.5 text-body text-fg outline-none placeholder:text-fg-3 focus:border-accent focus:bg-surface"
+                                        className="field-sizing-content max-h-32 min-h-11 flex-1 resize-none rounded-lg border border-transparent bg-surface-2 px-4 py-2.5 text-[length:max(16px,1rem)]/normal text-fg outline-none placeholder:text-fg-3 focus:border-accent focus:bg-surface"
                                     />
-                                    <Button type="submit" aria-label={t('Send')} disabled={text.trim() === ''} loading={asker.processing} icon={<ArrowUp className="size-4.5" />} />
+                                    <Button type="submit" onPointerDown={(event) => event.preventDefault()} aria-label={t('Send')} disabled={text.trim() === ''} loading={asker.processing} icon={<ArrowUp className="size-4.5" />} />
                                 </form>
                             </>
                         )}

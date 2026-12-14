@@ -6,30 +6,29 @@ import { PageHeader } from "@/Components/PageHeader";
 import { TopUpButton } from "@/Components/plan/TopUpButton";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
 import { Badge } from "@/Components/ui/Badge";
-import { Button, LinkButton } from "@/Components/ui/Button";
+import { Button } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
 import { TextArea } from "@/Components/ui/TextArea";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { formatCount } from "@/lib/count";
 import { useIsClinic } from "@/lib/shop";
 import type { CurrencyCode } from "@/types/global";
 
 interface Props {
     /** Whether the AI assistant answers buyers (off by default). */
     aiReplies: boolean;
-    /** False on Lite: the plan has no AI replies (the AI still sorts chats and drafts sales). */
-    aiInPlan: boolean;
     /** Whether an account is connected, so there are messages to answer. */
     hasConnections: boolean;
-    /** This month's AI chats: taken on so far, the plan's allowance, and the day it starts again. */
+    /** This month's AI replies: sent so far, the plan's allowance, and the day it starts again. */
     aiUsage: AiUsage;
     /** The assistant's first message as the owner wrote it; null = the built-in one. */
     aiIntro: string | null;
     /** The built-in first message, shown as the placeholder. */
     aiIntroDefault: string;
-    /** Extra AI chats for sale; null on the free trial and on plans without AI replies. */
-    topUp: { aiChats: number; price: number; currency: CurrencyCode; selfServe: boolean; viaFlitt: boolean } | null;
+    /** Extra AI replies for sale; null on the free trial. */
+    topUp: { aiReplies: number; price: number; currency: CurrencyCode; selfServe: boolean; viaFlitt: boolean } | null;
     /** The AI ads advice of this month: how many are left out of the plan's. */
     advice: { left: number; limit: number };
 }
@@ -38,7 +37,7 @@ interface Props {
  * Everything about the AI in one place: the assistant's switch, what is left of its limits, its first message and
  * where the facts it answers from are written.
  */
-export default function AiSettings({ aiReplies, aiInPlan, hasConnections, aiUsage, aiIntro, aiIntroDefault, topUp, advice }: Props) {
+export default function AiSettings({ aiReplies, hasConnections, aiUsage, aiIntro, aiIntroDefault, topUp, advice }: Props) {
     const isClinic = useIsClinic();
     const t = useT();
 
@@ -51,17 +50,15 @@ export default function AiSettings({ aiReplies, aiInPlan, hasConnections, aiUsag
             />
 
             <div className="flex flex-col gap-6">
-                {aiInPlan ? <AssistantCard enabled={aiReplies} hasConnections={hasConnections} /> : <AssistantNotInPlan />}
+                <AssistantCard enabled={aiReplies} hasConnections={hasConnections} />
 
                 <section className="flex flex-col gap-2.5" aria-labelledby="ai-limits">
                     <h2 id="ai-limits" className="px-5 text-footnote font-semibold text-fg-2">
                         {t("Limits")}
                     </h2>
-                    {aiInPlan && (
-                        <div className="rounded-xl bg-surface p-3 shadow-card">
-                            <UsageMeter usage={aiUsage} className="rounded-lg" />
-                        </div>
-                    )}
+                    <div className="rounded-xl bg-surface p-3 shadow-card">
+                        <UsageMeter usage={aiUsage} className="rounded-lg" />
+                    </div>
                     <Group>
                         {topUp && (
                             // On a phone the button goes under the text, which would otherwise be squeezed into a thin column.
@@ -71,8 +68,8 @@ export default function AiSettings({ aiReplies, aiInPlan, hasConnections, aiUsag
                                         <Plus className="size-5 stroke-[1.8]" />
                                     </span>
                                     <div className="min-w-0">
-                                        <p className="text-callout text-fg">{t("+:count AI chats", { count: topUp.aiChats })}</p>
-                                        <p className="text-footnote text-pretty text-fg-3">{t("They do not expire: used only after your monthly chats run out.")}</p>
+                                        <p className="text-callout text-fg">{t("+:count AI replies", { count: formatCount(topUp.aiReplies) })}</p>
+                                        <p className="text-footnote text-pretty text-fg-3">{t("They do not expire: used only after your monthly replies run out.")}</p>
                                     </div>
                                 </div>
                                 <div className="flex justify-end">
@@ -92,11 +89,11 @@ export default function AiSettings({ aiReplies, aiInPlan, hasConnections, aiUsag
                             href={route("marketing.ads")}
                         />
                         )}
-                        <Row icon={<CreditCard />} label={t("Plan")} detail={isClinic ? t("Bigger plans have more AI chats.") : t("Bigger plans have more AI chats and ads advice.")} href={route("settings.plan")} />
+                        <Row icon={<CreditCard />} label={t("Plan")} detail={isClinic ? t("Bigger plans have more AI replies.") : t("Bigger plans have more AI replies and ads advice.")} href={route("settings.plan")} />
                     </Group>
                 </section>
 
-                {aiInPlan && <IntroForm intro={aiIntro} introDefault={aiIntroDefault} />}
+                <IntroForm intro={aiIntro} introDefault={aiIntroDefault} />
 
                 {isClinic ? (
                     <Group title={t("What the assistant answers from")} footer={t("Change these and the assistant’s answers change with them.")}>
@@ -195,27 +192,6 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
                         : t("When a buyer asks for a person, an order is ready to confirm, or there is a return or problem, the chat moves to “Needs a person” and your team is notified.")}
                 </Fact>
             </div>
-        </section>
-    );
-}
-
-/** Lite: no AI replies to buyers. Says what the AI still does, and where to get replies. */
-function AssistantNotInPlan() {
-    const isClinic = useIsClinic();
-    const t = useT();
-
-    return (
-        <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-fg-3" aria-hidden="true">
-                <Bot className="size-5.5" />
-            </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <h2 className="text-headline text-fg">{t("AI replies are not in your plan")}</h2>
-                <p className="text-footnote text-fg-2">{isClinic ? t("Your team answers every chat. The AI still sorts new messages.") : t("Your team answers every chat. The AI still sorts new messages into orders, questions and returns, and helps you create sales.")}</p>
-            </div>
-            <LinkButton href={route("settings.plan")} variant="secondary" size="sm" className="shrink-0 self-start sm:self-center">
-                {t("See plans")}
-            </LinkButton>
         </section>
     );
 }

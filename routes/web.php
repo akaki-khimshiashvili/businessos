@@ -34,6 +34,7 @@ use App\Http\Controllers\Clinic\TimeOffController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InsightsController;
 use App\Http\Controllers\KnowledgeEntryController;
 use App\Http\Controllers\LegalController;
@@ -166,7 +167,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/no-shop', [AppPagesController::class, 'noShop'])->name('no-shop');
 
         Route::middleware('shop')->group(function (): void {
-            Route::get('/', [AppPagesController::class, 'home'])->name('home');
+            Route::get('/', HomeController::class)->name('home');
             // An online shop only: a clinic has no orders, catalog, website, marketing or money screens (404 there).
             Route::middleware('business:shop')->group(function (): void {
                 Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');

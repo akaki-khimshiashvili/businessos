@@ -74,6 +74,7 @@ it('reports the cost by feature, per chat and per plan', function () {
     $this->artisan('ai:usage')
         ->expectsOutputToContain('Total: $0.0960')
         ->expectsOutputToContain('Buyer chats: 2, 1.5 Claude calls each. Cost per chat: average $0.0030')
+        ->expectsOutputToContain('Cost per AI reply: average $0.0020.')
         ->assertSuccessful();
 });
 

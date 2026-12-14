@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Log;
 class PromotionDrafter
 {
     /** Catalogs up to this size go to Claude whole, so it can pick the products by meaning ("all dresses"). */
-    private const MAX_PRODUCTS = 300;
+    private const MAX_PRODUCTS = 350;
 
     /**
      * @return array{draft: array<string, mixed>, understood: bool, summary: string|null, unmatched: list<string>, byAi: bool}
@@ -35,7 +35,8 @@ class PromotionDrafter
      */
     public function draft(string $text): array
     {
-        $products = Product::query()->where('is_active', true)->orderBy('name')->limit(self::MAX_PRODUCTS)->get(['id', 'name', 'sell_price']);
+        // The newest ones when a shop has more (after a move to a smaller plan), listed by name.
+        $products = Product::query()->where('is_active', true)->latest('id')->limit(self::MAX_PRODUCTS)->get(['id', 'name', 'sell_price'])->sortBy('name')->values();
 
         if ((string) config('services.anthropic.api_key') !== '') {
             try {

@@ -20,7 +20,7 @@ Route::middleware('throttle:600,1')->group(function (): void {
 /* For an outside uptime monitor: 200 when healthy, 503 when a check fails (secret token, see StatusController). */
 Route::get('/status/{token}', StatusController::class)->middleware('throttle:30,1')->name('status');
 
-/* Flitt: payment results for plans and AI chat top-ups (signed with the merchant's secret key). */
+/* Flitt: payment results for plans and AI reply top-ups (signed with the merchant's secret key). */
 Route::middleware('throttle:120,1')->group(function (): void {
     Route::post('/webhooks/flitt', [FlittController::class, 'callback'])->name('webhooks.flitt');
     Route::match(['get', 'post'], '/billing/flitt/return', [FlittController::class, 'return'])->name('billing.flitt.return');

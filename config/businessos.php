@@ -60,10 +60,6 @@ return [
         'max_replies_per_session' => (int) env('ASSISTANT_MAX_REPLIES_PER_SESSION', 20),
         'max_replies_per_day' => (int) env('ASSISTANT_MAX_REPLIES_PER_DAY', 30),
 
-        /* A chat session only counts as one of the shop's AI chats from this AI reply on: a buyer who just says "hi" or
-           "thanks" (one or two AI replies) does not use up the owner's chats. */
-        'count_from_reply' => (int) env('ASSISTANT_COUNT_FROM_REPLY', 3),
-
         /* A second call to the same quick model that only corrects the Georgian of each reply (grammar, word forms, calques).
            It catches the last few slips, but its instructions are too short to be cached, so it roughly doubles what a
            Georgian reply costs. Off: the Georgian rules and example chats in the (cached) instructions plus the fixed
@@ -101,25 +97,24 @@ return [
     ],
 
     /*
-     * Subscription plans (see App\Enums\Plan). Prices per month in minor units (tetri / cents) for each currency (GEL, USD, EUR); "ai_chats" is how many chat sessions the AI
-     * assistant may take on each calendar month. Every plan has the whole app; bigger plans also allow more people on
+     * Subscription plans (see App\Enums\Plan). Prices per month in minor units (tetri / cents) for each currency (GEL, USD, EUR); "ai_replies" is how many replies the AI
+     * assistant may send each calendar month (answers to buyers and "AI suggestion" drafts for the team; every one counts). Every plan has the whole app; bigger plans also allow more people on
      * the team ("team": besides the owner, null = no limit) and more AI ads advice each month ("ai_advice").
+     * "products" is how many products a shop may have for sale at once (no key, as on clinic plans = no limit).
      * Starter is sized to be outgrown by a shop that sells every day, so Business is the plan most shops settle on.
      * "regular" is the price without the current sale (shown crossed out), per currency; null or equal to "price" means no sale. Only
      * show a regular price the shop will really pay once the sale ends.
      */
     'plans' => [
-        /* No AI replies (Plan::answersChats): the AI sorts chats, drafts sales and gives ads advice; the team answers buyers. */
-        'lite' => ['price' => ['GEL' => 4900, 'USD' => 1900, 'EUR' => 1700], 'regular' => ['GEL' => 7000, 'USD' => 2700, 'EUR' => 2400], 'ai_chats' => 0, 'team' => 2, 'ai_advice' => 1],
-        'start' => ['price' => ['GEL' => 12900, 'USD' => 4900, 'EUR' => 4500], 'regular' => ['GEL' => 18400, 'USD' => 7000, 'EUR' => 6400], 'ai_chats' => 400, 'team' => 2, 'ai_advice' => 1],
-        'business' => ['price' => ['GEL' => 24900, 'USD' => 9900, 'EUR' => 8900], 'regular' => ['GEL' => 35600, 'USD' => 14100, 'EUR' => 12700], 'ai_chats' => 1200, 'team' => 5, 'ai_advice' => 4],
-        'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => 71300, 'USD' => 28400, 'EUR' => 25600], 'ai_chats' => 2800, 'team' => null, 'ai_advice' => 8],
+        'start' => ['price' => ['GEL' => 19900, 'USD' => 7500, 'EUR' => 6900], 'regular' => ['GEL' => 29000, 'USD' => 11000, 'EUR' => 10000], 'ai_replies' => 8000, 'products' => 60, 'team' => 2, 'ai_advice' => 1],
+        'business' => ['price' => ['GEL' => 29900, 'USD' => 11900, 'EUR' => 10900], 'regular' => ['GEL' => 43000, 'USD' => 17000, 'EUR' => 16000], 'ai_replies' => 30000, 'products' => 150, 'team' => 5, 'ai_advice' => 4],
+        'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => 72000, 'USD' => 29000, 'EUR' => 26000], 'ai_replies' => 60000, 'products' => 350, 'team' => null, 'ai_advice' => 8],
 
         /* Clinics: priced by bookable (active) doctors ("doctors"). Doctor logins never use "team" seats. */
-        'clinic_solo' => ['price' => ['GEL' => 7900, 'USD' => 2900, 'EUR' => 2700], 'regular' => null, 'ai_chats' => 200, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0],
-        'clinic_practice' => ['price' => ['GEL' => 17900, 'USD' => 6900, 'EUR' => 6500], 'regular' => null, 'ai_chats' => 600, 'team' => 4, 'doctors' => 4, 'ai_advice' => 0],
-        'clinic_team' => ['price' => ['GEL' => 32900, 'USD' => 12900, 'EUR' => 11900], 'regular' => null, 'ai_chats' => 1500, 'team' => 10, 'doctors' => 10, 'ai_advice' => 0],
-        'clinic_center' => ['price' => ['GEL' => 59900, 'USD' => 22900, 'EUR' => 20900], 'regular' => null, 'ai_chats' => 3500, 'team' => null, 'doctors' => 25, 'ai_advice' => 0],
+        'clinic_solo' => ['price' => ['GEL' => 7900, 'USD' => 2900, 'EUR' => 2700], 'regular' => null, 'ai_replies' => 4000, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0],
+        'clinic_practice' => ['price' => ['GEL' => 17900, 'USD' => 6900, 'EUR' => 6500], 'regular' => null, 'ai_replies' => 12000, 'team' => 4, 'doctors' => 4, 'ai_advice' => 0],
+        'clinic_team' => ['price' => ['GEL' => 32900, 'USD' => 12900, 'EUR' => 11900], 'regular' => null, 'ai_replies' => 30000, 'team' => 10, 'doctors' => 10, 'ai_advice' => 0],
+        'clinic_center' => ['price' => ['GEL' => 59900, 'USD' => 22900, 'EUR' => 20900], 'regular' => null, 'ai_replies' => 70000, 'team' => null, 'doctors' => 25, 'ai_advice' => 0],
     ],
 
     'billing' => [
@@ -141,26 +136,26 @@ return [
             'ends_on' => env('BILLING_SALE_ENDS_ON'),
         ],
 
-        /* New shops try this plan for free for "days" days, with "ai_chats" AI chats in all (not the plan's monthly
+        /* New shops try this plan for free for "days" days, with "ai_replies" AI replies in all (not the plan's monthly
            number). When either runs out the AI pauses until a plan is bought; everything else keeps working. Owners
            are reminded "remind_days_before" days before the end. One trial per phone number when one is given (phone is optional). */
         'trial' => [
             'plan' => env('BILLING_TRIAL_PLAN', 'business'),
             'clinic_plan' => env('BILLING_CLINIC_TRIAL_PLAN', 'clinic_team'),
             'days' => (int) env('BILLING_TRIAL_DAYS', 14),
-            'ai_chats' => (int) env('BILLING_TRIAL_AI_CHATS', 200),
+            'ai_replies' => (int) env('BILLING_TRIAL_AI_REPLIES', 4000),
             'remind_days_before' => 3,
         ],
 
-        /* Extra AI chats for the current month, on top of the plan. */
-        'top_up' => ['ai_chats' => 100, 'price' => ['GEL' => 2500, 'USD' => 900, 'EUR' => 900]],
+        /* A pack of extra AI replies on top of the plan: used once the month's replies run out, and never expire. */
+        'top_up' => ['ai_replies' => 2000, 'price' => ['GEL' => 2500, 'USD' => 900, 'EUR' => 900]],
 
-        /* With a paid plan running and AI chats left, the next plan can be bought this many days before it ends (it
-           starts when the current one ends). Once the month's AI chats run out, a new plan can start right away. */
+        /* With a paid plan running and AI replies left, the next plan can be bought this many days before it ends (it
+           starts when the current one ends). Once the month's AI replies run out, a new plan can start right away. */
         'next_plan_days' => 7,
 
         /* With Flitt configured (services.flitt) owners pay at Flitt's checkout. Without it, owners can switch plans and
-           add chats for free only where this is on (local and test machines by default); a live server without Flitt
+           add replies for free only where this is on (local and test machines by default); a live server without Flitt
            shows the plans with "coming soon". */
         'self_serve' => (bool) env('BILLING_SELF_SERVE', env('APP_ENV', 'production') !== 'production'),
 

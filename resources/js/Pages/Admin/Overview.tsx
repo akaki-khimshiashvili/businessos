@@ -24,8 +24,8 @@ export interface ShopRow {
     currency: CurrencyCode;
     orders: number;
     orders30d: number;
-    aiChatsUsed: number;
-    aiChatsAllowance: number;
+    aiRepliesUsed: number;
+    aiRepliesAllowance: number;
     lastOrderAt: string | null;
     createdAt: string | null;
 }

@@ -460,3 +460,21 @@ it('sends waiting stock first, then imports and compares stock, in a manual sync
         ->and($store->refresh())->status->toBe('active')->polled_at->not->toBeNull()
         ->and(stockOf($shop, $variant->id)->stock_qty)->toBe(8);
 });
+
+it('never unpublishes in Shopify a product hidden only by the plan’s product limit', function () {
+    Queue::fake();
+    config(['businessos.plans.start.products' => 1]);
+    [$shop, $store, $product] = linkedVariant();
+    inShop($shop, fn () => ShopifySync::receiving(fn () => $product->update(['is_active' => false])));
+    inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id]));
+    inShop($shop, fn () => $product->update(['is_active' => true, 'sell_price' => 1700]));
+
+    expect(inShop($shop, fn () => $product->fresh()))->is_active->toBeFalse()->hidden_by_limit->toBeTrue();
+
+    syncFake(['product(id' => ['product' => ['id' => 'gid://shopify/Product/1', 'options' => [['name' => 'Size', 'position' => 1]]]]]);
+    (new PushShopifyProduct($product->id))->handle(app(ShopifyProductPusher::class));
+
+    expect(sentQueries('productUpdate')[0]['variables']['product'])
+        ->toHaveKey('id', 'gid://shopify/Product/1')
+        ->not->toHaveKey('status');
+});

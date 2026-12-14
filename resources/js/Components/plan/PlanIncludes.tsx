@@ -6,20 +6,17 @@ interface IncludedGroup {
     title: string;
     icon: LucideIcon;
     items: string[];
-    /** Set when the group is not on every plan: says from which plan it is. */
-    from?: string;
 }
 
 /**
- * Everything the app does, grouped. Every plan has all of it except the AI assistant's replies (not on Lite), so the
- * list sits once under the plan cards. The same list, wording and look (ka and en) is on the landing site's pricing
+ * Everything the app does, grouped. Every plan has all of it (they differ only in amounts), so the list sits once under
+ * the plan cards. The same list, wording and look (ka and en) is on the landing site's pricing
  * section (businessos-website, src/components/Pricing.astro and src/i18n/*.ts `pricing.included`): change both together.
  */
 const GROUPS: IncludedGroup[] = [
     {
         title: "AI assistant",
         icon: Sparkles,
-        from: "From Starter",
         items: [
             "Answers Instagram and Facebook buyers in seconds, day and night",
             "Collects the whole order, even from a photo or screenshot",
@@ -100,25 +97,21 @@ export function PlanIncludes() {
                 </h2>
                 <p className="text-callout text-pretty text-fg-2">
                     {isClinic
-                        ? t("The whole app, on every plan. Bigger plans add doctors, staff and AI chats.")
-                        : t("The whole app, on every plan. The AI assistant that answers buyers comes with Starter and up; bigger plans add AI chats, team members and ads advice.")}
+                        ? t("The whole app, on every plan. Bigger plans add doctors, staff and AI replies.")
+                        : t("The whole app, on every plan. Bigger plans add AI replies, products, team members and ads advice.")}
                 </p>
             </div>
 
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16.5rem),1fr))] gap-4 lg:gap-5">
-                {(isClinic ? CLINIC_GROUPS : GROUPS).map(({ title, icon: Icon, items, from }) => (
+                {(isClinic ? CLINIC_GROUPS : GROUPS).map(({ title, icon: Icon, items }) => (
                     <li key={title} className="flex flex-col gap-3.5 rounded-xl bg-surface p-6 shadow-[inset_0_0_0_1px_var(--line)]">
-                        <div className="flex flex-col items-start gap-2">
-                            {/* The icon is pinned to the title's first line, so it sits at the same height on every card even when a title wraps. */}
-                            <h3 className="flex items-start gap-2.5 text-callout leading-[1.3] font-semibold text-fg">
-                                <span className="flex h-[1.3em] shrink-0 items-center text-accent" aria-hidden="true">
-                                    <Icon className="size-5" />
-                                </span>
-                                {t(title)}
-                            </h3>
-                            {/* Not on every plan: said on a line of its own, so the title keeps its full width. */}
-                            {from && <span className="ml-7.5 rounded-full bg-surface-2 px-2 py-0.5 text-caption font-medium text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]">{t(from)}</span>}
-                        </div>
+                        {/* The icon is pinned to the title's first line, so it sits at the same height on every card even when a title wraps. */}
+                        <h3 className="flex items-start gap-2.5 text-callout leading-[1.3] font-semibold text-fg">
+                            <span className="flex h-[1.3em] shrink-0 items-center text-accent" aria-hidden="true">
+                                <Icon className="size-5" />
+                            </span>
+                            {t(title)}
+                        </h3>
                         <ul className="flex flex-col gap-2">
                             {items.map((item) => (
                                 <li

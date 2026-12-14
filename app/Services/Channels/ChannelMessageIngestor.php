@@ -420,7 +420,7 @@ class ChannelMessageIngestor
             $conversation->request_from = count($messages);
             $conversation->request_started_at = $incoming->sentAt;
             $conversation->status = ChatStatus::Open;
-            // A new chat session: the assistant's replies are counted afresh (AI chat allowance, "Might need help").
+            // A new chat session: the assistant's replies are counted afresh ("Might need help", the note sent when the AI replies run out).
             $conversation->ai_replies = 0;
             $conversation->review_cleared = false;
             // What the assistant was told about the previous request when it took over from a person no longer applies.

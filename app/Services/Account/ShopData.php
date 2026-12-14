@@ -43,7 +43,7 @@ class ShopData
             'exported_at' => now()->toIso8601String(),
             'shop' => [
                 ...$shop->only(['name', 'address', 'city', 'phone', 'created_at']),
-                'settings' => collect($shop->settings ?? [])->except(['ai_chat_credits'])->all(),
+                'settings' => collect($shop->settings ?? [])->except(['ai_reply_credits'])->all(),
             ],
             // Memberships are not shop-scoped automatically (see ShopMember): only this shop's.
             'team' => ShopMember::query()->where('shop_id', $shop->id)->with('user:id,name,email,phone')->get()->map(fn (ShopMember $member): array => [

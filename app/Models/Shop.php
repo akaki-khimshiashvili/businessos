@@ -197,27 +197,13 @@ class Shop extends Model
      */
     public function aiRepliesEnabled(): bool
     {
-        // A paid plan that was not renewed stops the AI completely; extra chats bought earlier wait until it is paid again.
+        // A paid plan that was not renewed stops the AI completely; extra replies bought earlier wait until it is paid again.
         if ($this->hasLapsedPlan()) {
             return false;
         }
 
-        // A plan without AI chats has no assistant answering buyers, whatever the switch or extra chats say.
-        if (! $this->aiAnswersInPlan()) {
-            return false;
-        }
-
-        // A shop without any AI chats (no plan chats and no extra ones) has no assistant, whatever the switch says.
-        return ($this->settings['ai_replies'] ?? false) === true && ($this->aiChatsPerMonth() > 0 || $this->aiChatCredits() > 0);
-    }
-
-    /**
-     * Whether the shop's plan lets the AI write to buyers (answer chats, suggest replies). A custom plan always does.
-     * Sorting chats and drafting sales work on every plan.
-     */
-    public function aiAnswersInPlan(): bool
-    {
-        return isset($this->settings['ai_chats_per_month']) || $this->plan()->answersChats();
+        // A shop without any AI replies (no plan replies and no extra ones) has no assistant, whatever the switch says.
+        return ($this->settings['ai_replies'] ?? false) === true && ($this->aiRepliesPerMonth() > 0 || $this->aiReplyCredits() > 0);
     }
 
     /**
@@ -249,7 +235,7 @@ class Shop extends Model
      * The free trial new shops get (see config billing.trial), until a plan is bought: then it is gone. Null for shops
      * that bought a plan, and for shops from before trials.
      *
-     * @return array{plan: string, ai_chats: int, started_at: string, ends_at: string, repeat?: bool, reminded?: bool, ended_notified?: bool}|null
+     * @return array{plan: string, ai_replies: int, started_at: string, ends_at: string, repeat?: bool, reminded?: bool, ended_notified?: bool}|null
      */
     public function trial(): ?array
     {
@@ -268,7 +254,7 @@ class Shop extends Model
 
         $this->update(['settings' => [...($this->settings ?? []), 'trial' => [
             'plan' => Plan::trialFor($this->business_type)->value,
-            'ai_chats' => (int) config('businessos.billing.trial.ai_chats'),
+            'ai_replies' => (int) config('businessos.billing.trial.ai_replies'),
             'started_at' => $now->toIso8601String(),
             'ends_at' => ($eligible ? $now->copy()->addDays((int) config('businessos.billing.trial.days')) : $now)->toIso8601String(),
             ...($eligible ? [] : ['repeat' => true]),
@@ -322,40 +308,40 @@ class Shop extends Model
     }
 
     /**
-     * Extra AI chats the shop bought and has not used yet. They never expire: the assistant uses them only once the
-     * plan's chats for the month have run out.
+     * Extra AI replies the shop bought and has not used yet. They never expire: the assistant uses them only once the
+     * plan's replies for the month have run out.
      */
-    public function aiChatCredits(): int
+    public function aiReplyCredits(): int
     {
-        return max(0, (int) ($this->settings['ai_chat_credits'] ?? 0));
+        return max(0, (int) ($this->settings['ai_reply_credits'] ?? 0));
     }
 
     /**
-     * How many chat sessions the plan gives the AI assistant each calendar month. A custom plan sets its own number in
-     * settings.ai_chats_per_month. Extra chats come on top (see aiChatCredits).
+     * How many replies the plan gives the AI assistant each calendar month. A custom plan sets its own number in
+     * settings.ai_replies_per_month. Extra replies come on top (see aiReplyCredits).
      */
-    public function aiChatsPerMonth(): int
+    public function aiRepliesPerMonth(): int
     {
-        // A paid plan whose period ended unpaid (renewal declined, cancelled) gives no AI chats until a payment succeeds.
+        // A paid plan whose period ended unpaid (renewal declined, cancelled) gives no AI replies until a payment succeeds.
         // Everything else in the app keeps working.
         if ($this->hasLapsedPlan() || $this->trialHasEnded()) {
             return 0;
         }
 
-        // The free trial: its own number of chats for the whole trial (counted from its start, see AssistantAllowance).
+        // The free trial: its own number of replies for the whole trial (counted from its start, see AssistantAllowance).
         if ($this->isOnTrial()) {
-            return (int) $this->settings['trial']['ai_chats'];
+            return (int) $this->settings['trial']['ai_replies'];
         }
 
-        return isset($this->settings['ai_chats_per_month']) ? (int) $this->settings['ai_chats_per_month'] : $this->plan()->aiChats();
+        return isset($this->settings['ai_replies_per_month']) ? (int) $this->settings['ai_replies_per_month'] : $this->plan()->aiReplies();
     }
 
     /**
-     * Whether the shop is on a custom plan (bigger shops): its own number of AI chats, and the biggest plan's limits.
+     * Whether the shop is on a custom plan (bigger shops): its own number of AI replies, and the biggest plan's limits.
      */
     public function hasCustomPlan(): bool
     {
-        return isset($this->settings['ai_chats_per_month']);
+        return isset($this->settings['ai_replies_per_month']);
     }
 
     /**
@@ -386,6 +372,15 @@ class Shop extends Model
         $seats = $this->teamSeats();
 
         return $seats === null || $this->teamSeatsTaken() < $seats;
+    }
+
+    /**
+     * How many products may be for sale at once; null means no limit (clinics). A custom plan and the free trial take
+     * the limit of their plan (see ProductLimit).
+     */
+    public function productLimit(): ?int
+    {
+        return $this->plan()->productLimit();
     }
 
     /**

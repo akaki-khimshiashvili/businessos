@@ -30,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $image_path
  * @property string|null $image_hash Fingerprint of the photo (see ImageFingerprint)
  * @property bool $is_active
+ * @property bool $hidden_by_limit Hidden only because the plan's product limit was full (see ProductLimit)
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read int|null $variants_sum_stock_qty
@@ -50,6 +51,7 @@ class Product extends Model
             'cost_price' => 'integer',
             'sell_price' => 'integer',
             'is_active' => 'boolean',
+            'hidden_by_limit' => 'boolean',
             'name_translated_at' => 'datetime',
         ];
     }

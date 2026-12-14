@@ -90,7 +90,7 @@ it('skips the code on a trusted device', function () {
 
     $this->withCookie('bos_device', $cookie->getValue())
         ->post('/login', ['identifier' => 'owner@example.com', 'password' => 'password'])
-        ->assertRedirect(route('orders.index'));
+        ->assertRedirect(route('home'));
 
     $this->assertAuthenticatedAs($user);
     Mail::assertNothingQueued();
@@ -126,7 +126,7 @@ it('always asks for a code when the email is not verified, and the code verifies
         ->post('/login', ['identifier' => 'owner@example.com', 'password' => 'password'])
         ->assertRedirect(route('login.code'));
 
-    $this->post('/login/code', ['code' => lastEmailedCode()])->assertRedirect(route('orders.index'));
+    $this->post('/login/code', ['code' => lastEmailedCode()])->assertRedirect(route('home'));
     expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
 });
 
@@ -134,6 +134,6 @@ it('can be turned off with AUTH_LOGIN_CODE=false', function () {
     config(['businessos.auth.login_code' => false]);
     $user = codeUser();
 
-    $this->post('/login', ['identifier' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('orders.index'));
+    $this->post('/login', ['identifier' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('home'));
     $this->assertAuthenticatedAs($user);
 });

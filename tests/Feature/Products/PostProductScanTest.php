@@ -584,3 +584,19 @@ it('reads every photo of a demo account post', function () {
         ->and($scan->items[0]['photos'])->toBe([0, 1]);
     expect(imagesx(imagecreatefromstring(Storage::disk('local')->get($scan->items[0]['photoChoices'][1]))))->toBe(50);
 });
+
+it('adds none of the picks when they do not all fit the plan’s product limit', function () {
+    config(['businessos.plans.start.products' => 1]);
+    [$owner, $shop, $account] = ownerWithInstagram();
+    $scan = readyScan($shop, $account);
+    $item = ['key' => 'key000000001', 'name' => 'შავი კაბა', 'price' => '10', 'stock' => 1, 'photos' => []];
+
+    $this->actingAs($owner)->post("/products/from-posts/{$scan->id}/add", ['items' => [$item, [...$item, 'key' => 'key000000001~1', 'name' => 'Second']]])
+        ->assertSessionHasErrors('items');
+
+    expect(inShop($shop, fn (): int => Product::query()->count()))->toBe(0);
+
+    $this->post("/products/from-posts/{$scan->id}/add", ['items' => [$item]])->assertSessionHasNoErrors();
+
+    expect(inShop($shop, fn (): int => Product::query()->where('is_active', true)->count()))->toBe(1);
+});

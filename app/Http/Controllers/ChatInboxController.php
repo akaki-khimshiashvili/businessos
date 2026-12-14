@@ -216,7 +216,7 @@ class ChatInboxController extends Controller
                 throttle: 400,
             ),
             'canDelete' => $request->user()?->can('delete', $conversation) ?? false,
-            // "AI suggestion": available, or why not (the plan has no AI replies, or this month's AI chats are used up).
+            // "AI suggestion": available, or why not (this month's AI replies are used up).
             'aiDrafts' => $this->aiDrafts($currentShop->get(), $allowance),
             // The team's ready answers, put into the reply box with a tap.
             'savedReplies' => [
@@ -322,7 +322,7 @@ class ChatInboxController extends Controller
     }
 
     /**
-     * Blocks the buyer from AI replies (someone wasting the shop's AI chats): only people answer them from now on.
+     * Blocks the buyer from AI replies (someone wasting the shop's AI replies): only people answer them from now on.
      * The buyer goes on the shop's blacklist (Customers), saved as a customer first if they were not yet, so every
      * chat of theirs stays blocked and the team sees them there.
      */
@@ -367,8 +367,8 @@ class ChatInboxController extends Controller
             return back();
         }
 
-        if (! $allowance->mayAnswer($conversation, $shop)) {
-            Inertia::flash('error', __('No AI chats are left this month. Add chats on the Plan page to let the assistant answer.'));
+        if (! $allowance->hasRepliesLeft($shop)) {
+            Inertia::flash('error', __('No AI replies are left this month. Add replies on the Plan page to let the assistant answer.'));
 
             return back();
         }
@@ -438,26 +438,29 @@ class ChatInboxController extends Controller
         Gate::authorize('update', $conversation);
         $availability = $this->aiDrafts($currentShop->get(), $allowance);
 
-        // Writing to buyers is what AI chats pay for: none on Lite, none once they are used up.
+        // Writing to buyers is what AI replies pay for: none once they are used up.
         if (! $availability['allowed']) {
             return response()->json(['reply' => null, 'blocked' => $availability['reason']], 403);
         }
 
-        return response()->json(['reply' => $drafter->suggest($conversation)]);
+        $reply = $drafter->suggest($conversation);
+
+        // A suggestion that came back counts as one AI reply, sent or not.
+        if ($reply !== null) {
+            $allowance->record($conversation, $currentShop->get());
+        }
+
+        return response()->json(['reply' => $reply]);
     }
 
     /**
      * Whether the team may ask the AI for replies, and why not when it may not.
      *
-     * @return array{allowed: bool, reason: 'plan'|'used_up'|null}
+     * @return array{allowed: bool, reason: 'used_up'|null}
      */
     private function aiDrafts(?Shop $shop, AssistantAllowance $allowance): array
     {
-        if ($shop === null || ! $shop->aiAnswersInPlan()) {
-            return ['allowed' => false, 'reason' => 'plan'];
-        }
-
-        return $allowance->mayDraftReplies($shop) ? ['allowed' => true, 'reason' => null] : ['allowed' => false, 'reason' => 'used_up'];
+        return $shop !== null && $allowance->mayDraftReplies($shop) ? ['allowed' => true, 'reason' => null] : ['allowed' => false, 'reason' => 'used_up'];
     }
 
     /**
@@ -501,7 +504,6 @@ class ChatInboxController extends Controller
 
         return $shop !== null
             && ($request->user()?->can('update', $shop) ?? false)
-            && $shop->aiAnswersInPlan()
             && ($shop->settings['ai_replies'] ?? false) !== true;
     }
 }

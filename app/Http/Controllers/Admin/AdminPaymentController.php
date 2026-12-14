@@ -71,7 +71,7 @@ class AdminPaymentController extends Controller
             'kind' => $payment->kind->value,
             'plan' => $payment->plan?->label(),
             'period' => $payment->period,
-            'aiChats' => $payment->ai_chats,
+            'aiReplies' => $payment->ai_replies,
             'amount' => $payment->amount,
             'currency' => $payment->currency,
             'status' => $payment->status->value,

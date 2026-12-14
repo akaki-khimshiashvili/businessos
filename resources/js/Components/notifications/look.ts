@@ -33,7 +33,7 @@ export function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossT
         return { icon: MessageCircle, tone: 'blue' };
     }
 
-    // The shop's monthly AI chats are running out or used up.
+    // The shop's monthly AI replies are running out or used up.
     if (item.kind === 'assistant') {
         return { icon: Sparkles, tone: 'amber' };
     }

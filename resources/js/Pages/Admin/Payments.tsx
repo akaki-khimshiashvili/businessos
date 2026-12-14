@@ -30,7 +30,7 @@ export default function AdminPayments({ payments, filters, totals }: Props) {
             <Head title="Payments · Console" />
             <header className="flex flex-col gap-1">
                 <h1 className="text-large-title text-fg">Payments</h1>
-                <p className="text-callout text-fg-2">Plans, renewals and AI chat top-ups paid through Flitt.</p>
+                <p className="text-callout text-fg-2">Plans, renewals and AI reply top-ups paid through Flitt.</p>
             </header>
 
             <div className="stat-strip grid-cols-2 lg:grid-cols-3">

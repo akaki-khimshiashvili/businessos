@@ -63,7 +63,7 @@ it('shows a clinic only the clinic plans', function () {
         ->where('plans.0.regular', null)
         ->where('plans.0.doctorSeats', 1)
         ->where('plans.0.teamSeats', 2)
-        ->where('plans.0.aiChats', 200)
+        ->where('plans.0.aiReplies', 4000)
         ->where('plans.1.id', 'clinic_practice')
         ->where('plans.1.popular', true)
         ->where('plans.2.id', 'clinic_team')
@@ -87,10 +87,10 @@ it('keeps the two plan families apart', function () {
 
     $this->actingAs($shopOwner)->put('/settings/plan', ['plan' => 'clinic_solo', 'period' => 'monthly'])->assertSessionHasErrors('plan');
     $this->get('/settings/plan')->assertInertia(fn (Assert $page) => $page
-        ->has('plans', 4)
-        ->where('plans.0.id', 'lite')
-        ->where('plans.3.id', 'pro')
-        ->where('plans.3.doctorSeats', null));
+        ->has('plans', 3)
+        ->where('plans.0.id', 'start')
+        ->where('plans.2.id', 'pro')
+        ->where('plans.2.doctorSeats', null));
 });
 
 it('gives a new clinic a trial of the Clinic plan and ignores a stored plan of the other family', function () {
@@ -109,7 +109,7 @@ it('suggests the next plan within the same family', function () {
     expect(Plan::Pro->next())->toBeNull()
         ->and(Plan::ClinicSolo->next())->toBe(Plan::ClinicPractice)
         ->and(Plan::ClinicCenter->next())->toBeNull()
-        ->and(Plan::forType(BusinessType::Shop))->toBe([Plan::Lite, Plan::Start, Plan::Business, Plan::Pro]);
+        ->and(Plan::forType(BusinessType::Shop))->toBe([Plan::Start, Plan::Business, Plan::Pro]);
 });
 
 it('limits active doctors by plan, with no limit on a custom plan or for shops', function () {
@@ -123,7 +123,7 @@ it('limits active doctors by plan, with no limit on a custom plan or for shops',
     expect($clinic->activeDoctorCount())->toBe(1)
         ->and($clinic->hasFreeDoctorSeat())->toBeFalse();
 
-    $clinic->update(['settings' => ['plan' => 'clinic_solo', 'ai_chats_per_month' => 9000]]);
+    $clinic->update(['settings' => ['plan' => 'clinic_solo', 'ai_replies_per_month' => 9000]]);
 
     expect($clinic->doctorSeats())->toBeNull()
         ->and($clinic->teamSeats())->toBeNull()

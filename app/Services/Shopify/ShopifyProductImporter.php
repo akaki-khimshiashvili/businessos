@@ -28,6 +28,7 @@ use Throwable;
  * - Local products and variants are never deleted.
  * - Photos are only fetched for products that have none yet, so photos the owner chose here are kept.
  * - A product that fails is counted and logged; the rest of the store is still imported.
+ * - Products on sale in Shopify beyond the plan's product limit are saved hidden here only (see ProductLimit).
  *
  * Runs with the store's shop as the current shop.
  */
@@ -73,7 +74,7 @@ class ShopifyProductImporter
     ) {}
 
     /**
-     * @return array{created: int, updated: int, failed: int, photos: int}
+     * @return array{created: int, updated: int, failed: int, photos: int, hidden: int}
      *
      * @throws ShopifyApiException
      */
@@ -82,7 +83,7 @@ class ShopifyProductImporter
         $shop = Shop::query()->findOrFail($store->shop_id);
 
         return ShopifySync::receiving(fn (): array => $this->currentShop->runAs($shop, function () use ($store, $shop): array {
-            $summary = ['created' => 0, 'updated' => 0, 'failed' => 0, 'photos' => 0];
+            $summary = ['created' => 0, 'updated' => 0, 'failed' => 0, 'photos' => 0, 'hidden' => 0];
             $cursor = null;
             $done = 0;
             $store->forceFill(['import_total' => $this->productCount($store), 'import_done' => 0])->save();
@@ -98,6 +99,7 @@ class ShopifyProductImporter
                         $result = $this->importProduct((array) $node, $shop, $store->currencyMismatch());
                         $summary[$result['created'] ? 'created' : 'updated']++;
                         $summary['photos'] += $result['photos'];
+                        $summary['hidden'] += (int) $result['hidden'];
                     } catch (Throwable $exception) {
                         $summary['failed']++;
                         Log::warning('Shopify product import failed', ['store' => $store->domain, 'product' => $node['id'] ?? null, 'error' => $exception->getMessage()]);
@@ -156,7 +158,7 @@ class ShopifyProductImporter
                 return;
             }
 
-            $product->forceFill(['is_active' => false, 'shopify_id' => null])->save();
+            $product->forceFill(['is_active' => false, 'hidden_by_limit' => false, 'shopify_id' => null])->save();
             ProductVariant::query()->where('product_id', $product->id)->update(['shopify_id' => null, 'shopify_inventory_item_id' => null, 'shopify_pending_delta' => 0]);
         }));
     }
@@ -182,7 +184,7 @@ class ShopifyProductImporter
     /**
      * @param  array<string, mixed>  $node
      * @param  bool  $skipPrices  The Shopify store sells in another currency than this shop: its prices and costs are not copied
-     * @return array{created: bool, photos: int}
+     * @return array{created: bool, photos: int, hidden: bool}
      */
     private function importProduct(array $node, Shop $shop, bool $skipPrices = false): array
     {
@@ -243,6 +245,12 @@ class ShopifyProductImporter
                 }
 
                 $product->is_active = ($node['status'] ?? 'ACTIVE') === 'ACTIVE';
+
+                // Not on sale in Shopify either: it is not the plan's limit that hides it.
+                if (! $product->is_active) {
+                    $product->hidden_by_limit = false;
+                }
+
                 $product->shopify_id = $gid;
                 $product->shopify_handle = filled($node['handle'] ?? null) ? mb_substr((string) $node['handle'], 0, 255) : $product->shopify_handle;
 
@@ -279,7 +287,7 @@ class ShopifyProductImporter
             }
         }
 
-        return ['created' => $existing === null, 'photos' => count($storedPaths)];
+        return ['created' => $existing === null, 'photos' => count($storedPaths), 'hidden' => (bool) $product->hidden_by_limit];
     }
 
     /**

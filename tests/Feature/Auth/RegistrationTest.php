@@ -87,7 +87,7 @@ it('requires the password confirmation to match', function () {
 it('is not available to signed-in users', function () {
     [$owner] = ownerWithShop();
 
-    $this->actingAs($owner)->get('/register')->assertRedirect(route('orders.index'));
+    $this->actingAs($owner)->get('/register')->assertRedirect(route('home'));
 });
 
 it('lets anyone sign up with just an email: the phone is optional', function () {

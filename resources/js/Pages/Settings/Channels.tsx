@@ -37,7 +37,7 @@ interface ShopifyStoreInfo {
     /** The Shopify store sells in another currency than this shop's prices: prices are not synced. */
     currencyMismatch: { shopify: string; shop: string } | null;
     importedAt: string | null;
-    summary: { created: number; updated: number; failed: number; photos: number } | null;
+    summary: { created: number; updated: number; failed: number; photos: number; hidden?: number } | null;
     /** The running import: products gone through so far, of the total (null when Shopify did not say). */
     progress: { done: number; total: number | null };
     productsCount: number;
@@ -55,15 +55,13 @@ interface Props {
     configured: Record<Provider, boolean>;
     /** Whether the AI assistant answers buyers (off by default). */
     aiReplies: boolean;
-    /** False on Lite: the plan has no AI replies (the AI still sorts chats and drafts sales). */
-    aiInPlan: boolean;
 }
 
 
 /**
  * Connected accounts: log in with Meta once, and new Messenger / Instagram / WhatsApp messages arrive in Chats by themselves.
  */
-export default function ChannelSettings({ connections, shopify, configured, aiReplies, aiInPlan }: Props) {
+export default function ChannelSettings({ connections, shopify, configured, aiReplies }: Props) {
     const isClinic = useIsClinic();
     const t = useT();
 
@@ -114,7 +112,7 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
                         icon={<Bot />}
                         label={t("AI assistant")}
                         detail={t("Switch it on or off, see its limits and set what it says.")}
-                        value={!aiInPlan ? undefined : aiReplies ? t("On") : t("Off")}
+                        value={aiReplies ? t("On") : t("Off")}
                         href={route("settings.ai")}
                     />
                 </Group>
@@ -370,6 +368,7 @@ function ShopifyStorePanel({ store }: { store: ShopifyStoreInfo }) {
                         <p className="text-footnote text-fg-2">
                             {t(":created new, :updated updated, :photos photos", { created: summary.created, updated: summary.updated, photos: summary.photos })}
                             {summary.failed > 0 && ` · ${t(":count could not be imported", { count: summary.failed })}`}
+                            {(summary.hidden ?? 0) > 0 && ` · ${t(":count saved hidden: over your plan’s product limit", { count: summary.hidden ?? 0 })}`}
                         </p>
                     )}
 

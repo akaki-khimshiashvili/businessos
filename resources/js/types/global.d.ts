@@ -84,7 +84,7 @@ export interface SharedProps {
     /** Buyer chats not yet handled in the current shop. Null outside a shop. */
     openChats: number | null;
     /** The free trial, for the owner's banner; null once a plan is bought (and for staff). */
-    trial: { plan: string; daysLeft: number; chatsLeft: number; ended: boolean } | null;
+    trial: { plan: string; daysLeft: number; repliesLeft: number; ended: boolean } | null;
     /** Live: refreshed by Reverb whenever a notification arrives. Null outside a shop. */
     notifications: { unread: number; items: NotificationItem[] } | null;
     translations: Record<string, string>;

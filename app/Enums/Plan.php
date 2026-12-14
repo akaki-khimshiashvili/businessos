@@ -8,18 +8,16 @@ use App\Support\Tenancy\CurrentShop;
 
 /**
  * The shop's subscription plan. Every plan has the whole app (orders, products, chats, finances, team, website) and the
- * AI that sorts chats and drafts sales; they differ in how many chats the AI assistant may answer each month (none on
- * Lite), how many people may join the team and how much AI ads advice the shop gets. Prices and limits live in config('businessos.plans').
+ * AI that sorts chats and drafts sales; they differ in how many replies the AI assistant may send each month, how many
+ * products may be for sale, how many people may join the team and how much AI ads advice the shop gets. Prices and
+ * limits live in config('businessos.plans').
  *
  * Clinics have a family of their own (the Clinic* cases), priced by bookable doctors. A business only ever sees and buys
  * the plans of its own type: list them with forType(), never cases().
  */
 enum Plan: string
 {
-    /** Everything Starter has except AI replies to buyers: the AI sorts the chats, the team answers them. */
-    case Lite = 'lite';
-
-    /** The entry plan with AI replies, shown as "Starter". */
+    /** The entry plan, shown as "Starter". */
     case Start = 'start';
 
     /** Shown as the most popular. */
@@ -42,7 +40,7 @@ enum Plan: string
     public function businessType(): BusinessType
     {
         return match ($this) {
-            self::Lite, self::Start, self::Business, self::Pro => BusinessType::Shop,
+            self::Start, self::Business, self::Pro => BusinessType::Shop,
             self::ClinicSolo, self::ClinicPractice, self::ClinicTeam, self::ClinicCenter => BusinessType::Clinic,
         };
     }
@@ -128,11 +126,11 @@ enum Plan: string
     }
 
     /**
-     * Chats the AI assistant may take on each month.
+     * Replies the AI assistant may send each month.
      */
-    public function aiChats(): int
+    public function aiReplies(): int
     {
-        return (int) config("businessos.plans.{$this->value}.ai_chats");
+        return (int) config("businessos.plans.{$this->value}.ai_replies");
     }
 
     /**
@@ -143,6 +141,16 @@ enum Plan: string
         $seats = config("businessos.plans.{$this->value}.team");
 
         return $seats === null ? null : (int) $seats;
+    }
+
+    /**
+     * How many products may be for sale at once; null means no limit (clinic plans).
+     */
+    public function productLimit(): ?int
+    {
+        $limit = config("businessos.plans.{$this->value}.products");
+
+        return $limit === null ? null : (int) $limit;
     }
 
     /**
@@ -174,15 +182,6 @@ enum Plan: string
         return $cases[$index + 1] ?? null;
     }
 
-    /**
-     * Whether the AI may write to buyers on this plan: answer chats on its own, or suggest replies to the team.
-     * Sorting chats, drafting sales and the ads advice work on every plan.
-     */
-    public function answersChats(): bool
-    {
-        return $this !== self::Lite;
-    }
-
     public function isPopular(): bool
     {
         return $this === self::Business || $this === self::ClinicPractice;
@@ -194,7 +193,6 @@ enum Plan: string
     public function label(): string
     {
         return match ($this) {
-            self::Lite => 'Lite',
             self::Start => 'Starter',
             self::Business => 'Business',
             self::Pro => 'Pro',
@@ -211,7 +209,6 @@ enum Plan: string
     public function pitch(): string
     {
         return match ($this) {
-            self::Lite => 'For a shop that answers its own chats.',
             self::Start => 'For a shop that is just starting.',
             self::Business => 'For a shop that sells every day.',
             self::Pro => 'For busy shops with a big team.',

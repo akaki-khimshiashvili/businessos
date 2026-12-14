@@ -5,7 +5,7 @@ import { useLocale, useT } from "@/lib/i18n";
 import { formatMoney } from "@/lib/money";
 import type { CurrencyCode } from "@/types/global";
 
-/** Buys a pack of extra AI chats: at Flitt's checkout, or for free on local machines. */
+/** Buys a pack of extra AI replies: at Flitt's checkout, or for free on local machines. */
 export function TopUpButton({ price, currency, selfServe, viaFlitt }: { price: number; currency: CurrencyCode; selfServe: boolean; viaFlitt: boolean }) {
     const t = useT();
     const locale = useLocale();

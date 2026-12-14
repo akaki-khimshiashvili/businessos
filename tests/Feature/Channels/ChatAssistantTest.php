@@ -4,6 +4,7 @@ use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Enums\OrderStatus;
 use App\Jobs\ProcessMetaWebhook;
+use App\Models\AssistantReply;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Customer;
@@ -17,6 +18,7 @@ use App\Notifications\AssistantAllowanceNotification;
 use App\Notifications\BuyerKeepsWritingNotification;
 use App\Notifications\ChatHandoffNotification;
 use App\Notifications\NewChatNotification;
+use App\Services\Assistant\AssistantAllowance;
 use App\Services\Assistant\AssistantDecision;
 use App\Services\Assistant\ChatAssistant;
 use App\Services\Notifications\NotificationPresenter;
@@ -572,8 +574,8 @@ it('tells the owner when a handed-over buyer keeps writing without an answer', f
     Notification::assertSentToTimes($owner, BuyerKeepsWritingNotification::class, 1);
 });
 
-it('sends new chats to the owner once the shop used up its AI chats for the month', function () {
-    config(['businessos.plans.start.ai_chats' => 2, 'businessos.assistant.count_from_reply' => 1]);
+it('sends new chats to the owner once the shop used up its AI replies for the month', function () {
+    config(['businessos.plans.start.ai_replies' => 2]);
     metaGivesEachReplyAnId();
     [$owner, $shop, $connection] = shopWithAssistant();
 
@@ -589,35 +591,54 @@ it('sends new chats to the owner once the shop used up its AI chats for the mont
     Notification::assertSentTo($owner, ChatHandoffNotification::class, fn (ChatHandoffNotification $notification): bool => $notification->toArray($owner)['conversationId'] === $third->id);
 });
 
-it('keeps answering a chat it already took on after the month’s AI chats run out', function () {
-    config(['businessos.plans.start.ai_chats' => 1, 'businessos.assistant.count_from_reply' => 1]);
+it('stops mid-chat once the replies run out, telling the buyer a person will answer', function () {
+    config(['businessos.plans.start.ai_replies' => 1]);
     metaGivesEachReplyAnId();
     [, $shop, $connection] = shopWithAssistant();
 
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
-    buyerWrites($connection, 'შავი საღამოს კაბა M ზომა გაქვთ?', 'buyer-1');
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    buyerWrites($connection, 'შავი საღამოს კაბა M ზომა გაქვთ?');
 
     expect(sentToBuyer())->toHaveCount(2)
-        ->and(inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-1')->sole()->handoff_reason))->toBeNull();
+        ->and(collect(sentToBuyer())->last())->toBe(__('I have passed the chat to our team, a person will answer you soon.', [], 'ka'))
+        ->and(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBe(HandoffReason::AllowanceUsed)
+        // The note is the app's own: it is not counted.
+        ->and(inShop($shop, fn () => AssistantReply::query()->count()))->toBe(1);
 });
 
-it('counts a new chat session of the same buyer as another AI chat', function () {
-    config(['businessos.plans.start.ai_chats' => 1, 'businessos.assistant.count_from_reply' => 1]);
+it('counts every reply the assistant sends as one AI reply', function () {
+    config(['businessos.plans.start.ai_replies' => 500]);
     metaGivesEachReplyAnId();
     [$owner, $shop, $connection] = shopWithAssistant();
 
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
-    $chat = inShop($shop, fn () => ChatConversation::sole());
-    $this->actingAs($owner)->patch("/inbox/{$chat->id}", ['status' => 'done'])->assertRedirect();
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
 
-    expect(inShop($shop, fn () => $chat->fresh()->handoff_reason))->toBe(HandoffReason::AllowanceUsed);
+    expect(sentToBuyer())->toHaveCount(1);
+    $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page->where('aiUsage.used', 1));
+
+    buyerWrites($connection, 'შავი საღამოს კაბა M ზომა გაქვთ?');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect(inShop($shop, fn () => AssistantReply::query()->where('chat_conversation_id', $chat->id)->where('from_credit', false)->count()))->toBe(2);
 });
 
-it('starts the AI chats again on the 1st of the month', function () {
+it('does not count the app’s own handover messages', function () {
+    config(['businessos.assistant.max_replies_per_session' => 1]);
+    metaGivesEachReplyAnId();
+    [, $shop, $connection] = shopWithAssistant();
+
+    // A reply, then the reply limit's note; and a buyer asking for a person, who only hears the handover line.
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
+    buyerWrites($connection, 'შავი საღამოს კაბა M ზომა გაქვთ?', 'buyer-1');
+    buyerWrites($connection, 'ოპერატორი', 'buyer-2');
+
+    expect(sentToBuyer())->toHaveCount(3)
+        ->and(inShop($shop, fn () => AssistantReply::query()->count()))->toBe(1);
+});
+
+it('starts the AI replies again on the 1st of the month', function () {
     $this->travelTo(now()->setDate(2026, 11, 28));
-    config(['businessos.plans.start.ai_chats' => 1, 'businessos.assistant.count_from_reply' => 1]);
+    config(['businessos.plans.start.ai_replies' => 1]);
     metaGivesEachReplyAnId();
     [, $shop, $connection] = shopWithAssistant();
 
@@ -629,8 +650,8 @@ it('starts the AI chats again on the 1st of the month', function () {
         ->and(inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-2')->sole()->handoff_reason))->toBeNull();
 });
 
-it('tells the owner at 80% of the month’s AI chats and when they are used up', function () {
-    config(['businessos.plans.start.ai_chats' => 5, 'businessos.assistant.count_from_reply' => 1]);
+it('tells the owner at 80% of the month’s AI replies and when they are used up', function () {
+    config(['businessos.plans.start.ai_replies' => 5]);
     metaGivesEachReplyAnId();
     [$owner, , $connection] = shopWithAssistant();
 
@@ -643,15 +664,15 @@ it('tells the owner at 80% of the month’s AI chats and when they are used up',
         ->values();
 
     expect($sent)->toHaveCount(2)
-        ->and($sent[0]['title'])->toBe('4 of 5 AI chats used this month')
-        ->and($sent[0]['body'])->toBe('When they run out, new chats come to you until '.now()->addMonthNoOverflow()->startOfMonth()->translatedFormat('j F').'. Business gives 1 200 AI chats a month for 249 ₾.')
-        ->and($sent[1]['title'])->toBe('AI chats for this month are used up')
-        ->and($sent[1]['body'])->toEndWith('Business gives 1 200 AI chats a month for 249 ₾.')
+        ->and($sent[0]['title'])->toBe('4 of 5 AI replies used this month')
+        ->and($sent[0]['body'])->toBe('When they run out, your team answers until '.now()->addMonthNoOverflow()->startOfMonth()->translatedFormat('j F').'. Business gives 30 000 AI replies a month for 299 ₾.')
+        ->and($sent[1]['title'])->toBe('AI replies for this month are used up')
+        ->and($sent[1]['body'])->toEndWith('Business gives 30 000 AI replies a month for 299 ₾.')
         ->and($sent[1]['url'])->toBe(route('settings.ai'));
 });
 
-it('shows the owner how many AI chats are used this month', function () {
-    config(['businessos.plans.start.ai_chats' => 500, 'businessos.assistant.count_from_reply' => 1]);
+it('shows the owner how many AI replies are used this month', function () {
+    config(['businessos.plans.start.ai_replies' => 500]);
     metaGivesEachReplyAnId();
     [$owner, , $connection] = shopWithAssistant();
 
@@ -664,54 +685,85 @@ it('shows the owner how many AI chats are used this month', function () {
         ->where('aiUsage.resetsOn', now()->addMonthNoOverflow()->startOfMonth()->translatedFormat('j F')));
 });
 
-it('uses the extra chats only after the month’s chats run out, and keeps them across months', function () {
-    config(['businessos.plans.start.ai_chats' => 1, 'businessos.assistant.count_from_reply' => 1]);
+it('uses the extra replies only after the month’s replies run out, and keeps them across months', function () {
+    config(['businessos.plans.start.ai_replies' => 1]);
     metaGivesEachReplyAnId();
     [, $shop, $connection] = shopWithAssistant();
-    $shop->update(['settings' => [...$shop->settings, 'ai_chat_credits' => 2]]);
+    $shop->update(['settings' => [...$shop->settings, 'ai_reply_credits' => 2]]);
 
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
 
-    // The plan's chat paid for the first one: the extra chats are untouched.
-    expect($shop->fresh()->aiChatCredits())->toBe(2);
+    // The plan paid for the first one: the extra replies are untouched.
+    expect($shop->fresh()->aiReplyCredits())->toBe(2);
 
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
 
-    expect($shop->fresh()->aiChatCredits())->toBe(1)
+    expect($shop->fresh()->aiReplyCredits())->toBe(1)
+        ->and(inShop($shop, fn () => AssistantReply::query()->where('from_credit', true)->count()))->toBe(1)
         ->and(inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-2')->sole()->handoff_reason))->toBeNull();
 
-    // Next month the plan's chat is back first; the one extra chat left is still there.
+    // Next month the plan's reply is back first; the one extra reply left is still there.
     $this->travel(1)->months();
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-3');
 
-    expect($shop->fresh()->aiChatCredits())->toBe(1);
+    expect($shop->fresh()->aiReplyCredits())->toBe(1);
 });
 
-it('hands new chats to the owner only once both the month’s and the extra chats are used up', function () {
-    config(['businessos.plans.start.ai_chats' => 1, 'businessos.assistant.count_from_reply' => 1]);
+it('hands chats to the owner only once both the month’s and the extra replies are used up', function () {
+    config(['businessos.plans.start.ai_replies' => 1]);
     metaGivesEachReplyAnId();
     [$owner, $shop, $connection] = shopWithAssistant();
-    $shop->update(['settings' => [...$shop->settings, 'ai_chat_credits' => 1]]);
+    $shop->update(['settings' => [...$shop->settings, 'ai_reply_credits' => 1]]);
 
     foreach (range(1, 3) as $buyer) {
         buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', "buyer-{$buyer}");
     }
 
     expect(sentToBuyer())->toHaveCount(2)
-        ->and($shop->fresh()->aiChatCredits())->toBe(0)
+        ->and($shop->fresh()->aiReplyCredits())->toBe(0)
         ->and(inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-3')->sole()->handoff_reason))->toBe(HandoffReason::AllowanceUsed);
 
     $titles = Notification::sent($owner, AssistantAllowanceNotification::class)
         ->map(fn (AssistantAllowanceNotification $notification): array => app(NotificationPresenter::class)->present('n', $notification->toArray($owner), null, now()))
         ->values();
 
-    // The month's chat ran out while extra chats were left, then the extra chats ran out.
-    expect($titles->pluck('title')->all())->toBe(['AI chats for this month are used up', 'Extra AI chats are used up'])
-        ->and($titles[0]['body'])->toBe('The assistant now uses your extra chats: 1 left.');
+    // The month's reply ran out while extra replies were left, then the extra replies ran out.
+    expect($titles->pluck('title')->all())->toBe(['AI replies for this month are used up', 'Extra AI replies are used up'])
+        ->and($titles[0]['body'])->toBe('The assistant now uses your extra replies: 1 left.');
+});
+
+it('counts a reply made after the last one was taken against the plan, never below zero extra replies', function () {
+    config(['businessos.plans.start.ai_replies' => 1]);
+    [, $shop] = shopWithAssistant();
+
+    inShop($shop, function () use ($shop): void {
+        $chat = ChatConversation::factory()->create(['shop_id' => $shop->id]);
+        app(AssistantAllowance::class)->record($chat, $shop);
+        app(AssistantAllowance::class)->record($chat, $shop);
+    });
+
+    expect(inShop($shop, fn () => app(AssistantAllowance::class)->used($shop->fresh())))->toBe(2)
+        ->and($shop->fresh()->aiReplyCredits())->toBe(0)
+        ->and(inShop($shop, fn () => AssistantReply::query()->where('from_credit', true)->count()))->toBe(0);
+});
+
+it('counts an “AI suggestion” as one AI reply', function () {
+    config(['businessos.plans.start.ai_replies' => 1]);
+    [$owner, $shop, $connection] = shopWithAssistant(enabled: false);
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")->assertOk();
+
+    expect(inShop($shop, fn () => AssistantReply::query()->where('chat_conversation_id', $chat->id)->count()))->toBe(1);
+
+    // That was the month's only reply.
+    $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")->assertForbidden()->assertJsonPath('blocked', 'used_up');
 });
 
 /*
-| Guards: short chats are free, long AI chats are flagged, buyers can be blocked from AI replies, and the assistant never
+| Guards: long AI chats are flagged, buyers can be blocked from AI replies, and the assistant never
 | cuts into a conversation a person is having.
 */
 
@@ -725,59 +777,6 @@ function shopWritesInInstagramApp(ChannelConnection $connection, string $text, s
         ]]]],
     ]);
 }
-
-it('does not count a chat session as an AI chat until the assistant sends its third reply', function () {
-    config(['businessos.plans.start.ai_chats' => 500]);
-    metaGivesEachReplyAnId();
-    [$owner, , $connection] = shopWithAssistant();
-
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
-    buyerWrites($connection, 'შავი საღამოს კაბა M ზომა გაქვთ?');
-
-    expect(sentToBuyer())->toHaveCount(2);
-    $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page->where('aiUsage.used', 0));
-
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
-
-    expect(sentToBuyer())->toHaveCount(3);
-    $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page->where('aiUsage.used', 1));
-});
-
-it('hands a new chat to the team once a counted chat used up the month', function () {
-    config(['businessos.plans.start.ai_chats' => 1]);
-    metaGivesEachReplyAnId();
-    [, $shop, $connection] = shopWithAssistant();
-
-    // The first buyer uses the month's only chat.
-    foreach (range(1, 3) as $ignored) {
-        buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
-    }
-
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
-
-    expect(inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-2')->sole()->handoff_reason))->toBe(HandoffReason::AllowanceUsed);
-});
-
-it('hands a short chat to the team when it would start counting and other chats used up the month meanwhile', function () {
-    config(['businessos.plans.start.ai_chats' => 1]);
-    metaGivesEachReplyAnId();
-    [, $shop, $connection] = shopWithAssistant();
-
-    // Both buyers start while the month's chat is still free.
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
-
-    foreach (range(1, 2) as $ignored) {
-        buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-1');
-    }
-
-    // Buyer 2's third reply would count, but buyer 1 took the last chat: a person carries on (the buyer is told).
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
-    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?', 'buyer-2');
-
-    expect(inShop($shop, fn () => ChatConversation::query()->where('external_thread_id', 'buyer-2')->sole()->handoff_reason))->toBe(HandoffReason::AllowanceUsed)
-        ->and(collect(sentToBuyer())->last())->toBe(__('I have passed the chat to our team, a person will answer you soon.', [], 'ka'));
-});
 
 it('puts a long AI chat into “Might need help”, and takes it out when the owner says it looks fine', function () {
     config(['businessos.assistant.review_after_replies' => 2]);
@@ -1198,8 +1197,8 @@ it('does not suggest replies in another shop’s chat', function () {
     $this->actingAs($stranger)->postJson("/inbox/{$chat->id}/suggest")->assertNotFound();
 });
 
-it('pauses AI reply suggestions once the month’s AI chats are used up', function () {
-    config(['businessos.plans.start.ai_chats' => 0]);
+it('pauses AI reply suggestions once the month’s AI replies are used up', function () {
+    config(['businessos.plans.start.ai_replies' => 0]);
     [$owner, $shop, $connection] = shopWithAssistant(enabled: false);
 
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
@@ -1208,8 +1207,8 @@ it('pauses AI reply suggestions once the month’s AI chats are used up', functi
     $this->actingAs($owner)->get("/inbox/{$chat->id}")->assertInertia(fn (Assert $page) => $page->where('aiDrafts', ['allowed' => false, 'reason' => 'used_up']));
     $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")->assertForbidden()->assertJsonPath('blocked', 'used_up');
 
-    // Extra chats bring the suggestions back.
-    $shop->update(['settings' => [...$shop->fresh()->settings, 'ai_chat_credits' => 10]]);
+    // Extra replies bring the suggestions back.
+    $shop->update(['settings' => [...$shop->fresh()->settings, 'ai_reply_credits' => 10]]);
     $this->actingAs($owner)->postJson("/inbox/{$chat->id}/suggest")->assertOk();
 });
 

@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Enums\ChatStatus;
 use App\Enums\Locale;
 use App\Enums\StaffPermission;
 use App\Models\ChatConversation;
@@ -106,16 +105,13 @@ class HandleInertiaRequests extends Middleware
             ],
             // Buyer chats still waiting to be handled: a badge on the Chats shortcut, so they are never out of sight on phones.
             // Chats the AI assistant is answering are not waiting for anyone.
-            'openChats' => $shop === null || ! $currentShop->allows(StaffPermission::Chats) ? null : fn (): int => ChatConversation::query()
-                ->where('status', ChatStatus::Open)
-                ->when($shop->aiRepliesEnabled(), fn ($query) => $query->whereNot(fn ($query) => $query
-                    ->whereNotNull('channel_connection_id')->where('handler', ChatConversation::HANDLER_AI)->whereNull('handoff_reason')))
-                ->count(),
-            // The free trial, for the owner's banner: days and AI chats left, or that it ended. Null once a plan is bought.
+            'openChats' => $shop === null || ! $currentShop->allows(StaffPermission::Chats) ? null
+                : fn (): int => ChatConversation::query()->waitingForTeam($shop->aiRepliesEnabled())->count(),
+            // The free trial, for the owner's banner: days and AI replies left, or that it ended. Null once a plan is bought.
             'trial' => $shop === null || ! $isOwner || $shop->trial() === null ? null : fn (): array => [
                 'plan' => __($shop->trialPlan()->label()),
                 'daysLeft' => $shop->isOnTrial() ? max(1, (int) ceil(now()->diffInDays($shop->trialEndsAt()))) : 0,
-                'chatsLeft' => max(0, $shop->aiChatsPerMonth() - app(AssistantAllowance::class)->used($shop)),
+                'repliesLeft' => max(0, $shop->aiRepliesPerMonth() - app(AssistantAllowance::class)->used($shop)),
                 'ended' => $shop->trialHasEnded(),
             ],
             'notifications' => $user === null || $shop === null ? null : Inertia::live(

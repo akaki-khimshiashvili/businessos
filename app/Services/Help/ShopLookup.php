@@ -49,7 +49,7 @@ class ShopLookup
         $text = ['type' => 'string'];
 
         $tools = [
-            'shop_status' => $this->tool('shop_status', 'The shop now: plan and trial, AI chats used, connected accounts, website, team, and counts of orders, chats or stock. Use it when the question is about their own account or why something is not working.'),
+            'shop_status' => $this->tool('shop_status', 'The shop now: plan and trial, AI replies used, connected accounts, website, team, and counts of orders, chats or stock. Use it when the question is about their own account or why something is not working.'),
             'find_orders' => $this->tool('find_orders', 'Look up orders, newest first. All fields are optional.', [
                 'search' => [...$text, 'description' => 'Order number like #12, buyer name or phone'],
                 'status' => [...$text, 'enum' => OrderStatus::values()],
@@ -134,6 +134,7 @@ class ShopLookup
 
         if (! $shop->isClinic()) {
             $status['products_on_sale'] = Product::query()->where('is_active', true)->count();
+            $status['products_on_sale_limit'] = $shop->productLimit();
             $status['products_low_or_sold_out'] = $this->lowStock(Product::query()->where('is_active', true))->count();
         }
 
@@ -147,7 +148,7 @@ class ShopLookup
                 'free_trial' => $shop->isOnTrial() ? ['ends_on' => $shop->trialEndsAt()?->toDateString()] : ($shop->trialHasEnded() ? 'ended' : 'no'),
                 'plan_expired' => $shop->hasLapsedPlan(),
                 'ai_answers_buyers' => $shop->aiRepliesEnabled(),
-                'ai_chats' => ['used' => $usage['used'], 'included' => $usage['allowance'], 'extra_left' => $usage['credits'], 'resets_on' => $usage['resetsOn']],
+                'ai_replies' => ['used' => $usage['used'], 'included' => $usage['allowance'], 'extra_left' => $usage['credits'], 'resets_on' => $usage['resetsOn']],
                 'connected_accounts' => ChannelConnection::query()->get()->map(fn (ChannelConnection $connection): array => [
                     'type' => $connection->provider->value,
                     'name' => $connection->name,

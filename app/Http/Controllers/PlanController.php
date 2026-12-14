@@ -26,9 +26,9 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
- * The shop's plan: the catalog of plans, this month's AI chats, and switching plans or adding chats.
+ * The shop's plan: the catalog of plans, this month's AI replies, and switching plans or adding replies.
  *
- * With Flitt configured, choosing a plan or extra chats opens Flitt's checkout (see SubscriptionBilling). Without it,
+ * With Flitt configured, choosing a plan or extra replies opens Flitt's checkout (see SubscriptionBilling). Without it,
  * switching and top-ups are free where billing.self_serve is on (local and test machines); elsewhere the page shows the
  * plans and says payment is coming.
  */
@@ -53,9 +53,8 @@ class PlanController extends Controller
             'current' => [
                 'plan' => $current->value,
                 'period' => $shop->paysYearly() ? 'yearly' : 'monthly',
-                // A custom number of AI chats (bigger shops) instead of the plan's.
-                'isCustom' => isset($shop->settings['ai_chats_per_month']),
-                'answersChats' => $shop->aiAnswersInPlan(),
+                // A custom number of AI replies (bigger shops) instead of the plan's.
+                'isCustom' => isset($shop->settings['ai_replies_per_month']),
             ],
             'plans' => array_map(fn (Plan $plan): array => [
                 'id' => $plan->value,
@@ -65,21 +64,22 @@ class PlanController extends Controller
                 // Crossed out next to the price while the sale runs.
                 'regular' => $sale !== null ? $plan->regularPrice($currency) : null,
                 'yearly' => $plan->yearlyPrice($currency),
-                'aiChats' => $plan->aiChats(),
+                'aiReplies' => $plan->aiReplies(),
                 // People besides the owner (null: no limit) and AI ads advice a month: they grow with the plan.
                 'teamSeats' => $plan->teamSeats(),
                 // Clinic plans only (null on shop plans).
                 'doctorSeats' => $plan->doctorSeats(),
                 'aiAdvice' => $plan->aiAdvicePerMonth(),
-                'answersChats' => $plan->answersChats(),
+                // Products for sale at once (null on clinic plans).
+                'productLimit' => $plan->productLimit(),
                 // How it can be bought now while a paid plan runs (see SubscriptionBilling::changeRule).
                 'change' => $this->changeProps($shop, $plan),
                 'popular' => $plan->isPopular(),
             ], Plan::forType($shop->business_type)),
             'usage' => $allowance->usage($shop),
-            // The free trial: running (days and chats left), or ended without a plan. Null once a plan is bought.
+            // The free trial: running (days and replies left), or ended without a plan. Null once a plan is bought.
             'trial' => $this->trialProps($shop),
-            'topUp' => ['aiChats' => (int) $topUp['ai_chats'], 'price' => Plan::amountIn($topUp['price'], $currency) ?? 0],
+            'topUp' => ['aiReplies' => (int) $topUp['ai_replies'], 'price' => Plan::amountIn($topUp['price'], $currency) ?? 0],
             'customFrom' => Plan::amountIn(config($shop->isClinic() ? 'businessos.billing.clinic_custom_from' : 'businessos.billing.custom_from'), $currency) ?? 0,
             'sale' => $sale,
             'freeMonths' => 12 - (int) config('businessos.billing.yearly_months'),
@@ -128,7 +128,7 @@ class PlanController extends Controller
         }
 
         $this->ensureSelfServe();
-        // Bought (for free on this machine): the trial is over and the plan starts with all its chats.
+        // Bought (for free on this machine): the trial is over and the plan starts with all its replies.
         $shop->update(['settings' => [
             ...Shop::withoutTrial($shop->settings ?? []),
             'plan' => $plan->value,
@@ -143,23 +143,16 @@ class PlanController extends Controller
     }
 
     /**
-     * Adds a pack of extra AI chats. They never expire: the assistant uses them once the plan's chats for the month run out.
+     * Adds a pack of extra AI replies. They never expire: the assistant uses them once the plan's replies for the month run out.
      */
     public function topUp(Request $request): HttpResponse
     {
         $shop = $this->currentShop->get();
         Gate::authorize('update', $shop);
 
-        // Extra chats come on top of a plan: on the free trial (or after it) the way on is buying one.
+        // Extra replies come on top of a plan: on the free trial (or after it) the way on is buying one.
         if ($shop->trial() !== null) {
-            Inertia::flash('error', __('Extra AI chats come on top of a plan. Choose a plan first.'));
-
-            return back();
-        }
-
-        // Extra AI chats are for AI replies, which Lite does not have.
-        if (! $shop->aiAnswersInPlan()) {
-            Inertia::flash('error', __('Your plan has no AI replies. Choose a plan with AI chats first.'));
+            Inertia::flash('error', __('Extra AI replies come on top of a plan. Choose a plan first.'));
 
             return back();
         }
@@ -170,10 +163,10 @@ class PlanController extends Controller
 
         $this->ensureSelfServe();
 
-        $chats = (int) config('businessos.billing.top_up.ai_chats');
-        $shop->update(['settings' => [...($shop->settings ?? []), 'ai_chat_credits' => $shop->aiChatCredits() + $chats]]);
+        $replies = (int) config('businessos.billing.top_up.ai_replies');
+        $shop->update(['settings' => [...($shop->settings ?? []), 'ai_reply_credits' => $shop->aiReplyCredits() + $replies]]);
 
-        Inertia::flash('success', __(':count extra AI chats added. They do not expire.', ['count' => $chats]));
+        Inertia::flash('success', __(':count extra AI replies added. They do not expire.', ['count' => number_format($replies, 0, '.', ' ')]));
 
         return back();
     }
@@ -218,9 +211,9 @@ class PlanController extends Controller
 
         $rule = $this->billing->changeRule($shop, $plan);
 
-        // A paid plan is running with AI chats left: the next one can be bought in its last days (the page says when).
+        // A paid plan is running with AI replies left: the next one can be bought in its last days (the page says when).
         if ($rule['mode'] === 'locked') {
-            Inertia::flash('error', __('You already have :plan until :date. You can buy your next plan from :opens, or as soon as this month’s AI chats run out.', [
+            Inertia::flash('error', __('You already have :plan until :date. You can buy your next plan from :opens, or as soon as this month’s AI replies run out.', [
                 'plan' => __($subscription->plan->label()),
                 'date' => $this->date($subscription->current_period_ends_at),
                 'opens' => $this->date($rule['opensOn']),
@@ -229,7 +222,7 @@ class PlanController extends Controller
             return back();
         }
 
-        // The last days of the current plan: it keeps working with its chats, the new one starts when it ends.
+        // The last days of the current plan: it keeps working with its replies, the new one starts when it ends.
         if ($rule['mode'] === 'queue') {
             $this->billing->scheduleChange($subscription, $plan, $period);
             Log::info('Next plan queued for the renewal', ['shop_id' => $shop->id, 'plan' => $plan->value, 'period' => $period]);
@@ -289,7 +282,7 @@ class PlanController extends Controller
     }
 
     /**
-     * @return array{plan: string, planId: string, endsOn: string, daysLeft: int, ended: bool, repeat: bool, aiChats: int}|null
+     * @return array{plan: string, planId: string, endsOn: string, daysLeft: int, ended: bool, repeat: bool, aiReplies: int}|null
      */
     private function trialProps(Shop $shop): ?array
     {
@@ -311,7 +304,7 @@ class PlanController extends Controller
             'ended' => $shop->trialHasEnded(),
             // The phone number already had a trial: this shop starts without one.
             'repeat' => (bool) ($trial['repeat'] ?? false),
-            'aiChats' => (int) $trial['ai_chats'],
+            'aiReplies' => (int) $trial['ai_replies'],
         ];
     }
 
@@ -342,7 +335,7 @@ class PlanController extends Controller
     private function describe(Payment $payment): string
     {
         return match ($payment->kind) {
-            ChargeKind::TopUp => __('+:count AI chats', ['count' => (int) $payment->ai_chats]),
+            ChargeKind::TopUp => __('+:count AI replies', ['count' => number_format((int) $payment->ai_replies, 0, '.', ' ')]),
             default => __(':plan plan', ['plan' => __(($payment->plan ?? Plan::Start)->label())]).' · '.($payment->period === 'yearly' ? __('Yearly') : __('Monthly')),
         };
     }

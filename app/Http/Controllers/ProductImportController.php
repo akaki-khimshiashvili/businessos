@@ -98,6 +98,7 @@ class ProductImportController extends Controller
                 'createdCount' => $import->created_count,
                 'updatedCount' => $import->updated_count,
                 'failedCount' => $import->failed_count,
+                'hiddenCount' => $import->hidden_count,
                 // Stored untranslated by the queued job; shown in the viewer's language.
                 'errors' => array_map(
                     fn (array $error): array => ['row' => $error['row'], 'message' => __($error['message'])],

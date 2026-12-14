@@ -42,6 +42,13 @@ const section: HelpSection = {
             steps: { en: ['Open the product.', 'To hide, switch off {Available for orders} and {Save}.', 'To delete, press {Delete product} and confirm.'], ka: ['გახსენით პროდუქტი.', 'დასამალად გათიშეთ {Available for orders} და {Save}.', 'წასაშლელად დააჭირეთ {Delete product} და დაადასტურეთ.'] },
         },
         {
+            id: 'limit',
+            q: { en: 'How many products can I have for sale? Why was one saved hidden?', ka: 'რამდენი პროდუქტი შემიძლია მქონდეს გასაყიდად? რატომ შეინახა დამალულად?' },
+            a: { en: 'Your plan sets how many products can be for sale at once: Starter 60, Business 150, Pro 350; the free trial has Business’s. Hidden products do not count. Imports and Shopify sync save the ones over the limit as hidden (Shopify itself is not changed). A smaller plan hides nothing, it only stops you adding more.', ka: 'ერთდროულად გასაყიდი პროდუქტების რაოდენობას გეგმა განსაზღვრავს: Starter 60, Business 150, Pro 350; უფასო საცდელ პერიოდში Business-ის რაოდენობაა. დამალული პროდუქტები არ ითვლება. იმპორტი და Shopify-სთან სინქრონიზაცია ლიმიტს ზემოთ პროდუქტებს დამალულად ინახავს (თვითონ Shopify-ში არაფერი იცვლება). უფრო მცირე გეგმა არაფერს მალავს, მხოლოდ ახლის დამატებას აჩერებს.' },
+            steps: { en: ['Open {Products} to see how many are for sale.', 'Hide one you no longer sell, then switch the other on.', 'Or open {Plan} for a bigger plan.'], ka: ['გახსენით {Products} და ნახეთ, რამდენია გასაყიდად.', 'დამალეთ ის, რასაც აღარ ყიდით, შემდეგ ჩართეთ სხვა.', 'ან უფრო დიდი პაკეტისთვის გახსენით {Plan}.'] },
+            link: { route: 'products.index', label: 'Products' },
+        },
+        {
             id: 'import',
             q: { en: 'How do I import products from Excel?', ka: 'როგორ შემოვიტანო პროდუქტები Excel-იდან?' },
             a: { en: 'Excel (.xlsx), .ods or .csv up to 10 MB, with a header row. New products are added, existing ones updated, empty cells change nothing and nothing is deleted.', ka: 'Excel (.xlsx), .ods ან .csv, 10 MB-მდე, სათაურების მწკრივით. ახალი პროდუქტები ემატება, არსებული ახლდება, ცარიელი უჯრა არაფერს ცვლის და არაფერი იშლება.' },

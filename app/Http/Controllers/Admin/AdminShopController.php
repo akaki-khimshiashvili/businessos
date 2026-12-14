@@ -78,8 +78,8 @@ class AdminShopController extends Controller
                 'address' => $shop->address,
                 'type' => $shop->type()->value,
                 'aiReplies' => ($shop->settings['ai_replies'] ?? false) === true,
-                'aiChatCredits' => $shop->aiChatCredits(),
-                'customAiChats' => isset($shop->settings['ai_chats_per_month']) ? (int) $shop->settings['ai_chats_per_month'] : null,
+                'aiReplyCredits' => $shop->aiReplyCredits(),
+                'customAiReplies' => isset($shop->settings['ai_replies_per_month']) ? (int) $shop->settings['ai_replies_per_month'] : null,
             ],
             'members' => $shop->members->map(fn (ShopMember $member): array => [
                 'name' => $member->user->name,
@@ -127,19 +127,19 @@ class AdminShopController extends Controller
     }
 
     /**
-     * Gives the shop extra AI chats (they never expire).
+     * Gives the shop extra AI replies (they never expire).
      */
     public function credits(Request $request, Shop $shop): RedirectResponse
     {
-        $chats = (int) $request->validate(['chats' => ['required', 'integer', 'min:1', 'max:10000']])['chats'];
+        $replies = (int) $request->validate(['replies' => ['required', 'integer', 'min:1', 'max:200000']])['replies'];
 
-        DB::transaction(function () use ($shop, $chats): void {
+        DB::transaction(function () use ($shop, $replies): void {
             $locked = Shop::query()->whereKey($shop->id)->lockForUpdate()->firstOrFail();
-            $locked->update(['settings' => [...($locked->settings ?? []), 'ai_chat_credits' => $locked->aiChatCredits() + $chats]]);
+            $locked->update(['settings' => [...($locked->settings ?? []), 'ai_reply_credits' => $locked->aiReplyCredits() + $replies]]);
         });
 
-        Log::info('Admin gave extra AI chats', ['shop_id' => $shop->id, 'chats' => $chats, 'admin' => Auth::guard('admin')->user()?->email]);
-        Inertia::flash('success', "{$chats} AI chats added to {$shop->name}.");
+        Log::info('Admin gave extra AI replies', ['shop_id' => $shop->id, 'replies' => $replies, 'admin' => Auth::guard('admin')->user()?->email]);
+        Inertia::flash('success', number_format($replies)." AI replies added to {$shop->name}.");
 
         return back();
     }

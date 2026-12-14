@@ -34,7 +34,7 @@ function completeLogin($test, string $identifier, string $password = 'password',
 it('logs in with email, password and the emailed code', function () {
     $user = loginUser();
 
-    completeLogin($this, 'owner@example.com')->assertRedirect(route('orders.index'));
+    completeLogin($this, 'owner@example.com')->assertRedirect(route('home'));
 
     $this->assertAuthenticatedAs($user);
     expect(AuthEvent::where('type', AuthEventType::LoginSucceeded)->count())->toBe(1);
@@ -50,7 +50,7 @@ it('does not log in with a phone number: email is the only way in', function (st
 it('is case-insensitive for the email', function () {
     loginUser();
 
-    completeLogin($this, '  OWNER@Example.COM ')->assertRedirect(route('orders.index'));
+    completeLogin($this, '  OWNER@Example.COM ')->assertRedirect(route('home'));
     $this->assertAuthenticated();
 });
 

@@ -45,7 +45,7 @@ class OrderController extends Controller
 
     public function index(Request $request): Response|RedirectResponse
     {
-        // Orders is where everyone lands after signing in; staff without orders start where they may work instead.
+        // Staff land here after signing in; those without orders start where they may work instead.
         if (Gate::denies('viewAny', Order::class) && $this->currentShop->check()) {
             return redirect()->route($this->currentShop->homeRoute());
         }
@@ -109,18 +109,11 @@ class OrderController extends Controller
         $shop = $this->currentShop->get();
         $guide = app(SetupGuide::class);
 
-        if ($shop === null || ! ($request->user()?->can('update', $shop) ?? false) || $guide->isHidden($shop)) {
+        if ($shop === null || ! ($request->user()?->can('update', $shop) ?? false)) {
             return null;
         }
 
-        $steps = $guide->steps($shop);
-        $done = count(array_filter($steps, fn (array $step): bool => $step['done']));
-
-        return $done === count($steps) ? null : [
-            'done' => $done,
-            'total' => count($steps),
-            'next' => collect($steps)->firstWhere('done', false)['key'] ?? null,
-        ];
+        return $guide->progress($shop);
     }
 
     public function create(Request $request): Response|RedirectResponse

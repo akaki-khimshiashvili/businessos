@@ -7,6 +7,7 @@ import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { PasswordField, TextField } from "@/Components/ui/TextField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { useT } from "@/lib/i18n";
+import { formatCount } from "@/lib/count";
 import type { BusinessType, CurrencyCode } from "@/types/global";
 
 export interface CountryOption {
@@ -21,7 +22,7 @@ const CURRENCY_NAMES: Record<CurrencyCode, string> = { GEL: "Georgian lari", USD
 
 /** The free trial every new shop gets. */
 interface Props {
-    trial: { plan: string; clinicPlan: string; days: number; aiChats: number };
+    trial: { plan: string; clinicPlan: string; days: number; aiReplies: number };
     /** Georgia first, then by name. */
     countries: CountryOption[];
     /** Preselected by ?type=clinic. */
@@ -79,8 +80,8 @@ export default function Register({ trial, countries, businessType }: Props) {
             <AuthHeading
                 title={isClinic ? t("Create your clinic") : t("Create your shop")}
                 subtitle={t(
-                    "Try :plan free for :days days, with :chats AI chats. No card needed.",
-                    { plan: isClinic ? trial.clinicPlan : trial.plan, days: trial.days, chats: trial.aiChats },
+                    "Try :plan free for :days days, with :replies AI replies. No card needed.",
+                    { plan: isClinic ? trial.clinicPlan : trial.plan, days: trial.days, replies: formatCount(trial.aiReplies) },
                 )}
             />
 

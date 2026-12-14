@@ -70,7 +70,7 @@ return [
     ],
 
     /*
-     * Flitt (flitt.com): card payments for BusinessOS plans and AI chat top-ups. Test merchant: id 1549901, key "test".
+     * Flitt (flitt.com): card payments for BusinessOS plans and AI reply top-ups. Test merchant: id 1549901, key "test".
      * The first payment saves the card (rectoken); renewals charge it host-to-host, which Flitt must enable on a live
      * merchant. Callbacks come from the listed IPs; leave callback_ips empty to accept any (signature is always checked).
      */

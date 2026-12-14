@@ -4,6 +4,7 @@ namespace App\Http\Requests\Products;
 
 use App\Models\Product;
 use App\Models\ProductPhoto;
+use App\Services\Catalog\ProductLimit;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -128,6 +129,14 @@ class SaveProductRequest extends FormRequest
                 }
 
                 $product = $this->route('product');
+                $shop = app(CurrentShop::class)->get();
+                $limit = app(ProductLimit::class);
+
+                // Adding a product for sale, or putting a hidden one back up, needs room on the plan.
+                if ($this->boolean('is_active', true) && ! ($product instanceof Product && $product->is_active) && $shop !== null && ! $limit->hasRoom($shop)) {
+                    $validator->errors()->add('is_active', $limit->message($shop));
+                }
+
                 $kept = $product instanceof Product ? $product->photos()->whereNotIn('id', $this->removedPhotoIds())->count() : 0;
 
                 if ($kept + count($this->uploadedPhotos()) > ProductPhoto::MAX) {

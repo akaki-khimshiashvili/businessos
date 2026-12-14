@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Storage;
  *   so "T-shirt / M" and "T-shirt / L" become one product with two variants.
  * - Existing products are updated: prices from the file win, and the stock of a matching size/color is replaced.
  * - Bad rows are skipped and reported; they never stop the rest of the file.
+ * - New products beyond the plan's product limit are saved hidden and counted (see ProductLimit).
  */
 class ProductImporter
 {
@@ -33,11 +34,14 @@ class ProductImporter
     /** @var array<int, true> */
     private array $updatedIds = [];
 
+    /** @var array<int, true> Saved hidden because the plan's product limit was full */
+    private array $hiddenIds = [];
+
     public function __construct(private SpreadsheetReader $reader, private ShopTypeDetector $shopType, private ProductCategories $categories) {}
 
     public function run(ProductImport $import): void
     {
-        $this->products = $this->createdIds = $this->updatedIds = [];
+        $this->products = $this->createdIds = $this->updatedIds = $this->hiddenIds = [];
         $mapping = $import->mapping ?? [];
         $errors = [];
         $failed = 0;
@@ -76,6 +80,7 @@ class ProductImporter
             'created_count' => count($this->createdIds),
             'updated_count' => count(array_diff_key($this->updatedIds, $this->createdIds)),
             'failed_count' => $failed,
+            'hidden_count' => count($this->hiddenIds),
             'errors' => $errors,
             'finished_at' => now(),
         ])->save();
@@ -171,6 +176,10 @@ class ProductImporter
                 ]);
                 $existing->setRelation('variants', $existing->newCollection());
                 $this->createdIds[$existing->id] = true;
+
+                if ($existing->hidden_by_limit) {
+                    $this->hiddenIds[$existing->id] = true;
+                }
             }
 
             $this->products[$key] = $existing;

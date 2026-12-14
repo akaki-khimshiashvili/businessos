@@ -91,6 +91,14 @@ export default function MoreIndex() {
                             href={route("inbox.index")}
                         />
                     )}
+                    {shop?.role === "owner" && can.customers && (
+                        <Row
+                            icon={<Users />}
+                            iconTint="bg-[#0ea5a4]"
+                            label={t("Customers")}
+                            href={route("customers.index")}
+                        />
+                    )}
                     <Row
                         icon={<Megaphone />}
                         iconTint="bg-[#e0457b]"

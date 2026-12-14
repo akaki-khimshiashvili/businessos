@@ -3,12 +3,12 @@
 namespace App\Notifications;
 
 /**
- * The shop's AI chats are running out: "warning" (80% of the plan's chats for the month), "plan_used" (the plan's chats
- * are used up; extra chats take over if the shop has any) or "credits_used" (the extra chats are used up too).
+ * The shop's AI replies are running out: "warning" (80% of the plan's replies for the month), "plan_used" (the plan's
+ * replies are used up; extra replies take over if the shop has any) or "credits_used" (the extra replies are used up too).
  */
 class AssistantAllowanceNotification extends ShopNotification
 {
-    /** The day the plan's chats start again (the 1st of next month). */
+    /** The day the plan's replies start again (the 1st of next month). */
     private string $resetsOn;
 
     /**

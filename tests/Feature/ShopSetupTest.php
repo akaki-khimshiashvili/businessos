@@ -165,12 +165,12 @@ it('walks a new owner through the first steps, ticking them off from what the sh
     $this->get('/orders')->assertInertia(fn (Assert $page) => $page->where('setup', null));
 });
 
-it('leaves out the assistant step on a plan where the AI does not answer buyers', function () {
+it('keeps the assistant step after the free trial ended without a plan', function () {
     [$owner, $shop] = ownerWithShop();
-    $shop->update(['settings' => [...collect($shop->settings)->except('trial')->all(), 'plan' => 'lite']]);
+    $shop->startTrial(eligible: false);
 
     $this->actingAs($owner)->get('/start')->assertInertia(fn (Assert $page) => $page
-        ->where('steps', fn ($steps) => collect($steps)->pluck('key')->all() === ['shop', 'products', 'delivery', 'channels', 'website', 'answers']));
+        ->where('steps', fn ($steps) => collect($steps)->pluck('key')->all() === ['shop', 'products', 'delivery', 'channels', 'assistant', 'website', 'answers']));
 });
 
 it('lets the owner hide the guide and bring it back from More, and keeps it from staff', function () {
@@ -198,7 +198,7 @@ it('starts an owner on the first steps after signing in while the shop is still 
     auth()->logout();
 
     inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id]));
-    $this->post('/login', ['identifier' => 'new@example.com', 'password' => 'password'])->assertRedirect(route('orders.index'));
+    $this->post('/login', ['identifier' => 'new@example.com', 'password' => 'password'])->assertRedirect(route('home'));
 });
 
 it('splits questions written as one text before into separate questions and answers', function () {

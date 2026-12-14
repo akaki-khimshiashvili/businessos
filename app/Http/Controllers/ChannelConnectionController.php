@@ -50,8 +50,6 @@ class ChannelConnectionController extends Controller
                 'chatsCount' => $connection->conversations()->count(),
             ])->all(),
             'aiReplies' => $this->currentShop->get()?->aiRepliesEnabled() ?? false,
-            // Lite has no AI replies: the switch is off and points to the plans.
-            'aiInPlan' => $shop?->aiAnswersInPlan() ?? false,
             'configured' => [
                 'facebook' => $this->meta->isConfigured(ChannelProvider::Facebook),
                 'instagram' => $this->meta->isConfigured(ChannelProvider::Instagram),

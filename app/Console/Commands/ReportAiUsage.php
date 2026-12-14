@@ -12,10 +12,10 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * What Claude really cost, from the calls AiUsageMeter recorded: by feature and model, per buyer chat, and what a
- * plan's chats would cost at that rate.
+ * plan's replies would cost at that rate.
  */
 #[Signature('ai:usage {--days=30 : How many days back} {--shop= : Only this shop id} {--rate=2.7 : Lari per US dollar}')]
-#[Description('Report the real cost of the AI: by feature, per chat, and per plan')]
+#[Description('Report the real cost of the AI: by feature, per chat, per reply and per plan')]
 class ReportAiUsage extends Command
 {
     public function handle(): int
@@ -57,24 +57,29 @@ class ReportAiUsage extends Command
             ->toBase()
             ->get();
 
-        if ($chats->isEmpty()) {
+        // One reply is what a plan counts: all the cost of the buyer chats over the number of answering calls.
+        $replyCalls = (clone $usages)->whereNotNull('chat_conversation_id')->where('source', 'ClaudeChatAssistant')->count();
+
+        if ($replyCalls === 0) {
             return self::SUCCESS;
         }
 
+        $perReply = $chats->sum('cost') / $replyCalls;
         $perChat = (int) round($chats->avg('cost'));
         $this->newLine();
         $this->line(sprintf('Buyer chats: %d, %.1f Claude calls each. Cost per chat: average $%s, median $%s, most $%s (%s ₾ on average).',
             $chats->count(), $chats->avg('calls'), self::dollars($perChat), self::dollars((int) $chats->median('cost')),
             self::dollars((int) $chats->max('cost')), number_format($perChat / 1_000_000 * $rate, 3)));
+        $this->line(sprintf('Cost per AI reply: average $%s.', self::dollars((int) round($perReply))));
 
         $this->table(
-            ['Plan', 'Price ₾', 'AI chats', 'AI cost if all used ₾', 'Share of price'],
-            collect((array) config('businessos.plans'))->map(function (array $plan, string $key) use ($perChat, $rate): array {
-                $cost = $plan['ai_chats'] * $perChat / 1_000_000 * $rate;
+            ['Plan', 'Price ₾', 'AI replies', 'AI cost if all used ₾', 'Share of price'],
+            collect((array) config('businessos.plans'))->map(function (array $plan, string $key) use ($perReply, $rate): array {
+                $cost = $plan['ai_replies'] * $perReply / 1_000_000 * $rate;
                 // The costs are worked out in lari, so the lari price is the one to compare with.
                 $price = (Plan::amountIn($plan['price'], Currency::Gel) ?? 0) / 100;
 
-                return [$key, number_format($price), $plan['ai_chats'], number_format($cost, 1), $price > 0 ? number_format($cost / $price * 100, 1).'%' : '-'];
+                return [$key, number_format($price), number_format($plan['ai_replies']), number_format($cost, 1), $price > 0 ? number_format($cost / $price * 100, 1).'%' : '-'];
             })->values()->all(),
         );
 

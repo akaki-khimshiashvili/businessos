@@ -346,7 +346,8 @@ class ShopifyProductPusher
             'title' => filled($product->name_en) ? $product->name_en : $product->name,
             'descriptionHtml' => preg_replace('/\R/u', '<br>', e((string) $product->description)),
             'productType' => (string) $type,
-            'status' => $product->is_active ? 'ACTIVE' : 'DRAFT',
+            // Hidden only by the plan's product limit: Shopify keeps selling it as it was.
+            ...($product->hidden_by_limit ? [] : ['status' => $product->is_active ? 'ACTIVE' : 'DRAFT']),
         ];
     }
 

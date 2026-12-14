@@ -69,7 +69,7 @@ it('lists shops with their owners and plans, and filters them', function () {
     asAdmin($admin)->get('/admin/shops?q='.urlencode($owner->email))->assertInertia(fn (Assert $page) => $page->has('shops.data', 1));
 });
 
-it('shows one shop and lets the admin give free days and AI chats', function () {
+it('shows one shop and lets the admin give free days and AI replies', function () {
     $admin = adminUser();
     [, $shop] = ownerWithShop();
 
@@ -79,12 +79,12 @@ it('shows one shop and lets the admin give free days and AI chats', function () 
         ->has('members', 1));
 
     asAdmin($admin)->post("/admin/shops/{$shop->id}/extend", ['days' => 14])->assertRedirect();
-    asAdmin($admin)->post("/admin/shops/{$shop->id}/credits", ['chats' => 50])->assertRedirect();
+    asAdmin($admin)->post("/admin/shops/{$shop->id}/credits", ['replies' => 50])->assertRedirect();
 
     $subscription = $shop->refresh()->subscription;
     expect($subscription?->status)->toBe(SubscriptionStatus::Active)
         ->and($subscription?->current_period_ends_at->isSameDay(now()->addDays(14)))->toBeTrue()
-        ->and($shop->aiChatCredits())->toBe(50);
+        ->and($shop->aiReplyCredits())->toBe(50);
 });
 
 it('lists payments', function () {

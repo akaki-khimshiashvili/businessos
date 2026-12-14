@@ -31,6 +31,8 @@ interface ImportData {
     createdCount: number;
     updatedCount: number;
     failedCount: number;
+    /** New products saved hidden because the plan's product limit was full. */
+    hiddenCount: number;
     errors: { row: number; message: string }[];
 }
 
@@ -305,6 +307,11 @@ function ProgressStep({ data }: { data: ImportData }) {
                             }
                         />
                     </dl>
+                )}
+                {!failed && data.hiddenCount > 0 && (
+                    <p className="mt-4 max-w-sm text-footnote text-pretty text-warning">
+                        {t(":count saved hidden: over your plan’s product limit", { count: data.hiddenCount })}
+                    </p>
                 )}
                 <div className="mt-7 flex flex-col gap-3 sm:flex-row">
                     <LinkButton href={route("products.index")}>

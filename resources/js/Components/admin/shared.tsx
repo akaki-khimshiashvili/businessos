@@ -41,7 +41,7 @@ export interface PaymentRow {
     kind: "subscription" | "renewal" | "top_up";
     plan: string | null;
     period: string | null;
-    aiChats: number | null;
+    aiReplies: number | null;
     amount: number;
     currency: CurrencyCode;
     status: "pending" | "processing" | "approved" | "declined" | "expired" | "reversed";
@@ -151,7 +151,7 @@ export function HealthPill({ status }: { status: HealthStatus }) {
 
 export function describePayment(payment: PaymentRow): string {
     if (payment.kind === "top_up") {
-        return `+${payment.aiChats ?? 0} AI chats`;
+        return `+${(payment.aiReplies ?? 0).toLocaleString("en")} AI replies`;
     }
 
     return `${payment.plan ?? "Plan"} · ${payment.period ?? "monthly"}${payment.kind === "renewal" ? " · renewal" : ""}`;

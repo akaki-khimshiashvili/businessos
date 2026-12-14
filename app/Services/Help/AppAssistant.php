@@ -177,7 +177,8 @@ class AppAssistant
 
         $pages = $shop->isClinic()
             ? ['Calendar' => 'calendar.index', 'Services' => 'services.index', 'AI knowledge' => 'knowledge.index'] + ($owner ? ['Doctors' => 'doctors.index'] : [])
-            : ['Products' => 'products.index']
+            : ($owner ? ['Home' => 'home'] : [])
+                + ['Products' => 'products.index']
                 + ($allows(StaffPermission::Orders) ? ['Orders' => 'orders.index', 'New order' => 'orders.create'] : [])
                 + ($allows(StaffPermission::Customers) ? ['Customers' => 'customers.index'] : [])
                 + ($allows(StaffPermission::Money) ? ['Money' => 'money.index'] : [])

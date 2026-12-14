@@ -19,7 +19,7 @@ const section: HelpSection = {
             steps: {
                 en: [
                     'The switch {AI assistant answers buyers} is on, in {AI assistant}.',
-                    'Your plan has AI replies (Lite does not) and this month’s AI chats are not used up. Check {Plan}.',
+                    'This month’s AI replies are not used up and your plan is paid. Check {Plan}.',
                     'The account is connected and does not say {Needs attention}.',
                     'Nobody from your team wrote in that chat in the last 30 minutes.',
                     'The chat was not taken over or handed to a person. If it was, press {Let AI answer} in the chat.',
@@ -28,7 +28,7 @@ const section: HelpSection = {
                 ],
                 ka: [
                     'გადამრთველი {AI assistant answers buyers} ჩართულია გვერდზე {AI assistant}.',
-                    'თქვენს გეგმას აქვს AI პასუხები (Lite-ს არ აქვს) და ამ თვის AI ჩატები არ ამოწურულა. შეამოწმეთ {Plan}.',
+                    'ამ თვის AI პასუხები არ არის ამოწურული და გეგმა გადახდილია. შეამოწმეთ {Plan}.',
                     'ანგარიში დაკავშირებულია და არ აწერია {Needs attention}.',
                     'ბოლო 30 წუთში გუნდის არავის მიუწერია ამ ჩატში.',
                     'ჩატი არ არის აღებული ან ადამიანისთვის გადაცემული. თუ არის, ჩატში დააჭირეთ {Let AI answer}.',

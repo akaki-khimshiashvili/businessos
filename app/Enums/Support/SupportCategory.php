@@ -16,7 +16,7 @@ enum SupportCategory: string
     /** An idea for something new in BusinessOS. */
     case Feature = 'feature';
 
-    /** Payments, the plan, AI chats. */
+    /** Payments, the plan, AI replies. */
     case Billing = 'billing';
 
     case Other = 'other';

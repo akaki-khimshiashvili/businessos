@@ -199,7 +199,7 @@ class NotificationPresenter
     }
 
     /**
-     * The shop's monthly AI chats are running out, or used up.
+     * The shop's monthly AI replies are running out, or used up.
      *
      * @param  array<string, mixed>  $data
      * @return array{string, string, string}
@@ -212,22 +212,23 @@ class NotificationPresenter
         $resetsOn = Carbon::parse((string) $data['resetsOn'])->locale(app()->getLocale())->translatedFormat('j F');
         // Older notifications have no stage: they were either the warning or "used up".
         $stage = (string) ($data['stage'] ?? ($used >= $allowance ? 'plan_used' : 'warning'));
+        $counts = ['used' => number_format($used, 0, '.', ' '), 'allowance' => number_format($allowance, 0, '.', ' ')];
 
         [$title, $body] = match ($stage) {
-            'credits_used' => [__('Extra AI chats are used up'), __('New chats come to you until :date. You can buy more chats any time.', ['date' => $resetsOn])],
+            'credits_used' => [__('Extra AI replies are used up'), __('Your team answers until :date. You can buy more replies any time.', ['date' => $resetsOn])],
             'plan_used' => $credits > 0
-                ? [__('AI chats for this month are used up'), __('The assistant now uses your extra chats: :count left.', ['count' => $credits])]
-                : [__('AI chats for this month are used up'), __('New chats come to you until :date. You can buy more chats any time.', ['date' => $resetsOn])],
-            // The free trial: its chats do not come back, so the way on is buying a plan.
-            'trial_plan_used' => [__('Your free trial AI chats are used up'), __('New chats come to you now. Choose a plan to turn the AI back on.')],
-            'trial_warning' => [__(':used of :allowance free trial AI chats used', ['used' => $used, 'allowance' => $allowance]), __('When they run out, the AI pauses until you choose a plan.')],
-            default => [__(':used of :allowance AI chats used this month', ['used' => $used, 'allowance' => $allowance]), __('When they run out, new chats come to you until :date.', ['date' => $resetsOn])],
+                ? [__('AI replies for this month are used up'), __('The assistant now uses your extra replies: :count left.', ['count' => number_format($credits, 0, '.', ' ')])]
+                : [__('AI replies for this month are used up'), __('Your team answers until :date. You can buy more replies any time.', ['date' => $resetsOn])],
+            // The free trial: its replies do not come back, so the way on is buying a plan.
+            'trial_plan_used' => [__('Your free trial AI replies are used up'), __('Your team answers now. Choose a plan to turn the AI back on.')],
+            'trial_warning' => [__(':used of :allowance free trial AI replies used', $counts), __('When they run out, the AI pauses until you choose a plan.')],
+            default => [__(':used of :allowance AI replies used this month', $counts), __('When they run out, your team answers until :date.', ['date' => $resetsOn])],
         };
 
         $plan = Plan::tryFrom((string) ($data['plan'] ?? ''));
 
         // Running out on a plan with a bigger one above it: say what the next plan gives, the step most shops take.
-        // On the free trial, what the plan they are trying gives once bought. Not while extra chats are still answering.
+        // On the free trial, what the plan they are trying gives once bought. Not while extra replies are still answering.
         $next = match (true) {
             str_starts_with($stage, 'trial_') => $plan,
             $stage === 'plan_used' && $credits > 0 => null,
@@ -235,9 +236,9 @@ class NotificationPresenter
         };
 
         if ($next !== null) {
-            $body .= ' '.__(':plan gives :count AI chats a month for :price.', [
+            $body .= ' '.__(':plan gives :count AI replies a month for :price.', [
                 'plan' => __($next->label()),
-                'count' => number_format($next->aiChats(), 0, '.', ' '),
+                'count' => number_format($next->aiReplies(), 0, '.', ' '),
                 'price' => Money::format($next->monthlyPrice(), null, Plan::billingCurrency()),
             ]);
         }

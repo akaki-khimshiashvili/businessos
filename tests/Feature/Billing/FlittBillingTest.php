@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
-| Paying for plans and AI chats through Flitt: checkout, callbacks (signed), renewals from the saved card.
+| Paying for plans and AI replies through Flitt: checkout, callbacks (signed), renewals from the saved card.
 */
 
 beforeEach(function () {
@@ -106,7 +106,7 @@ it('starts the plan when Flitt calls back with an approved payment', function ()
         ->and($subscription->card_token)->toBe('tok_123')
         ->and($subscription->current_period_ends_at->isSameDay(now()->addMonthNoOverflow()))->toBeTrue()
         ->and($shop->refresh()->plan())->toBe(Plan::Business)
-        ->and($shop->aiChatsPerMonth())->toBe(1200);
+        ->and($shop->aiRepliesPerMonth())->toBe(30000);
 });
 
 it('rejects callbacks with a wrong signature or a different amount', function () {
@@ -123,11 +123,11 @@ it('rejects callbacks with a wrong signature or a different amount', function ()
 
 it('applies the result when the owner comes back from checkout, then shows the plan page', function () {
     [$owner, $shop] = ownerWithShop();
-    $payment = Payment::factory()->for($shop)->create(['kind' => ChargeKind::TopUp, 'plan' => null, 'period' => null, 'ai_chats' => 100, 'amount' => 2500]);
+    $payment = Payment::factory()->for($shop)->create(['kind' => ChargeKind::TopUp, 'plan' => null, 'period' => null, 'ai_replies' => 2000, 'amount' => 2500]);
 
     $this->post('/billing/flitt/return', approvedFields($payment))->assertRedirect('/settings/plan?payment='.$payment->order_id);
 
-    expect($shop->refresh()->aiChatCredits())->toBe(100);
+    expect($shop->refresh()->aiReplyCredits())->toBe(2000);
 
     $this->actingAs($owner)->get('/settings/plan?payment='.$payment->order_id)
         ->assertInertia(fn ($page) => $page->where('returnedPayment', ['status' => 'approved', 'kind' => 'top_up'])->where('billing.mode', 'flitt'));
@@ -140,13 +140,13 @@ it('credits unused days of the old plan when upgrading', function () {
 
     $this->postJson('/webhooks/flitt', approvedFields($payment))->assertOk();
 
-    // Half a month of Starter (12900) is worth ~6450 tetri, ~3.9 days of Pro (49900/month).
+    // Half a month of Starter (19900) is worth ~9950 tetri, ~6 days of Pro (49900/month).
     $endsAt = Subscription::query()->sole()->current_period_ends_at;
-    expect($endsAt->greaterThan(now()->addMonthNoOverflow()->addDays(3)))->toBeTrue()
-        ->and($endsAt->lessThan(now()->addMonthNoOverflow()->addDays(5)))->toBeTrue();
+    expect($endsAt->greaterThan(now()->addMonthNoOverflow()->addDays(5)))->toBeTrue()
+        ->and($endsAt->lessThan(now()->addMonthNoOverflow()->addDays(7)))->toBeTrue();
 });
 
-it('does not sell another plan while the paid one runs with AI chats left, and says when it can', function () {
+it('does not sell another plan while the paid one runs with AI replies left, and says when it can', function () {
     Http::fake();
     [$owner, $shop] = ownerWithShop();
     $subscription = Subscription::factory()->for($shop)->create(['plan' => Plan::Business, 'current_period_ends_at' => now()->addDays(20)]);
@@ -157,24 +157,24 @@ it('does not sell another plan while the paid one runs with AI chats left, and s
     expect($subscription->refresh()->pending_plan)->toBeNull();
 
     $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page
-        ->where('plans.2.change.mode', 'locked')
-        ->where('plans.2.change.opensOn', now()->addDays(13)->translatedFormat('j F Y')));
+        ->where('plans.1.change.mode', 'locked')
+        ->where('plans.1.change.opensOn', now()->addDays(13)->translatedFormat('j F Y')));
 });
 
-it('queues the next plan in the last days of the paid one: it starts when that ends, with fresh AI chats', function () {
+it('queues the next plan in the last days of the paid one: it starts when that ends, with fresh AI replies', function () {
     Http::fake();
     [$owner, $shop] = ownerWithShop();
     $subscription = Subscription::factory()->for($shop)->create(['plan' => Plan::Business, 'current_period_ends_at' => now()->addDays(5)]);
 
     $this->actingAs($owner)->put('/settings/plan', ['plan' => 'pro', 'period' => 'monthly'])->assertRedirect();
 
-    // Nothing is charged now: Business keeps working with its chats until it ends.
+    // Nothing is charged now: Business keeps working with its replies until it ends.
     Http::assertNothingSent();
     expect($subscription->refresh()->pending_plan)->toBe(Plan::Pro)
         ->and($subscription->plan)->toBe(Plan::Business)
         ->and($shop->fresh()->plan())->not->toBe(Plan::Pro);
 
-    // At renewal Pro starts, and its AI chats count from then.
+    // At renewal Pro starts, and its AI replies count from then.
     $payment = Payment::factory()->for($shop)->create(['kind' => ChargeKind::Renewal, 'plan' => Plan::Pro, 'amount' => Plan::Pro->monthlyPrice()]);
     $this->postJson('/webhooks/flitt', approvedFields($payment))->assertOk();
 
@@ -182,21 +182,21 @@ it('queues the next plan in the last days of the paid one: it starts when that e
         ->and($shop->fresh()->settings['ai_usage_from'] ?? null)->not->toBeNull();
 });
 
-it('starts a new plan right away with fresh AI chats once the month’s chats are used up', function () {
-    config(['businessos.plans.business.ai_chats' => 0]);
+it('starts a new plan right away with fresh AI replies once the month’s replies are used up', function () {
+    config(['businessos.plans.business.ai_replies' => 0]);
     Http::fake(['pay.flitt.com/api/checkout/url' => Http::response(['response' => ['response_status' => 'success', 'checkout_url' => 'https://pay.flitt.com/merchants/abc/checkout', 'payment_id' => '1']])]);
     [$owner, $shop] = ownerWithShop();
     $shop->update(['settings' => ['plan' => 'business']]);
     Subscription::factory()->for($shop)->create(['plan' => Plan::Business, 'current_period_ends_at' => now()->addDays(20)]);
 
-    $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page->where('plans.2.change.mode', 'now'));
+    $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn (Assert $page) => $page->where('plans.1.change.mode', 'now'));
     $this->actingAs($owner)->put('/settings/plan', ['plan' => 'pro', 'period' => 'monthly'], ['X-Inertia' => 'true'])
         ->assertHeader('X-Inertia-Location', 'https://pay.flitt.com/merchants/abc/checkout');
 
     $payment = Payment::query()->latest('id')->first();
     expect($payment->plan)->toBe(Plan::Pro);
 
-    // Approved: Pro starts today and its AI chats count from now.
+    // Approved: Pro starts today and its AI replies count from now.
     $this->postJson('/webhooks/flitt', approvedFields($payment))->assertOk();
     expect($shop->fresh()->plan())->toBe(Plan::Pro)
         ->and($shop->fresh()->settings['ai_usage_from'] ?? null)->not->toBeNull();
@@ -243,8 +243,8 @@ it('renews from the saved card a day before the period ends, without losing that
 it('keeps the AI until the period ends after a declined renewal, then stops only the AI', function () {
     fakeRenewals('declined');
     [$owner, $shop] = ownerWithShop();
-    // Extra chats bought earlier do not keep the AI going on an unpaid plan.
-    $shop->update(['settings' => ['ai_replies' => true, 'ai_chat_credits' => 50]]);
+    // Extra replies bought earlier do not keep the AI going on an unpaid plan.
+    $shop->update(['settings' => ['ai_replies' => true, 'ai_reply_credits' => 50]]);
     $subscription = Subscription::factory()->for($shop)->create(['current_period_ends_at' => now()->addHours(20)]);
 
     $this->artisan('billing:renew');
@@ -259,8 +259,8 @@ it('keeps the AI until the period ends after a declined renewal, then stops only
     // The period ends unpaid: the AI stops, the rest of the app keeps working.
     $this->travel(21)->hours();
     expect($shop->refresh()->aiRepliesEnabled())->toBeFalse()
-        ->and($shop->aiChatsPerMonth())->toBe(0)
-        ->and($shop->aiChatCredits())->toBe(50);
+        ->and($shop->aiRepliesPerMonth())->toBe(0)
+        ->and($shop->aiReplyCredits())->toBe(50);
     $this->actingAs($owner)->get('/orders')->assertOk();
     $this->actingAs($owner)->get('/inbox')->assertOk();
     $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn ($page) => $page->where('subscription.aiActive', false));
@@ -295,13 +295,13 @@ it('lets the owner cancel renewal, keeping the plan until the paid period ends',
 
     $this->actingAs($owner)->delete('/settings/plan/subscription')->assertRedirect();
     expect($subscription->refresh()->cancel_at_period_end)->toBeTrue()
-        ->and($shop->refresh()->aiChatsPerMonth())->toBe(400);
+        ->and($shop->refresh()->aiRepliesPerMonth())->toBe(8000);
 
     // Not ended a day early just because renewals run a day early.
     $this->travelTo($subscription->current_period_ends_at->copy()->subHours(12));
     $this->artisan('billing:renew');
     expect($subscription->refresh()->status)->toBe(SubscriptionStatus::Active)
-        ->and($shop->refresh()->aiChatsPerMonth())->toBe(400);
+        ->and($shop->refresh()->aiRepliesPerMonth())->toBe(8000);
 
     $this->travel(13)->hours();
     $this->artisan('billing:renew');

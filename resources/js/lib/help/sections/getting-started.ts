@@ -15,6 +15,13 @@ const section: HelpSection = {
             },
         },
         {
+            id: 'home-page',
+            q: { en: 'What does the Home page show?', ka: 'რას აჩვენებს მთავარი გვერდი?' },
+            a: { en: 'It is the first page a shop owner sees after signing in: new orders and chats waiting for you, today’s orders, sales and messages, this month’s money, the latest orders and stock that is running out. Staff start on their orders or chats instead.', ka: 'ეს პირველი გვერდია, რომელსაც მაღაზიის მფლობელი შესვლის შემდეგ ხედავს: ახალი შეკვეთები და მომლოდინე ჩატები, დღევანდელი შეკვეთები, გაყიდვები და შეტყობინებები, ამ თვის ფინანსები, ბოლო შეკვეთები და ამოწურვადი მარაგი. თანამშრომლები პირდაპირ შეკვეთებზე ან ჩატებზე ხვდებიან.' },
+            steps: { en: ['Open {Home}.', 'Press a number to open what it counts.'], ka: ['გახსენით {Home}.', 'დააჭირეთ რიცხვს, რომ შესაბამისი სია გაიხსნას.'] },
+            link: { route: 'home', label: 'Home', can: 'manageShop' },
+        },
+        {
             id: 'checklist-gone',
             q: { en: 'The setup checklist disappeared. How do I open it again?', ka: 'ნაბიჯების სია გაქრა. როგორ გავხსნა თავიდან?' },
             a: { en: 'It can be opened again at any time. Only someone who manages the shop sees it.', ka: 'ნებისმიერ დროს შეგიძლიათ თავიდან გახსნათ. მას მხოლოდ მაღაზიის მმართველი ხედავს.' },

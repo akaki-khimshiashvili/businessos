@@ -36,7 +36,7 @@ use Illuminate\Support\Str;
 class ClaudeChatAssistant implements ChatAssistant
 {
     /** Enough for a small shop's whole catalog; bigger catalogs send the newest products. */
-    private const MAX_PRODUCTS = 300;
+    private const MAX_PRODUCTS = 350;
 
     /** @var Collection<int, Product>|null The shop's active products, looked up once per reply. */
     private ?Collection $activeProducts = null;

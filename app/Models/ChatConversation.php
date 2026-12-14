@@ -282,6 +282,18 @@ class ChatConversation extends Model
     }
 
     /**
+     * Open chats the team has not handled yet: the ones the AI assistant is answering wait for nobody.
+     *
+     * @param  Builder<ChatConversation>  $query
+     */
+    public function scopeWaitingForTeam(Builder $query, bool $aiEnabled): void
+    {
+        $query->where('status', ChatStatus::Open)
+            ->when($aiEnabled, fn (Builder $query) => $query->whereNot(fn (Builder $query) => $query
+                ->whereNotNull('channel_connection_id')->where('handler', self::HANDLER_AI)->whereNull('handoff_reason')));
+    }
+
+    /**
      * The same rules as section(), as a query.
      *
      * @param  Builder<ChatConversation>  $query

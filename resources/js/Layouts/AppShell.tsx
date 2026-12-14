@@ -6,6 +6,7 @@ import {
     CalendarDays,
     ClipboardList,
     Ellipsis,
+    House,
     LifeBuoy,
     Megaphone,
     MessagesSquare,
@@ -59,7 +60,18 @@ function useNavItems(): NavItem[] {
 
     const isClinic = shop?.businessType === "clinic";
 
+    const isOwner = shop?.role === "owner";
+
     const shopItems: NavItem[] = [
+        // The owner's first screen. On phones it takes the Customers tab, which then lives under More.
+        {
+            key: "home",
+            label: t("Home"),
+            href: route("home"),
+            icon: House,
+            active: is("home"),
+            tone: "slate",
+        },
         {
             key: "orders",
             label: t("Orders"),
@@ -104,6 +116,7 @@ function useNavItems(): NavItem[] {
             href: route("customers.index"),
             icon: Users,
             active: is("customers.*"),
+            desktopOnly: isOwner,
             tone: "teal",
         },
         {
@@ -150,6 +163,7 @@ function useNavItems(): NavItem[] {
             active: is("more", "team.*", "settings.*", "account") && !is("settings.ai"),
             activeOnPhone: is(
                 "more",
+                ...(isOwner ? ["customers.*"] : []),
                 "inbox.*",
                 ...sectionRoutes("marketing"),
                 "money.*",
@@ -243,10 +257,15 @@ function useNavItems(): NavItem[] {
         },
     ];
 
-    const items = isClinic ? clinicItems : shopItems;
+    // With Home in the owner's tab bar, New moves ahead of Products so the round button stays in the middle.
+    const ownerItems = shopItems.filter((item) => item.key !== "new");
+    ownerItems.splice(ownerItems.findIndex((item) => item.key === "products"), 0, shared("new"));
+
+    const items = isClinic ? clinicItems : isOwner ? ownerItems : shopItems;
 
     // Staff see only the sections the owner switched on for them (Team → their access).
     const allowed: Record<string, boolean> = {
+        home: isOwner,
         orders: can.orders,
         new: isClinic ? !isDoctor : can.orders,
         services: !isDoctor,

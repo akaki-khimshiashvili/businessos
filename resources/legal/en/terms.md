@@ -14,12 +14,13 @@ These terms are the agreement between **{{operator_name}}** (identification code
 
 ## 3. The AI assistant
 
-It is optional and answers from your products and settings. It can make mistakes, so **a person on your team confirms every order**, and you remain responsible for what is promised to buyers. Each plan includes a monthly number of AI chats with fair-use limits shown in the app; past a limit, chats go to your team. AI advice is a suggestion, not a guarantee of results.
+It is optional and answers from your products and settings. It can make mistakes, so **a person on your team confirms every order**, and you remain responsible for what is promised to buyers. Each plan includes a monthly number of AI replies with fair-use limits shown in the app; past a limit, chats go to your team. AI advice is a suggestion, not a guarantee of results.
 
 ## 4. Plans and payment
 
+- Each shop plan also limits how many products may be for sale at once, shown on the Plans page. Products added beyond it (for example by an import or a Shopify sync) are saved hidden; moving to a smaller plan hides nothing.
 - Plans are charged in Georgian lari (GEL), US dollars (USD) or euros (EUR), depending on the shop's country and the currency chosen. Prices are shown on the Plans page and paid in advance monthly or yearly.
-- Included AI chats reset each month; extra AI chats you buy do not expire.
+- Included AI replies reset each month; extra AI replies you buy do not expire.
 - You can change or cancel at any time. Upgrades start at once; cancellations and downgrades at the end of the paid period.
 - **Refunds:** a full refund if you ask within **1 hour** of paying; later only where the law requires or if we end the service without a reason from your side.
 - Unpaid after 14 days, a shop may be moved to the basic plan or paused. Price changes are announced **30 days** in advance.

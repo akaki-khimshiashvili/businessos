@@ -58,7 +58,7 @@ export default function AdminShops({ shops, filters, counts }: Props) {
             </div>
 
             <Panel title={plural(shops.total, "shop")}>
-                <Table head={["Shop", "Owner", "Plan", "Status", "Paid until", "Orders (30 d)", "AI chats this month", "Joined"]} empty={shops.data.length === 0 ? "No shops match." : undefined}>
+                <Table head={["Shop", "Owner", "Plan", "Status", "Paid until", "Orders (30 d)", "AI replies this month", "Joined"]} empty={shops.data.length === 0 ? "No shops match." : undefined}>
                     {shops.data.map((shop) => (
                         <tr key={shop.id} className="cursor-pointer transition-colors duration-100 hover:bg-surface-2/60" onClick={() => router.visit(route("admin.shops.show", shop.id))}>
                             <td>
@@ -84,7 +84,7 @@ export default function AdminShops({ shops, filters, counts }: Props) {
                                 {shop.orders30d} <span className="text-fg-3">/ {shop.orders}</span>
                             </td>
                             <td className="text-fg-2 tabular-nums">
-                                {shop.aiChatsUsed} <span className="text-fg-3">/ {shop.aiChatsAllowance}</span>
+                                {shop.aiRepliesUsed.toLocaleString("en")} <span className="text-fg-3">/ {shop.aiRepliesAllowance.toLocaleString("en")}</span>
                             </td>
                             <td className="text-fg-3 tabular-nums">{shop.createdAt}</td>
                         </tr>

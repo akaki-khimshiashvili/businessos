@@ -1,10 +1,11 @@
 import { Link, usePage } from "@inertiajs/react";
 import { ChevronRight, Gift, PauseCircle } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { formatCount } from "@/lib/count";
 import { useT } from "@/lib/i18n";
 
 /**
- * The free trial, above every page for the owner: what is left (days and AI chats), or that it ended and the AI
+ * The free trial, above every page for the owner: what is left (days and AI replies), or that it ended and the AI
  * waits for a plan. One tap leads to the plans. Not on the plan page itself, which says it in full.
  */
 export function TrialBanner() {
@@ -15,21 +16,21 @@ export function TrialBanner() {
         return null;
     }
 
-    const paused = trial.ended || trial.chatsLeft === 0;
+    const paused = trial.ended || trial.repliesLeft === 0;
     const Icon = paused ? PauseCircle : Gift;
 
     const message = trial.ended
         ? t(
               "Your free trial has ended: the AI assistant is paused until you choose a plan.",
           )
-        : trial.chatsLeft === 0
+        : trial.repliesLeft === 0
           ? t(
-                "Your free trial AI chats are used up: the AI assistant is paused until you choose a plan.",
+                "Your free trial AI replies are used up: the AI assistant is paused until you choose a plan.",
             )
-          : t("Free trial of :plan: :days days and :chats AI chats left.", {
+          : t("Free trial of :plan: :days days and :replies AI replies left.", {
                 plan: trial.plan,
                 days: trial.daysLeft,
-                chats: trial.chatsLeft,
+                replies: formatCount(trial.repliesLeft),
             });
 
     return (

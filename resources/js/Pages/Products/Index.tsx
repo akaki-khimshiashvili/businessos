@@ -59,6 +59,8 @@ interface Props {
     total: number;
     /** A size at or below this many counts as running low. */
     lowThreshold: number;
+    /** Products for sale out of the plan's limit; null when the plan has none. */
+    productLimit: { used: number; limit: number } | null;
     canImport: boolean;
     hasAnyProducts: boolean;
     /** Whether any product has a category (none yet: the page offers to make them). */
@@ -83,6 +85,7 @@ export default function ProductsIndex({
     counts,
     total,
     lowThreshold,
+    productLimit,
     canImport,
     hasAnyProducts,
     hasCategories,
@@ -112,6 +115,7 @@ export default function ProductsIndex({
                 // `reset` alone would reload only the list and leave the filters stale.
                 only: [
                     "products",
+                    "productLimit",
                     "filters",
                     "counts",
                     "total",
@@ -251,7 +255,11 @@ export default function ProductsIndex({
 
     return (
         <Page>
-            <PageHeader title={t("Products")} actions={actions} />
+            <PageHeader
+                title={t("Products")}
+                subtitle={productLimit ? <span className="tabular-nums">{t(":used of :limit products for sale", { used: productLimit.used, limit: productLimit.limit })}</span> : undefined}
+                actions={actions}
+            />
             <SectionTabs section="products" />
 
             {/* Stock at a glance; each tile filters the list (tap again to show everything). */}

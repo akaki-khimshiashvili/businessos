@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One payment to BusinessOS through Flitt (a plan, its renewal, or extra AI chats). Not tenant-scoped, like Subscription.
+ * One payment to BusinessOS through Flitt (a plan, its renewal, or extra AI replies). Not tenant-scoped, like Subscription.
  *
  * @property int $id
  * @property int|null $shop_id
@@ -22,7 +22,7 @@ use Illuminate\Support\Carbon;
  * @property ChargeKind $kind
  * @property Plan|null $plan
  * @property string|null $period
- * @property int|null $ai_chats
+ * @property int|null $ai_replies
  * @property int $amount
  * @property string $currency
  * @property ChargeStatus $status
@@ -33,7 +33,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $paid_at
  * @property Carbon $created_at
  */
-#[Fillable(['shop_id', 'user_id', 'order_id', 'kind', 'plan', 'period', 'ai_chats', 'amount', 'currency', 'status', 'flitt_payment_id', 'card_mask', 'response_code', 'failure_reason', 'paid_at'])]
+#[Fillable(['shop_id', 'user_id', 'order_id', 'kind', 'plan', 'period', 'ai_replies', 'amount', 'currency', 'status', 'flitt_payment_id', 'card_mask', 'response_code', 'failure_reason', 'paid_at'])]
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */
@@ -49,7 +49,7 @@ class Payment extends Model
             'status' => ChargeStatus::class,
             'plan' => Plan::class,
             'amount' => 'integer',
-            'ai_chats' => 'integer',
+            'ai_replies' => 'integer',
             'paid_at' => 'datetime',
         ];
     }

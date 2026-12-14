@@ -116,7 +116,7 @@ it('imports products with variants, size and color, prices in tetri, stock and c
         shopifyProductNode('2', 'Gift card', [shopifyVariantNode('21', '', '10', 5, ['Title' => 'Default Title'])], [['name' => 'Title', 'position' => 1]], status: 'DRAFT'),
     ]))]);
 
-    expect(shopifyImport($store))->toBe(['created' => 2, 'updated' => 0, 'failed' => 0, 'photos' => 0]);
+    expect(shopifyImport($store))->toBe(['created' => 2, 'updated' => 0, 'failed' => 0, 'photos' => 0, 'hidden' => 0]);
 
     inShop($shop, function () {
         $dress = Product::query()->where('name', 'Linen dress')->with('variants')->sole();
@@ -276,7 +276,7 @@ it('keeps the photo a product already has', function () {
         shopifyProductNode('1', 'Dress', [shopifyVariantNode('11', 'A', '5', 1, ['Size' => 'S', 'Color' => 'Red'])], images: ['https://cdn.shopify.com/main.png']),
     ]))]);
 
-    expect(shopifyImport($store))->toMatchArray(['updated' => 1, 'photos' => 0]);
+    expect(shopifyImport($store))->toMatchArray(['updated' => 1, 'photos' => 0, 'hidden' => 0]);
 
     inShop($shop, fn () => expect(Product::query()->sole()->image_path)->toBe("products/{$shop->id}/mine.png"));
 });
@@ -316,7 +316,7 @@ it('records the result of the job on the store', function () {
 
     $store = $store->fresh();
     expect($store)->status->toBe('active')->imported_at->not->toBeNull()
-        ->and($store->import_summary)->toBe(['created' => 1, 'updated' => 0, 'failed' => 0, 'photos' => 0]);
+        ->and($store->import_summary)->toBe(['created' => 1, 'updated' => 0, 'failed' => 0, 'photos' => 0, 'hidden' => 0]);
 });
 
 it('marks the store as needing a new login when Shopify rejects the token', function () {
@@ -356,4 +356,29 @@ it('shows the currency mismatch of the Shopify store in the channel settings', f
     ShopifyStore::factory()->create(['shop_id' => $shop->id, 'currency' => 'EUR']);
 
     $this->actingAs($owner)->get('/settings/channels')->assertInertia(fn ($page) => $page->where('shopify.store.currencyMismatch', ['shopify' => 'EUR', 'shop' => 'GEL']));
+});
+
+it('saves products over the plan’s limit hidden, says how many, and puts them up once there is room', function () {
+    config(['businessos.plans.start.products' => 1]);
+    [, $shop] = ownerWithShop();
+    $store = ShopifyStore::factory()->create(['shop_id' => $shop->id]);
+    $products = [
+        shopifyProductNode('1', 'Linen dress', [shopifyVariantNode('11', 'DRESS-1', '89.90', 3, ['Size' => 'M', 'Color' => 'Blue'])]),
+        shopifyProductNode('2', 'Wool coat', [shopifyVariantNode('21', 'COAT-1', '120', 2, ['Size' => 'M', 'Color' => 'Red'])]),
+        shopifyProductNode('3', 'Old scarf', [shopifyVariantNode('31', 'SCARF-1', '20', 1, ['Size' => 'M', 'Color' => 'Red'])], status: 'DRAFT'),
+    ];
+    Http::fake(['*/graphql.json' => Http::response(shopifyProductsPage($products))]);
+    $hidden = fn (): array => inShop($shop, fn () => Product::query()->orderBy('id')->get()->map(fn (Product $product): array => [$product->is_active, $product->hidden_by_limit])->all());
+
+    expect(shopifyImport($store))->toMatchArray(['created' => 3, 'failed' => 0, 'hidden' => 1])
+        ->and($hidden())->toBe([[true, false], [false, true], [false, false]]);
+
+    // The next sync neither fails nor forgets why it is hidden.
+    expect(shopifyImport($store))->toMatchArray(['updated' => 3, 'failed' => 0, 'hidden' => 1])
+        ->and($hidden())->toBe([[true, false], [false, true], [false, false]]);
+
+    config(['businessos.plans.start.products' => 2]);
+
+    expect(shopifyImport($store))->toMatchArray(['hidden' => 0])
+        ->and($hidden())->toBe([[true, false], [true, false], [false, false]]);
 });

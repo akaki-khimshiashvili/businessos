@@ -124,10 +124,10 @@ const MISSING_LABELS: Record<MissingField, string> = {
     address: 'Delivery address',
 };
 
-/** Whether the team may ask the AI for a reply, and why not: the plan has no AI replies, or this month's AI chats are used up. */
+/** Whether the team may ask the AI for a reply, and why not: this month's AI replies are used up. */
 interface AiDrafts {
     allowed: boolean;
-    reason: 'plan' | 'used_up' | null;
+    reason: 'used_up' | null;
 }
 
 export default function InboxShow({ conversation, canDelete, aiDrafts, savedReplies }: { conversation: ChatDetail; canDelete: boolean; aiDrafts: AiDrafts; savedReplies: SavedReplies }) {
@@ -797,22 +797,18 @@ ${text}`))}
                 </Button>
             </div>
 
-            {/* Writing to buyers is what AI chats pay for. Sorting chats and creating sales with AI keep working. */}
+            {/* Writing to buyers is what AI replies pay for. Sorting chats and creating sales with AI keep working. */}
             {!aiDrafts.allowed && (
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-surface px-3 py-2.5 text-footnote text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]">
                     <Sparkles className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
                     <span className="min-w-0 flex-[1_1_14rem]">
-                        {aiDrafts.reason === 'plan'
-                            ? isClinic
-                                ? t('AI reply suggestions are not in your plan. The AI still sorts your chats.')
-                                : t('AI reply suggestions are not in your plan. The AI still sorts your chats and helps create sales.')
-                            : isClinic
-                              ? t('This month’s AI chats are used up, so AI reply suggestions are paused. The AI still sorts your chats.')
-                              : t('This month’s AI chats are used up, so AI reply suggestions are paused. The AI still sorts your chats and helps create sales.')}
+                        {isClinic
+                            ? t('This month’s AI replies are used up, so AI reply suggestions are paused. The AI still sorts your chats.')
+                            : t('This month’s AI replies are used up, so AI reply suggestions are paused. The AI still sorts your chats and helps create sales.')}
                     </span>
                     {canManageShop && (
-                        <Link href={route(aiDrafts.reason === 'plan' ? 'settings.plan' : 'settings.ai')} className="hit-area font-semibold text-accent hover:underline">
-                            {aiDrafts.reason === 'plan' ? t('See plans') : t('Add AI chats')}
+                        <Link href={route('settings.ai')} className="hit-area font-semibold text-accent hover:underline">
+                            {t('Add AI replies')}
                         </Link>
                     )}
                 </p>

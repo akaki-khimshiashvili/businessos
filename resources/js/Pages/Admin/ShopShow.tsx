@@ -12,8 +12,8 @@ interface Props {
         address: string | null;
         type: string;
         aiReplies: boolean;
-        aiChatCredits: number;
-        customAiChats: number | null;
+        aiReplyCredits: number;
+        customAiReplies: number | null;
     };
     members: { name: string; email: string; role: string; verified: boolean }[];
     counts: Record<"products" | "customers" | "orders" | "chat_conversations" | "expenses", number>;
@@ -23,7 +23,7 @@ interface Props {
 }
 
 /**
- * One shop: billing, usage, team, connected accounts and payments, plus the two support actions (free days, AI chats).
+ * One shop: billing, usage, team, connected accounts and payments, plus the two support actions (free days, AI replies).
  */
 export default function AdminShopShow({ shop, members, counts, channels, payments, monthlyOrders }: Props) {
     return (
@@ -50,14 +50,14 @@ export default function AdminShopShow({ shop, members, counts, channels, payment
                     tone={shop.status === "past_due" ? "warning" : shop.status === "expired" ? "danger" : undefined}
                     detail={shop.failedAttempts > 0 ? `${shop.failedAttempts} failed renewal attempts` : shop.pendingPlan ? `Moves to ${shop.pendingPlan} at renewal` : (shop.card ?? "No saved card")}
                 />
-                <StatTile label="AI chats this month" value={`${shop.aiChatsUsed} / ${shop.aiChatsAllowance}`} detail={`${shop.aiChatCredits} extra · assistant ${shop.aiReplies ? "on" : "off"}`} />
+                <StatTile label="AI replies this month" value={`${shop.aiRepliesUsed.toLocaleString("en")} / ${shop.aiRepliesAllowance.toLocaleString("en")}`} detail={`${shop.aiReplyCredits.toLocaleString("en")} extra · assistant ${shop.aiReplies ? "on" : "off"}`} />
                 <StatTile label="Orders" value={shop.orders} detail={`${shop.orders30d} in 30 days · last ${shop.lastOrderAt ?? "never"}`} />
             </div>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <Panel title="Support actions">
                     <AddForm label="Give free days" unit="days" field="days" max={366} action={route("admin.shops.extend", shop.id)} hint="Extends the paid period (starts one on the current plan if the shop never paid)." />
-                    <AddForm label="Give AI chats" unit="chats" field="chats" max={10000} action={route("admin.shops.credits", shop.id)} hint="Extra chats never expire." />
+                    <AddForm label="Give AI replies" unit="replies" field="replies" max={200000} action={route("admin.shops.credits", shop.id)} hint="Extra replies never expire." />
                 </Panel>
 
                 <Panel title="Usage">

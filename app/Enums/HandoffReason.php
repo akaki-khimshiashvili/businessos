@@ -28,7 +28,7 @@ enum HandoffReason: string
     /** The assistant reached its reply limit for this buyer (per chat session or per day): the owner answers from here. */
     case TooManyMessages = 'message_limit';
 
-    /** The shop used up its AI chats for this month: new chats go to the team without the assistant saying anything. */
+    /** The shop used up its AI replies: the assistant stops at once (with a short note to a buyer it was already talking to). */
     case AllowanceUsed = 'ai_allowance';
 
     /** A comment under a post: the assistant only answers direct messages, so a person answers it (until the buyer writes in DMs). */
@@ -48,7 +48,7 @@ enum HandoffReason: string
             self::Failed => 'AI reply failed',
             self::Comment => 'Comment under a post',
             self::TooManyMessages => 'AI reply limit reached',
-            self::AllowanceUsed => 'AI chats for this month are used up',
+            self::AllowanceUsed => 'AI replies for this month are used up',
         };
     }
 

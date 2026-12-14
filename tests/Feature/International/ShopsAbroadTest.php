@@ -78,11 +78,11 @@ it('lists the countries on the sign-up page', function () {
 });
 
 it('prices the plans in each currency', function () {
-    expect(Plan::Start->monthlyPrice(Currency::Gel))->toBe(12900)
-        ->and(Plan::Start->monthlyPrice(Currency::Usd))->toBe(4900)
-        ->and(Plan::Business->monthlyPrice(Currency::Eur))->toBe(8900)
+    expect(Plan::Start->monthlyPrice(Currency::Gel))->toBe(19900)
+        ->and(Plan::Start->monthlyPrice(Currency::Usd))->toBe(7500)
+        ->and(Plan::Business->monthlyPrice(Currency::Eur))->toBe(10900)
         ->and(Plan::Pro->yearlyPrice(Currency::Usd))->toBe(199000)
-        ->and(Plan::Pro->regularPrice(Currency::Usd))->toBe(28400);
+        ->and(Plan::Pro->regularPrice(Currency::Usd))->toBe(29000);
 
     config(['businessos.plans.start.price' => 12900]);
     expect(Plan::Start->monthlyPrice(Currency::Gel))->toBe(12900)->and(Plan::Start->monthlyPrice(Currency::Usd))->toBe(0);
@@ -94,7 +94,7 @@ it('shows the plans page in the shop currency', function () {
 
     $this->actingAs($owner)->get('/settings/plan')->assertOk()->assertInertia(fn ($page) => $page
         ->where('currency', 'EUR')
-        ->where('plans.1.monthly', 4500)
+        ->where('plans.0.monthly', 6900)
         ->where('customFrom', 19900)
         ->where('topUp.price', 900));
 });
@@ -108,10 +108,10 @@ it('opens checkout in dollars for a dollar shop and keeps the subscription in th
     $this->actingAs($owner)->put('/settings/plan', ['plan' => 'business', 'period' => 'monthly'], ['X-Inertia' => 'true'])->assertStatus(409);
 
     $payment = Payment::query()->sole();
-    expect($payment->currency)->toBe('USD')->and($payment->amount)->toBe(9900);
-    Http::assertSent(fn (Request $request): bool => $request['request']['currency'] === 'USD' && $request['request']['amount'] === 9900);
+    expect($payment->currency)->toBe('USD')->and($payment->amount)->toBe(11900);
+    Http::assertSent(fn (Request $request): bool => $request['request']['currency'] === 'USD' && $request['request']['amount'] === 11900);
 
-    $fields = ['order_id' => $payment->order_id, 'merchant_id' => 1549901, 'order_status' => 'approved', 'response_status' => 'success', 'amount' => '9900', 'currency' => 'USD', 'payment_id' => 1, 'rectoken' => 'tok'];
+    $fields = ['order_id' => $payment->order_id, 'merchant_id' => 1549901, 'order_status' => 'approved', 'response_status' => 'success', 'amount' => '11900', 'currency' => 'USD', 'payment_id' => 1, 'rectoken' => 'tok'];
     $this->postJson('/webhooks/flitt', [...$fields, 'signature' => app(FlittClient::class)->sign($fields)])->assertOk();
 
     expect(Subscription::query()->sole()->currency)->toBe('USD');
@@ -127,7 +127,7 @@ it('renews in the currency of the subscription', function () {
     $this->artisan('billing:renew')->assertSuccessful();
 
     $payment = Payment::query()->where('kind', ChargeKind::Renewal)->sole();
-    expect($payment->currency)->toBe('EUR')->and($payment->amount)->toBe(8900)
+    expect($payment->currency)->toBe('EUR')->and($payment->amount)->toBe(10900)
         ->and(SubscriptionBilling::currencyFor($shop->refresh()))->toBe(Currency::Eur);
 });
 

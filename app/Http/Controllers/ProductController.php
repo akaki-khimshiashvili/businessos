@@ -13,6 +13,7 @@ use App\Models\ShopifyStore;
 use App\Models\StockRequest;
 use App\Services\Catalog\CatalogTranslator;
 use App\Services\Catalog\ProductCategories;
+use App\Services\Catalog\ProductLimit;
 use App\Services\Catalog\ProductService;
 use App\Services\Catalog\StockRequests;
 use App\Support\Money;
@@ -62,6 +63,8 @@ class ProductController extends Controller
             ],
             'total' => $products->total(),
             'lowThreshold' => (int) config('businessos.stock.low_threshold'),
+            // "42 of 150 for sale" on plans with a product limit.
+            'productLimit' => $this->productLimit(),
             'canImport' => $request->user()?->can('create', ProductImport::class) ?? false,
             'hasAnyProducts' => $search === '' && $stockFilter === null ? $products->total() > 0 : Product::query()->exists(),
             // No categories yet: the page offers to make them (the owner decides when).
@@ -76,6 +79,17 @@ class ProductController extends Controller
                 ->where(fn (Builder $query) => $query->whereNull('wants_reminder')->orWhere('wants_reminder', true))
                 ->count(),
         ]);
+    }
+
+    /**
+     * @return array{used: int, limit: int}|null
+     */
+    private function productLimit(): ?array
+    {
+        $shop = $this->currentShop->get();
+        $limit = $shop?->productLimit();
+
+        return $limit === null ? null : ['used' => app(ProductLimit::class)->activeCount($shop), 'limit' => $limit];
     }
 
     /**

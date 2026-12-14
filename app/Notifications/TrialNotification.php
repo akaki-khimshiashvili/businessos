@@ -66,9 +66,9 @@ class TrialNotification extends ShopNotification
         $date = Carbon::parse($endsAt)->locale(app()->getLocale())->translatedFormat('j F');
         $trialPlan = Plan::tryFrom($plan) ?? Plan::Business;
         $price = $trialPlan->monthlyPrice($currency);
-        $offer = __(':plan gives :count AI chats a month for :price.', [
+        $offer = __(':plan gives :count AI replies a month for :price.', [
             'plan' => __($trialPlan->label()),
-            'count' => number_format($trialPlan->aiChats(), 0, '.', ' '),
+            'count' => number_format($trialPlan->aiReplies(), 0, '.', ' '),
             'price' => Money::format($price, null, $currency ?? Plan::billingCurrency()),
         ]);
 

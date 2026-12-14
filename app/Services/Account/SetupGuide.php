@@ -17,7 +17,7 @@ use App\Support\Tenancy\CurrentShop;
  */
 class SetupGuide
 {
-    /** The steps, in the order the guide shows them. "assistant" only on plans where the AI answers buyers. */
+    /** The steps, in the order the guide shows them. */
     public const STEPS = ['shop', 'products', 'delivery', 'channels', 'assistant', 'website', 'answers'];
 
     public function __construct(private CurrentShop $currentShop) {}
@@ -41,9 +41,7 @@ class SetupGuide
             'answers' => $shop->faq() !== null || $shop->returnPolicy() !== null,
         ]);
 
-        $keys = array_values(array_filter(self::STEPS, fn (string $key): bool => $key !== 'assistant' || $shop->aiAnswersInPlan()));
-
-        return array_map(fn (string $key): array => ['key' => $key, 'done' => $done[$key]], $keys);
+        return array_map(fn (string $key): array => ['key' => $key, 'done' => $done[$key]], self::STEPS);
     }
 
     /**
@@ -60,27 +58,51 @@ class SetupGuide
     }
 
     /**
-     * Where an owner lands after signing in: the first steps while their shop is brand new (no products yet and the
-     * guide not hidden), otherwise the orders. Staff always start at the orders. Clinics start at their services.
+     * How far the setup is, for the card on the Home and orders pages; null when it is done or hidden.
+     *
+     * @return array{done: int, total: int, next: string|null}|null
+     */
+    public function progress(Shop $shop): ?array
+    {
+        if ($this->isHidden($shop)) {
+            return null;
+        }
+
+        $steps = $this->steps($shop);
+        $done = count(array_filter($steps, fn (array $step): bool => $step['done']));
+
+        return $done === count($steps) ? null : [
+            'done' => $done,
+            'total' => count($steps),
+            'next' => collect($steps)->firstWhere('done', false)['key'] ?? null,
+        ];
+    }
+
+    /**
+     * Where someone lands after signing in: an owner on the first steps while their shop is brand new (no products yet
+     * and the guide not hidden), otherwise on the Home screen. Staff start at the orders, a clinic at its calendar.
      */
     public function landingRoute(User $user): string
     {
-        $shop = $user->shops()->wherePivot('role', ShopRole::Owner->value)->oldest('shops.id')->first();
+        // The shop the app will open (see ResolveCurrentShop).
+        $membership = $user->memberships()->with('shop')->orderBy('id')->first();
+        $shop = $membership?->shop;
 
-        // The shop the app will open (see ResolveCurrentShop): a clinic has no orders or setup steps.
-        $opened = $user->memberships()->with('shop')->orderBy('id')->first()?->shop;
-
-        if ($opened?->isClinic() === true) {
+        if ($shop?->isClinic() === true) {
             return 'calendar.index';
         }
 
-        if ($shop === null || $shop->isClinic() || $this->isHidden($shop)) {
+        if ($shop === null || $membership->role !== ShopRole::Owner) {
             return 'orders.index';
+        }
+
+        if ($this->isHidden($shop)) {
+            return 'home';
         }
 
         $empty = $this->currentShop->runAs($shop, fn (): bool => ! Product::query()->exists());
 
-        return $empty ? 'start' : 'orders.index';
+        return $empty ? 'start' : 'home';
     }
 
     public function isHidden(Shop $shop): bool

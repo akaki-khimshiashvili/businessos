@@ -30,11 +30,12 @@ use Illuminate\Support\Facades\Storage;
  * @property int $created_count
  * @property int $updated_count
  * @property int $failed_count
+ * @property int $hidden_count Products saved hidden because the plan's product limit was full
  * @property list<array{row: int, message: string}>|null $errors Messages are untranslated English keys
  * @property Carbon|null $finished_at
  * @property Carbon $created_at
  */
-#[Fillable(['shop_id', 'user_id', 'path', 'original_name', 'headers', 'sample_rows', 'mapping', 'status', 'total_rows', 'created_count', 'updated_count', 'failed_count', 'errors', 'finished_at'])]
+#[Fillable(['shop_id', 'user_id', 'path', 'original_name', 'headers', 'sample_rows', 'mapping', 'status', 'total_rows', 'created_count', 'updated_count', 'failed_count', 'hidden_count', 'errors', 'finished_at'])]
 class ProductImport extends Model
 {
     /** @use HasFactory<ProductImportFactory> */

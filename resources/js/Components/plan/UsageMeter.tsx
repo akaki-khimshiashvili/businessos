@@ -1,20 +1,21 @@
 import { cn } from "@/lib/cn";
+import { formatCount } from "@/lib/count";
 import { useT } from "@/lib/i18n";
 
-/** The AI chats: the plan's chats used this month, the plan's allowance, extra chats left, and when the month starts again. */
+/** The AI replies: the plan's replies used this month, the plan's allowance, extra replies left, and when the month starts again. */
 export interface AiUsage {
     used: number;
     allowance: number;
-    /** Extra chats bought and not used yet. They never expire. */
+    /** Extra replies bought and not used yet. They never expire. */
     credits: number;
     resetsOn: string;
-    /** The free trial's chats: for the whole trial, not per month; resetsOn is the day it ends. */
+    /** The free trial's replies: for the whole trial, not per month; resetsOn is the day it ends. */
     trial?: boolean;
 }
 
 /**
- * The plan's AI chats this month against its allowance, then the extra chats left. The bar turns amber near the end
- * and red only when both the month's chats and the extra ones are used up.
+ * The plan's AI replies this month against its allowance, then the extra replies left. The bar turns amber near the end
+ * and red only when both the month's replies and the extra ones are used up.
  */
 export function UsageMeter({
     usage,
@@ -40,20 +41,20 @@ export function UsageMeter({
             <div className="flex items-baseline justify-between gap-3">
                 <span className="text-footnote font-semibold text-fg-2">
                     {usage.trial
-                        ? t("Free trial AI chats")
-                        : t("AI chats this month")}
+                        ? t("Free trial AI replies")
+                        : t("AI replies this month")}
                 </span>
                 <span className="text-callout font-semibold text-fg tabular-nums">
                     {t(":used of :allowance", {
-                        used: usage.used,
-                        allowance: usage.allowance,
+                        used: formatCount(usage.used),
+                        allowance: formatCount(usage.allowance),
                     })}
                 </span>
             </div>
             <div
                 className="h-2 overflow-hidden rounded-full bg-surface-3"
                 role="progressbar"
-                aria-label={t("AI chats this month")}
+                aria-label={t("AI replies this month")}
                 aria-valuemin={0}
                 aria-valuemax={usage.allowance}
                 aria-valuenow={Math.min(usage.used, usage.allowance)}
@@ -74,10 +75,10 @@ export function UsageMeter({
             {usage.credits > 0 && (
                 <div className="flex items-baseline justify-between gap-3 border-t border-separator pt-2.5">
                     <span className="text-footnote font-semibold text-fg-2">
-                        {t("Extra AI chats")}
+                        {t("Extra AI replies")}
                     </span>
                     <span className="text-callout font-semibold text-fg tabular-nums">
-                        {t(":count left", { count: usage.credits })}
+                        {t(":count left", { count: formatCount(usage.credits) })}
                     </span>
                 </div>
             )}
@@ -91,27 +92,27 @@ export function UsageMeter({
                 {usage.trial
                     ? usedUp
                         ? t(
-                              "Used up: new chats come to you until you choose a plan. Chats the assistant already started keep going.",
+                              "Used up: your team answers until you choose a plan.",
                           )
                         : t(
-                              "For the whole trial, until :date. A chat counts once, from the buyer’s first message until you press “Finished”.",
+                              "For the whole trial, until :date. Every AI reply and AI suggestion counts.",
                               { date: usage.resetsOn },
                           )
                     : usedUp
                       ? t(
-                            "Used up: new chats come to you until :date, or buy extra chats. Chats the assistant already started keep going.",
+                            "Used up: your team answers until :date, or buy extra replies.",
                             { date: usage.resetsOn },
                         )
                       : onCredits
                         ? t(
-                              "This month’s chats are used: the assistant now uses your extra chats. They do not expire.",
+                              "This month’s replies are used: the assistant now uses your extra replies. They do not expire.",
                           )
                         : usage.credits > 0
                           ? t(
-                                "Extra chats do not expire: they are used only after this month’s chats run out.",
+                                "Extra replies do not expire: they are used only after this month’s replies run out.",
                             )
                           : t(
-                                "A chat counts once, from the buyer’s first message until you press “Finished”. When they run out, new chats come to you until :date.",
+                                "Every AI reply and AI suggestion counts. When they run out, your team answers until :date.",
                                 { date: usage.resetsOn },
                             )}
             </p>

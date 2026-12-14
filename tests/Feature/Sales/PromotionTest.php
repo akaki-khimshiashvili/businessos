@@ -248,8 +248,8 @@ it('reads a set price typed in Latin-letter Georgian even without AI', function 
         ->where('promotion.all_products', true));
 });
 
-it('creates sales from the owner’s words with the month’s AI chats used up', function () {
-    config(['businessos.plans.start.ai_chats' => 0]);
+it('creates sales from the owner’s words with the month’s AI replies used up', function () {
+    config(['businessos.plans.start.ai_replies' => 0]);
     [$owner, $shop] = ownerWithShop();
     productIn($shop, 'საღამოს კაბა', 10000);
 

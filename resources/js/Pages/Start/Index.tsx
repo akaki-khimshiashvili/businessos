@@ -97,8 +97,8 @@ export default function StartIndex({ steps, hidden, shopName }: Props) {
                     </Button>
                 )}
                 {finished && (
-                    <LinkButton href={route('orders.index')} size="sm">
-                        {t('Go to orders')}
+                    <LinkButton href={route('home')} size="sm">
+                        {t('Go to Home')}
                     </LinkButton>
                 )}
             </div>

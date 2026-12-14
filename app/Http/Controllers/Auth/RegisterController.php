@@ -27,7 +27,7 @@ class RegisterController extends Controller
                 'plan' => __(Plan::trialFor(BusinessType::Shop)->label()),
                 'clinicPlan' => __(Plan::trialFor(BusinessType::Clinic)->label()),
                 'days' => (int) config('businessos.billing.trial.days'),
-                'aiChats' => (int) config('businessos.billing.trial.ai_chats'),
+                'aiReplies' => (int) config('businessos.billing.trial.ai_replies'),
             ],
         ]);
     }

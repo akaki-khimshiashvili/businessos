@@ -13,6 +13,6 @@ enum ChargeKind: string
     /** The next period, charged automatically from the saved card. */
     case Renewal = 'renewal';
 
-    /** A pack of extra AI chats. */
+    /** A pack of extra AI replies. */
     case TopUp = 'top_up';
 }

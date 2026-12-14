@@ -26,11 +26,11 @@ use Illuminate\Support\Str;
  * - Choosing a plan opens Flitt's checkout page. The approved payment starts a period (a month or a year) and saves the
  *   card (rectoken). Days left on a previous plan are not lost: their value is added to the new period.
  * - While a paid plan runs, another plan is bought by the rule in changeRule(): it starts when the current one ends
- *   (from a few days before), or right away once the month's AI chats run out. A new plan starts with all its AI chats.
+ *   (from a few days before), or right away once the month's AI replies run out. A new plan starts with all its AI replies.
  * - A day before a period ends the saved card is charged for the next one (billing:renew). A declined charge is
  *   retried daily. If the period ends unpaid the AI assistant stops (the rest of the app keeps working) until a
  *   payment succeeds; after config('businessos.billing.renewal_attempts') failures retrying stops (Expired).
- * - Extra AI chats are a one-off checkout.
+ * - Extra AI replies are a one-off checkout.
  *
  * Flitt tells us the outcome twice (server callback and the owner's return to the app); applying it is idempotent.
  */
@@ -58,11 +58,11 @@ class SubscriptionBilling
     /**
      * How another plan can be bought while a paid plan runs, so nothing paid for is wasted:
      *
-     * - "now": no paid plan is running, this month's AI chats are used up, the new plan adds AI replies the current
-     *   one lacks (Lite), or a clinic with no free doctor seat picks a plan with more. It starts today with all its AI chats; unused days of the old plan become extra time.
-     * - "queue": the last days of the current plan (config billing.next_plan_days). It keeps working with its chats until
-     *   it ends; then the new plan starts with fresh AI chats and the saved card is charged.
-     * - "locked": earlier than that, with AI chats left. The owner can add extra chats meanwhile.
+     * - "now": no paid plan is running, this month's AI replies are used up, or a clinic with no free doctor seat picks
+     *   a plan with more. It starts today with all its AI replies; unused days of the old plan become extra time.
+     * - "queue": the last days of the current plan (config billing.next_plan_days). It keeps working with its replies until
+     *   it ends; then the new plan starts with fresh AI replies and the saved card is charged.
+     * - "locked": earlier than that, with AI replies left. The owner can add extra replies meanwhile.
      *
      * @return array{mode: 'now'|'queue'|'locked', opensOn: Carbon|null}
      */
@@ -75,13 +75,12 @@ class SubscriptionBilling
             return $now;
         }
 
-        $addsAiReplies = $plan->answersChats() && ! $subscription->plan->answersChats();
-        $chatsUsedUp = $subscription->plan->answersChats() && ! $this->allowance->hasChatsLeft($shop);
+        $repliesUsedUp = ! $this->allowance->hasRepliesLeft($shop);
 
         // A clinic with every doctor seat taken must be able to move up to add the next doctor.
         $needsDoctorSeats = $plan->doctorSeats() > $subscription->plan->doctorSeats() && ! $shop->hasFreeDoctorSeat();
 
-        if ($addsAiReplies || $chatsUsedUp || $needsDoctorSeats) {
+        if ($repliesUsedUp || $needsDoctorSeats) {
             return $now;
         }
 
@@ -123,18 +122,18 @@ class SubscriptionBilling
     }
 
     /**
-     * Opens Flitt's checkout for a pack of extra AI chats.
+     * Opens Flitt's checkout for a pack of extra AI replies.
      *
      * @throws FlittException
      */
     public function checkoutForTopUp(Shop $shop, User $user): string
     {
-        $chats = (int) config('businessos.billing.top_up.ai_chats');
+        $replies = (int) config('businessos.billing.top_up.ai_replies');
         $currency = self::currencyFor($shop);
         $price = Plan::amountIn(config('businessos.billing.top_up.price'), $currency) ?? 0;
-        $payment = $this->newPayment($shop, $user, ChargeKind::TopUp, $price, ['ai_chats' => $chats], $currency);
+        $payment = $this->newPayment($shop, $user, ChargeKind::TopUp, $price, ['ai_replies' => $replies], $currency);
 
-        return $this->checkout($payment, $user, sprintf('BusinessOS +%d AI chats — %s', $chats, $shop->name), saveCard: false);
+        return $this->checkout($payment, $user, sprintf('BusinessOS +%d AI replies — %s', $replies, $shop->name), saveCard: false);
     }
 
     /**
@@ -284,8 +283,8 @@ class SubscriptionBilling
     {
         if ($payment->kind === ChargeKind::TopUp) {
             $locked = Shop::query()->whereKey($shop->id)->lockForUpdate()->firstOrFail();
-            $locked->update(['settings' => [...($locked->settings ?? []), 'ai_chat_credits' => $locked->aiChatCredits() + (int) $payment->ai_chats]]);
-            Log::info('Extra AI chats bought', ['shop_id' => $shop->id, 'chats' => $payment->ai_chats, 'amount' => $payment->amount]);
+            $locked->update(['settings' => [...($locked->settings ?? []), 'ai_reply_credits' => $locked->aiReplyCredits() + (int) $payment->ai_replies]]);
+            Log::info('Extra AI replies bought', ['shop_id' => $shop->id, 'replies' => $payment->ai_replies, 'amount' => $payment->amount]);
 
             return;
         }
@@ -319,10 +318,10 @@ class SubscriptionBilling
             ] : []),
         ]);
 
-        // A new plan (bought now, or a queued one starting at renewal) starts with all its AI chats.
+        // A new plan (bought now, or a queued one starting at renewal) starts with all its AI replies.
         $isNewPlan = $payment->kind !== ChargeKind::Renewal || $subscription?->plan !== $plan;
 
-        // A plan bought: the free trial (if any) is over, and the plan's own chats start.
+        // A plan bought: the free trial (if any) is over, and the plan's own replies start.
         $shop->update(['settings' => [
             ...Shop::withoutTrial($shop->settings ?? []),
             'plan' => $plan->value,

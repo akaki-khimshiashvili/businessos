@@ -33,7 +33,7 @@ class ProductPhotoReader
     private const REFERENCE_PHOTOS = 3;
 
     /** Catalog products listed by name. */
-    private const MAX_PRODUCTS = 300;
+    private const MAX_PRODUCTS = 350;
 
     /** Longest side of a buyer's picture: still readable text in a phone screenshot, at about half the cost of full size. */
     private const PICTURE_SIDE = 1092;

@@ -50,7 +50,7 @@ const section: HelpSection = {
         {
             id: 'advice',
             q: { en: 'What is the AI ads advice and why can I not get more?', ka: 'რა არის AI-ს სარეკლამო რჩევა და რატომ ვეღარ ვიღებ ახალს?' },
-            a: { en: 'The AI reads your sales, chats, posts and ads and writes what to do next. Each plan allows a number per month (Lite and Starter 1, Business 4, Pro 8); new ones come on the 1st.', ka: 'AI კითხულობს გაყიდვებს, ჩატებს, პოსტებსა და რეკლამას და წერს, რა გააკეთოთ. ყოველ გეგმას თვიური რაოდენობა აქვს (Lite და Starter 1, Business 4, Pro 8); ახალი ყოველი თვის 1-ში.' },
+            a: { en: 'The AI reads your sales, chats, posts and ads and writes what to do next. Each plan allows a number per month (Starter 1, Business 4, Pro 8); new ones come on the 1st.', ka: 'AI კითხულობს გაყიდვებს, ჩატებს, პოსტებსა და რეკლამას და წერს, რა გააკეთოთ. ყოველ გეგმას თვიური რაოდენობა აქვს (Starter 1, Business 4, Pro 8); ახალი ყოველი თვის 1-ში.' },
             steps: { en: ['Open {Ads}.', 'Set {Your goal} and budget so the advice fits.', 'Press {Get advice}.'], ka: ['გახსენით {Ads}.', 'მიუთითეთ {Your goal} და ბიუჯეტი, რომ რჩევა მოერგოს.', 'დააჭირეთ {Get advice}.'] },
             link: { route: 'marketing.ads', label: 'Ads' },
         },

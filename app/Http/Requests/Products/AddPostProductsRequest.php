@@ -5,7 +5,9 @@ namespace App\Http\Requests\Products;
 use App\Models\PostProductScan;
 use App\Models\ProductImport;
 use App\Models\ProductPhoto;
+use App\Services\Catalog\ProductLimit;
 use App\Support\Money;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -97,6 +99,19 @@ class AddPostProductsRequest extends FormRequest
     public function after(): array
     {
         return [
+            function (Validator $validator): void {
+                $shop = app(CurrentShop::class)->get();
+                $limit = app(ProductLimit::class);
+                $chosen = count((array) $this->input('items', []));
+
+                // They are all added for sale, so all of them need room on the plan.
+                if ($shop !== null && ! $limit->hasRoom($shop, $chosen)) {
+                    $validator->errors()->add('items', __('Your plan allows :limit products for sale and there is room for :room more. Untick some, hide other products, or choose a bigger plan.', [
+                        'limit' => $shop->productLimit(),
+                        'room' => $limit->room($shop),
+                    ]));
+                }
+            },
             function (Validator $validator): void {
                 $scan = $this->route('scan');
                 $suggestions = $scan instanceof PostProductScan ? array_column($scan->items ?? [], null, 'key') : [];

@@ -80,8 +80,13 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 return;
             }
 
-            // The shop's AI chats for this month are used up: a new chat goes to the team (one already started keeps going).
-            if (! $allowance->takeOn($conversation, $shop)) {
+            // No AI replies left (the month's and the extra ones): the assistant stops at once, even mid-chat. A buyer it
+            // was already talking to is told a person carries on.
+            if (! $allowance->hasRepliesLeft($shop)) {
+                if ($conversation->ai_replies > 0) {
+                    $this->sendHandoffNote($conversation, $sender, (string) HandoffReason::TooManyMessages->buyerMessage());
+                }
+
                 $this->handOff($conversation, HandoffReason::AllowanceUsed);
 
                 return;
@@ -91,15 +96,6 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             if ($this->reachedReplyLimit($conversation)) {
                 $this->sendHandoffNote($conversation, $sender, (string) HandoffReason::TooManyMessages->buyerMessage());
                 $this->handOff($conversation, HandoffReason::TooManyMessages);
-
-                return;
-            }
-
-            // The first replies of a session are free; from this one on it counts as one of the shop's AI chats. If other
-            // chats used up what was left meanwhile, the team carries on with this buyer.
-            if ($conversation->ai_replies + 1 >= (int) config('businessos.assistant.count_from_reply') && ! $allowance->charge($conversation, $shop)) {
-                $this->sendHandoffNote($conversation, $sender, (string) HandoffReason::TooManyMessages->buyerMessage());
-                $this->handOff($conversation, HandoffReason::AllowanceUsed);
 
                 return;
             }
@@ -143,6 +139,11 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
                 // Only this column: the sender already saved the message on a fresh copy of the chat.
                 $conversation->increment('ai_replies');
+
+                // An answer the assistant wrote counts as one of the shop's AI replies (a handover-only text does not).
+                if ($decision->reply !== null) {
+                    $allowance->record($conversation, $shop);
+                }
 
                 if ($offer !== null) {
                     $stockRequests->markOffered($offer['requests']);

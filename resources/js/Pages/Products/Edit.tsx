@@ -543,6 +543,11 @@ export default function ProductEdit({
                                 "Turn off to hide it without deleting.",
                             )}
                         />
+                        {errors.is_active && (
+                            <p role="alert" className="mt-2 text-footnote text-pretty text-danger">
+                                {errors.is_active}
+                            </p>
+                        )}
                     </Card>
 
                     <div className="order-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between lg:flex-col-reverse lg:items-stretch">

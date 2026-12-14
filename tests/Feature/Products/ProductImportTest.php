@@ -223,3 +223,22 @@ it('keeps cost prices out of imports for staff without money access', function (
     $this->actingAs(staffWith($shop, ['money' => true]))->get("/products/import/{$ownersImport->id}")->assertInertia(fn (Assert $page) => $page
         ->where('fields', fn ($fields) => collect($fields)->contains('cost_price')));
 });
+
+it('saves new products over the plan’s limit hidden and says how many', function () {
+    config(['businessos.plans.start.products' => 1]);
+    [$owner, $shop] = ownerWithShop();
+    $import = uploadImport($this, $owner);
+
+    $this->actingAs($owner)->put("/products/import/{$import->id}", ['mapping' => $import->mapping]);
+
+    $import->refresh();
+    $products = inShop($shop, fn () => Product::query()->orderBy('id')->get());
+
+    expect($import->status)->toBe(ImportStatus::Finished)
+        ->and($import->created_count)->toBe(2)
+        ->and($import->hidden_count)->toBe(1)
+        ->and($products->pluck('is_active')->all())->toBe([true, false])
+        ->and($products->pluck('hidden_by_limit')->all())->toBe([false, true]);
+
+    $this->actingAs($owner)->get("/products/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('import.hiddenCount', 1));
+});

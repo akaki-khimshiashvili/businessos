@@ -1,5 +1,5 @@
 import { Link, router } from "@inertiajs/react";
-import { Briefcase, Building2, CalendarClock, Check, ChevronRight, CircleAlert, CircleCheck, CircleMinus, CreditCard, Crown, Flame, Gift, ListChecks, Lock, PauseCircle, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
+import { Briefcase, Building2, CalendarClock, Check, ChevronRight, CircleAlert, CircleCheck, CreditCard, Crown, Flame, Gift, Lock, PauseCircle, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
 import { useIsClinic } from "@/lib/shop";
 import { formatMoney } from "@/lib/money";
+import { formatCount } from "@/lib/count";
 import type { CurrencyCode } from "@/types/global";
 
 const CURRENCY_NAMES: Record<CurrencyCode, string> = { GEL: "Georgian lari", USD: "US dollar", EUR: "Euro" };
@@ -40,19 +41,19 @@ interface PlanOffer {
     regular: number | null;
     /** Tetri for a year paid at once. */
     yearly: number;
-    aiChats: number;
+    aiReplies: number;
     /** People besides the owner who may join the team; null: no limit. */
     teamSeats: number | null;
     /** Bookable doctors on a clinic plan; null on shop plans. */
     doctorSeats: number | null;
     /** AI ads advice a month. */
     aiAdvice: number;
-    /** False on Lite: no AI replies to buyers (the AI sorts chats and drafts sales). */
-    answersChats: boolean;
+    /** Products for sale at once; null on clinic plans (no limit). */
+    productLimit: number | null;
     popular: boolean;
     /**
      * How it can be bought while a paid plan runs: "now" (starts today), "queue" (the last days of the current plan:
-     * starts when it ends), or "locked" (AI chats are left: it can be bought from opensOn, or once they run out).
+     * starts when it ends), or "locked" (AI replies are left: it can be bought from opensOn, or once they run out).
      */
     change: { mode: "now" | "queue" | "locked"; opensOn: string | null };
 }
@@ -66,17 +67,17 @@ interface Trial {
     ended: boolean;
     /** The phone number already had a trial: this shop started without one. */
     repeat: boolean;
-    aiChats: number;
+    aiReplies: number;
 }
 
 interface Props {
     /** What every price on the page is in. */
     currency: CurrencyCode;
-    current: { plan: string; period: Period; isCustom: boolean; answersChats: boolean };
+    current: { plan: string; period: Period; isCustom: boolean };
     trial: Trial | null;
     plans: PlanOffer[];
     usage: AiUsage;
-    topUp: { aiChats: number; price: number };
+    topUp: { aiReplies: number; price: number };
     customFrom: number;
     /** The sale behind the crossed-out prices; null when there is none. */
     sale: { label: string; endsOn: string | null } | null;
@@ -122,7 +123,7 @@ function priceOf(plan: PlanOffer, period: Period) {
 
 /**
  * The plan, the way a settings screen changes one: pick from a short list, then one button says what will happen.
- * Every plan has the whole app; they differ in how many chats the AI assistant answers each month.
+ * Every plan has the whole app; they differ in how many replies the AI assistant sends each month.
  */
 export default function PlanSettings(props: Props) {
     return (
@@ -200,7 +201,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
 
             {returnedPayment && <ReturnedPayment key={returnedPayment.status} payment={returnedPayment} />}
 
-            {/* Where the shop stands now, extra chats and payments: first, above the plans to choose from. */}
+            {/* Where the shop stands now, extra replies and payments: first, above the plans to choose from. */}
             <div className="mb-10 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-x-10">
                 <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
                     <div className="flex flex-col gap-0.5">
@@ -219,13 +220,11 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                         </div>
                     </div>
                     {trial && <TrialStatus trial={trial} />}
-                    {trial?.ended ? null : current.answersChats ? (
+                    {!trial?.ended && (
                         <Link href={route("settings.ai")} className="hit-area inline-flex items-center gap-0.5 self-start text-callout font-semibold text-accent hover:text-accent-hover">
-                            {t("AI chats and limits")}
+                            {t("AI replies and limits")}
                             <ChevronRight className="size-4" aria-hidden="true" />
                         </Link>
-                    ) : (
-                        <p className="text-callout text-pretty text-fg-2">{t("Your team answers the chats. The AI sorts every new message and helps you create sales.")}</p>
                     )}
                     {subscription && <SubscriptionStatus subscription={subscription} />}
                 </section>
@@ -261,7 +260,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
             <section className="flex flex-col gap-5" aria-label={t("Choose a plan")}>
                 <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between">
                     <div className="flex min-w-0 flex-col gap-1">
-                        <p className="text-callout text-pretty text-fg-2">{isClinic ? t("Every plan has the whole app and an AI that answers your patients. Bigger plans fit more doctors and staff and answer more chats.") : t("Every plan has the whole app and AI that sorts your chats. Bigger plans answer more buyers, fit a bigger team and get more ads advice.")}</p>
+                        <p className="text-callout text-pretty text-fg-2">{isClinic ? t("Every plan has the whole app and an AI that answers your patients. Bigger plans fit more doctors and staff and have more AI replies.") : t("Every plan has the whole app and AI that sorts your chats. Bigger plans answer more buyers, fit a bigger team and get more ads advice.")}</p>
                     </div>
                     <SegmentedControl<Period>
                         label={t("Billing period")}
@@ -275,11 +274,11 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                     />
                 </div>
 
-                {/* Four plans: two by two, then all in one row on wide screens (never three and one). Each card spans four
-                    rows of this grid (header, price, features, button) through subgrid, so the prices, lists and buttons
-                    of cards side by side line up even when a name, pitch or badge takes more lines. pt-3 leaves room for
-                    the "Most popular" flag on the top edge. */}
-                <div className="grid grid-cols-1 gap-x-4 gap-y-8 pt-3 md:grid-cols-2 lg:gap-x-5 2xl:grid-cols-4">
+                {/* The cards: stacked, then side by side (shops have three plans; clinics have four, two by two before one row,
+                    never three and one). Each card spans four rows of this grid (header, price, features, button) through
+                    subgrid, so the prices, lists and buttons of cards side by side line up even when a name, pitch or badge
+                    takes more lines. pt-3 leaves room for the "Most popular" flag on the top edge. */}
+                <div className={cn("grid grid-cols-1 gap-x-4 gap-y-8 pt-3 lg:gap-x-5", plans.length === 3 ? "lg:grid-cols-3" : "md:grid-cols-2 2xl:grid-cols-4")}>
                     {plans.map((plan, index) => {
                         const action = actionFor(plan);
 
@@ -364,8 +363,6 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
 
 /** A plan's look: its icon. Bigger plans get bolder ones. */
 const PLAN_ICONS: Record<string, typeof Sprout> = {
-    lite: ListChecks,
-    basic: Sprout,
     start: Rocket,
     business: Briefcase,
     pro: Crown,
@@ -375,11 +372,10 @@ const PLAN_ICONS: Record<string, typeof Sprout> = {
     clinic_center: Crown,
 };
 
-/** One line of what a plan includes; "lead" lines are the ones that set it apart, "excluded" says what it lacks. */
+/** One line of what a plan includes; "lead" lines are the ones that set it apart. */
 interface Feature {
     text: string;
     lead?: boolean;
-    excluded?: boolean;
 }
 
 /**
@@ -389,8 +385,6 @@ interface Feature {
 function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: string | null; features: Feature[] } {
     const t = useT();
     const isClinic = useIsClinic();
-    const chats = (count: number) => count.toLocaleString("en").replace(/,/g, " ");
-
     const team = (lead: boolean): Feature => ({
         text: plan.teamSeats === null ? t("Unlimited team members") : t("Up to :count team members", { count: plan.teamSeats }),
         lead,
@@ -403,7 +397,7 @@ function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: stri
     // A clinic plan grows by doctors and staff; it has no ads advice.
     if (isClinic) {
         const features: Feature[] = [
-            { text: t(":count AI chats a month", { count: chats(plan.aiChats) }), lead: true },
+            { text: t(":count AI replies a month", { count: formatCount(plan.aiReplies) }), lead: true },
             { text: plan.doctorSeats === 1 ? t("1 doctor") : t("Up to :count doctors", { count: plan.doctorSeats ?? 0 }), lead: true },
             { text: plan.teamSeats === null ? t("Unlimited staff members") : t("Up to :count staff members", { count: plan.teamSeats }) },
         ];
@@ -415,31 +409,19 @@ function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: stri
         return { intro: previous ? t("Everything in :plan, plus:", { plan: previous.name }) : null, features };
     }
 
-    if (!plan.answersChats) {
-        return {
-            intro: null,
-            features: [
-                { text: t("AI sorts every chat into orders, questions and returns"), lead: true },
-                { text: t("Instagram and Facebook chats in one inbox") },
-                { text: t("Orders, products and stock") },
-                { text: t("Finances and expenses") },
-                team(false),
-                advice(false),
-                { text: t("No AI replies: your team answers the buyers"), excluded: true },
-            ],
-        };
-    }
-
     const features: Feature[] = [
-        { text: t(":count AI chats a month", { count: chats(plan.aiChats) }), lead: true },
+        { text: t(":count AI replies a month", { count: formatCount(plan.aiReplies) }), lead: true },
     ];
 
-    // The first plan with AI replies says what they are; bigger plans only add chats.
-    if (previous === null || !previous.answersChats) {
+    // The first plan says what the AI replies are; bigger plans only add replies.
+    if (previous === null) {
         features.push({ text: t("AI answers buyers in seconds, day and night") }, { text: t("AI reply suggestions in every chat") });
     }
 
-    // The team and the ads advice grow with the plan: a card names them when they differ from the plan before it.
+    // Products, the team and the ads advice grow with the plan: a card names them when they differ from the plan before it.
+    if (plan.productLimit !== null && (previous === null || previous.productLimit !== plan.productLimit)) {
+        features.push({ text: t("Up to :count products for sale", { count: formatCount(plan.productLimit) }), lead: previous !== null });
+    }
     if (previous === null || previous.teamSeats !== plan.teamSeats) {
         features.push(team(previous !== null));
     }
@@ -558,11 +540,11 @@ function PlanCard({
                     {features.map((feature) => (
                         <li
                             key={feature.text}
-                            className={cn("flex items-start gap-2.5 text-footnote leading-relaxed text-pretty", feature.excluded ? "text-fg-3" : "text-fg", feature.lead && "font-semibold")}
+                            className={cn("flex items-start gap-2.5 text-footnote leading-relaxed text-pretty text-fg", feature.lead && "font-semibold")}
                         >
                             {/* The icon is pinned to the first line's height, so it stays level with the text when a line wraps. */}
                             <span className="flex h-[1.625em] shrink-0 items-center" aria-hidden="true">
-                                {feature.excluded ? <CircleMinus className="size-4 text-fg-3" /> : <CircleCheck className="size-4 text-success" />}
+                                <CircleCheck className="size-4 text-success" />
                             </span>
                             {feature.text}
                         </li>
@@ -577,9 +559,9 @@ function PlanCard({
 
 /**
  * Buying a plan while a paid one runs: says plainly what happens before anything is paid.
- * - now: the new plan starts today with all its AI chats; the old plan's unused days become extra time.
- * - queue: the current plan keeps working with its chats; the new one starts when it ends and the card is charged then.
- * - locked: AI chats are left, so the next plan can be bought from a date (or once they run out); extra chats meanwhile.
+ * - now: the new plan starts today with all its AI replies; the old plan's unused days become extra time.
+ * - queue: the current plan keeps working with its replies; the new one starts when it ends and the card is charged then.
+ * - locked: AI replies are left, so the next plan can be bought from a date (or once they run out); extra replies meanwhile.
  */
 function ChangePlanSheet({
     plan,
@@ -595,7 +577,7 @@ function ChangePlanSheet({
     period: Period;
     subscription: Subscription;
     usage: AiUsage;
-    topUp: { aiChats: number; price: number };
+    topUp: { aiReplies: number; price: number };
     processing: boolean;
     onConfirm: () => void;
     onClose: () => void;
@@ -603,8 +585,7 @@ function ChangePlanSheet({
     const t = useT();
     const money = useMoney();
     const price = money(period === "yearly" ? plan.yearly : plan.monthly);
-    const chatsLeft = Math.max(0, usage.allowance - usage.used) + usage.credits;
-    const chats = (count: number) => count.toLocaleString("en").replace(/,/g, " ");
+    const repliesLeft = Math.max(0, usage.allowance - usage.used) + usage.credits;
     const { mode, opensOn } = plan.change;
 
     const title =
@@ -620,9 +601,9 @@ function ChangePlanSheet({
                 {mode === "locked" && (
                     <>
                         <p className="text-callout leading-relaxed text-fg-2">
-                            {t("It is paid until :date, and :count AI chats are left this month. You can buy your next plan from :opens, or as soon as the AI chats run out.", {
+                            {t("It is paid until :date, and :count AI replies are left this month. You can buy your next plan from :opens, or as soon as the AI replies run out.", {
                                 date: subscription.endsOn,
-                                count: chats(chatsLeft),
+                                count: formatCount(repliesLeft),
                                 opens: opensOn ?? "",
                             })}
                         </p>
@@ -632,7 +613,7 @@ function ChangePlanSheet({
                             </Button>
                             {usage.allowance > 0 && (
                                 <p className="text-center text-footnote text-fg-3">
-                                    {t("Need more chats now? Add :count AI chats for :price on the AI assistant page.", { count: topUp.aiChats, price: money(topUp.price) })}
+                                    {t("Need more replies now? Add :count AI replies for :price on the AI assistant page.", { count: formatCount(topUp.aiReplies), price: money(topUp.price) })}
                                 </p>
                             )}
                         </div>
@@ -644,13 +625,11 @@ function ChangePlanSheet({
                         <ul className="flex flex-col gap-3 text-callout leading-relaxed text-fg-2">
                             <li className="flex items-start gap-2.5">
                                 <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
-                                {t("Until then you keep :plan and its AI chats.", { plan: subscription.planName })}
+                                {t("Until then you keep :plan and its AI replies.", { plan: subscription.planName })}
                             </li>
                             <li className="flex items-start gap-2.5">
                                 <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
-                                {plan.answersChats
-                                    ? t("On :date :plan starts with :count new AI chats.", { date: subscription.endsOn, plan: plan.name, count: chats(plan.aiChats) })
-                                    : t("On :date :plan starts.", { date: subscription.endsOn, plan: plan.name })}
+                                {t("On :date :plan starts with :count new AI replies.", { date: subscription.endsOn, plan: plan.name, count: formatCount(plan.aiReplies) })}
                             </li>
                             <li className="flex items-start gap-2.5">
                                 <CreditCard className="mt-1 size-4 shrink-0 text-fg-3" aria-hidden="true" />
@@ -666,12 +645,10 @@ function ChangePlanSheet({
                 {mode === "now" && (
                     <>
                         <ul className="flex flex-col gap-3 text-callout leading-relaxed text-fg-2">
-                            {plan.answersChats && (
-                                <li className="flex items-start gap-2.5">
-                                    <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
-                                    {t(":plan starts today with :count new AI chats.", { plan: plan.name, count: chats(plan.aiChats) })}
-                                </li>
-                            )}
+                            <li className="flex items-start gap-2.5">
+                                <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                                {t(":plan starts today with :count new AI replies.", { plan: plan.name, count: formatCount(plan.aiReplies) })}
+                            </li>
                             <li className="flex items-start gap-2.5">
                                 <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
                                 {t("The days left on :plan are not lost: they are added to the new plan.", { plan: subscription.planName })}
@@ -706,11 +683,11 @@ function TrialStatus({ trial }: { trial: Trial }) {
 
     return (
         <Notice tone="neutral" icon={<Gift />}>
-            {t("You are trying :plan for free until :date (:days days left), with :chats AI chats. When the days or the chats run out, the AI pauses until you choose a plan. Everything else keeps working.", {
+            {t("You are trying :plan for free until :date (:days days left), with :replies AI replies. When the days or the replies run out, the AI pauses until you choose a plan. Everything else keeps working.", {
                 plan: trial.plan,
                 date: trial.endsOn,
                 days: trial.daysLeft,
-                chats: trial.aiChats,
+                replies: formatCount(trial.aiReplies),
             })}
         </Notice>
     );
@@ -810,7 +787,7 @@ function ReturnedPayment({ payment }: { payment: NonNullable<Props["returnedPaym
     const title = approved ? t("Payment received") : waiting ? t("Checking your payment") : t("Payment did not go through");
     const message = approved
         ? payment.kind === "top_up"
-            ? t("Your extra AI chats are added.")
+            ? t("Your extra AI replies are added.")
             : t("Your plan is active.")
         : waiting
           ? t("Waiting for the bank to confirm your payment…")
