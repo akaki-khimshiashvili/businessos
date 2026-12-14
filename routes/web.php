@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\AdminSecurityController;
 use App\Http\Controllers\Admin\AdminShopController;
 use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\AiSettingsController;
+use App\Http\Controllers\AppAssistantController;
 use App\Http\Controllers\AppPagesController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\InviteAcceptanceController;
@@ -370,6 +371,13 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/guide', [AppPagesController::class, 'guide'])->name('guide');
             Route::get('/help', [AppPagesController::class, 'help'])->name('help.index');
             Route::post('/help/search', [AppPagesController::class, 'helpSearch'])->middleware('throttle:10,1')->name('help.search');
+            Route::controller(AppAssistantController::class)->prefix('help/assistant')->name('help.assistant.')->group(function (): void {
+                Route::get('/', 'index')->middleware('throttle:60,1')->name('index');
+                Route::post('/', 'store')->middleware('throttle:12,1')->name('store');
+                Route::get('/{chat}', 'show')->whereNumber('chat')->middleware('throttle:60,1')->name('show');
+                Route::post('/{chat}/sent', 'sent')->whereNumber('chat')->middleware('throttle:30,1')->name('sent');
+                Route::delete('/{chat}', 'destroy')->whereNumber('chat')->middleware('throttle:30,1')->name('destroy');
+            });
             Route::get('/help/{section}', [AppPagesController::class, 'helpSection'])->whereIn('section', AppPagesController::HELP_SECTIONS)->name('help.show');
             Route::middleware('business:shop')->group(function (): void {
                 Route::get('/start', [SetupGuideController::class, 'show'])->name('start');

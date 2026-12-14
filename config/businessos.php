@@ -211,6 +211,11 @@ return [
     'help' => [
         /* "Ask AI" in the help center (HelpAiSearch): the cheapest model, about $0.0002 a search. */
         'search_model' => env('HELP_SEARCH_MODEL', 'claude-haiku-5-5'),
+
+        /* The chat assistant inside the app (AppAssistant): under a cent a question. */
+        'assistant_model' => env('HELP_ASSISTANT_MODEL', 'claude-haiku-5-5'),
+        /* Most questions one shop can ask it in a day, so nobody can run up the AI bill. */
+        'assistant_daily_limit' => (int) env('HELP_ASSISTANT_DAILY_LIMIT', 60),
     ],
 
     'website' => [

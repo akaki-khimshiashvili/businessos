@@ -13,6 +13,7 @@ use App\Models\SupportRequest;
 use App\Notifications\ShopNotification;
 use App\Services\Assistant\AssistantAllowance;
 use App\Services\Billing\FlittClient;
+use App\Services\Help\AppAssistant;
 use App\Services\Notifications\NotificationPresenter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -85,6 +86,8 @@ class HandleInertiaRequests extends Middleware
                 'currency' => $shop->currency()->value,
                 'timezone' => $shop->timezone(),
             ],
+            // Whether the in-app assistant can be asked (the chat button).
+            'assistant' => $shop !== null && app(AppAssistant::class)->available(),
             // What a product's options are called in this shop, so every screen says "Size" or "Volume" alike.
             'catalog' => $shop === null || $shop->isClinic() ? null : fn (): array => [
                 'type' => $shop->type()->value,

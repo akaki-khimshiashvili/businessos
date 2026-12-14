@@ -59,6 +59,8 @@ export interface SharedProps {
     app: { name: string; locale: Locale; locales: Locale[] };
     auth: { user: AuthUser | null };
     shop: { id: number; name: string; businessType: BusinessType; role: ShopRole; country: string; isGeorgian: boolean; currency: CurrencyCode; timezone: string; doctorId: number | null } | null;
+    /** Whether the in-app assistant can be asked. */
+    assistant: boolean;
     /** Signed in to the admin console (its own sign-in); only on /admin pages. */
     admin: { name: string; email: string; environment: string; testPayments: boolean; openAlerts: number; newRequests: number } | null;
     /** What the signed-in person may do here: the owner everything, staff what the owner switched on (Team). */

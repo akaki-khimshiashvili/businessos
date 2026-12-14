@@ -18,6 +18,7 @@ import {
     type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Assistant } from "@/Components/help/Assistant";
 import { ChatCountBadge } from "@/Components/inbox/ChatsShortcut";
 import { LogoMark } from "@/Components/Logo";
 import { sectionRoutes } from "@/Components/SectionTabs";
@@ -275,7 +276,7 @@ const conceal =
  */
 export default function AppShell({ children }: { children: ReactNode }) {
     const items = useNavItems();
-    const { shop, auth } = usePage().props;
+    const { shop, auth, assistant } = usePage().props;
     // Before the page renders: every formatMoney() on it shows the shop's currency.
     setMoneyCurrency(shop?.currency);
     const t = useT();
@@ -414,6 +415,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     {children}
                 </div>
             </main>
+
+            {/* Stays mounted between pages, so the chat stays open while moving around. No button on an open buyer chat: it would sit on the reply field. */}
+            {assistant && auth.user && shop && <Assistant key={`${auth.user.id}:${shop.id}`} hideButton={route().current("inbox.show")} />}
 
             {/* Phone dock: a floating translucent pill inset from the screen edges; content scrolls underneath. */}
             <nav

@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Services\Help;
+
+use App\Http\Controllers\AppPagesController;
+
+/**
+ * The help center's articles as plain text for the assistant, read from the files the help pages show
+ * (resources/js/lib/help), so it never says something different from them.
+ */
+class HelpArticles
+{
+    /** A quoted TypeScript string, single or double quoted. */
+    private const STRING = '\'(?:\\\\.|[^\'\\\\])*\'|"(?:\\\\.|[^"\\\\])*"';
+
+    /**
+     * The articles this person may read on the help pages, in their language. Button and page names are written as
+     * the screen shows them.
+     */
+    public function text(string $locale, bool $isClinic, bool $isDoctor): string
+    {
+        $sections = match (true) {
+            ! $isClinic => array_diff(AppPagesController::HELP_SECTIONS, ['clinic']),
+            $isDoctor => ['clinic'],
+            default => ['clinic', 'accounts', 'chats', 'plan', 'team-account'],
+        };
+        $locale = $locale === 'ka' ? 'ka' : 'en';
+        $text = [];
+
+        foreach ($sections as $section) {
+            $content = (string) file_get_contents(resource_path("js/lib/help/sections/{$section}.ts"));
+
+            foreach (array_slice(preg_split('/(?=\bid: \')/', $content) ?: [], 1) as $article) {
+                if ($isClinic && str_contains($article, 'shopOnly: true') || $isDoctor && ! str_contains($article, 'forDoctors: true')) {
+                    continue;
+                }
+
+                $question = $this->pair($article, 'q', $locale);
+                $answer = $this->pair($article, 'a', $locale);
+
+                if ($question === null || $answer === null) {
+                    continue;
+                }
+
+                $steps = '';
+
+                if (preg_match('/steps: \{\s*en: \[(.*?)\],\s*ka: \[(.*?)\],?\s*\}/s', $article, $found) === 1) {
+                    preg_match_all('/'.self::STRING.'/', $found[$locale === 'ka' ? 2 : 1], $lines);
+
+                    foreach ($lines[0] as $index => $line) {
+                        $steps .= "\n".($index + 1).'. '.$this->unquote($line);
+                    }
+                }
+
+                $text[] = "## {$question}\n{$answer}{$steps}";
+            }
+        }
+
+        return (string) preg_replace_callback('/\{([^{}\n]+)\}/', fn (array $name): string => (string) __($name[1], [], $locale), implode("\n\n", $text));
+    }
+
+    private function pair(string $article, string $key, string $locale): ?string
+    {
+        $string = self::STRING;
+
+        if (preg_match("/\\b{$key}: \\{\\s*en: ({$string}),\\s*ka: ({$string})/", $article, $found) !== 1) {
+            return null;
+        }
+
+        return $this->unquote($found[$locale === 'ka' ? 2 : 1]);
+    }
+
+    private function unquote(string $quoted): string
+    {
+        return stripslashes(substr($quoted, 1, -1));
+    }
+}
