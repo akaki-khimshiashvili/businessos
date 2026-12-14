@@ -17,7 +17,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The AI section: the assistant's switch and first message, and what is left of the plan's AI limits.
+ * The AI section: the assistant's switch and what is left of the plan's AI limits.
  */
 class AiSettingsController extends Controller
 {
@@ -32,11 +32,6 @@ class AiSettingsController extends Controller
             'hasConnections' => ChannelConnection::query()->exists(),
             // This month's AI replies: how many the assistant sent, out of the plan's allowance, and when it starts again.
             'aiUsage' => $allowance->usage($shop),
-            // The assistant's first message: the owner's own (null = not written), and the built-in one shown as the placeholder.
-            'aiIntro' => $shop->assistantIntro(),
-            'aiIntroDefault' => __($shop->isClinic()
-                ? 'Hi! I am the automatic assistant of the clinic :shop. Write “operator” any time to talk to a person.'
-                : 'Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $shop->name]),
             'topUp' => $this->topUp($shop, $billing),
             'advice' => [
                 'left' => $advisor->aiLeft($advisor->latest(), CarbonImmutable::now()),
@@ -61,20 +56,6 @@ class AiSettingsController extends Controller
 
         $shop->update(['settings' => $settings]);
         Inertia::flash('success', $enabled ? __('The assistant now answers new messages.') : __('The assistant is off. Your team answers every chat.'));
-
-        return back();
-    }
-
-    /**
-     * The assistant's first message to buyers. Empty puts the built-in introduction back.
-     */
-    public function intro(Request $request): RedirectResponse
-    {
-        $shop = $this->shop();
-        $intro = trim((string) $request->validate(['intro' => ['nullable', 'string', 'max:600']])['intro']);
-
-        $shop->update(['settings' => [...($shop->settings ?? []), 'ai_intro' => $intro !== '' ? $intro : null]]);
-        Inertia::flash('success', $intro !== '' ? __('First message saved.') : __('The built-in first message is back.'));
 
         return back();
     }

@@ -3,6 +3,7 @@
 namespace App\Services\Account;
 
 use App\Models\Appointment;
+use App\Models\AssistantQuestion;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Customer;
@@ -72,6 +73,7 @@ class ShopData
                 ...$chat->only(['id', 'channel', 'status', 'intent', 'buyer_name', 'language', 'extracted', 'created_at', 'last_message_at']),
                 'messages' => $chat->messages,
             ])->all(),
+            'assistant_questions' => AssistantQuestion::query()->orderBy('id')->get()->map(fn (AssistantQuestion $question): array => $question->attributesToArray())->all(),
             'expenses' => Expense::query()->orderBy('id')->get()->map(fn (Expense $expense): array => $expense->attributesToArray())->all(),
             'recurring_expenses' => RecurringExpense::query()->orderBy('id')->get()->map(fn (RecurringExpense $expense): array => $expense->attributesToArray())->all(),
             'connected_accounts' => ChannelConnection::query()->get()->map(fn (ChannelConnection $connection): array => $connection->only(['provider', 'name', 'username', 'created_at']))->all(),

@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Events\ChatUpdated;
+use App\Models\AssistantQuestion;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\Scopes\ShopScope;
@@ -152,6 +153,11 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 $this->sendPhotos($conversation, $sender, $decision);
             }
 
+            // The assistant did not know the answer: the owner can write it on Shop details, for next time.
+            if ($decision->handoff === HandoffReason::Unsure && ! $shop->isClinic()) {
+                $this->keepQuestion($conversation);
+            }
+
             if ($decision->handoff !== null) {
                 $this->handOff($conversation, $decision->handoff);
             }
@@ -174,6 +180,28 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             && $conversation->assistantMayAnswer()
             && $last !== null
             && ! $last['fromShop'];
+    }
+
+    /**
+     * Keeps the buyer's latest message as a question for the owner, once per wording and up to a number per shop.
+     * A photo or a voice message without words is not a question the owner can answer.
+     */
+    private function keepQuestion(ChatConversation $conversation): void
+    {
+        $latest = collect($conversation->messages)->last(fn (array $message): bool => ! $message['fromShop'] && ($message['comment'] ?? false) !== true);
+        $question = trim(mb_substr(trim((string) ($latest['text'] ?? '')), 0, AssistantQuestion::MAX_CHARS));
+
+        if ($question === '' || AssistantQuestion::query()->where('question', $question)->exists()) {
+            return;
+        }
+
+        AssistantQuestion::query()->create(['chat_conversation_id' => $conversation->id, 'question' => $question]);
+
+        $overflow = AssistantQuestion::query()->latest('id')->skip(AssistantQuestion::MAX_PER_SHOP)->take(AssistantQuestion::MAX_PER_SHOP)->pluck('id');
+
+        if ($overflow->isNotEmpty()) {
+            AssistantQuestion::query()->whereKey($overflow->all())->delete();
+        }
     }
 
     /**

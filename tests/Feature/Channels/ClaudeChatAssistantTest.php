@@ -10,6 +10,7 @@ use App\Http\Controllers\ChatPhotoController;
 use App\Jobs\AnswerChatAutomatically;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\Appointment;
+use App\Models\AssistantQuestion;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Doctor;
@@ -1911,4 +1912,140 @@ it('shows a clinic’s chat the visits booked from it', function () {
     $conversation = inShop($shop, fn () => ChatConversation::sole());
     $this->actingAs(staffOf($shop))->get(route('inbox.show', $conversation))
         ->assertInertia(fn (AssertableInertia $page) => $page->where('conversation.appointments.0.time', '10:00'));
+});
+
+/*
+| What the owner wrote on Shop details reaches Claude, and what Claude cannot answer comes back to the owner.
+*/
+
+it('tells Claude the facts the owner wrote about the shop, each on one line', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings,
+        'about' => "Women's clothing\nfrom Italy",
+        'opening_hours' => 'Daily 11–20',
+        'reply_hours' => 'Within an hour',
+        'delivery_time_city' => 'The next day',
+        'delivery_time_elsewhere' => '2–3 days',
+        'delivery_abroad' => 'No',
+        'authenticity' => 'All original',
+        'warranty' => 'Six months',
+        'size_guide' => "S is 36\nM is 38",
+        'discounts_note' => 'Prices are fixed',
+        'gift_wrapping' => 'Free',
+        'preorders' => 'In three weeks',
+        'wholesale' => 'From 10 pieces',
+        'extra_info' => 'Closed on holidays',
+    ]]);
+    $requests = claudeAnswers([['reply' => 'კი', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'რამდენ დღეში მომიტანთ?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('- What the shop sells: "Women\'s clothing from Italy"')
+        ->toContain('- Opening hours: "Daily 11–20"')
+        ->toContain('- When the team replies: "Within an hour"')
+        ->toContain('- How long delivery takes, in the owner\'s words: in Tbilisi: "The next day"; elsewhere: "2–3 days".')
+        ->not->toContain('Delivery times are not given')
+        ->toContain('- Delivery abroad: "No"')
+        ->toContain('- Whether items are original or authentic: "All original"')
+        ->toContain('- Warranty: "Six months"')
+        ->toContain('or the shop facts below on whether items are original and on warranty, settle it')
+        ->toContain('- Size guide and how items fit (answer size and fit questions from it): "S is 36 M is 38"')
+        ->toContain('the only discounted prices are the running sales under "Sales"): "Prices are fixed"')
+        ->toContain('- Gift wrapping: "Free"')
+        ->toContain('- Pre-orders and custom orders: "In three weeks"')
+        ->toContain('- Wholesale: "From 10 pieces"')
+        ->toContain('- Anything else the owner wants you to know: "Closed on holidays"');
+});
+
+it('leaves out every fact the owner did not write', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([['reply' => 'კი', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'რა ღირს კაბა?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('Delivery times are not given')
+        ->toContain('or the shop\'s answers to common questions, settle it')
+        ->not->toContain('owner\'s own words')
+        ->not->toContain('How long delivery takes')
+        ->not->toContain('- Opening hours')
+        ->not->toContain('- Warranty')
+        ->not->toContain('- Gift wrapping');
+});
+
+it('gives the delivery time the owner wrote for one place only', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'delivery_time_city' => 'მეორე დღეს']]);
+    $requests = claudeAnswers([['reply' => 'კი', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'როდის მომიტანთ?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])
+        ->toContain('in Tbilisi: "მეორე დღეს"; elsewhere: not given (the team confirms the delivery day when it confirms the order).');
+});
+
+it('gives Claude all the common questions, however long they are together', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'faq' => [
+        ...array_fill(0, 5, ['question' => 'Question?', 'answer' => str_repeat('ა', 980)]),
+        ['question' => 'Last one?', 'answer' => 'The very last answer.'],
+    ]]]);
+    $requests = claudeAnswers([['reply' => 'კი', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'რა ღირს კაბა?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])->toContain('Last one? The very last answer."');
+});
+
+it('keeps the question it could not answer for the owner', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([['reply' => '', 'handoff' => 'unsure']]);
+
+    buyerSends($connection, '  ბათუმის ფილიალი გაქვთ?  ');
+
+    $question = inShop($shop, fn () => AssistantQuestion::sole());
+    expect($question->question)->toBe('ბათუმის ფილიალი გაქვთ?')
+        ->and($question->chat_conversation_id)->toBe(inShop($shop, fn () => ChatConversation::sole())->id);
+});
+
+it('keeps one copy of a question, and only the newest ones', function () {
+    [$shop, $connection] = shopForClaude();
+    inShop($shop, fn () => AssistantQuestion::factory()->create(['shop_id' => $shop->id, 'question' => 'ბათუმის ფილიალი გაქვთ?']));
+    claudeAnswers([['reply' => '', 'handoff' => 'unsure']]);
+
+    buyerSends($connection, 'ბათუმის ფილიალი გაქვთ?');
+
+    expect(inShop($shop, fn () => AssistantQuestion::count()))->toBe(1);
+
+    [$full, $fullConnection] = shopForClaude();
+    inShop($full, fn () => AssistantQuestion::factory()->count(AssistantQuestion::MAX_PER_SHOP)->create(['shop_id' => $full->id]));
+    $oldest = inShop($full, fn () => AssistantQuestion::query()->min('id'));
+    claudeAnswers([['reply' => '', 'handoff' => 'unsure']]);
+
+    buyerSends($fullConnection, 'ახალი კითხვა');
+
+    expect(inShop($full, fn () => AssistantQuestion::count()))->toBe(AssistantQuestion::MAX_PER_SHOP)
+        ->and(inShop($full, fn () => AssistantQuestion::query()->whereKey($oldest)->exists()))->toBeFalse()
+        ->and(inShop($full, fn () => AssistantQuestion::query()->where('question', 'ახალი კითხვა')->exists()))->toBeTrue();
+});
+
+it('keeps no question when the chat goes to a person for another reason', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([['reply' => '', 'handoff' => 'return']]);
+
+    buyerSends($connection, 'კაბა არ მომერგო');
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Return)
+        ->and(inShop($shop, fn () => AssistantQuestion::count()))->toBe(0);
+});
+
+it('keeps no question from a clinic’s patients', function () {
+    [$shop, $connection] = clinicForClaude();
+    claudeAnswers([['reply' => '', 'handoff' => 'unsure']]);
+
+    buyerSends($connection, 'ბავშვებს იღებთ?');
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Unsure)
+        ->and(inShop($shop, fn () => AssistantQuestion::count()))->toBe(0);
 });

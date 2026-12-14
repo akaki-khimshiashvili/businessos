@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\AiSettingsController;
 use App\Http\Controllers\AppAssistantController;
 use App\Http\Controllers\AppPagesController;
+use App\Http\Controllers\AssistantQuestionController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\InviteAcceptanceController;
 use App\Http\Controllers\Auth\LoginCodeController;
@@ -402,10 +403,13 @@ Route::middleware('auth')->group(function (): void {
             Route::put('/settings/shop', [ShopSettingsController::class, 'update'])->name('settings.shop.update');
             Route::get('/settings/shop/export', [ShopSettingsController::class, 'export'])->middleware('throttle:6,1')->name('settings.shop.export');
             Route::delete('/settings/shop', [ShopSettingsController::class, 'destroy'])->middleware('throttle:6,1')->name('settings.shop.destroy');
+            Route::middleware('business:shop')->group(function (): void {
+                Route::post('/settings/shop/questions/{assistantQuestion}', [AssistantQuestionController::class, 'answer'])->name('settings.shop.questions.answer');
+                Route::delete('/settings/shop/questions/{assistantQuestion}', [AssistantQuestionController::class, 'destroy'])->name('settings.shop.questions.destroy');
+            });
 
             Route::get('/settings/ai', [AiSettingsController::class, 'show'])->name('settings.ai');
             Route::put('/settings/ai/assistant', [AiSettingsController::class, 'assistant'])->name('settings.ai.assistant');
-            Route::put('/settings/ai/intro', [AiSettingsController::class, 'intro'])->name('settings.ai.intro');
 
             Route::get('/settings/plan', [PlanController::class, 'show'])->name('settings.plan');
             Route::put('/settings/plan', [PlanController::class, 'update'])->middleware('throttle:10,1')->name('settings.plan.update');

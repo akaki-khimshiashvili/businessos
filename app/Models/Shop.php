@@ -7,6 +7,7 @@ use App\Enums\Currency;
 use App\Enums\MarketingGoal;
 use App\Enums\PaymentType;
 use App\Enums\Plan;
+use App\Enums\ShopFact;
 use App\Enums\ShopRole;
 use App\Enums\ShopType;
 use App\Support\Countries;
@@ -523,6 +524,42 @@ class Shop extends Model
                 ? ['question' => $first, 'answer' => $rest]
                 : ['question' => '', 'answer' => trim($block)];
         }, $blocks);
+    }
+
+    /**
+     * Most common questions the shop may keep.
+     */
+    public function faqMaxItems(): int
+    {
+        return $this->isClinic() ? 20 : 40;
+    }
+
+    /**
+     * Most characters all common questions and answers may have together; the assistant reads all of them.
+     */
+    public function faqMaxChars(): int
+    {
+        return $this->isClinic() ? 3000 : 6000;
+    }
+
+    /**
+     * @param  array<mixed>  $items  Question and answer pairs, as sent by a form or kept in settings
+     */
+    public static function faqLength(array $items): int
+    {
+        return (int) array_sum(array_map(fn (mixed $item): int => is_array($item)
+            ? mb_strlen((is_string($item['question'] ?? null) ? $item['question'] : '').(is_string($item['answer'] ?? null) ? $item['answer'] : ''))
+            : 0, $items));
+    }
+
+    /**
+     * One of the facts the owner wrote for the AI assistant on Shop details; null when left empty.
+     */
+    public function fact(ShopFact $fact): ?string
+    {
+        $text = trim((string) ($this->settings[$fact->value] ?? ''));
+
+        return $text !== '' ? $text : null;
     }
 
     /**

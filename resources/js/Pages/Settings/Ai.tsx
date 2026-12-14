@@ -1,14 +1,11 @@
-import { router, useForm } from "@inertiajs/react";
-import { Bot, Building2, CircleHelp, CreditCard, Hand, Megaphone, MessageSquareText, MessagesSquare, Package, Plus, RotateCcw, Truck, Undo2, BookOpen, Stethoscope } from "lucide-react";
+import { router } from "@inertiajs/react";
+import { Bot, Building2, CircleHelp, CreditCard, Hand, Megaphone, MessageSquareText, MessagesSquare, Package, Plus, Truck, Undo2, BookOpen, Stethoscope } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { TopUpButton } from "@/Components/plan/TopUpButton";
 import { UsageMeter, type AiUsage } from "@/Components/plan/UsageMeter";
-import { Badge } from "@/Components/ui/Badge";
-import { Button } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
-import { TextArea } from "@/Components/ui/TextArea";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
@@ -23,10 +20,6 @@ interface Props {
     hasConnections: boolean;
     /** This month's AI replies: sent so far, the plan's allowance, and the day it starts again. */
     aiUsage: AiUsage;
-    /** The assistant's first message as the owner wrote it; null = the built-in one. */
-    aiIntro: string | null;
-    /** The built-in first message, shown as the placeholder. */
-    aiIntroDefault: string;
     /** Extra AI replies for sale; null on the free trial. */
     topUp: { aiReplies: number; price: number; currency: CurrencyCode; selfServe: boolean; viaFlitt: boolean } | null;
     /** The AI ads advice of this month: how many are left out of the plan's. */
@@ -34,10 +27,10 @@ interface Props {
 }
 
 /**
- * Everything about the AI in one place: the assistant's switch, what is left of its limits, its first message and
- * where the facts it answers from are written.
+ * Everything about the AI in one place: the assistant's switch, what is left of its limits, and where its first
+ * message and the facts it answers from are written.
  */
-export default function AiSettings({ aiReplies, hasConnections, aiUsage, aiIntro, aiIntroDefault, topUp, advice }: Props) {
+export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp, advice }: Props) {
     const isClinic = useIsClinic();
     const t = useT();
 
@@ -93,22 +86,23 @@ export default function AiSettings({ aiReplies, hasConnections, aiUsage, aiIntro
                     </Group>
                 </section>
 
-                <IntroForm intro={aiIntro} introDefault={aiIntroDefault} />
-
                 {isClinic ? (
                     <Group title={t("What the assistant answers from")} footer={t("Change these and the assistant’s answers change with them.")}>
                         <Row icon={<Stethoscope />} label={t("Services")} detail={t("Prices and durations")} href={route("services.index")} />
                         <Row icon={<BookOpen />} label={t("AI knowledge")} detail={t("What you want patients to be told")} href={route("knowledge.index")} />
                         <Row icon={<Building2 />} label={t("Clinic details")} detail={t("Name, address and phone")} href={route("settings.shop")} />
                         <Row icon={<CircleHelp />} label={t("Questions patients often ask")} href={`${route("settings.shop")}#answers`} />
+                        <Row icon={<MessageSquareText />} label={t("First message to buyers")} href={`${route("settings.shop")}#first-message`} />
                     </Group>
                 ) : (
                     <Group title={t("What the assistant answers from")} footer={t("Change these and the assistant’s answers change with them.")}>
                         <Row icon={<Package />} label={t("Products")} detail={t("Prices, sizes and stock")} href={route("products.index")} />
                         <Row icon={<Truck />} label={t("Delivery")} href={`${route("settings.shop")}#delivery`} />
-                        <Row icon={<Building2 />} label={t("Orders and payments")} href={`${route("settings.shop")}#payments`} />
-                        <Row icon={<Undo2 />} label={t("Returns and exchanges")} href={`${route("settings.shop")}#returns`} />
-                        <Row icon={<CircleHelp />} label={t("Questions buyers often ask")} href={`${route("settings.shop")}#answers`} />
+                        <Row icon={<Building2 />} label={t("Shop details")} detail={t("About the shop, sizes, warranty and more")} href={route("settings.shop")} />
+                        <Row icon={<CreditCard />} label={t("Payment")} href={`${route("settings.shop")}#payments`} />
+                        <Row icon={<Undo2 />} label={t("Returns and trust")} href={`${route("settings.shop")}#returns`} />
+                        <Row icon={<CircleHelp />} label={t("Common questions")} href={`${route("settings.shop")}#answers`} />
+                        <Row icon={<MessageSquareText />} label={t("First message to buyers")} href={`${route("settings.shop")}#first-message`} />
                     </Group>
                 )}
             </div>
@@ -193,73 +187,6 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
                 </Fact>
             </div>
         </section>
-    );
-}
-
-/**
- * The assistant's first message. Empty shows (and sends) the built-in one, so the placeholder is always the real fallback.
- */
-function IntroForm({ intro, introDefault }: { intro: string | null; introDefault: string }) {
-    const t = useT();
-    const form = useForm({ intro: intro ?? "" });
-    const saved = intro ?? "";
-    const changed = form.data.intro.trim() !== saved;
-
-    const save = (value: string) => {
-        form.transform(() => ({ intro: value }));
-        form.put(route("settings.ai.intro"), {
-            preserveScroll: true,
-            onSuccess: () => form.setDefaults({ intro: value.trim() }),
-        });
-    };
-
-    return (
-        <form
-            className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card sm:p-6"
-            onSubmit={(event) => {
-                event.preventDefault();
-                save(form.data.intro);
-            }}
-        >
-            <div className="flex flex-wrap items-center gap-2">
-                <MessageSquareText className="size-4.5 shrink-0 text-accent" aria-hidden="true" />
-                <h2 className="text-headline text-fg">{t("First message to buyers")}</h2>
-                {saved === "" && <Badge className="ml-auto">{t("Built-in")}</Badge>}
-            </div>
-
-            <TextArea
-                label={t("What the assistant says the first time it answers someone")}
-                value={form.data.intro}
-                onChange={(event) => form.setData("intro", event.target.value)}
-                placeholder={introDefault}
-                maxLength={600}
-                rows={3}
-                error={form.errors.intro}
-            />
-            <p className="-mt-1 px-1 text-footnote text-fg-3">
-                {t("Leave it empty to use the text shown in grey. If your text does not say how to reach a person, a short line about writing “operator” is added.")}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-                <Button type="submit" size="sm" loading={form.processing} disabled={!changed}>
-                    {t("Save message")}
-                </Button>
-                {saved !== "" && (
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        icon={<RotateCcw className="size-4" />}
-                        onClick={() => {
-                            form.setData("intro", "");
-                            save("");
-                        }}
-                    >
-                        {t("Use the built-in message")}
-                    </Button>
-                )}
-                <span className="ml-auto text-caption text-fg-3 tabular-nums">{form.data.intro.length}/600</span>
-            </div>
-        </form>
     );
 }
 

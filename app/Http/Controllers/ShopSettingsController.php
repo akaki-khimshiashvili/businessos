@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PaymentType;
+use App\Enums\ShopFact;
 use App\Enums\ShopType;
 use App\Http\Requests\Settings\ConfirmPasswordRequest;
 use App\Http\Requests\Settings\UpdateShopRequest;
 use App\Jobs\PublishWebsite;
+use App\Models\AssistantQuestion;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
 use App\Services\Account\ShopData;
@@ -17,6 +19,7 @@ use App\Services\Website\WebsiteAddresses;
 use App\Services\Website\WebsitePublisher;
 use App\Support\Countries;
 use App\Support\Money;
+use App\Support\ShopTime;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -64,7 +67,27 @@ class ShopSettingsController extends Controller
                 'deliverySlots' => $shop->deliverySlots(),
                 'sameDayUntil' => $shop->sameDayUntil(),
                 'faqItems' => $shop->faqItems(),
+                // The assistant's first message: the owner's own (null = not written).
+                'aiIntro' => $shop->assistantIntro(),
+                // What the owner told the assistant about the shop, by ShopFact key.
+                'facts' => collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => $shop->fact($fact)])->all(),
             ],
+            // The built-in first message, shown as the placeholder.
+            'aiIntroDefault' => __($shop->isClinic()
+                ? 'Hi! I am the automatic assistant of the clinic :shop. Write “operator” any time to talk to a person.'
+                : 'Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $shop->name]),
+            'limits' => [
+                'faqItems' => $shop->faqMaxItems(),
+                'faqChars' => $shop->faqMaxChars(),
+                'facts' => collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => $fact->maxLength()])->all(),
+            ],
+            // Buyers' questions the assistant could not answer (shops only), newest first.
+            'questions' => $shop->isClinic() ? [] : AssistantQuestion::query()->latest('id')->get()->map(fn (AssistantQuestion $question): array => [
+                'id' => $question->id,
+                'question' => $question->question,
+                'chatId' => $question->chat_conversation_id,
+                'date' => ShopTime::local($question->created_at)->locale(app()->getLocale())->translatedFormat('j F, H:i'),
+            ])->all(),
             // Every country with what it needs (calling code, currencies, usual time zone), for the "Where you sell" card.
             'countries' => array_map(fn (array $country): array => [
                 ...$country,

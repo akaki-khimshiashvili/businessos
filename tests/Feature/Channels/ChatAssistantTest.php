@@ -424,7 +424,7 @@ it('lets only the owner switch the assistant on', function () {
 
 it('introduces itself with the owner’s own first message, used as written', function () {
     [$owner, $shop, $connection] = shopWithAssistant();
-    $this->actingAs($owner)->put('/settings/ai/intro', ['intro' => 'სალამი! ნინოს ბუტიკის ბოტი ვარ. ოპერატორთან დასაკავშირებლად დაწერეთ „ოპერატორი“.'])->assertSessionHasNoErrors();
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'ai_intro' => 'სალამი! ნინოს ბუტიკის ბოტი ვარ. ოპერატორთან დასაკავშირებლად დაწერეთ „ოპერატორი“.'])->assertSessionHasNoErrors();
 
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
 
@@ -435,8 +435,8 @@ it('introduces itself with the owner’s own first message, used as written', fu
 });
 
 it('adds how to reach a person when the owner’s message does not say it', function () {
-    [$owner, , $connection] = shopWithAssistant();
-    $this->actingAs($owner)->put('/settings/ai/intro', ['intro' => 'სალამი, მადლობა რომ მოგვწერეთ!'])->assertSessionHasNoErrors();
+    [$owner, $shop, $connection] = shopWithAssistant();
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'ai_intro' => 'სალამი, მადლობა რომ მოგვწერეთ!'])->assertSessionHasNoErrors();
 
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
 
@@ -445,21 +445,21 @@ it('adds how to reach a person when the owner’s message does not say it', func
 
 it('goes back to the built-in first message when the owner clears theirs, and shows it as the placeholder', function () {
     [$owner, $shop] = shopWithAssistant();
-    $this->actingAs($owner)->put('/settings/ai/intro', ['intro' => 'სალამი!']);
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'ai_intro' => 'სალამი!']);
 
-    $this->actingAs($owner)->put('/settings/ai/intro', ['intro' => '   '])->assertSessionHasNoErrors();
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'ai_intro' => '   '])->assertSessionHasNoErrors();
 
     expect($shop->fresh()->assistantIntro())->toBeNull();
-    $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page
-        ->where('aiIntro', null)
+    $this->actingAs($owner)->get('/settings/shop')->assertInertia(fn (Assert $page) => $page
+        ->where('details.aiIntro', null)
         ->where('aiIntroDefault', fn (string $text) => str_contains($text, $shop->name)));
 });
 
 it('lets only the owner change the first message, and keeps it short', function () {
     [$owner, $shop] = shopWithAssistant();
 
-    $this->actingAs(staffOf($shop))->put('/settings/ai/intro', ['intro' => 'სალამი'])->assertForbidden();
-    $this->actingAs($owner)->put('/settings/ai/intro', ['intro' => str_repeat('ა', 601)])->assertSessionHasErrors('intro');
+    $this->actingAs(staffOf($shop))->put('/settings/shop', ['name' => $shop->name, 'ai_intro' => 'სალამი'])->assertForbidden();
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'ai_intro' => str_repeat('ა', 601)])->assertSessionHasErrors('ai_intro');
 });
 
 /**

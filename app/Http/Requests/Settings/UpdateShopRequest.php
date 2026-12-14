@@ -4,8 +4,10 @@ namespace App\Http\Requests\Settings;
 
 use App\Enums\Currency;
 use App\Enums\PaymentType;
+use App\Enums\ShopFact;
 use App\Enums\ShopType;
 use App\Http\Requests\Concerns\NormalizesContactFields;
+use App\Models\Shop;
 use App\Rules\MobileNumber;
 use App\Support\Countries;
 use App\Support\Money;
@@ -22,8 +24,6 @@ class UpdateShopRequest extends FormRequest
 
     /** The "type" value that means: work it out from the products. */
     public const AUTOMATIC_TYPE = 'auto';
-
-    private const MAX_FAQ_CHARS = 3000;
 
     public function authorize(): bool
     {
@@ -121,11 +121,15 @@ class UpdateShopRequest extends FormRequest
             'delivery_slots.*' => ['string', 'max:40'],
             'same_day_until' => ['nullable', 'date_format:H:i'],
             /* Answers to what buyers often ask: shown on the website and used by the AI assistant. Left out by older forms (then unchanged). */
-            'faq' => ['sometimes', 'array', 'max:20'],
+            'faq' => ['sometimes', 'array', 'max:'.$this->shop()->faqMaxItems()],
             'faq.*.question' => ['required', 'string', 'max:200'],
             'faq.*.answer' => ['required', 'string', 'max:1000'],
             /* The owner's morning summary (bell and email). Left out by older forms (then unchanged). */
             'morning_summary' => ['sometimes', 'boolean'],
+            /* The assistant's first message to buyers; empty puts the built-in one back. Left out by older forms (then unchanged). */
+            'ai_intro' => ['sometimes', 'nullable', 'string', 'max:600'],
+            /* What the owner tells the assistant about the shop, in their own words (see ShopFact). Left out by older forms (then unchanged). */
+            ...collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => ['sometimes', 'nullable', 'string', 'max:'.$fact->maxLength()]])->all(),
         ];
     }
 
@@ -150,12 +154,10 @@ class UpdateShopRequest extends FormRequest
     {
         return [function (Validator $validator): void {
             $items = $this->input('faq');
-            $length = is_array($items) ? array_sum(array_map(fn (mixed $item): int => is_array($item)
-                ? mb_strlen((is_string($item['question'] ?? null) ? $item['question'] : '').(is_string($item['answer'] ?? null) ? $item['answer'] : ''))
-                : 0, $items)) : 0;
+            $limit = $this->shop()->faqMaxChars();
 
-            if ($length > self::MAX_FAQ_CHARS) {
-                $validator->errors()->add('faq', __('All questions and answers together can be up to :count characters.', ['count' => self::MAX_FAQ_CHARS]));
+            if (is_array($items) && Shop::faqLength($items) > $limit) {
+                $validator->errors()->add('faq', __('All questions and answers together can be up to :count characters.', ['count' => $limit]));
             }
         }];
     }
@@ -168,6 +170,11 @@ class UpdateShopRequest extends FormRequest
     public function shopAttributes(): array
     {
         return $this->safe()->only(['name', 'phone', 'address', 'city', 'country', 'currency', 'timezone']);
+    }
+
+    private function shop(): Shop
+    {
+        return app(CurrentShop::class)->get() ?? throw new \LogicException('Shop details need a shop.');
     }
 
     /**
@@ -198,7 +205,7 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{payment_details?: string|null, delivery_fee?: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels?: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool}
+     * @return array{payment_details?: string|null, delivery_fee?: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels?: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool, ai_intro?: string|null, about?: string|null, opening_hours?: string|null, reply_hours?: string|null, delivery_time_city?: string|null, delivery_time_elsewhere?: string|null, delivery_abroad?: string|null, authenticity?: string|null, warranty?: string|null, size_guide?: string|null, discounts_note?: string|null, gift_wrapping?: string|null, preorders?: string|null, wholesale?: string|null, extra_info?: string|null}
      */
     public function settings(): array
     {
@@ -207,10 +214,17 @@ class UpdateShopRequest extends FormRequest
         $blankToNull = fn (mixed $value): ?string => is_string($value) && trim($value) !== '' ? trim($value) : null;
         $faq = $this->has('faq') ? ['faq' => array_values(array_map(fn (array $item): array => ['question' => (string) $item['question'], 'answer' => (string) $item['answer']], (array) $this->validated('faq', [])))] : [];
 
-        // A clinic's form has no payment, delivery, product or return fields: nothing of theirs is written or cleared.
-        if (app(CurrentShop::class)->get()?->isClinic()) {
-            return $faq;
+        $intro = $this->has('ai_intro') ? ['ai_intro' => $blankToNull($this->validated('ai_intro'))] : [];
+
+        // A clinic's form has no payment, delivery, product, return or shop fact fields: nothing of theirs is written or cleared.
+        if ($this->shop()->isClinic()) {
+            return [...$faq, ...$intro];
         }
+
+        $facts = collect(ShopFact::cases())
+            ->filter(fn (ShopFact $fact): bool => $this->has($fact->value))
+            ->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => $blankToNull($this->validated($fact->value))])
+            ->all();
 
         return [
             'payment_details' => $details !== '' ? $details : null,
@@ -243,6 +257,8 @@ class UpdateShopRequest extends FormRequest
                 'same_day_until' => $blankToNull($this->validated('same_day_until')),
             ] : []),
             ...$faq,
+            ...$intro,
+            ...$facts,
         ];
     }
 }

@@ -1,10 +1,14 @@
 import { useForm } from "@inertiajs/react";
-import { Apple, Download, Gem, Lamp, LayoutGrid, Footprints, Plus, Shirt, Smartphone, SprayCan, Sparkles, Check, Trash2, X, type LucideIcon } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { Apple, Download, Gem, Lamp, LayoutGrid, Footprints, Plus, RotateCcw, Shirt, Smartphone, SprayCan, Sparkles, Check, Trash2, X, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { PaymentType } from "@/Components/orders/shared";
 import { ConfirmDeletionSheet } from "@/Components/legal/ConfirmDeletionSheet";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
+import { Card } from "@/Components/shop-details/Card";
+import { KnowledgeCard, showField, type Topic } from "@/Components/shop-details/KnowledgeCard";
+import { UnansweredQuestions, type UnansweredQuestion } from "@/Components/shop-details/UnansweredQuestions";
+import { Badge } from "@/Components/ui/Badge";
 import { Group, Row } from "@/Components/ui/Group";
 import { MenuSelect } from "@/Components/ui/MenuSelect";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
@@ -70,7 +74,16 @@ interface Props {
         sameDayUntil: string | null;
         /** The owner's answers to what buyers often ask. */
         faqItems: FaqItem[];
+        /** The assistant's first message as the owner wrote it; null = the built-in one. */
+        aiIntro: string | null;
+        /** What the owner told the assistant about the shop, in their own words. */
+        facts: Record<FactKey, string | null>;
     };
+    /** The built-in first message, shown as the placeholder. */
+    aiIntroDefault: string;
+    limits: { faqItems: number; faqChars: number; facts: Record<FactKey, number> };
+    /** Buyers' questions the assistant could not answer (shops only). */
+    questions: UnansweredQuestion[];
     /** Every country the shop can sell from, with its currencies and time zones. */
     countries: CountryOption[];
     /** Each type's names for the two options, in the reader's language. */
@@ -78,6 +91,36 @@ interface Props {
 }
 
 type FaqItem = { question: string; answer: string };
+
+/** The keys of App\Enums\ShopFact. */
+type FactKey =
+    | "about"
+    | "opening_hours"
+    | "reply_hours"
+    | "delivery_time_city"
+    | "delivery_time_elsewhere"
+    | "delivery_abroad"
+    | "authenticity"
+    | "warranty"
+    | "size_guide"
+    | "discounts_note"
+    | "gift_wrapping"
+    | "preorders"
+    | "wholesale"
+    | "extra_info";
+
+/** Questions buyers often ask that no other field answers. Each one starts a row. */
+const SUGGESTED_QUESTIONS = [
+    "Can I check the item before paying?",
+    "Do you deliver on weekends?",
+    "Can I try it on before buying?",
+    "Do you have a physical store?",
+    "Can I change my order after placing it?",
+    "How do I care for the item?",
+];
+
+/** Counted as the server counts them: by character, without the spaces around. */
+const faqLength = (items: FaqItem[]) => items.reduce((total, item) => total + Array.from(item.question.trim()).length + Array.from(item.answer.trim()).length, 0);
 
 /** Time windows a shop starts with when it turns on chosen delivery times (each can be removed). */
 const DEFAULT_SLOTS = ["10:00–13:00", "13:00–16:00", "16:00–19:00", "19:00–22:00"];
@@ -101,7 +144,7 @@ const TYPE_ICONS: Record<ShopType, LucideIcon> = {
     other: LayoutGrid,
 };
 
-export default function ShopSettings({ details, presets, countries }: Props) {
+export default function ShopSettings({ details, presets, countries, aiIntroDefault, limits, questions }: Props) {
     const t = useT();
     const moneyAdornment = useMoneyAdornment();
     // A clinic sells no products and takes no orders: those cards are not there, and their values are not sent.
@@ -131,6 +174,8 @@ export default function ShopSettings({ details, presets, countries }: Props) {
         delivery_slots: details.deliverySlots,
         same_day_until: details.sameDayUntil ?? "",
         faq: initialFaq,
+        ai_intro: details.aiIntro ?? "",
+        ...(Object.fromEntries(Object.entries(details.facts).map(([key, value]) => [key, value ?? ""])) as Record<FactKey, string>),
     });
     const errors = form.errors as Record<string, string | undefined>;
     const [newSlot, setNewSlot] = useState("");
@@ -165,12 +210,22 @@ export default function ShopSettings({ details, presets, countries }: Props) {
         }
     };
 
+    const faqChanged = JSON.stringify(form.data.faq) !== JSON.stringify(initialFaq);
+    const faqChars = faqLength(form.data.faq);
+    const faqTooLong = !isClinic && faqChanged && faqChars > limits.faqChars;
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
+
+        if (faqTooLong) {
+            showField("topic-faq");
+
+            return;
+        }
         // Sent only when edited: answers written as one text earlier never block saving something else.
         form.transform(({ faq, ...data }) => {
             const sent = isClinic
-                ? { name: data.name, phone: data.phone, country: data.country, currency: data.currency, timezone: data.timezone, address: data.address, city: data.city }
+                ? { name: data.name, phone: data.phone, country: data.country, currency: data.currency, timezone: data.timezone, address: data.address, city: data.city, ai_intro: data.ai_intro }
                 : data;
 
             return JSON.stringify(faq) === JSON.stringify(initialFaq) ? sent : { ...sent, faq };
@@ -178,13 +233,87 @@ export default function ShopSettings({ details, presets, countries }: Props) {
         form.put(route("settings.shop.update"), { preserveScroll: true });
     };
 
+    // The page is long: the first field with a problem is brought into view.
+    const formRef = useRef<HTMLFormElement>(null);
+    useEffect(() => {
+        if (Object.keys(form.errors).length === 0) {
+            return;
+        }
+
+        const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-error]');
+        field?.scrollIntoView({ block: "center" });
+        field?.focus({ preventScroll: true });
+    }, [form.errors]);
+
+    /** An answer saved above is now one of the common questions: it joins the list here without touching other edits. */
+    const addSaved = (saved: FaqItem[]) => {
+        const added = saved[saved.length - 1];
+        form.setData((data) => ({ ...data, faq: [...data.faq.filter((item) => item.question.trim() !== "" || item.answer.trim() !== ""), added] }));
+        form.setDefaults("faq", saved);
+    };
+
+    const asked = form.data.faq.map((item) => item.question.trim().toLowerCase());
+    const suggestions = SUGGESTED_QUESTIONS.map((question) => t(question)).filter((question) => !asked.includes(question.toLowerCase()));
+    const suggest = (question: string) => {
+        const rows = form.data.faq.filter((item) => item.question.trim() !== "" || item.answer.trim() !== "");
+        form.setData("faq", [...rows, { question, answer: "" }]);
+        requestAnimationFrame(() => document.getElementById(`faq-answer-${rows.length}`)?.focus());
+    };
+
+    const cityTimeLabel = form.data.country === "GE" ? t("Delivery time in Tbilisi") : t("Delivery time in the main city");
+
+    // What the assistant knows from what is saved (not from what is still being typed).
+    const filled = (...keys: FactKey[]) => keys.some((key) => Boolean(details.facts[key]));
+    const topics: Topic[] = [
+        { id: "about", label: t("About the shop"), known: filled("about") },
+        { id: "opening_hours", label: t("Opening hours"), known: filled("opening_hours") },
+        { id: "reply_hours", label: t("Reply times"), known: filled("reply_hours") },
+        { id: "delivery_fee", label: t("Delivery price"), known: details.deliveryFee !== null || details.deliveryZones.length > 0 },
+        { id: "delivery_time_city", label: t("Delivery time"), known: filled("delivery_time_city", "delivery_time_elsewhere") },
+        { id: "delivery_abroad", label: t("Delivery abroad"), known: filled("delivery_abroad") },
+        { id: "return_policy", label: t("Return conditions"), known: details.returnPolicy !== null },
+        { id: "authenticity", label: t("Originality"), known: filled("authenticity") },
+        { id: "warranty", label: t("Warranty"), known: filled("warranty") },
+        { id: "size_guide", label: t("Sizes and fit"), known: filled("size_guide") },
+        { id: "discounts_note", label: t("Discounts"), known: filled("discounts_note") },
+        { id: "gift_wrapping", label: t("Gift wrapping"), known: filled("gift_wrapping") },
+        { id: "preorders", label: t("Pre-orders"), known: filled("preorders") },
+        { id: "wholesale", label: t("Wholesale"), known: filled("wholesale") },
+        { id: "faq", label: t("Common questions"), known: details.faqItems.length > 0 },
+    ];
+
+    /** A counter appears only when the text is close to its limit, so nothing is cut without the owner seeing why. */
+    const factProps = (key: FactKey) => ({
+        value: form.data[key],
+        maxLength: limits.facts[key],
+        error: errors[key],
+        hint: form.data[key].length >= limits.facts[key] * 0.8 ? `${form.data[key].length}/${limits.facts[key]}` : undefined,
+    });
+    const factArea = (key: FactKey, label: string, placeholder: string, rows = 2) => (
+        <div id={`topic-${key}`}>
+            <TextArea label={label} rows={rows} placeholder={placeholder} onChange={(e) => form.setData(key, e.target.value)} {...factProps(key)} />
+        </div>
+    );
+    const factField = (key: FactKey, label: string, placeholder: string) => (
+        <div id={`topic-${key}`}>
+            <TextField label={label} placeholder={placeholder} onChange={(e) => form.setData(key, e.target.value)} {...factProps(key)} />
+        </div>
+    );
+
     const [deleteOpen, setDeleteOpen] = useState(false);
 
     return (
         <Page narrow>
             <PageHeader back={{ href: route("more"), label: t("More") }} title={isClinic ? t("Clinic details") : t("Shop details")} subtitle={isClinic ? t("The assistant gives patients this address and phone.") : t("Used on delivery lists and messages to buyers.")} />
 
-            <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
+            {!isClinic && (
+                <div className="mb-5 flex flex-col gap-5">
+                    <KnowledgeCard topics={topics} />
+                    {questions.length > 0 && <UnansweredQuestions questions={questions} onAnswered={addSaved} />}
+                </div>
+            )}
+
+            <form ref={formRef} onSubmit={submit} className="flex flex-col gap-5" noValidate>
                 {!isClinic && (
                 <Card title={t("What do you sell?")} description={t("Worked out from your products, so products, orders and replies use the right words.")}>
                     {/* The result in one line. Picking by hand is tucked away: most shops never need it. */}
@@ -236,7 +365,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                                     />
                                 ))}
                             </div>
-                            {form.errors.type && <p className="px-1 text-footnote text-danger">{form.errors.type}</p>}
+                            {form.errors.type && <p data-error className="px-1 text-footnote text-danger">{form.errors.type}</p>}
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <TextField
@@ -284,11 +413,11 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                                 {t("Your prices are not converted. Every amount you have saved keeps its number and only the currency sign changes, so check your prices after saving.")}
                             </p>
                         )}
-                        {form.errors.currency && <p className="px-1 text-footnote text-danger">{form.errors.currency}</p>}
+                        {form.errors.currency && <p data-error className="px-1 text-footnote text-danger">{form.errors.currency}</p>}
                     </div>
                 </Card>
 
-                <Card title={isClinic ? t("Clinic") : t("Shop")}>
+                <Card id="about" title={isClinic ? t("Clinic") : t("About the shop")}>
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
                         <TextField label={isClinic ? t("Clinic name") : t("Shop name")} value={form.data.name} onChange={(e) => form.setData("name", e.target.value)} error={form.errors.name} />
                         <TextField
@@ -309,74 +438,25 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                             error={form.errors.address}
                         />
                     </div>
+                    {!isClinic && (
+                        <>
+                            {factArea("about", t("What you sell, in your own words"), t("Women's clothing and accessories from Turkey and Italy."), 3)}
+                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
+                                {factField("opening_hours", t("Opening hours"), t("Every day 11:00–20:00"))}
+                                {factField("reply_hours", t("When your team replies"), t("10:00–22:00, within an hour"))}
+                            </div>
+                        </>
+                    )}
                 </Card>
 
                 {!isClinic && (
                 <>
-                <Card id="payments" title={t("Orders and payments")}>
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
-                        <fieldset className="flex flex-col gap-2.5 lg:col-span-2">
-                            <legend className="text-footnote font-semibold text-fg">{t("How buyers can pay")}</legend>
-                            <p className="mt-0.5 text-footnote text-fg-2">{t("The AI assistant offers buyers exactly these, and gives the details of the one they pick.")}</p>
-                            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                                {PAYMENT_CHOICES.map((choice) => {
-                                    const selected = form.data.payment_methods.includes(choice.value);
-
-                                    return (
-                                        <button
-                                            key={choice.value}
-                                            type="button"
-                                            role="checkbox"
-                                            aria-checked={selected}
-                                            onClick={() =>
-                                                form.setData(
-                                                    "payment_methods",
-                                                    selected ? form.data.payment_methods.filter((value) => value !== choice.value) : [...form.data.payment_methods, choice.value],
-                                                )
-                                            }
-                                            className={cn(
-                                                "pressable flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-3 text-center text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset",
-                                                selected ? "bg-fg text-canvas ring-transparent" : "text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg",
-                                            )}
-                                        >
-                                            {selected && <Check className="size-4 shrink-0" aria-hidden="true" />}
-                                            {t(choice.label)}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                            {form.errors.payment_methods && <p className="text-footnote text-danger">{form.errors.payment_methods}</p>}
-                            <p className="text-footnote text-fg-3">
-                                {form.data.payment_methods.includes("cash")
-                                    ? t("Buyers can also collect their order in person, without the delivery fee. Every courier delivery pays it.")
-                                    : t("Every order goes by courier and pays the delivery fee. Tick “Cash at pickup” to let buyers collect it in person.")}
-                            </p>
-                        </fieldset>
-                        {form.data.payment_methods.includes("prepaid_link") && (
-                            <TextField
-                                label={t("Online payment link")}
-                                type="url"
-                                inputMode="url"
-                                value={form.data.payment_link}
-                                onChange={(e) => form.setData("payment_link", e.target.value)}
-                                error={form.errors.payment_link}
-                                placeholder="https://"
-                                hint={t("Optional. Without it, the team sends buyers a payment link when confirming the order.")}
-                                className="lg:col-span-2"
-                            />
-                        )}
-                        <TextArea
-                            label={t("Bank details for buyers")}
-                            rows={3}
-                            value={form.data.payment_details}
-                            onChange={(e) => form.setData("payment_details", e.target.value)}
-                            error={form.errors.payment_details}
-                            placeholder={t("TBC: GE00TB0000000000000000\nBank of Georgia: GE00BG0000000000000000")}
-                            className="lg:col-span-2"
-                        />
+                <Card id="delivery" title={t("Delivery")} description={t("Buyers see these prices on your website, and the AI assistant uses them in chats.")}>
+                    <div id="topic-delivery_fee">
                         <TextField
                             label={t("Usual delivery price")}
                             inputMode="decimal"
+                            className="sm:max-w-sm"
                             value={form.data.delivery_fee}
                             onChange={(e) => form.setData("delivery_fee", e.target.value)}
                             error={form.errors.delivery_fee}
@@ -385,9 +465,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                             hint={t("Filled in on new orders. You can change it per order.")}
                         />
                     </div>
-                </Card>
 
-                <Card id="delivery" title={t("Delivery")} description={t("Buyers see these prices on your website, and the AI assistant uses them in chats.")}>
                     <div className="flex flex-col gap-2">
                         <span className="px-1 text-footnote font-medium text-fg-2">{t("Prices by city or district")}</span>
                         {form.data.delivery_zones.map((zone, index) => (
@@ -486,7 +564,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                                         </Button>
                                     </div>
                                 )}
-                                {errors.delivery_slots && <p className="px-1 text-footnote text-danger">{errors.delivery_slots}</p>}
+                                {errors.delivery_slots && <p data-error className="px-1 text-footnote text-danger">{errors.delivery_slots}</p>}
                             </>
                         )}
                         <TextField
@@ -499,13 +577,133 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                             hint={t("Optional. Leave empty when orders go out the next day.")}
                         />
                     </div>
+
+                    <div className="flex flex-col gap-4 border-t border-separator pt-4">
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8">
+                            {factField("delivery_time_city", cityTimeLabel, t("The next day"))}
+                            {factField("delivery_time_elsewhere", t("Delivery time elsewhere"), t("2–3 working days"))}
+                        </div>
+                        {factArea("delivery_abroad", t("Delivery abroad"), t("No. Or the countries you send to and what it costs."))}
+                    </div>
+                </Card>
+
+                <Card id="payments" title={t("Payment")}>
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
+                        <fieldset className="flex flex-col gap-2.5 lg:col-span-2">
+                            <legend className="text-footnote font-semibold text-fg">{t("How buyers can pay")}</legend>
+                            <p className="mt-0.5 text-footnote text-fg-2">{t("The AI assistant offers buyers exactly these, and gives the details of the one they pick.")}</p>
+                            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                                {PAYMENT_CHOICES.map((choice) => {
+                                    const selected = form.data.payment_methods.includes(choice.value);
+
+                                    return (
+                                        <button
+                                            key={choice.value}
+                                            type="button"
+                                            role="checkbox"
+                                            aria-checked={selected}
+                                            onClick={() =>
+                                                form.setData(
+                                                    "payment_methods",
+                                                    selected ? form.data.payment_methods.filter((value) => value !== choice.value) : [...form.data.payment_methods, choice.value],
+                                                )
+                                            }
+                                            className={cn(
+                                                "pressable flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-3 text-center text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset",
+                                                selected ? "bg-fg text-canvas ring-transparent" : "text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg",
+                                            )}
+                                        >
+                                            {selected && <Check className="size-4 shrink-0" aria-hidden="true" />}
+                                            {t(choice.label)}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {form.errors.payment_methods && <p data-error className="text-footnote text-danger">{form.errors.payment_methods}</p>}
+                            <p className="text-footnote text-fg-3">
+                                {form.data.payment_methods.includes("cash")
+                                    ? t("Buyers can also collect their order in person, without the delivery fee. Every courier delivery pays it.")
+                                    : t("Every order goes by courier and pays the delivery fee. Tick “Cash at pickup” to let buyers collect it in person.")}
+                            </p>
+                        </fieldset>
+                        {form.data.payment_methods.includes("prepaid_link") && (
+                            <TextField
+                                label={t("Online payment link")}
+                                type="url"
+                                inputMode="url"
+                                value={form.data.payment_link}
+                                onChange={(e) => form.setData("payment_link", e.target.value)}
+                                error={form.errors.payment_link}
+                                placeholder="https://"
+                                hint={t("Optional. Without it, the team sends buyers a payment link when confirming the order.")}
+                                className="lg:col-span-2"
+                            />
+                        )}
+                        <TextArea
+                            label={t("Bank details for buyers")}
+                            rows={3}
+                            value={form.data.payment_details}
+                            onChange={(e) => form.setData("payment_details", e.target.value)}
+                            error={form.errors.payment_details}
+                            placeholder={t("TBC: GE00TB0000000000000000\nBank of Georgia: GE00BG0000000000000000")}
+                            className="lg:col-span-2"
+                        />
+                    </div>
                 </Card>
                 </>
                 )}
 
+                {!isClinic && (
+                <>
+                <Card id="returns" title={t("Returns and trust")} description={t("The AI assistant tells buyers exactly this when they ask.")}>
+                    <Toggle
+                        checked={form.data.accepts_returns}
+                        onChange={(checked) => form.setData("accepts_returns", checked)}
+                        label={t("Buyers can return or exchange items")}
+                        description={
+                            form.data.accepts_returns
+                                ? t("Return and exchange requests go to “Needs a person” for your team.")
+                                : t("The assistant tells buyers the shop does not take returns. Wrong or damaged items still go to your team.")
+                        }
+                    />
+                    <div id="topic-return_policy">
+                    <TextArea
+                        label={form.data.accepts_returns ? t("Return conditions") : t("Note for buyers")}
+                        rows={3}
+                        value={form.data.return_policy}
+                        onChange={(e) => form.setData("return_policy", e.target.value)}
+                        error={form.errors.return_policy}
+                        placeholder={
+                            form.data.accepts_returns
+                                ? t("Within 14 days, unworn and with the tag. The buyer pays the delivery back.")
+                                : t("Please check the item when the courier brings it.")
+                        }
+                    />
+                    </div>
+                    <p className="-mt-2 px-1 text-footnote text-fg-3">{t("Optional. The assistant uses only what you write here and never promises more.")}</p>
+                    <div className="flex flex-col gap-4 border-t border-separator pt-4">
+                        {factArea("authenticity", t("Are your items original?"), t("Yes, all original, bought from official suppliers."))}
+                        {factArea("warranty", t("Warranty"), t("Six months on the zipper and seams."))}
+                    </div>
+                </Card>
+
+                <Card id="sizing" title={t("Sizing")}>
+                    {factArea("size_guide", t("Size guide and how items fit"), t("S fits 36, M fits 38. Dresses run small: take one size up."), 5)}
+                </Card>
+
+                <Card id="extras" title={t("Extras")}>
+                    {factArea("discounts_note", t("Discounts and bargaining"), t("Prices are fixed. Sales are announced on our page."))}
+                    {factArea("gift_wrapping", t("Gift wrapping"), t("Yes, free. Just ask when ordering."))}
+                    {factArea("preorders", t("Pre-orders and custom orders"), t("We order sold-out sizes in 2–3 weeks, half paid in advance."))}
+                    {factArea("wholesale", t("Wholesale"), t("From 10 pieces, ask our team for the price."))}
+                </Card>
+                </>
+                )}
+
+                <div id="topic-faq">
                 <Card
                     id="answers"
-                    title={isClinic ? t("Questions patients often ask") : t("Questions buyers often ask")}
+                    title={isClinic ? t("Questions patients often ask") : t("Common questions")}
                     description={isClinic ? t("The AI assistant answers from it.") : t("Shown on your website, and the AI assistant answers from it.")}
                 >
                     <ol className="flex flex-col gap-3">
@@ -534,6 +732,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                                         placeholder={isClinic ? t("Do you see children?") : t("How long does delivery take?")}
                                     />
                                     <TextArea
+                                        id={`faq-answer-${index}`}
                                         label={t("Answer")}
                                         rows={3}
                                         value={item.answer}
@@ -546,7 +745,7 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                             );
                         })}
                     </ol>
-                    {form.data.faq.length < 20 && (
+                    {form.data.faq.length < limits.faqItems && (
                         <button
                             type="button"
                             onClick={() => form.setData("faq", [...form.data.faq, { question: "", answer: "" }])}
@@ -556,35 +755,65 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                             {t("Add a question")}
                         </button>
                     )}
-                    {errors.faq && <p className="px-1 text-footnote text-danger">{errors.faq}</p>}
+                    {!isClinic && suggestions.length > 0 && form.data.faq.length < limits.faqItems && (
+                        <div className="flex flex-col gap-2">
+                            <span className="px-1 text-footnote font-medium text-fg-2">{t("Often asked")}</span>
+                            <div className="flex flex-wrap gap-2">
+                                {suggestions.map((question) => (
+                                    <button
+                                        key={question}
+                                        type="button"
+                                        onClick={() => suggest(question)}
+                                        className="pressable flex min-h-9 items-center gap-1 rounded-full bg-surface-2 py-1.5 pr-3.5 pl-2.5 text-left text-footnote font-semibold text-fg-2 hover:text-fg"
+                                    >
+                                        <Plus className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+                                        {question}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    {!isClinic && (
+                        <p className={cn("px-1 text-right text-caption tabular-nums", faqChars > limits.faqChars ? "text-danger" : "text-fg-3")}>
+                            {faqChars}/{limits.faqChars}
+                        </p>
+                    )}
+                    {faqTooLong && (
+                        <p role="alert" className="px-1 text-footnote text-danger">
+                            {t("All questions and answers together can be up to :count characters. Shorten some answers before saving.", { count: limits.faqChars })}
+                        </p>
+                    )}
+                    {errors.faq && <p data-error className="px-1 text-footnote text-danger">{errors.faq}</p>}
+                </Card>
+                </div>
+
+                <Card id="first-message" title={t("First message to buyers")} description={t("What the assistant says the first time it answers someone")}>
+                    <TextArea
+                        label={t("Your message")}
+                        rows={3}
+                        value={form.data.ai_intro}
+                        onChange={(e) => form.setData("ai_intro", e.target.value)}
+                        placeholder={aiIntroDefault}
+                        maxLength={600}
+                        error={errors.ai_intro}
+                        hint={t("Leave it empty to use the text shown in grey. If your text does not say how to reach a person, a short line about writing “operator” is added.")}
+                    />
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        {form.data.ai_intro === "" ? (
+                            <Badge>{t("Built-in")}</Badge>
+                        ) : (
+                            <Button variant="ghost" size="sm" icon={<RotateCcw className="size-4" />} onClick={() => form.setData("ai_intro", "")}>
+                                {t("Use the built-in message")}
+                            </Button>
+                        )}
+                        <span className="ml-auto text-caption text-fg-3 tabular-nums">{form.data.ai_intro.length}/600</span>
+                    </div>
                 </Card>
 
                 {!isClinic && (
                 <>
-                <Card id="returns" title={t("Returns and exchanges")} description={t("The AI assistant tells buyers exactly this when they ask.")}>
-                    <Toggle
-                        checked={form.data.accepts_returns}
-                        onChange={(checked) => form.setData("accepts_returns", checked)}
-                        label={t("Buyers can return or exchange items")}
-                        description={
-                            form.data.accepts_returns
-                                ? t("Return and exchange requests go to “Needs a person” for your team.")
-                                : t("The assistant tells buyers the shop does not take returns. Wrong or damaged items still go to your team.")
-                        }
-                    />
-                    <TextArea
-                        label={form.data.accepts_returns ? t("Return conditions") : t("Note for buyers")}
-                        rows={3}
-                        value={form.data.return_policy}
-                        onChange={(e) => form.setData("return_policy", e.target.value)}
-                        error={form.errors.return_policy}
-                        placeholder={
-                            form.data.accepts_returns
-                                ? t("Within 14 days, unworn and with the tag. The buyer pays the delivery back.")
-                                : t("Please check the item when the courier brings it.")
-                        }
-                    />
-                    <p className="-mt-2 px-1 text-footnote text-fg-3">{t("Optional. The assistant uses only what you write here and never promises more.")}</p>
+                <Card id="anything-else" title={t("Anything else")}>
+                    {factArea("extra_info", t("Anything else the assistant should know"), t("For example: we are closed on public holidays."), 5)}
                 </Card>
 
                 <Card title={t("Morning summary")}>
@@ -638,18 +867,6 @@ export default function ShopSettings({ details, presets, countries }: Props) {
                 confirmLabel={isClinic ? t("Delete the clinic") : t("Delete the shop")}
             />
         </Page>
-    );
-}
-
-function Card({ id, title, description, children }: { id?: string; title: string; description?: string; children: ReactNode }) {
-    return (
-        <section id={id} className="flex scroll-mt-20 flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
-            <div>
-                <h2 className="text-headline text-fg">{title}</h2>
-                {description && <p className="mt-0.5 text-footnote text-fg-2">{description}</p>}
-            </div>
-            {children}
-        </section>
     );
 }
 

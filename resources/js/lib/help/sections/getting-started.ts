@@ -75,8 +75,18 @@ const section: HelpSection = {
             q: { en: 'How do I set delivery prices, payment options and return rules?', ka: 'როგორ მივუთითო მიწოდების ფასები, გადახდის გზები და დაბრუნების წესები?' },
             a: { en: 'These are used on new orders, shown on your website, and the AI assistant answers buyers from them.', ka: 'ისინი ახალ შეკვეთებში ივსება, საიტზე ჩანს და AI ასისტენტი მათ მიხედვით პასუხობს მყიდველებს.' },
             steps: {
-                en: ['Open {Shop details}.', 'In {Delivery}, set the {Usual delivery price} and, if they differ, {Prices by city or district}.', 'Under {How buyers can pay}, choose the options and add {Bank details for buyers}.', 'In {Returns and exchanges}, write your {Return conditions}.', 'Add {Questions buyers often ask} with your answers.', 'Press {Save}.'],
-                ka: ['გახსენით {Shop details}.', 'განყოფილებაში {Delivery} მიუთითეთ {Usual delivery price} და, თუ განსხვავდება, {Prices by city or district}.', 'განყოფილებაში {How buyers can pay} აირჩიეთ ვარიანტები და დაამატეთ {Bank details for buyers}.', 'განყოფილებაში {Returns and exchanges} ჩაწერეთ {Return conditions}.', 'დაამატეთ {Questions buyers often ask} თქვენი პასუხებით.', 'დააჭირეთ {Save}.'],
+                en: ['Open {Shop details}.', 'In {Delivery}, set the {Usual delivery price} and, if they differ, {Prices by city or district}.', 'Under {How buyers can pay}, choose the options and add {Bank details for buyers}.', 'In {Returns and trust}, write your {Return conditions}.', 'Add {Common questions} with your answers.', 'Press {Save}.'],
+                ka: ['გახსენით {Shop details}.', 'განყოფილებაში {Delivery} მიუთითეთ {Usual delivery price} და, თუ განსხვავდება, {Prices by city or district}.', 'განყოფილებაში {How buyers can pay} აირჩიეთ ვარიანტები და დაამატეთ {Bank details for buyers}.', 'განყოფილებაში {Returns and trust} ჩაწერეთ {Return conditions}.', 'დაამატეთ {Common questions} თქვენი პასუხებით.', 'დააჭირეთ {Save}.'],
+            },
+            link: { route: 'settings.shop', label: 'Shop details', can: 'manageShop' },
+        },
+        {
+            id: 'assistant-knowledge',
+            q: { en: 'The assistant keeps passing chats to us. What should I tell it?', ka: 'ასისტენტი ხშირად გადმოგვცემს ჩატებს. რა ვუთხრა?' },
+            a: { en: 'It hands a chat over when it lacks a fact. Write the facts once in Shop details: opening hours, delivery times, warranty, sizes, gift wrapping and so on. Questions it could not answer are listed there too, waiting for your answer.', ka: 'ის ჩატს მაშინ გადმოგცემთ, როცა ინფორმაცია აკლია. ერთხელ ჩაწერეთ გვერდზე „მაღაზიის მონაცემები“: სამუშაო საათები, მიწოდების ვადები, გარანტია, ზომები, სასაჩუქრე შეფუთვა და სხვა. იქვე ჩანს კითხვები, რომლებზეც ვერ უპასუხა და თქვენს პასუხს ელოდება.' },
+            steps: {
+                en: ['Open {Shop details}.', 'Fill in the empty topics shown at the top.', 'Press {Save}.', 'Under {Questions the assistant could not answer}, write an answer and press {Save answer}.'],
+                ka: ['გახსენით {Shop details}.', 'შეავსეთ ზემოთ ნაჩვენები ცარიელი თემები.', 'დააჭირეთ {Save}.', 'განყოფილებაში {Questions the assistant could not answer} ჩაწერეთ პასუხი და დააჭირეთ {Save answer}.'],
             },
             link: { route: 'settings.shop', label: 'Shop details', can: 'manageShop' },
         },

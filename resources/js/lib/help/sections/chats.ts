@@ -62,16 +62,16 @@ const section: HelpSection = {
             q: { en: 'The AI gave a wrong answer. How do I fix it?', ka: 'AI-მ არასწორი პასუხი გასცა. როგორ გამოვასწორო?' },
             a: { en: 'It answers from what is saved in the app, so correct the source and tell the buyer yourself.', ka: 'ის აპში შენახული ინფორმაციით პასუხობს, ამიტომ შეასწორეთ წყარო და მყიდველს თავად მიწერეთ.' },
             steps: {
-                en: ['Press {Take over} and correct the answer to the buyer.', 'Check the product’s price, sizes, stock and description.', 'Check delivery, payment and return texts in {Shop details}.', 'Add the question and its right answer to {Questions buyers often ask}.', 'Tell us on {Help and ideas} if it keeps happening.'],
-                ka: ['დააჭირეთ {Take over} და მყიდველს სწორი პასუხი მიწერეთ.', 'შეამოწმეთ პროდუქტის ფასი, ზომები, მარაგი და აღწერა.', 'შეამოწმეთ მიწოდების, გადახდისა და დაბრუნების ტექსტები გვერდზე {Shop details}.', 'დაამატეთ კითხვა სწორი პასუხით განყოფილებაში {Questions buyers often ask}.', 'თუ მეორდება, მოგვწერეთ გვერდზე {Help and ideas}.'],
+                en: ['Press {Take over} and correct the answer to the buyer.', 'Check the product’s price, sizes, stock and description.', 'Check delivery, payment and return texts in {Shop details}.', 'Add the question and its right answer to {Common questions}.', 'Tell us on {Help and ideas} if it keeps happening.'],
+                ka: ['დააჭირეთ {Take over} და მყიდველს სწორი პასუხი მიწერეთ.', 'შეამოწმეთ პროდუქტის ფასი, ზომები, მარაგი და აღწერა.', 'შეამოწმეთ მიწოდების, გადახდისა და დაბრუნების ტექსტები გვერდზე {Shop details}.', 'დაამატეთ კითხვა სწორი პასუხით განყოფილებაში {Common questions}.', 'თუ მეორდება, მოგვწერეთ გვერდზე {Help and ideas}.'],
             },
         },
         {
             id: 'greeting',
             q: { en: 'How do I change the assistant’s first message?', ka: 'როგორ შევცვალო ასისტენტის პირველი შეტყობინება?' },
             a: { en: 'Write your own text, or leave it empty to use the built-in one.', ka: 'ჩაწერეთ თქვენი ტექსტი, ან დატოვეთ ცარიელი და ჩაშენებული გამოიყენება.' },
-            steps: { en: ['Open {AI assistant}.', 'Edit {First message to buyers}.', 'Press {Save message}.'], ka: ['გახსენით {AI assistant}.', 'შეცვალეთ {First message to buyers}.', 'დააჭირეთ {Save message}.'] },
-            link: { route: 'settings.ai', label: 'AI assistant', can: 'manageShop' },
+            steps: { en: ['Open {Shop details}.', 'Edit {First message to buyers}.', 'Press {Save}.'], ka: ['გახსენით {Shop details}.', 'შეცვალეთ {First message to buyers}.', 'დააჭირეთ {Save}.'] },
+            link: { route: 'settings.shop', label: 'Shop details', can: 'manageShop' },
         },
         {
             id: 'block',
