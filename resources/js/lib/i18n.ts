@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { useCallback } from 'react';
+import { inflectGeorgianDates } from './georgian-dates';
 
 type Replacements = Record<string, string | number>;
 
@@ -14,7 +15,7 @@ export function translate(dictionary: Record<string, string>, key: string, repla
         text = text.replaceAll(`:${name}`, String(value));
     }
 
-    return text;
+    return inflectGeorgianDates(text);
 }
 
 export function useT() {

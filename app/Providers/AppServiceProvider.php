@@ -16,6 +16,8 @@ use App\Services\Health\ErrorRecorder;
 use App\Services\Website\Hosts\LocalSiteHost;
 use App\Services\Website\Hosts\NetlifySiteHost;
 use App\Services\Website\Hosts\SiteHost;
+use App\Support\GeorgianDates;
+use App\Support\GeorgianTranslator;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +27,7 @@ use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\Translation\Translator;
 use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
@@ -34,6 +37,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Dates keep their Georgian form inside translated sentences.
+        $this->app->extend('translator', function (Translator $translator): GeorgianTranslator {
+            $georgian = new GeorgianTranslator($translator->getLoader(), $translator->getLocale());
+            $georgian->setFallback($translator->getFallback());
+
+            return $georgian;
+        });
+
         // One instance per request / queued job, reset between them.
         $this->app->scoped(CurrentShop::class);
 
@@ -71,6 +82,8 @@ class AppServiceProvider extends ServiceProvider
     {
         Model::preventLazyLoading(! $this->app->isProduction());
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
+
+        GeorgianDates::usePlainCarbonNames();
 
         Password::defaults(fn () => Password::min(8)->max(128)->rules([new NotCommonPassword]));
 
