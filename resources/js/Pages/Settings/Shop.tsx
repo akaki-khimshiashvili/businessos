@@ -76,6 +76,7 @@ interface Props {
         faqItems: FaqItem[];
         /** The assistant's first message as the owner wrote it; null = the built-in one. */
         aiIntro: string | null;
+        aiIntroOff: boolean;
         websiteUrl: string | null;
         /** What the owner told the assistant about the shop, in their own words. */
         facts: Record<FactKey, string | null>;
@@ -177,7 +178,8 @@ export default function ShopSettings({ details, presets, countries, aiIntroDefau
         delivery_slots: details.deliverySlots,
         same_day_until: details.sameDayUntil ?? "",
         faq: initialFaq,
-        ai_intro: details.aiIntro ?? "",
+        // The built-in text is filled in so it can be edited; an emptied box on purpose means no first message.
+        ai_intro: details.aiIntroOff ? "" : (details.aiIntro ?? aiIntroDefault),
         website_url: details.websiteUrl ?? "",
         ...(Object.fromEntries(Object.entries(details.facts).map(([key, value]) => [key, value ?? ""])) as Record<FactKey, string>),
     });
@@ -227,9 +229,12 @@ export default function ShopSettings({ details, presets, countries, aiIntroDefau
             return;
         }
         // Sent only when edited: answers written as one text earlier never block saving something else.
-        form.transform(({ faq, ...data }) => {
+        form.transform(({ faq, ...formData }) => {
+            const text = formData.ai_intro.trim();
+            // The untouched built-in text is stored as "built-in" so it follows the shop's name and each buyer's language.
+            const data = { ...formData, ai_intro: text === aiIntroDefault ? "" : text, ai_intro_off: text === "" };
             const sent = !isShop
-                ? { name: data.name, phone: data.phone, country: data.country, currency: data.currency, timezone: data.timezone, address: data.address, city: data.city, ai_intro: data.ai_intro, website_url: data.website_url }
+                ? { name: data.name, phone: data.phone, country: data.country, currency: data.currency, timezone: data.timezone, address: data.address, city: data.city, ai_intro: data.ai_intro, ai_intro_off: data.ai_intro_off, website_url: data.website_url }
                 : data;
 
             return JSON.stringify(faq) === JSON.stringify(initialFaq) ? sent : { ...sent, faq };
@@ -812,17 +817,17 @@ export default function ShopSettings({ details, presets, countries, aiIntroDefau
                         rows={3}
                         value={form.data.ai_intro}
                         onChange={(e) => form.setData("ai_intro", e.target.value)}
-                        placeholder={aiIntroDefault}
+                        placeholder={t("No first message: the assistant answers straight away.")}
                         maxLength={600}
                         error={errors.ai_intro}
-                        hint={t("Leave it empty to use the text shown in grey. If your text does not say how to reach a person, a short line about writing “operator” is added.")}
+                        hint={form.data.ai_intro.trim() === "" ? t("The box is empty: the assistant will not introduce itself and answers customers straight away. Customers can still write “operator” to reach a person.") : t("If your text does not say how to reach a person, a short line about writing “operator” is added.")}
                     />
                     <div className="flex flex-wrap items-center gap-2.5">
-                        {form.data.ai_intro === "" ? (
+                        {form.data.ai_intro.trim() === aiIntroDefault ? (
                             <Badge>{t("Built-in")}</Badge>
                         ) : (
-                            <Button variant="ghost" size="sm" icon={<RotateCcw className="size-4" />} onClick={() => form.setData("ai_intro", "")}>
-                                {t("Use the built-in message")}
+                            <Button variant="ghost" size="sm" icon={<RotateCcw className="size-4" />} onClick={() => form.setData("ai_intro", aiIntroDefault)}>
+                                {t("Restore the built-in message")}
                             </Button>
                         )}
                         <span className="ml-auto text-caption text-fg-3 tabular-nums">{form.data.ai_intro.length}/600</span>

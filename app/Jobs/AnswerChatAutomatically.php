@@ -265,7 +265,9 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
         $reply = $decision->reply;
 
-        if ($reply !== null && ! $introduced) {
+        if ($reply !== null && ! $introduced && $shop->assistantIntroIsOff()) {
+            // The owner chose no first message: the assistant just answers, as it wrote it.
+        } elseif ($reply !== null && ! $introduced) {
             $parts[] = $this->introduction($shop, $language);
             $reply = self::withoutGreeting($reply);
         } elseif ($reply !== null && $conversation->isAiTakingOver()) {

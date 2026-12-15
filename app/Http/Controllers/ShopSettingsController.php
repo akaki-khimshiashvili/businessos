@@ -69,6 +69,7 @@ class ShopSettingsController extends Controller
                 'faqItems' => $shop->faqItems(),
                 // The assistant's first message: the owner's own (null = not written).
                 'aiIntro' => $shop->assistantIntro(),
+                'aiIntroOff' => $shop->assistantIntroIsOff(),
                 'websiteUrl' => $shop->websiteUrl(),
                 // What the owner told the assistant about the shop, by ShopFact key.
                 'facts' => collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => $shop->fact($fact)])->all(),

@@ -676,6 +676,14 @@ class Shop extends Model
     }
 
     /**
+     * Whether the owner switched the first message off: the assistant then answers straight away without introducing itself.
+     */
+    public function assistantIntroIsOff(): bool
+    {
+        return ($this->settings['ai_intro_off'] ?? false) === true;
+    }
+
+    /**
      * The business's own website, as the owner saved it (a checked public address); null when none.
      */
     public function websiteUrl(): ?string

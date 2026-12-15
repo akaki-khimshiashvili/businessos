@@ -16,6 +16,9 @@ type DraftService = {
     price: string;
     price_from: boolean;
     description: string | null;
+    /** Where the AI found it and the words that show it (only on drafted rows). */
+    source?: 'website' | 'facebook' | 'instagram' | 'several';
+    evidence?: string;
 };
 
 interface Draft {
@@ -281,6 +284,11 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
                             </label>
                         </div>
                         <TextArea label={t('Description')} rows={2} value={service.description ?? ''} onChange={(event) => update(services, setServices, index, { description: event.target.value })} />
+                        {service.evidence && (
+                            <p className="text-footnote text-pretty text-fg-3">
+                                {service.source === 'website' ? t('Found on your website') : service.source === 'facebook' ? t('Found on Facebook') : service.source === 'instagram' ? t('Found on Instagram') : t('Found in several places')}: “{service.evidence}”
+                            </p>
+                        )}
                     </Item>
                 ))}
             </ListSection>

@@ -3581,5 +3581,13 @@
     "AI answers about your services, prices and info": "AI პასუხობს შენს სერვისებზე, ფასებზე და ინფორმაციაზე",
     "Fills in your details from Instagram, Facebook and your website": "შენს მონაცემებს თავად ავსებს Instagram-ის, Facebook-ისა და ვებსაიტის მიხედვით",
     "Posts to Instagram and Facebook with insights": "პოსტები Instagram-სა და Facebook-ზე სტატისტიკით",
-    "No orders or stock: a person takes over when needed": "შეკვეთებისა და მარაგის გარეშე: საჭიროებისას საუბარს ადამიანი ცვლის"
+    "No orders or stock: a person takes over when needed": "შეკვეთებისა და მარაგის გარეშე: საჭიროებისას საუბარს ადამიანი ცვლის",
+    "Found on your website": "ნაპოვნია თქვენს ვებსაიტზე",
+    "Found on Facebook": "ნაპოვნია Facebook-ზე",
+    "Found on Instagram": "ნაპოვნია Instagram-ზე",
+    "Found in several places": "ნაპოვნია რამდენიმე წყაროში",
+    "No first message: the assistant answers straight away.": "პირველი შეტყობინების გარეშე: ასისტენტი პირდაპირ პასუხობს.",
+    "The box is empty: the assistant will not introduce itself and answers customers straight away. Customers can still write “operator” to reach a person.": "ველი ცარიელია: ასისტენტი თავს არ წარადგენს და მომხმარებლებს პირდაპირ პასუხობს. მომხმარებელს მაინც შეუძლია დაწეროს „ოპერატორი“ ადამიანთან დასაკავშირებლად.",
+    "If your text does not say how to reach a person, a short line about writing “operator” is added.": "თუ თქვენს ტექსტში არ წერია, როგორ დაუკავშირდნენ ადამიანს, ბოლოს დაემატება მოკლე ხაზი „ოპერატორის“ შესახებ.",
+    "Restore the built-in message": "სტანდარტული შეტყობინების დაბრუნება"
 }

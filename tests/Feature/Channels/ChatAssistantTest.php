@@ -455,6 +455,22 @@ it('goes back to the built-in first message when the owner clears theirs, and sh
         ->where('aiIntroDefault', fn (string $text) => str_contains($text, $shop->name)));
 });
 
+it('answers straight away without introducing itself when the owner emptied the first message on purpose', function () {
+    [$owner, $shop, $connection] = shopWithAssistant();
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'ai_intro' => '', 'ai_intro_off' => true])->assertSessionHasNoErrors();
+
+    expect($shop->fresh()->assistantIntroIsOff())->toBeTrue()->and($shop->fresh()->assistantIntro())->toBeNull();
+    $this->actingAs($owner)->get('/settings/shop')->assertInertia(fn (Assert $page) => $page->where('details.aiIntroOff', true));
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect(sentToBuyer()[0])->not->toContain('ავტომატური ასისტენტი')->not->toContain('„ოპერატორი“');
+
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'ai_intro' => '', 'ai_intro_off' => false])->assertSessionHasNoErrors();
+
+    expect($shop->fresh()->assistantIntroIsOff())->toBeFalse();
+});
+
 it('lets only the owner change the first message, and keeps it short', function () {
     [$owner, $shop] = shopWithAssistant();
 

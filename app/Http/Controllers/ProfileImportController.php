@@ -266,7 +266,7 @@ class ProfileImportController extends Controller
         $intro = $blank($request->validated('ai_intro'));
         $settings = $shop->settings ?? [];
 
-        if ($request->boolean('ai_intro_include') && $intro !== null && $shop->assistantIntro() === null) {
+        if ($request->boolean('ai_intro_include') && $intro !== null && $shop->assistantIntro() === null && ! $shop->assistantIntroIsOff()) {
             $settings['ai_intro'] = $intro;
         }
 

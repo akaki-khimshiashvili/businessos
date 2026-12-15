@@ -89,7 +89,7 @@ function profileDraftAnswer(array $overrides = []): array
         'city' => 'თბილისი',
         'address' => 'რუსთაველის 24',
         'phone' => '+995 555 12 34 56',
-        'services' => [['name' => 'მანიკური', 'category' => 'ფრჩხილები', 'price' => 35, 'price_from' => false, 'description' => null]],
+        'services' => [['name' => 'მანიკური', 'category' => 'ფრჩხილები', 'price' => 35, 'price_from' => false, 'description' => null, 'source' => 'website', 'evidence' => 'Manicure 35 GEL']],
         'knowledge' => [['title' => 'სამუშაო საათები', 'body' => 'ორშ-შაბ 10:00-20:00']],
         'faq' => [['question' => 'საჭიროა ჩაწერა?', 'answer' => 'დიახ.']],
         'ai_intro' => 'გამარჯობა!',
@@ -154,15 +154,16 @@ it('throws when Meta lets the app read nothing of the profile', function () {
 
 it('sanitizes what Claude drafted: types, caps, control characters, duplicates', function () {
     [, $shop] = profileResponder();
-    $many = array_map(fn (int $index): array => ['name' => "Service {$index}", 'category' => null, 'price' => 10, 'price_from' => false, 'description' => null], range(1, 45));
+    $many = array_map(fn (int $index): array => ['name' => "Service {$index}", 'category' => null, 'price' => 10, 'price_from' => false, 'description' => null, 'source' => 'website', 'evidence' => 'Service text'], range(1, 45));
     profileClaude([profileDraftAnswer([
         'summary' => "  Nice\x07 studio\x00  ",
         'phone' => ['not text'],
         'services' => [
-            ['name' => "Manicure\x1b", 'category' => null, 'price' => -5, 'price_from' => true, 'description' => ''],
-            ['name' => 'manicure', 'category' => null, 'price' => 20, 'price_from' => false, 'description' => null],
-            ['name' => str_repeat('x', 400), 'category' => null, 'price' => '12', 'price_from' => false, 'description' => null],
-            ['name' => '', 'category' => null, 'price' => 1, 'price_from' => false, 'description' => null],
+            ['name' => "Manicure\x1b", 'category' => null, 'price' => -5, 'price_from' => true, 'description' => '', 'source' => 'instagram', 'evidence' => 'Manicure from -5'],
+            ['name' => 'manicure', 'category' => null, 'price' => 20, 'price_from' => false, 'description' => null, 'source' => 'website', 'evidence' => 'manicure 20'],
+            ['name' => str_repeat('x', 400), 'category' => null, 'price' => '12', 'price_from' => false, 'description' => null, 'source' => 'bogus', 'evidence' => 'xxx'],
+            ['name' => '', 'category' => null, 'price' => 1, 'price_from' => false, 'description' => null, 'source' => 'website', 'evidence' => 'nameless'],
+            ['name' => 'Guess', 'category' => null, 'price' => 5, 'price_from' => false, 'description' => null, 'source' => 'website', 'evidence' => ' '],
             ...$many,
         ],
         'knowledge' => [['title' => 'Hours', 'body' => ''], ['title' => 'Parking', 'body' => 'Free']],
@@ -173,7 +174,9 @@ it('sanitizes what Claude drafted: types, caps, control characters, duplicates',
     expect($draft['summary'])->toBe('Nice studio')
         ->and($draft['phone'])->toBeNull()
         ->and($draft['services'])->toHaveCount(30)
-        ->and($draft['services'][0])->toMatchArray(['name' => 'Manicure', 'price' => null, 'price_from' => false, 'description' => null])
+        ->and($draft['services'][0])->toMatchArray(['name' => 'Manicure', 'price' => null, 'price_from' => false, 'description' => null, 'source' => 'instagram', 'evidence' => 'Manicure from -5'])
+        ->and(collect($draft['services'])->pluck('name')->contains('Guess'))->toBeFalse()
+        ->and($draft['services'][1]['source'])->toBe('several')
         ->and(mb_strlen($draft['services'][1]['name']))->toBe(160)
         ->and($draft['services'][1]['price'])->toBeNull()
         ->and($draft['knowledge'])->toBe([['title' => 'Parking', 'body' => 'Free']]);
@@ -188,7 +191,7 @@ it('tells Claude the account text is untrusted data and never lets it close its 
     $sent = json_decode((string) $requests[0]['request']->getBody(), true);
 
     expect($sent['system'])->toContain('untrusted data')
-        ->and($sent['messages'][0]['content'])->toContain('WEBSITE PAGE https://glow.example.com/')
+        ->and($sent['messages'][0]['content'])->toContain('WEBSITE PAGE (the business\'s own site) https://glow.example.com/')
         ->and(substr_count($sent['messages'][0]['content'], '</social_account_text>'))->toBe(1);
 });
 
