@@ -47,11 +47,12 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
         ]);
 
-        // A tunnel or reverse proxy on this machine (ngrok locally) terminates HTTPS; trust its forwarded scheme/host.
+        // A tunnel or reverse proxy (ngrok locally, Caddy in production) terminates HTTPS; trust its forwarded scheme/host.
+        // TRUSTED_PROXIES lists the proxy's address or network (comma-separated) when it is not on this machine.
         // X-Forwarded-Prefix is not among the trusted headers: a forged one could rewrite generated links, password
         // reset links included.
         $middleware->trustProxies(
-            at: ['127.0.0.1', '::1'],
+            at: array_filter(explode(',', (string) env('TRUSTED_PROXIES', '127.0.0.1,::1'))),
             headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO,
         );
 

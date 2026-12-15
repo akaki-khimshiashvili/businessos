@@ -1,0 +1,48 @@
+# Caddy gets and renews the HTTPS certificate by itself. APP_DOMAIN comes from .env.production.
+{$APP_DOMAIN} {
+	root * /srv/public
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "SAMEORIGIN"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# Never serve dotfiles (.env, .git), except /.well-known.
+	@hidden {
+		path /.*
+		not path /.well-known/*
+	}
+	respond @hidden 404
+
+	# Realtime (Laravel Reverb): websockets on the same address, so the browser needs no second host.
+	@realtime path /app/* /apps/*
+	reverse_proxy @realtime reverb:8080
+
+	# Files shop owners uploaded (the shared storage volume, public disk).
+	handle_path /storage/* {
+		root * /srv/storage/public
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+
+	# Built assets have a hash in their name, so they may be cached for a year.
+	@built path /build/* /fonts/* /icons/*
+	header @built Cache-Control "public, max-age=31536000, immutable"
+
+	request_body {
+		max_size 72MB
+	}
+
+	php_fastcgi app:9000 {
+		# Where the same files live inside the PHP container.
+		root /var/www/html/public
+		# Caddy tells PHP the real client address and scheme through the usual X-Forwarded-* headers.
+		trusted_proxies private_ranges
+	}
+	file_server
+}
