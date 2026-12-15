@@ -190,7 +190,8 @@ class HealthMonitor
         }
 
         $port = (int) config('reverb.servers.reverb.port');
-        $connection = @fsockopen('127.0.0.1', $port, $errorCode, $errorMessage, 1.0);
+        // Where Reverb runs: this machine, or its own container ("reverb") when the app runs in Docker.
+        $connection = @fsockopen((string) config('businessos.health.reverb_host'), $port, $errorCode, $errorMessage, 1.0);
 
         if ($connection === false) {
             return $this->check('realtime', 'Realtime (Reverb)', 'fail', "Nothing listens on port {$port}", 'Start `php artisan reverb:start`: live notifications and chat updates are off.');
@@ -241,7 +242,7 @@ class HealthMonitor
     private function payments(): array
     {
         if (! $this->flitt->isConfigured()) {
-            return $this->check('payments', 'Payments (Flitt)', app()->isProduction() ? 'fail' : 'warn', 'Not configured', 'Set FLITT_MERCHANT_ID and FLITT_SECRET_KEY.');
+            return $this->check('payments', 'Payments (Flitt)', 'warn', 'Not configured', 'Set FLITT_MERCHANT_ID and FLITT_SECRET_KEY before shops can pay for a plan.');
         }
 
         if ($this->flitt->isTestMode()) {
@@ -302,7 +303,8 @@ class HealthMonitor
     {
         $at = Cache::get($key);
 
-        return is_int($at) ? max(0, now()->getTimestamp() - $at) : null;
+        // The Redis cache hands whole numbers back as strings.
+        return is_numeric($at) ? max(0, now()->getTimestamp() - (int) $at) : null;
     }
 
     private function ago(int $seconds): string

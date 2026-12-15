@@ -211,6 +211,9 @@ return [
         /* Traffic per minute is kept this many days. */
         'metrics_days' => 14,
 
+        /* Where the health check looks for Reverb: this machine, or "reverb" (its own container) in the Docker stack. */
+        'reverb_host' => env('REVERB_HEALTH_HOST', '127.0.0.1'),
+
         /* Secret part of the status URL for an outside uptime monitor (/status/{token}); empty turns the URL off. */
         'status_token' => env('HEALTH_STATUS_TOKEN'),
 
