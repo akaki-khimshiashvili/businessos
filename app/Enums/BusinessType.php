@@ -3,11 +3,23 @@
 namespace App\Enums;
 
 /**
- * What kind of business an account runs: an online shop (products and orders) or a clinic (services). Not to be confused
- * with ShopType, which is what a shop sells.
+ * What kind of business an account runs: an online shop (products and orders) a clinic (services, doctors, bookings) or
+ * an AI responder (answers questions in chats from its services and knowledge: no orders, bookings or products). Not to
+ * be confused with ShopType, which is what a shop sells.
  */
 enum BusinessType: string
 {
     case Shop = 'shop';
     case Clinic = 'clinic';
+    case Responder = 'responder';
+
+    /**
+     * The kinds a new owner can pick when signing up.
+     *
+     * @return list<self>
+     */
+    public static function signupChoices(): array
+    {
+        return [self::Shop, self::Responder];
+    }
 }

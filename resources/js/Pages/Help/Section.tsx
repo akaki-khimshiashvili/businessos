@@ -6,13 +6,13 @@ import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { useLocale, useT } from '@/lib/i18n';
 import { helpSectionsFor } from '@/lib/help';
-import { useIsClinic } from '@/lib/shop';
+import { useBusinessType } from '@/lib/shop';
 
 export default function HelpSectionPage({ slug, aiSearch }: { slug: string; aiSearch: boolean }) {
     const t = useT();
     const locale = useLocale() === 'ka' ? 'ka' : 'en';
     const isDoctor = usePage().props.shop?.role === 'doctor';
-    const section = helpSectionsFor(useIsClinic(), isDoctor).find((item) => item.slug === slug);
+    const section = helpSectionsFor(useBusinessType(), isDoctor).find((item) => item.slug === slug);
 
     if (!section) {
         return null;

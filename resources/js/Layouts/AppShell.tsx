@@ -5,6 +5,7 @@ import {
     Bot,
     CalendarDays,
     ClipboardList,
+    ConciergeBell,
     Ellipsis,
     House,
     LifeBuoy,
@@ -59,6 +60,7 @@ function useNavItems(): NavItem[] {
         names.some((name) => route().current(name));
 
     const isClinic = shop?.businessType === "clinic";
+    const isResponder = shop?.businessType === "responder";
 
     const isOwner = shop?.role === "owner";
 
@@ -257,11 +259,67 @@ function useNavItems(): NavItem[] {
         },
     ];
 
+    // An AI responder: chats, what it offers and what the AI knows. On phones: Chats, Services, Knowledge, More.
+    const responderItems: NavItem[] = [
+        { ...shared("inbox"), desktopOnly: false },
+        {
+            key: "services",
+            label: t("Services"),
+            href: route("services.index"),
+            icon: ConciergeBell,
+            active: is("services.*"),
+            tone: "amber",
+        },
+        {
+            key: "knowledge",
+            label: t("What the AI knows"),
+            tabLabel: t("Knowledge"),
+            href: route("knowledge.index"),
+            icon: BookOpen,
+            active: is("knowledge.*"),
+            tone: "green",
+        },
+        {
+            key: "posts",
+            label: t("Posts"),
+            href: route("posts.index"),
+            icon: Megaphone,
+            active: is("posts.*"),
+            desktopOnly: true,
+            tone: "rose",
+        },
+        shared("ai"),
+        {
+            key: "team",
+            label: t("Team"),
+            href: route("team.index"),
+            icon: Users,
+            active: is("team.*"),
+            desktopOnly: true,
+            tone: "rose",
+        },
+        shared("help"),
+        {
+            ...shared("more"),
+            active: is("more", "settings.*", "account") && !is("settings.ai"),
+            activeOnPhone: is(
+                "more",
+                "posts.*",
+                "team.*",
+                "settings.*",
+                "account",
+                "help.*",
+                "guide",
+                "support.*",
+            ),
+        },
+    ];
+
     // With Home in the owner's tab bar, New moves ahead of Products so the round button stays in the middle.
     const ownerItems = shopItems.filter((item) => item.key !== "new");
     ownerItems.splice(ownerItems.findIndex((item) => item.key === "products"), 0, shared("new"));
 
-    const items = isClinic ? clinicItems : isOwner ? ownerItems : shopItems;
+    const items = isResponder ? responderItems : isClinic ? clinicItems : isOwner ? ownerItems : shopItems;
 
     // Staff see only the sections the owner switched on for them (Team → their access).
     const allowed: Record<string, boolean> = {
@@ -276,6 +334,7 @@ function useNavItems(): NavItem[] {
         customers: can.customers,
         ai: can.manageShop,
         money: can.viewFinancials,
+        posts: can.posts,
     };
 
     return items.filter((item) => allowed[item.key] ?? true);

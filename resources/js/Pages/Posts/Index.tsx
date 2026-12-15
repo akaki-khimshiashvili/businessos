@@ -24,6 +24,7 @@ import { Button, LinkButton } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { useIsResponder } from "@/lib/shop";
 
 type PostStatus =
     "scheduled" | "publishing" | "published" | "partly" | "failed";
@@ -96,6 +97,7 @@ export default function PostsIndex({
     products,
 }: Props) {
     const t = useT();
+    const isResponder = useIsResponder();
     const publishing = posts.some((post) => post.status === "publishing");
     // Published posts are in the account's own feed; this list keeps what is not out yet, or did not make it.
     const pending = posts.filter((post) => post.status !== "published");
@@ -123,7 +125,7 @@ export default function PostsIndex({
                     label: t("More"),
                     mobileOnly: true,
                 }}
-                title={t("Marketing")}
+                title={isResponder ? t("Posts") : t("Marketing")}
                 subtitle={t(
                     "Publish on your Instagram and Facebook from here, now or at a time you pick.",
                 )}
@@ -138,7 +140,7 @@ export default function PostsIndex({
                     ) : undefined
                 }
             />
-            <SectionTabs section="marketing" />
+            {!isResponder && <SectionTabs section="marketing" />}
 
             {accounts.length === 0 && pending.length === 0 ? (
                 <EmptyState

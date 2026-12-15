@@ -45,8 +45,9 @@ class PostController extends Controller
         Gate::authorize('viewAny', Post::class);
 
         $posts = Post::query()->with('targets')->latest()->limit(60)->get();
-        $labelled = $posts->flatMap(fn (Post $post): array => $this->labelledIds($post))->unique()->all();
-        $names = Product::query()->whereKey($labelled)->pluck('name', 'id')->all();
+        $sellsProducts = $this->currentShop->get()?->isShop() === true;
+        $labelled = $sellsProducts ? $posts->flatMap(fn (Post $post): array => $this->labelledIds($post))->unique()->all() : [];
+        $names = $sellsProducts ? Product::query()->whereKey($labelled)->pluck('name', 'id')->all() : [];
 
         return Inertia::render('Posts/Index', [
             'posts' => $posts->map(fn (Post $post): array => $this->listItem($post, $names))->all(),
@@ -62,8 +63,8 @@ class PostController extends Controller
                     'isDemo' => $connection->is_demo,
                 ])->all(),
             // For "Product in this post": what buyers asking about the post are told about.
-            'products' => Product::query()->where('is_active', true)->orderBy('name')->limit(500)->get(['id', 'name'])
-                ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name])->all(),
+            'products' => $sellsProducts ? Product::query()->where('is_active', true)->orderBy('name')->limit(500)->get(['id', 'name'])
+                ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name])->all() : [],
         ]);
     }
 
@@ -145,7 +146,8 @@ class PostController extends Controller
     {
         Gate::authorize('create', Post::class);
 
-        $product = $request->integer('product') > 0 ? Product::query()->find($request->integer('product')) : null;
+        $sellsProducts = $this->currentShop->get()?->isShop() === true;
+        $product = $sellsProducts && $request->integer('product') > 0 ? Product::query()->find($request->integer('product')) : null;
 
         return Inertia::render('Posts/Create', [
             // WhatsApp has no posts.
@@ -159,11 +161,11 @@ class PostController extends Controller
                 'canPublish' => $connection->isActive() ? $meta->canPublish($connection) : false,
             ])->all(),
             // To label the photos with; the product's own picture is only there to recognise it by.
-            'products' => Product::query()->where('is_active', true)->orderBy('name')->limit(500)->get(['id', 'name', 'image_path'])->map(fn (Product $item): array => [
+            'products' => $sellsProducts ? Product::query()->where('is_active', true)->orderBy('name')->limit(500)->get(['id', 'name', 'image_path'])->map(fn (Product $item): array => [
                 'id' => $item->id,
                 'name' => $item->name,
                 'imageUrl' => ProductService::imageUrl($item),
-            ])->all(),
+            ])->all() : [],
             // Opened from a product's page or a tip: the first photo starts labelled with it.
             'productId' => $product?->is_active ? $product->id : null,
             'canTranslate' => $translator->available(),

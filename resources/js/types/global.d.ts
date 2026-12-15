@@ -12,8 +12,8 @@ export type CurrencyCode = 'GEL' | 'USD' | 'EUR';
 export type Locale = 'ka' | 'en';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ShopRole = 'owner' | 'staff' | 'doctor';
-/** An online shop, or a clinic (services instead of products and orders). */
-export type BusinessType = 'shop' | 'clinic';
+/** An online shop, a clinic (services instead of products and orders), or an AI responder (answers questions in chats only). */
+export type BusinessType = 'shop' | 'clinic' | 'responder';
 export type ShopType = 'clothing' | 'shoes' | 'cosmetics' | 'jewelry' | 'electronics' | 'food' | 'home' | 'other';
 
 export interface AuthUser {

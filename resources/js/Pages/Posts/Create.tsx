@@ -10,6 +10,7 @@ import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { TextField } from "@/Components/ui/TextField";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { useIsShop } from "@/lib/shop";
 
 interface Account {
     id: number;
@@ -57,6 +58,7 @@ function inAnHour(): string {
 }
 
 export default function PostCreate({ accounts, products, productId, canTranslate, limits }: Props) {
+    const sellsProducts = useIsShop();
     const t = useT();
     const usable = accounts.filter((account) => account.active && account.canPublish !== false);
     const form = useForm<FormData>({
@@ -114,9 +116,9 @@ export default function PostCreate({ accounts, products, productId, canTranslate
                 <div className="flex flex-col gap-6">
                     <Card title={t("Photos")} aside={<span className="text-footnote text-fg-3 tabular-nums">{t(":count of :max", { count: photoCount, max: limits.photos })}</span>}>
                         <PhotoGrid uploads={uploads} canAdd={photoCount < limits.photos} onAdd={addPhotos} onRemove={removePhoto}>
-                            {(index) => <ProductMenu products={products} chosen={form.data.photo_products[index] ?? []} onCommit={(ids) => labelPhoto(index, ids)} />}
+                            {(index) => sellsProducts && <ProductMenu products={products} chosen={form.data.photo_products[index] ?? []} onCommit={(ids) => labelPhoto(index, ids)} />}
                         </PhotoGrid>
-                        {photoCount > 0 && <p className="text-footnote text-pretty text-fg-2">{t("Label each photo with the products on it: buyers who ask about the post are told their prices and stock.")}</p>}
+                        {sellsProducts && photoCount > 0 && <p className="text-footnote text-pretty text-fg-2">{t("Label each photo with the products on it: buyers who ask about the post are told their prices and stock.")}</p>}
                         <p className="text-footnote text-fg-3">{t("JPG, PNG or WebP. Photos that are too tall or too wide are cropped from the middle to fit Instagram (4:5 to 1.91:1).")}</p>
                         {photoErrors.length > 0 && <p className="text-footnote text-danger">{photoErrors[0]}</p>}
                     </Card>
@@ -285,6 +287,7 @@ const textAreaClass =
 /** The caption, in the owner's own words, with a second tab that puts a text into another language. */
 function CaptionCard({ form, canTranslate, maxLength }: { form: ReturnType<typeof useForm<FormData>>; canTranslate: boolean; maxLength: number }) {
     const t = useT();
+    const sellsProducts = useIsShop();
     const [tab, setTab] = useState<"text" | "translate">("text");
 
     return (
@@ -304,7 +307,7 @@ function CaptionCard({ form, canTranslate, maxLength }: { form: ReturnType<typeo
                     onChange={(event) => form.setData("caption", event.target.value)}
                     rows={10}
                     aria-label={t("Caption")}
-                    placeholder={t("What is it, the price, the sizes, and how to order…")}
+                    placeholder={sellsProducts ? t("What is it, the price, the sizes, and how to order…") : t("Write what you want to say…")}
                     className={cn(textAreaClass, form.errors.caption && "border-danger")}
                 />
             )}

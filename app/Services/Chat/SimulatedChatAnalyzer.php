@@ -156,7 +156,7 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
         $buyerText = implode("\n", array_column($buyerMessages, 'text'));
         $lower = mb_strtolower($buyerText);
 
-        if ($this->currentShop->get()?->isClinic()) {
+        if ($this->currentShop->get()?->isShop() === false) {
             return $this->clinicAnalysis($messages, $buyerMessages, $buyerText, $lower);
         }
 

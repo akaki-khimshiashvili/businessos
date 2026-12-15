@@ -27,8 +27,8 @@ class SendMorningSummaries extends Command
                 return;
             }
 
-            // The summary is about orders, stock and payments, which a clinic has none of. Or the owner turned it off.
-            if ($shop->isClinic() || ! $shop->wantsMorningSummary()) {
+            // The summary is about orders, stock and payments, which a clinic or responder has none of. Or the owner turned it off.
+            if (! $shop->isShop() || ! $shop->wantsMorningSummary()) {
                 return;
             }
 

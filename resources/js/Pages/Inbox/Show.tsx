@@ -13,7 +13,7 @@ import { MenuSelect, type MenuSelectOption } from '@/Components/ui/MenuSelect';
 import { cn } from '@/lib/cn';
 import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
-import { useIsClinic } from '@/lib/shop';
+import { useIsClinic, useIsResponder, useIsShop } from '@/lib/shop';
 import { formatMoney } from '@/lib/money';
 
 type StockState = 'in' | 'low' | 'out' | 'choose' | 'missing';
@@ -132,6 +132,7 @@ interface AiDrafts {
 
 export default function InboxShow({ conversation, canDelete, aiDrafts, savedReplies }: { conversation: ChatDetail; canDelete: boolean; aiDrafts: AiDrafts; savedReplies: SavedReplies }) {
     const isClinic = useIsClinic();
+    const isShop = useIsShop();
     const t = useT();
     const done = conversation.status === 'done';
 
@@ -178,15 +179,15 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
                 <div className="contents xl:flex xl:flex-col xl:gap-4">
                     <AnalysisCard conversation={conversation} onMove={(intent) => update({ intent })} />
 
-                    {!isClinic && <OrderLink conversation={conversation} />}
+                    {isShop && <OrderLink conversation={conversation} />}
 
                     {isClinic && <AppointmentsCard conversation={conversation} />}
 
-                    {!isClinic && conversation.items.length > 0 && <ItemsCard items={conversation.items} total={conversation.total} />}
+                    {isShop && conversation.items.length > 0 && <ItemsCard items={conversation.items} total={conversation.total} />}
                 </div>
 
                 <div className="contents xl:flex xl:flex-col xl:gap-4">
-                    {!isClinic && conversation.customer?.isRisky && (
+                    {isShop && conversation.customer?.isRisky && (
                         <div role="note" className="order-1 flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-warning xl:order-0">
                             <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                             <div>
@@ -396,6 +397,7 @@ function MessageGroup({ messages }: { messages: Message[] }) {
  */
 function HandlerBar({ conversation }: { conversation: ChatDetail }) {
     const isClinic = useIsClinic();
+    const isResponder = useIsResponder();
     const t = useT();
     const [busy, setBusy] = useState<string | null>(null);
 
@@ -505,7 +507,7 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
                     <Bot className="size-3.5" />
                 </span>
                 <p className="min-w-0 flex-[1_1_14rem] text-footnote text-fg-2">
-                    <span className="font-semibold text-fg">{t('The AI assistant is answering')}</span> · {isClinic ? t('It books visits itself and hands the chat to you when the patient needs a person.') : t('It hands the chat to you when the buyer asks for a person or an order is ready.')}
+                    <span className="font-semibold text-fg">{t('The AI assistant is answering')}</span> · {isResponder ? t('It answers questions and hands the chat to you when the customer needs a person.') : isClinic ? t('It books visits itself and hands the chat to you when the patient needs a person.') : t('It hands the chat to you when the buyer asks for a person or an order is ready.')}
                 </p>
                 <div className="flex flex-wrap gap-2">
                     {takeOverButton}
@@ -603,6 +605,7 @@ function Card({ title, aside, children, className }: { title?: ReactNode; aside?
 function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMove: (intent: ChatIntent) => void }) {
     const t = useT();
     const isClinic = useIsClinic();
+    const isResponder = useIsResponder();
     const sorted = conversation.confidence === 100;
 
     return (
@@ -646,7 +649,7 @@ function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMo
                 value={conversation.intent}
                 onChange={onMove}
                 groups={
-                    isClinic
+                    isClinic || isResponder
                         ? [{ label: t('Questions'), options: INTENTS.filter((intent) => intent.value === 'price' || intent.value === 'info').map((intent) => topicOption(intent.value, t(intent.label))) }]
                         : [
                               { options: [topicOption('order', t('Orders'))] },
@@ -677,6 +680,7 @@ function Composer({ conversation, aiDrafts, savedReplies, done, onStatus }: { co
     // Only the owner manages the plan.
     const canManageShop = usePage().props.can.manageShop;
     const isClinic = useIsClinic();
+    const isResponder = useIsResponder();
     const suggestion = useHttp<Record<string, never>, { reply: string | null }>({});
     const [suggestionNote, setSuggestionNote] = useState<string | null>(null);
 
@@ -802,7 +806,7 @@ ${text}`))}
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-surface px-3 py-2.5 text-footnote text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]">
                     <Sparkles className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
                     <span className="min-w-0 flex-[1_1_14rem]">
-                        {isClinic
+                        {isClinic || isResponder
                             ? t('This month’s AI replies are used up, so AI reply suggestions are paused. The AI still sorts your chats.')
                             : t('This month’s AI replies are used up, so AI reply suggestions are paused. The AI still sorts your chats and helps create sales.')}
                     </span>
@@ -1020,8 +1024,10 @@ function BuyerCard({ conversation }: { conversation: ChatDetail }) {
     const t = useT();
     // A clinic has no customer pages and sends nothing to an address: just the name and phone.
     const isClinic = useIsClinic();
+    const isShop = useIsShop();
+    const isResponder = useIsResponder();
     const customer = conversation.customer;
-    const footer = customer && !isClinic
+    const footer = customer && isShop
         ? customer.isLead
             ? customer.chatsCount > 1
                 ? t('Potential customer, wrote :count times. Saved automatically.', { count: customer.chatsCount })
@@ -1031,19 +1037,19 @@ function BuyerCard({ conversation }: { conversation: ChatDetail }) {
 
     return (
         <div className="order-4 flex flex-col gap-3 xl:order-0">
-            <Group title={isClinic ? t('Patient') : t('Buyer')} footer={footer}>
+            <Group title={isClinic ? t('Patient') : isResponder ? t('Customer') : t('Buyer')} footer={footer}>
                 <Row
                     icon={<UserRound />}
                     iconTint={customer?.isLead === false ? 'bg-success' : 'bg-[#7088b0]'}
                     label={customer?.name ?? conversation.buyerName ?? t('Name not given')}
-                    detail={customer && !isClinic ? (customer.isLead ? t('Potential customer') : t('Customer')) : undefined}
-                    href={customer && !isClinic ? route('customers.show', customer.id) : undefined}
+                    detail={customer && isShop ? (customer.isLead ? t('Potential customer') : t('Customer')) : undefined}
+                    href={customer && isShop ? route('customers.show', customer.id) : undefined}
                 />
                 <Row icon={<Phone />} iconTint="bg-[#34c759]" label={conversation.phone ?? t('No phone in the chat')} href={conversation.phoneE164 ? `tel:${conversation.phoneE164}` : undefined} />
-                {!isClinic && <Row icon={<MapPin />} iconTint="bg-[#ff9f0a]" label={conversation.address ?? t('No address in the chat')} detail={conversation.city ?? undefined} />}
+                {isShop && <Row icon={<MapPin />} iconTint="bg-[#ff9f0a]" label={conversation.address ?? t('No address in the chat')} detail={conversation.city ?? undefined} />}
             </Group>
 
-            {!customer && !isClinic && (
+            {!customer && isShop && (
                 <Button variant="secondary" onClick={() => router.post(route('inbox.customer', conversation.id), {}, { preserveScroll: true })} icon={<UserPlus className="size-4.5" />}>
                     {t('Save as potential customer')}
                 </Button>

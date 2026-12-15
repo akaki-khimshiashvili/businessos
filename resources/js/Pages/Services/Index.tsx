@@ -1,7 +1,8 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { CalendarDays, Clock, Plus, Stethoscope, Trash2 } from 'lucide-react';
+import { CalendarDays, Clock, ConciergeBell, Plus, Stethoscope, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Page } from '@/Components/Page';
+import { ProfileDraftBanner } from '@/Components/profile/ProfileDraftBanner';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
@@ -12,7 +13,7 @@ import { Toggle } from '@/Components/ui/Toggle';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
 import { formatMoney } from '@/lib/money';
-import { useMoneyAdornment } from '@/lib/shop';
+import { useIsResponder, useMoneyAdornment } from '@/lib/shop';
 
 interface Service {
     id: number;
@@ -31,6 +32,7 @@ interface Service {
 interface Props {
     services: Service[];
     canManage: boolean;
+    profileDraft?: { status: string } | null;
 }
 
 type Editing = {
@@ -56,6 +58,13 @@ const EXAMPLES: { name: string; duration: number }[] = [
     { name: 'Tooth extraction', duration: 30 },
 ];
 
+/** An AI responder has no visits, so its examples are plain offers; the length is unused. */
+const RESPONDER_EXAMPLES: { name: string; duration: number }[] = [
+    { name: 'Consultation', duration: 30 },
+    { name: 'Standard package', duration: 30 },
+    { name: 'Premium package', duration: 30 },
+];
+
 const blank: Editing = { id: null, name: '', category: '', description: '', price: '', priceFrom: false, duration: '30', customDuration: false, isActive: true };
 
 const toEditing = (service: Service): Editing => ({
@@ -76,8 +85,9 @@ const chipClasses = (selected: boolean) =>
         selected ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-2 hover:text-fg',
     );
 
-export default function ServicesIndex({ services, canManage }: Props) {
+export default function ServicesIndex({ services, canManage, profileDraft }: Props) {
     const t = useT();
+    const isResponder = useIsResponder();
     const { url } = usePage();
     const [editing, setEditing] = useState<Editing | null>(null);
     const [adding, setAdding] = useState<string | null>(null);
@@ -118,7 +128,7 @@ export default function ServicesIndex({ services, canManage }: Props) {
         <Page>
             <PageHeader
                 title={t('Services')}
-                subtitle={t('The AI assistant tells patients these prices and durations.')}
+                subtitle={isResponder ? t('The AI assistant tells customers about these services and prices.') : t('The AI assistant tells patients these prices and durations.')}
                 actions={
                     canManage && (
                         <Button onClick={() => setEditing(blank)} icon={<Plus className="size-4.5" />}>
@@ -128,17 +138,19 @@ export default function ServicesIndex({ services, canManage }: Props) {
                 }
             />
 
+            <ProfileDraftBanner draft={profileDraft} />
+
             {services.length === 0 ? (
                 <EmptyState
-                    icon={<Stethoscope />}
+                    icon={isResponder ? <ConciergeBell /> : <Stethoscope />}
                     title={t('No services yet')}
-                    description={t('Add what your clinic offers. Until then the assistant cannot quote a price.')}
+                    description={isResponder ? t('Add what you offer. Until then the assistant cannot describe your services or quote a price.') : t('Add what your clinic offers. Until then the assistant cannot quote a price.')}
                     action={
                         canManage && (
                             <div className="flex max-w-md flex-col items-center gap-3">
                                 <p className="text-footnote text-fg-3">{t('Tap an example to add it, then set its price.')}</p>
                                 <div className="flex flex-wrap justify-center gap-2">
-                                    {EXAMPLES.map((example) => (
+                                    {(isResponder ? RESPONDER_EXAMPLES : EXAMPLES).map((example) => (
                                         <button
                                             key={example.name}
                                             type="button"
@@ -162,7 +174,7 @@ export default function ServicesIndex({ services, canManage }: Props) {
                             <h2 className="text-headline text-fg">{group.name ?? t('Other services')}</h2>
                             <ul className="divide-y divide-separator rounded-xl bg-surface shadow-card">
                                 {group.services.map((service) => (
-                                    <ServiceRow key={service.id} service={service} canManage={canManage} onEdit={() => setEditing(toEditing(service))} />
+                                    <ServiceRow key={service.id} service={service} canManage={canManage} isResponder={isResponder} onEdit={() => setEditing(toEditing(service))} />
                                 ))}
                             </ul>
                         </section>
@@ -175,7 +187,7 @@ export default function ServicesIndex({ services, canManage }: Props) {
     );
 }
 
-function ServiceRow({ service, canManage, onEdit }: { service: Service; canManage: boolean; onEdit: () => void }) {
+function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Service; canManage: boolean; isResponder: boolean; onEdit: () => void }) {
     const t = useT();
     const locale = useLocale();
     const amount = service.price === null ? null : formatMoney(service.price, locale);
@@ -188,12 +200,16 @@ function ServiceRow({ service, canManage, onEdit }: { service: Service; canManag
                 <span className="text-callout font-semibold text-fg tabular-nums">{price}</span>
             </span>
             {service.description && <span className="line-clamp-2 text-footnote text-fg-2">{service.description}</span>}
-            <span className="flex items-center gap-1.5 text-footnote text-fg-3">
-                <Clock className="size-3.5" aria-hidden="true" />
-                {t(':count min', { count: service.duration })}
-                {!service.isActive && <span>· {t('Switched off')}</span>}
-                {service.isActive && service.doctorsCount === 0 && <span className="text-warning">· {t('No doctor yet')}</span>}
-            </span>
+            {isResponder ? (
+                !service.isActive && <span className="text-footnote text-fg-3">{t('Switched off')}</span>
+            ) : (
+                <span className="flex items-center gap-1.5 text-footnote text-fg-3">
+                    <Clock className="size-3.5" aria-hidden="true" />
+                    {t(':count min', { count: service.duration })}
+                    {!service.isActive && <span>· {t('Switched off')}</span>}
+                    {service.isActive && service.doctorsCount === 0 && <span className="text-warning">· {t('No doctor yet')}</span>}
+                </span>
+            )}
         </span>
     );
 
@@ -213,6 +229,7 @@ function ServiceRow({ service, canManage, onEdit }: { service: Service; canManag
                     />
                 </>
             )}
+            {!isResponder && (
             <Link
                 href={route('services.calendar', service.id)}
                 aria-label={t('Calendar for “:name”', { name: service.name })}
@@ -222,12 +239,14 @@ function ServiceRow({ service, canManage, onEdit }: { service: Service; canManag
                 <CalendarDays className="size-4.5" aria-hidden="true" />
                 <span className="max-sm:sr-only">{t('Calendar')}</span>
             </Link>
+            )}
         </li>
     );
 }
 
 function ServiceSheet({ editing, onChange, categories }: { editing: Editing | null; onChange: (editing: Editing | null) => void; categories: string[] }) {
     const t = useT();
+    const isResponder = useIsResponder();
     const adornment = useMoneyAdornment();
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
@@ -284,7 +303,7 @@ function ServiceSheet({ editing, onChange, categories }: { editing: Editing | nu
                         value={editing.name}
                         onChange={(e) => onChange({ ...editing, name: e.target.value })}
                         error={errors.name}
-                        placeholder={t('e.g. Teeth cleaning')}
+                        placeholder={isResponder ? t('e.g. Consultation') : t('e.g. Teeth cleaning')}
                         maxLength={160}
                         autoFocus={editing.id === null}
                     />
@@ -328,6 +347,7 @@ function ServiceSheet({ editing, onChange, categories }: { editing: Editing | nu
                         label={t('Price starts from')}
                         description={t('The assistant says “from” before the price.')}
                     />
+                    {!isResponder && (
                     <div role="group" aria-label={t('Duration, minutes')} className="flex flex-col gap-1.5">
                         <span className="px-1 text-footnote font-medium text-fg-2">{t('Duration, minutes')}</span>
                         <div className="flex flex-wrap gap-2">
@@ -361,6 +381,7 @@ function ServiceSheet({ editing, onChange, categories }: { editing: Editing | nu
                             </p>
                         )}
                     </div>
+                    )}
                     <TextArea
                         label={t('Description (optional)')}
                         value={editing.description}
@@ -372,7 +393,7 @@ function ServiceSheet({ editing, onChange, categories }: { editing: Editing | nu
                         checked={editing.isActive}
                         onChange={(isActive) => onChange({ ...editing, isActive })}
                         label={t('Offered now')}
-                        description={t('Switched off services are never offered to patients.')}
+                        description={isResponder ? t('Switched off services are never mentioned to customers.') : t('Switched off services are never offered to patients.')}
                     />
                     <div className="flex gap-2">
                         {editing.id !== null && <Button variant="danger-soft" onClick={remove} aria-label={t('Delete')} icon={<Trash2 className="size-4.5" />} />}

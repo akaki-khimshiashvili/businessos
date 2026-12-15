@@ -37,7 +37,7 @@ class ShopSettingsController extends Controller
         $shop = $this->currentShop->get();
         Gate::authorize('update', $shop);
         // Shops from before detection existed catch up here, so the page always shows the current result.
-        if (! $shop->isClinic()) {
+        if ($shop->isShop()) {
             $this->shopType->refresh($shop);
         }
 
@@ -57,7 +57,7 @@ class ShopSettingsController extends Controller
                 // null = detected automatically; otherwise the type the owner picked.
                 'type' => $shop->hasManualType() ? $shop->type()->value : null,
                 // What the products point to right now (null: no products yet, or a mixed catalog).
-                'detectedType' => $shop->isClinic() ? null : $this->shopType->detect($shop)?->value,
+                'detectedType' => ! $shop->isShop() ? null : $this->shopType->detect($shop)?->value,
                 'optionFirst' => $shop->settings['option_labels'][0] ?? null,
                 'optionSecond' => $shop->settings['option_labels'][1] ?? null,
                 'acceptsReturns' => $shop->acceptsReturns(),
@@ -69,6 +69,7 @@ class ShopSettingsController extends Controller
                 'faqItems' => $shop->faqItems(),
                 // The assistant's first message: the owner's own (null = not written).
                 'aiIntro' => $shop->assistantIntro(),
+                'websiteUrl' => $shop->websiteUrl(),
                 // What the owner told the assistant about the shop, by ShopFact key.
                 'facts' => collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => $shop->fact($fact)])->all(),
             ],
@@ -82,7 +83,7 @@ class ShopSettingsController extends Controller
                 'facts' => collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => $fact->maxLength()])->all(),
             ],
             // Buyers' questions the assistant could not answer (shops only), newest first.
-            'questions' => $shop->isClinic() ? [] : AssistantQuestion::query()->latest('id')->get()->map(fn (AssistantQuestion $question): array => [
+            'questions' => ! $shop->isShop() ? [] : AssistantQuestion::query()->latest('id')->get()->map(fn (AssistantQuestion $question): array => [
                 'id' => $question->id,
                 'question' => $question->question,
                 'chatId' => $question->chat_conversation_id,

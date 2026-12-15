@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ChannelProvider;
+use App\Jobs\ImportBusinessProfile;
 use App\Models\ChannelConnection;
 use App\Models\Product;
+use App\Models\ProfileDraft;
 use App\Models\Scopes\ShopScope;
 use App\Models\ShopifyStore;
 use App\Services\Channels\MetaApiException;
@@ -50,6 +52,8 @@ class ChannelConnectionController extends Controller
                 'chatsCount' => $connection->conversations()->count(),
             ])->all(),
             'aiReplies' => $this->currentShop->get()?->aiRepliesEnabled() ?? false,
+            // Clinics and AI responders: the draft of their details read from the connected accounts.
+            'profileDraft' => $shop === null || $shop->isShop() || ! ($draft = ProfileDraft::current())?->isOpen() ? null : ['status' => $draft->status],
             'configured' => [
                 'facebook' => $this->meta->isConfigured(ChannelProvider::Facebook),
                 'instagram' => $this->meta->isConfigured(ChannelProvider::Instagram),
@@ -167,7 +171,15 @@ class ChannelConnectionController extends Controller
             );
         }
 
-        Inertia::flash('success', trans_choice('{1} Connected. New messages will appear in Chats.|[2,*] :count accounts connected. New messages will appear in Chats.', count($accounts), ['count' => count($accounts)]));
+        // A clinic or AI responder gets its details drafted from the account; the owner reviews them before anything is saved.
+        $readsProfile = $shop !== null && ! $shop->isShop() && $provider !== ChannelProvider::Whatsapp;
+
+        if ($readsProfile) {
+            ProfileDraft::begin();
+            ImportBusinessProfile::dispatch($shop->id);
+        }
+
+        Inertia::flash('success', trans_choice('{1} Connected. New messages will appear in Chats.|[2,*] :count accounts connected. New messages will appear in Chats.', count($accounts), ['count' => count($accounts)]).($readsProfile ? ' '.__('We are reading your profile to draft your business details: you can check them before anything is saved.') : ''));
 
         return redirect()->route('settings.channels');
     }

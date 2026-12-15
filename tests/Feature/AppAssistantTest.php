@@ -130,7 +130,7 @@ it('reads every help article in both languages', function () {
     $total = 0;
 
     foreach (AppPagesController::HELP_SECTIONS as $section) {
-        if ($section !== 'clinic') {
+        if (! in_array($section, ['clinic', 'responder'], true)) {
             $total += preg_match_all('/\bid: \'/', file_get_contents(resource_path("js/lib/help/sections/{$section}.ts")));
         }
     }

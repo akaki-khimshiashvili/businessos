@@ -1217,6 +1217,110 @@ class MetaClient
     }
 
     /**
+     * What the account says about itself, the same keys for Instagram and Facebook (null: not given, or Meta did not
+     * allow reading it). A refused field set is retried with a minimal one; it throws only when nothing could be read.
+     *
+     * @return array{name: string|null, username: string|null, bio: string|null, category: string|null, website: string|null, phone: string|null, email: string|null, address: string|null, hours: string|null}
+     *
+     * @throws MetaApiException
+     */
+    public function businessProfile(ChannelConnection $connection): array
+    {
+        $instagram = $connection->provider === ChannelProvider::Instagram;
+        $attempts = $instagram
+            ? ['name,username,biography,website', 'name,username,biography']
+            : ['name,about,description,category,phone,emails,website,single_line_address,location,hours', 'name,about'];
+        $failure = null;
+        $row = null;
+
+        foreach ($attempts as $fields) {
+            try {
+                $response = $this->graph($connection)->get($connection->external_id, ['fields' => $fields]);
+            } catch (ConnectionException $exception) {
+                throw new MetaApiException('Meta did not answer: '.$exception->getMessage(), 504);
+            }
+
+            if ($response->successful() && is_array($response->json())) {
+                $row = $response->json();
+
+                break;
+            }
+
+            $failure = MetaApiException::fromResponse($response, 'read the profile');
+        }
+
+        if ($row === null) {
+            throw $failure ?? new MetaApiException('Could not read the profile.', 500);
+        }
+
+        $text = static function (mixed $value): ?string {
+            $value = is_string($value) ? trim($value) : '';
+
+            return $value === '' ? null : $value;
+        };
+        $location = is_array($row['location'] ?? null) ? $row['location'] : [];
+        $address = $text($row['single_line_address'] ?? null) ?? $text(implode(', ', array_filter([
+            $text($location['street'] ?? null), $text($location['city'] ?? null), $text($location['country'] ?? null),
+        ])));
+        $hours = [];
+
+        foreach (is_array($row['hours'] ?? null) ? $row['hours'] : [] as $key => $value) {
+            if (is_string($key) && is_string($value)) {
+                $hours[] = $key.': '.$value;
+            }
+        }
+
+        $emails = is_array($row['emails'] ?? null) ? $row['emails'] : [];
+
+        return [
+            'name' => $text($row['name'] ?? null),
+            'username' => $text($row['username'] ?? null),
+            'bio' => $text($row['biography'] ?? null) ?? $text($row['about'] ?? null) ?? $text($row['description'] ?? null),
+            'category' => $text($row['category'] ?? null),
+            'website' => $text($row['website'] ?? null),
+            'phone' => $text($row['phone'] ?? null),
+            'email' => $text($emails[0] ?? null),
+            'address' => $address,
+            'hours' => $hours === [] ? null : implode('; ', $hours),
+        ];
+    }
+
+    /**
+     * Captions of the account's newest posts, text only, for reading what the business does. A failure gives what was read.
+     *
+     * @return list<string>
+     */
+    public function recentCaptions(ChannelConnection $connection, int $max = 30): array
+    {
+        $captions = [];
+        $after = null;
+
+        try {
+            for ($page = 0; $page < 4 && count($captions) < $max; $page++) {
+                $posts = $this->accountPosts($connection, $after, 25);
+
+                foreach ($posts['items'] as $post) {
+                    $caption = trim((string) preg_replace('/\s+/u', ' ', (string) $post['caption']));
+
+                    if ($caption !== '') {
+                        $captions[] = mb_substr($caption, 0, 600);
+                    }
+                }
+
+                $after = $posts['next'];
+
+                if ($after === null) {
+                    break;
+                }
+            }
+        } catch (MetaApiException) {
+            // Posts are a bonus: the profile alone can still be read.
+        }
+
+        return array_slice($captions, 0, $max);
+    }
+
+    /**
      * @param  array<string, mixed>  $row
      * @return array{id: string, caption: string|null, permalink: string|null, imageUrl: string|null, imageUrls: list<string>, photos: int, video: bool, publishedAt: string|null, likes: int|null, comments: int|null, shares: int|null}
      */

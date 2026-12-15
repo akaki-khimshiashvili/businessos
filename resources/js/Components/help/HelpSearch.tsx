@@ -6,7 +6,7 @@ import { SearchField } from '@/Components/SearchField';
 import { Button } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { useLocale, useT } from '@/lib/i18n';
-import { useIsClinic } from '@/lib/shop';
+import { useBusinessType } from '@/lib/shop';
 import { helpSectionsFor } from '@/lib/help';
 import { searchHelp } from '@/lib/help/search';
 
@@ -18,9 +18,9 @@ export function HelpSearch({ aiSearch, children }: { aiSearch: boolean; children
     const t = useT();
     const locale = useLocale() === 'ka' ? 'ka' : 'en';
     const [query, setQuery] = useState('');
-    const isClinic = useIsClinic();
+    const businessType = useBusinessType();
     const isDoctor = usePage().props.shop?.role === 'doctor';
-    const sections = helpSectionsFor(isClinic, isDoctor);
+    const sections = helpSectionsFor(businessType, isDoctor);
     const matches = searchHelp(sections, query, t);
     const asker = useHttp<Record<string, never>, { matches: string[] | null }>({});
     const [answer, setAnswer] = useState<Answer | null>(null);

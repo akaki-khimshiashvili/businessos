@@ -4,6 +4,7 @@ namespace App\Http\Requests\Services;
 
 use App\Models\Service;
 use App\Support\Money;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -41,9 +42,17 @@ class SaveServiceRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:1000'],
             'price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'price_from' => ['boolean'],
-            'duration_minutes' => ['required', 'integer', 'min:5', 'max:720'],
+            'duration_minutes' => [$this->needsDuration() ? 'required' : 'nullable', 'integer', 'min:5', 'max:720'],
             'is_active' => ['boolean'],
         ];
+    }
+
+    /**
+     * An AI responder's services have no visit to time: the form may leave the duration out.
+     */
+    private function needsDuration(): bool
+    {
+        return ! (app(CurrentShop::class)->get()?->isResponder() ?? false);
     }
 
     /**
@@ -75,7 +84,7 @@ class SaveServiceRequest extends FormRequest
             'price' => $price !== null ? (int) $price : null,
             // "From" only means something with a price.
             'price_from' => $price !== null && $this->boolean('price_from'),
-            'duration_minutes' => (int) $this->validated('duration_minutes'),
+            'duration_minutes' => (int) ($this->validated('duration_minutes') ?? 30),
             'is_active' => $this->boolean('is_active', true),
         ];
     }

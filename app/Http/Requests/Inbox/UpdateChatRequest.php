@@ -27,8 +27,8 @@ class UpdateChatRequest extends FormRequest
      */
     public function rules(): array
     {
-        // A clinic has no orders or returns piles to move a chat into.
-        $intent = app(CurrentShop::class)->get()?->isClinic() ? Rule::enum(ChatIntent::class)->only(ChatIntent::questions()) : Rule::enum(ChatIntent::class);
+        // A clinic or responder has no orders or returns piles to move a chat into.
+        $intent = app(CurrentShop::class)->get()?->isShop() === false ? Rule::enum(ChatIntent::class)->only(ChatIntent::questions()) : Rule::enum(ChatIntent::class);
 
         return [
             'intent' => ['sometimes', $intent],

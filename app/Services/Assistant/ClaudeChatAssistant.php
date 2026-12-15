@@ -6,6 +6,7 @@ use Anthropic\Client;
 use Anthropic\Core\Exceptions\AnthropicException;
 use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
+use App\Enums\BusinessType;
 use App\Enums\HandoffReason;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentType;
@@ -101,6 +102,7 @@ class ClaudeChatAssistant implements ChatAssistant
         private WebsiteOrderMessage $websiteOrder,
         private ClinicPrompt $clinic,
         private ClinicBooking $booking,
+        private ResponderPrompt $responder,
     ) {}
 
     public function decide(ChatConversation $conversation): AssistantDecision
@@ -125,8 +127,8 @@ class ClaudeChatAssistant implements ChatAssistant
             return $this->fallback->decide($conversation);
         }
 
-        // A clinic has its own instructions and answers: no catalog, order, photos or totals.
-        if ($shop->isClinic()) {
+        // A clinic or responder has its own instructions and answers: no catalog, order, photos or totals.
+        if (! $shop->isShop()) {
             return $this->answerClinic($conversation, $shop, $messages);
         }
 
@@ -281,12 +283,14 @@ class ClaudeChatAssistant implements ChatAssistant
 
     /**
      * A clinic's patient: the reply from the clinic's own facts, a visit booked, moved or cancelled (see ClinicBooking),
-     * or a handover. There is never an order, so no order is ever "ready".
+     * or a handover. An AI responder's customer gets the reply from its services and knowledge (see ResponderPrompt) or a
+     * handover, never an action. There is never an order, so no order is ever "ready".
      *
      * @param  list<array{role: string, content: string}>  $messages
      */
     private function answerClinic(ChatConversation $conversation, Shop $shop, array $messages): AssistantDecision
     {
+        $responder = $shop->isResponder();
         $takingOver = $conversation->isAiTakingOver();
 
         if ($takingOver) {
@@ -301,10 +305,11 @@ class ClaudeChatAssistant implements ChatAssistant
         }
 
         if ($takingOver) {
-            $note .= "\nA person from the clinic was answering this patient until now (the clinic's latest replies are theirs). Continue the chat: do not greet again, do not repeat what they already said, and answer only the messages after their last reply.";
+            $who = $responder ? ['business', 'customer'] : ['clinic', 'patient'];
+            $note .= "\nA person from the {$who[0]} was answering this {$who[1]} until now (the {$who[0]}'s latest replies are theirs). Continue the chat: do not greet again, do not repeat what they already said, and answer only the messages after their last reply.";
         }
 
-        $canBook = $this->booking->isOpen($shop);
+        $canBook = ! $responder && $this->booking->isOpen($shop);
         $locale = $this->patientLocale($conversation);
 
         if ($canBook) {
@@ -314,10 +319,10 @@ class ClaudeChatAssistant implements ChatAssistant
         $ask = fn (string $note, bool $withAction): array|string|null => $this->ask(
             model: (string) config('businessos.assistant.model'),
             effort: 'low',
-            system: [['type' => 'text', 'text' => $this->clinic->instructions($shop, $canBook), 'cacheControl' => ['type' => 'ephemeral']]],
+            system: [['type' => 'text', 'text' => $responder ? $this->responder->instructions($shop) : $this->clinic->instructions($shop, $canBook), 'cacheControl' => ['type' => 'ephemeral']]],
             messages: [...$messages, ['role' => 'system', 'content' => $note]],
             conversation: $conversation,
-            schema: $this->clinic->schema($withAction),
+            schema: $responder ? $this->responder->schema() : $this->clinic->schema($withAction),
         );
 
         try {
@@ -476,9 +481,11 @@ class ClaudeChatAssistant implements ChatAssistant
                 maxTokens: 400,
                 messages: [['role' => 'user', 'content' => "The chat so far:\n{$lines}"]],
                 model: (string) config('businessos.assistant.model'),
-                system: $this->currentShop->get()?->isClinic()
-                    ? 'You read a chat between a patient and a clinic (the clinic team and an automatic assistant answer for it). Write a factual summary in English of 2 to 4 sentences: what the patient wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.'
-                    : 'You read a chat between a buyer and an online shop (the shop team and an automatic assistant answer for the shop). Write a factual summary in English of 2 to 4 sentences: what the buyer wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
+                system: match ($this->currentShop->get()?->business_type) {
+                    BusinessType::Clinic => 'You read a chat between a patient and a clinic (the clinic team and an automatic assistant answer for it). Write a factual summary in English of 2 to 4 sentences: what the patient wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
+                    BusinessType::Responder => 'You read a chat between a customer and a business (the business team and an automatic assistant answer for it). Write a factual summary in English of 2 to 4 sentences: what the customer wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
+                    default => 'You read a chat between a buyer and an online shop (the shop team and an automatic assistant answer for the shop). Write a factual summary in English of 2 to 4 sentences: what the buyer wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
+                },
                 outputConfig: OutputConfig::with(effort: 'low'),
             );
 

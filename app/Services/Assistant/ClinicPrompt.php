@@ -126,6 +126,8 @@ class ClinicPrompt
 
             {$this->services($shop)}
 
+            {$this->website($shop, 'clinic')}
+
             {$this->knowledge()}
 
             {$this->faq($shop)}
@@ -176,7 +178,10 @@ class ClinicPrompt
         return "Services (\"from\" is a starting price; the final one depends on the visit):\n{$lines}";
     }
 
-    private function knowledge(): string
+    /**
+     * The active knowledge entries; "$owner" is how the instructions call the business ("the clinic").
+     */
+    public function knowledge(string $owner = 'clinic'): string
     {
         $entries = KnowledgeEntry::query()->where('is_active', true)->orderBy('id')->get();
 
@@ -184,13 +189,31 @@ class ClinicPrompt
             return '';
         }
 
-        return "What the clinic wants you to know:\n".$entries->map(fn (KnowledgeEntry $entry): string => "## {$entry->title}\n{$entry->body}")->implode("\n\n");
+        return "What the {$owner} wants you to know:\n".$entries->map(fn (KnowledgeEntry $entry): string => "## {$entry->title}\n{$entry->body}")->implode("\n\n");
     }
 
-    private function faq(Shop $shop): string
+    /**
+     * The business's website, when it has one, and when the assistant may point customers to it. Only the address goes
+     * in: what the site says reaches the assistant as the owner's reviewed knowledge entries, never as raw page text.
+     */
+    public function website(Shop $shop, string $owner = 'clinic'): string
+    {
+        $url = $shop->websiteUrl();
+
+        if ($url === null) {
+            return '';
+        }
+
+        return <<<TEXT
+            Website of the {$owner}: {$url}
+            You MAY point the customer to this website, giving exactly this address as plain text and no other link (never invent or change links), when it really helps: a full price list, detailed pages of the services, a gallery or portfolio, online booking or ordering if the site offers it, a map or contacts, or when the answer is not in your facts but the site likely has it. Mention it at most once per conversation unless the customer asks again. Never use it to dodge a question you can answer from the facts, and the rules for handing the chat to a person stay the same.
+            TEXT;
+    }
+
+    public function faq(Shop $shop, string $owner = 'clinic'): string
     {
         $faq = $shop->faq();
 
-        return $faq === null ? '' : "Common questions (the clinic's own answers):\n{$faq}";
+        return $faq === null ? '' : "Common questions (the {$owner}'s own answers):\n{$faq}";
     }
 }

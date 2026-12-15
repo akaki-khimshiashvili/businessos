@@ -5,6 +5,7 @@ namespace App\Services\Help;
 use Anthropic\Client;
 use Anthropic\Core\Exceptions\AnthropicException;
 use Anthropic\Messages\ToolUseBlock;
+use App\Enums\BusinessType;
 use App\Enums\ShopRole;
 use App\Enums\StaffPermission;
 use App\Enums\Support\SupportCategory;
@@ -71,7 +72,7 @@ class AppAssistant
         // The articles are the same for everyone with this language and business, so they are cached; what is about
         // this person comes after the cached part.
         $system = [
-            ['type' => 'text', 'text' => self::INSTRUCTIONS."\n\n# Help articles\n\n".$this->articles->text(app()->getLocale(), $shop->isClinic(), $this->currentShop->role() === ShopRole::Doctor), 'cacheControl' => ['type' => 'ephemeral']],
+            ['type' => 'text', 'text' => self::INSTRUCTIONS."\n\n# Help articles\n\n".$this->articles->text(app()->getLocale(), $shop->isClinic(), $this->currentShop->role() === ShopRole::Doctor, $shop->isResponder()), 'cacheControl' => ['type' => 'ephemeral']],
             ['type' => 'text', 'text' => $this->context($shop, $page)],
         ];
         $tools = [...$this->lookup->tools(), $this->supportTool()];
@@ -148,7 +149,11 @@ class AppAssistant
 
         return implode("\n", [
             'Today is '.now($shop->timezone())->format('l, Y-m-d').'.',
-            'The business is '.($shop->isClinic() ? 'a clinic' : 'an online shop').'. The person is '.match ($this->currentShop->role()) {
+            'The business is '.match ($shop->business_type) {
+                BusinessType::Clinic => 'a clinic',
+                BusinessType::Responder => 'an AI responder (it only answers customers\' questions in chats: no orders, products, bookings or website)',
+                BusinessType::Shop => 'an online shop',
+            }.'. The person is '.match ($this->currentShop->role()) {
                 ShopRole::Owner => 'the owner',
                 ShopRole::Doctor => 'a doctor, who sees only their own appointments',
                 default => 'a staff member, who may not open every page (the owner decides on the Team page)',
@@ -175,14 +180,16 @@ class AppAssistant
         $allows = fn (StaffPermission $permission): bool => $this->currentShop->allows($permission);
         $owner = $this->currentShop->isOwner();
 
-        $pages = $shop->isClinic()
+        $pages = $shop->isResponder()
+            ? ['Services' => 'services.index', 'AI knowledge' => 'knowledge.index']
+            : ($shop->isClinic()
             ? ['Calendar' => 'calendar.index', 'Services' => 'services.index', 'AI knowledge' => 'knowledge.index'] + ($owner ? ['Doctors' => 'doctors.index'] : [])
             : ($owner ? ['Home' => 'home'] : [])
                 + ['Products' => 'products.index']
                 + ($allows(StaffPermission::Orders) ? ['Orders' => 'orders.index', 'New order' => 'orders.create'] : [])
                 + ($allows(StaffPermission::Customers) ? ['Customers' => 'customers.index'] : [])
                 + ($allows(StaffPermission::Money) ? ['Money' => 'money.index'] : [])
-                + ['Marketing' => 'marketing', 'Website' => 'website.index'];
+                + ['Marketing' => 'marketing', 'Website' => 'website.index']);
 
         if ($allows(StaffPermission::Chats)) {
             $pages['Chats'] = 'inbox.index';

@@ -12,7 +12,7 @@ use App\Support\Tenancy\CurrentShop;
  * products may be for sale, how many people may join the team and how much AI ads advice the shop gets. Prices and
  * limits live in config('businessos.plans').
  *
- * Clinics have a family of their own (the Clinic* cases), priced by bookable doctors. A business only ever sees and buys
+ * Clinics have a family of their own (the Clinic* cases), priced by bookable doctors; AI responders have one too (the Responder* cases). A business only ever sees and buys
  * the plans of its own type: list them with forType(), never cases().
  */
 enum Plan: string
@@ -37,11 +37,21 @@ enum Plan: string
     /** Shown as "Center". */
     case ClinicCenter = 'clinic_center';
 
+    /** Responder: shown as "Starter". */
+    case ResponderStart = 'responder_start';
+
+    /** Shown as "Standard": the most popular responder plan. */
+    case ResponderStandard = 'responder_standard';
+
+    /** Shown as "Plus". */
+    case ResponderPlus = 'responder_plus';
+
     public function businessType(): BusinessType
     {
         return match ($this) {
             self::Start, self::Business, self::Pro => BusinessType::Shop,
             self::ClinicSolo, self::ClinicPractice, self::ClinicTeam, self::ClinicCenter => BusinessType::Clinic,
+            self::ResponderStart, self::ResponderStandard, self::ResponderPlus => BusinessType::Responder,
         };
     }
 
@@ -60,7 +70,11 @@ enum Plan: string
      */
     public static function defaultFor(BusinessType $type): self
     {
-        return self::from((string) config($type === BusinessType::Clinic ? 'businessos.billing.clinic_default_plan' : 'businessos.billing.default_plan'));
+        return self::from((string) config(match ($type) {
+            BusinessType::Clinic => 'businessos.billing.clinic_default_plan',
+            BusinessType::Responder => 'businessos.billing.responder_default_plan',
+            BusinessType::Shop => 'businessos.billing.default_plan',
+        }));
     }
 
     /**
@@ -68,7 +82,11 @@ enum Plan: string
      */
     public static function trialFor(BusinessType $type): self
     {
-        return self::from((string) config($type === BusinessType::Clinic ? 'businessos.billing.trial.clinic_plan' : 'businessos.billing.trial.plan'));
+        return self::from((string) config(match ($type) {
+            BusinessType::Clinic => 'businessos.billing.trial.clinic_plan',
+            BusinessType::Responder => 'businessos.billing.trial.responder_plan',
+            BusinessType::Shop => 'businessos.billing.trial.plan',
+        }));
     }
 
     /**
@@ -184,7 +202,7 @@ enum Plan: string
 
     public function isPopular(): bool
     {
-        return $this === self::Business || $this === self::ClinicPractice;
+        return $this === self::Business || $this === self::ClinicPractice || $this === self::ResponderStandard;
     }
 
     /**
@@ -200,6 +218,9 @@ enum Plan: string
             self::ClinicPractice => 'Practice',
             self::ClinicTeam => 'Clinic',
             self::ClinicCenter => 'Center',
+            self::ResponderStart => 'Starter',
+            self::ResponderStandard => 'Standard',
+            self::ResponderPlus => 'Plus',
         };
     }
 
@@ -216,6 +237,9 @@ enum Plan: string
             self::ClinicPractice => 'For a small practice with a few doctors.',
             self::ClinicTeam => 'For a clinic with several specialists.',
             self::ClinicCenter => 'For a large medical center.',
+            self::ResponderStart => 'For a small business with a few questions a day.',
+            self::ResponderStandard => 'For a business that answers customers every day.',
+            self::ResponderPlus => 'For a busy business with a big team.',
         };
     }
 }

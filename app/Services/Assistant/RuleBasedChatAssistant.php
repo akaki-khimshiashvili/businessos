@@ -40,9 +40,9 @@ class RuleBasedChatAssistant implements ChatAssistant
 
     public function decide(ChatConversation $conversation): AssistantDecision
     {
-        // A clinic's patient gets nothing made up from a product catalog: without Claude, a person answers, and the
+        // A clinic or responder customer gets nothing made up from a product catalog: without Claude, a person answers, and the
         // patient is told so in neutral words (the handover line).
-        if ($this->currentShop->get()?->isClinic()) {
+        if ($this->currentShop->get()?->isShop() === false) {
             return AssistantDecision::handOff(self::mentionsPerson($this->latestBuyerText($conversation)) ? HandoffReason::Requested : HandoffReason::Unsure);
         }
 

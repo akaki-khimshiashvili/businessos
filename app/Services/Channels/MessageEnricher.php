@@ -45,8 +45,8 @@ class MessageEnricher
         $pictures = [];
         $frames = [];
         $media = [];
-        // A clinic has no products to recognise: files are only saved, nothing is matched or looked at.
-        $isClinic = app(CurrentShop::class)->get()?->isClinic() === true;
+        // A clinic or responder has no products to recognise: files are only saved, nothing is matched or looked at.
+        $isClinic = app(CurrentShop::class)->get()?->isShop() === false;
 
         foreach ($incoming->media as $item) {
             $file = $this->fetch($connection, $item['url']);

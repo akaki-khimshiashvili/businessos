@@ -32,6 +32,12 @@ return [
         'translation_model' => env('POSTS_TRANSLATION_MODEL', 'claude-sonnet-5-5'),
     ],
 
+    'profile_import' => [
+        /* Reads a connected Instagram / Facebook account into a draft of the business's details (once per connect, so a
+           stronger model is affordable). The owner reviews the draft before anything is saved. */
+        'model' => env('PROFILE_IMPORT_MODEL', 'claude-sonnet-5-5'),
+    ],
+
     'assistant' => [
         /* Hours of silence after which a buyer's next message starts a fresh AI conversation: the assistant forgets the old
            messages and order (it must not bring up an earlier order). A conversation that keeps going is never cut. */
@@ -115,12 +121,18 @@ return [
         'clinic_practice' => ['price' => ['GEL' => 17900, 'USD' => 6900, 'EUR' => 6500], 'regular' => null, 'ai_replies' => 12000, 'team' => 4, 'doctors' => 4, 'ai_advice' => 0],
         'clinic_team' => ['price' => ['GEL' => 32900, 'USD' => 12900, 'EUR' => 11900], 'regular' => null, 'ai_replies' => 30000, 'team' => 10, 'doctors' => 10, 'ai_advice' => 0],
         'clinic_center' => ['price' => ['GEL' => 59900, 'USD' => 22900, 'EUR' => 20900], 'regular' => null, 'ai_replies' => 70000, 'team' => null, 'doctors' => 25, 'ai_advice' => 0],
+
+        /* AI responders: only answer questions in chats; priced by AI replies. No "products" or "doctors". */
+        'responder_start' => ['price' => ['GEL' => 4900, 'USD' => 1900, 'EUR' => 1700], 'regular' => null, 'ai_replies' => 3000, 'team' => 2, 'ai_advice' => 0],
+        'responder_standard' => ['price' => ['GEL' => 9900, 'USD' => 3900, 'EUR' => 3500], 'regular' => null, 'ai_replies' => 10000, 'team' => 4, 'ai_advice' => 0],
+        'responder_plus' => ['price' => ['GEL' => 19900, 'USD' => 7900, 'EUR' => 6900], 'regular' => null, 'ai_replies' => 30000, 'team' => null, 'ai_advice' => 0],
     ],
 
     'billing' => [
         /* The plan a shop has until the owner picks one. */
         'default_plan' => env('BILLING_DEFAULT_PLAN', 'start'),
         'clinic_default_plan' => env('BILLING_CLINIC_DEFAULT_PLAN', 'clinic_practice'),
+        'responder_default_plan' => env('BILLING_RESPONDER_DEFAULT_PLAN', 'responder_standard'),
 
         /* A year paid at once costs this many months (two months free). */
         'yearly_months' => 10,
@@ -129,6 +141,8 @@ return [
         'custom_from' => ['GEL' => 59000, 'USD' => 21900, 'EUR' => 19900],
         /* The same for clinics with more doctors than the biggest clinic plan. */
         'clinic_custom_from' => ['GEL' => 89900, 'USD' => 34900, 'EUR' => 31900],
+        /* The same for AI responders that need more than the biggest responder plan. */
+        'responder_custom_from' => ['GEL' => 39900, 'USD' => 15900, 'EUR' => 13900],
 
         /* The sale shown next to the crossed-out regular prices: its name and, optionally, its last day (Y-m-d). */
         'sale' => [
@@ -142,6 +156,7 @@ return [
         'trial' => [
             'plan' => env('BILLING_TRIAL_PLAN', 'business'),
             'clinic_plan' => env('BILLING_CLINIC_TRIAL_PLAN', 'clinic_team'),
+            'responder_plan' => env('BILLING_RESPONDER_TRIAL_PLAN', 'responder_plus'),
             'days' => (int) env('BILLING_TRIAL_DAYS', 14),
             'ai_replies' => (int) env('BILLING_TRIAL_AI_REPLIES', 4000),
             'remind_days_before' => 3,

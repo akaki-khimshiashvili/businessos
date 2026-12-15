@@ -6,7 +6,7 @@ import { Sheet } from '@/Components/ui/Sheet';
 import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
-import { useIsClinic } from '@/lib/shop';
+import { useIsShop } from '@/lib/shop';
 
 interface ImportableChat {
     key: string;
@@ -34,7 +34,7 @@ interface ImportList {
  */
 export function ImportChatSheet({ open, onOpenChange, forOrder = false }: { open: boolean; onOpenChange: (open: boolean) => void; forOrder?: boolean }) {
     const t = useT();
-    const isClinic = useIsClinic();
+    const isShop = useIsShop();
     const { can, errors } = usePage<{ can: { manageShop: boolean }; errors: Record<string, string> }>().props;
     const [list, setList] = useState<ImportList | null>(null);
     const [failedToLoad, setFailedToLoad] = useState(false);
@@ -207,7 +207,7 @@ export function ImportChatSheet({ open, onOpenChange, forOrder = false }: { open
                 {!forOrder && (
                     <p className="px-1 text-footnote text-fg-3">
                         {t('New messages arrive by themselves. Import is for older chats, from before the account was connected.')}{' '}
-                        {!isClinic && (
+                        {isShop && (
                             <Link href={route('orders.create')} className="font-medium text-accent hover:underline">
                                 {t('Or add an order directly')}
                             </Link>

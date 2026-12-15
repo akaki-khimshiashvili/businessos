@@ -84,7 +84,11 @@ class InviteAcceptanceController extends Controller
         $request->session()->put('current_shop_id', $invite->shop_id);
         Inertia::flash('success', __('Welcome to :shop!', ['shop' => $invite->shop->name]));
 
-        $start = $invite->shop->isClinic() ? 'calendar.index' : 'orders.index';
+        $start = match (true) {
+            $invite->shop->isClinic() => 'calendar.index',
+            $invite->shop->isResponder() => 'inbox.index',
+            default => 'orders.index',
+        };
 
         return redirect()->route($user->hasVerifiedEmail() ? $start : 'verification.notice');
     }

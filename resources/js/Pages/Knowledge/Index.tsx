@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { BookOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Page } from '@/Components/Page';
+import { ProfileDraftBanner } from '@/Components/profile/ProfileDraftBanner';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
@@ -11,6 +12,7 @@ import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { useIsResponder } from '@/lib/shop';
 
 interface Entry {
     id: number;
@@ -24,6 +26,7 @@ interface Props {
     limits: { entries: number; characters: number; title: number; body: number };
     usedCharacters: number;
     canManage: boolean;
+    profileDraft?: { status: string } | null;
 }
 
 type Editing = { id: number | null; title: string; body: string; isActive: boolean; hint: string };
@@ -38,11 +41,21 @@ const STARTERS: { title: string; hint: string }[] = [
     { title: 'Payment', hint: 'Cash, card, bank transfer, paying in parts.' },
 ];
 
-export default function KnowledgeIndex({ entries, limits, usedCharacters, canManage }: Props) {
+/** The same for an AI responder: general questions about the business, no visits. */
+const RESPONDER_STARTERS: { title: string; hint: string }[] = [
+    { title: 'Opening hours and how to find us', hint: 'When you are open, the address, where to park, a landmark nearby.' },
+    { title: 'How to order or get started', hint: 'The steps a customer takes to use your service.' },
+    { title: 'Prices and payment', hint: 'What affects the price, and whether customers pay by cash, card or bank transfer.' },
+    { title: 'Cancellation and refund rules', hint: 'How early to tell you about a change and what happens to the payment.' },
+    { title: 'Contact and who to ask', hint: 'Which phone number or person to contact for what.' },
+];
+
+export default function KnowledgeIndex({ entries, limits, usedCharacters, canManage, profileDraft }: Props) {
     const t = useT();
+    const isResponder = useIsResponder();
     const [editing, setEditing] = useState<Editing | null>(null);
     const full = entries.length >= limits.entries;
-    const starters = STARTERS.filter((starter) => !entries.some((entry) => entry.title === t(starter.title)));
+    const starters = (isResponder ? RESPONDER_STARTERS : STARTERS).filter((starter) => !entries.some((entry) => entry.title === t(starter.title)));
     // Switching an entry on can go over the text limit: the server says so here.
     const toggleError = usePage().props.errors?.is_active;
 
@@ -51,8 +64,8 @@ export default function KnowledgeIndex({ entries, limits, usedCharacters, canMan
     return (
         <Page>
             <PageHeader
-                title={t('AI knowledge')}
-                subtitle={t('Write in your own words what patients should be told. The AI assistant answers from it.')}
+                title={isResponder ? t('What the AI knows') : t('AI knowledge')}
+                subtitle={isResponder ? t('Write in your own words what your AI should know about your business. It answers customers from it.') : t('Write in your own words what patients should be told. The AI assistant answers from it.')}
                 actions={
                     canManage && (
                         <Button onClick={() => add()} disabled={full} icon={<Plus className="size-4.5" />}>
@@ -61,6 +74,8 @@ export default function KnowledgeIndex({ entries, limits, usedCharacters, canMan
                     )
                 }
             />
+
+            <ProfileDraftBanner draft={profileDraft} />
 
             <div className="flex flex-col gap-6">
                 <section className="flex flex-col gap-2 rounded-xl bg-surface p-4 shadow-card sm:p-5">
@@ -102,7 +117,7 @@ export default function KnowledgeIndex({ entries, limits, usedCharacters, canMan
                     <EmptyState
                         icon={<BookOpen />}
                         title={t('Nothing written yet')}
-                        description={t('Opening hours, how to find you, how to prepare for a visit: whatever you answer again and again.')}
+                        description={isResponder ? t('Opening hours, how to find you, how to get started: whatever you answer again and again.') : t('Opening hours, how to find you, how to prepare for a visit: whatever you answer again and again.')}
                     />
                 ) : (
                     <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">

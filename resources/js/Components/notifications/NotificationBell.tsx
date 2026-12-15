@@ -140,6 +140,7 @@ function NotificationPanel({
     const t = useT();
     const { can, shop } = usePage().props;
     const isClinic = shop?.businessType === "clinic";
+    const isResponder = shop?.businessType === "responder";
     const [filter, setFilter] = useState<Filter>("all");
     const [marking, setMarking] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -151,9 +152,13 @@ function NotificationPanel({
         ...(shop?.role === "doctor"
             ? []
             : [{ value: "chat" as const, label: t("Chats") }]),
-        isClinic
-            ? { value: "appointment" as const, label: t("Visits") }
-            : { value: "stock" as const, label: t("Stock") },
+        ...(isResponder
+            ? []
+            : [
+                  isClinic
+                      ? { value: "appointment" as const, label: t("Visits") }
+                      : { value: "stock" as const, label: t("Stock") },
+              ]),
         ...(can.viewFinancials
             ? [{ value: "expense" as const, label: t("Payments") }]
             : []),
@@ -255,7 +260,7 @@ function NotificationPanel({
                             {t("Nothing here yet")}
                         </p>
                         <p className="max-w-64 text-footnote text-fg-2">
-                            {t(isClinic ? "New visits, changes and chats will show up here as they happen." : "New chats, items running out and payments due will show up here as they happen.")}
+                            {t(isResponder ? "New chats will show up here as they happen." : isClinic ? "New visits, changes and chats will show up here as they happen." : "New chats, items running out and payments due will show up here as they happen.")}
                         </p>
                     </div>
                 ) : (

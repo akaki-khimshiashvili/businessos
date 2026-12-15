@@ -480,8 +480,8 @@ class ChatPresenter
         $tr = fn (string $key, array $replace = []): string => __($key, $replace, $lang);
         $lines = [$this->greeting($conversation->buyer_name, $tr)];
 
-        // The template replies are about products: a clinic gets the neutral one.
-        if ($this->currentShop->get()?->isClinic()) {
+        // The template replies are about products: a clinic or responder gets the neutral one.
+        if ($this->currentShop->get()?->isShop() === false) {
             return implode("\n", [...$lines, $tr('Thank you for your message! How can we help you?')]);
         }
 

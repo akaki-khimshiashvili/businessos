@@ -3,6 +3,7 @@
 namespace App\Services\Help;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\BusinessType;
 use App\Enums\ChatStatus;
 use App\Enums\OrderStatus;
 use App\Enums\ShopRole;
@@ -101,12 +102,12 @@ class ShopLookup
 
         return match ($tool) {
             'shop_status' => ! $isDoctor,
-            'find_orders' => ! $shop->isClinic() && $this->currentShop->allows(StaffPermission::Orders),
-            'find_products' => ! $shop->isClinic(),
-            'find_customers' => ! $shop->isClinic() && $this->currentShop->allows(StaffPermission::Customers),
-            'money_summary' => ! $shop->isClinic() && $this->currentShop->allows(StaffPermission::Money),
+            'find_orders' => $shop->isShop() && $this->currentShop->allows(StaffPermission::Orders),
+            'find_products' => $shop->isShop(),
+            'find_customers' => $shop->isShop() && $this->currentShop->allows(StaffPermission::Customers),
+            'money_summary' => $shop->isShop() && $this->currentShop->allows(StaffPermission::Money),
             'find_appointments' => $shop->isClinic(),
-            'list_services' => $shop->isClinic() && ! $isDoctor,
+            'list_services' => ! $shop->isShop() && ! $isDoctor,
             default => false,
         };
     }
@@ -119,7 +120,11 @@ class ShopLookup
         $shop = $this->shop();
         $status = [
             'name' => $shop->name,
-            'business' => $shop->isClinic() ? 'clinic' : 'online shop',
+            'business' => match ($shop->business_type) {
+                BusinessType::Clinic => 'clinic',
+                BusinessType::Responder => 'AI responder (answers customer chats; no orders, products or bookings)',
+                BusinessType::Shop => 'online shop',
+            },
             'country' => $shop->country,
             'currency' => $shop->currency()->value,
         ];
@@ -128,11 +133,11 @@ class ShopLookup
             $status['chats_waiting'] = ChatConversation::query()->where('status', ChatStatus::Open)->count();
         }
 
-        if ($this->currentShop->allows(StaffPermission::Orders) && ! $shop->isClinic()) {
+        if ($this->currentShop->allows(StaffPermission::Orders) && $shop->isShop()) {
             $status['orders_by_status'] = Order::query()->selectRaw('status, count(*) as total')->groupBy('status')->toBase()->pluck('total', 'status')->all();
         }
 
-        if (! $shop->isClinic()) {
+        if ($shop->isShop()) {
             $status['products_on_sale'] = Product::query()->where('is_active', true)->count();
             $status['products_on_sale_limit'] = $shop->productLimit();
             $status['products_low_or_sold_out'] = $this->lowStock(Product::query()->where('is_active', true))->count();
@@ -141,7 +146,7 @@ class ShopLookup
         // Plan, connected accounts and the team are the owner's screens.
         if ($this->currentShop->isOwner()) {
             $usage = $this->allowance->usage($shop);
-            $website = $shop->isClinic() ? null : ShopWebsite::query()->first();
+            $website = ! $shop->isShop() ? null : ShopWebsite::query()->first();
 
             $status += [
                 'plan' => __($shop->plan()->label()),

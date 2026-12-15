@@ -64,7 +64,7 @@ class TeamController extends Controller
             'inviteTtlDays' => config('businessos.auth.invite_ttl_days'),
             'seats' => $this->seats($shop),
             'permissionList' => collect(StaffPermission::cases())
-                ->filter(fn (StaffPermission $permission): bool => ! $shop->isClinic() || $permission->appliesToClinic())
+                ->filter(fn (StaffPermission $permission): bool => $shop->isShop() || $permission->appliesToClinic())
                 ->map(fn (StaffPermission $permission): array => [
                     'key' => $permission->value,
                     'label' => __($permission->label()),

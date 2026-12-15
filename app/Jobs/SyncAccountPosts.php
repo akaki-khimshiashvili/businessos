@@ -36,8 +36,8 @@ class SyncAccountPosts implements ShouldBeUnique, ShouldQueue
         $connection = ChannelConnection::withoutGlobalScope(ShopScope::class)->find($this->connectionId);
         $shop = $connection !== null ? Shop::query()->find($connection->shop_id) : null;
 
-        // Posts are read for the products they show: a clinic has none.
-        if ($connection === null || $shop === null || $shop->isClinic()) {
+        // Posts are read for the products they show: a clinic or responder has none.
+        if ($connection === null || $shop === null || ! $shop->isShop()) {
             return;
         }
 

@@ -35,13 +35,13 @@ class HelpAiSearch
      *
      * @return list<string>|null
      */
-    public function search(string $query, int $shopId, bool $isClinic = false): ?array
+    public function search(string $query, int $shopId, bool $isClinic = false, bool $isResponder = false): ?array
     {
         if (! $this->available()) {
             return null;
         }
 
-        $questions = $this->questions($isClinic);
+        $questions = $this->questions($isClinic, $isResponder);
         $query = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $query)));
         $key = 'help-ai-search:'.md5(self::INSTRUCTIONS.implode('|', $questions).'|'.$query);
 
@@ -74,12 +74,16 @@ class HelpAiSearch
      *
      * @return array<string, string>
      */
-    public function questions(bool $withClinic = true): array
+    public function questions(bool $withClinic = true, bool $withResponder = true): array
     {
         $questions = [];
 
         foreach (AppPagesController::HELP_SECTIONS as $section) {
             if ($section === 'clinic' && ! $withClinic) {
+                continue;
+            }
+
+            if ($section === 'responder' && ! $withResponder) {
                 continue;
             }
 

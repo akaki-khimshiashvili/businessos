@@ -20,12 +20,13 @@ class RegisterController extends Controller
     {
         // What the free trial gives, said under the title.
         return Inertia::render('Auth/Register', [
-            // "?type=clinic" (a link from the clinic page) starts with the clinic chosen.
-            'businessType' => (BusinessType::tryFrom($request->string('type')->toString()) ?? BusinessType::Shop)->value,
+            // "?type=responder" (links from the landing pages) starts with that type chosen. Clinics are not offered at sign-up for now.
+            'businessType' => (collect(BusinessType::signupChoices())->first(fn (BusinessType $type): bool => $type->value === $request->string('type')->toString()) ?? BusinessType::Shop)->value,
             'countries' => Countries::options(app()->getLocale()),
             'trial' => [
                 'plan' => __(Plan::trialFor(BusinessType::Shop)->label()),
                 'clinicPlan' => __(Plan::trialFor(BusinessType::Clinic)->label()),
+                'responderPlan' => __(Plan::trialFor(BusinessType::Responder)->label()),
                 'days' => (int) config('businessos.billing.trial.days'),
                 'aiReplies' => (int) config('businessos.billing.trial.ai_replies'),
             ],

@@ -77,7 +77,7 @@ class HandleInertiaRequests extends Middleware
                 'role' => $currentShop->role()?->value,
                 // The signed-in person's own doctor row in a clinic (a doctor, or an owner who also treats).
                 'doctorId' => $shop->isClinic() && $user !== null ? Doctor::query()->where('user_id', $user->id)->value('id') : null,
-                // An online shop or a clinic: a clinic has services and no orders, catalog or website.
+                // An online shop, a clinic or an AI responder: the last two have services and no orders, catalog or website.
                 'businessType' => $shop->business_type->value,
                 // Where the shop sells: Georgia-only screens and every money amount follow these.
                 'country' => $shop->country,
@@ -88,7 +88,7 @@ class HandleInertiaRequests extends Middleware
             // Whether the in-app assistant can be asked (the chat button).
             'assistant' => $shop !== null && app(AppAssistant::class)->available(),
             // What a product's options are called in this shop, so every screen says "Size" or "Volume" alike.
-            'catalog' => $shop === null || $shop->isClinic() ? null : fn (): array => [
+            'catalog' => $shop === null || ! $shop->isShop() ? null : fn (): array => [
                 'type' => $shop->type()->value,
                 'options' => $shop->optionLabels(),
                 'quickValues' => $shop->type()->quickValues(),
@@ -96,11 +96,11 @@ class HandleInertiaRequests extends Middleware
             'can' => [
                 'manageShop' => $isOwner,
                 'manageTeam' => $isOwner,
-                // What this person may do (Team → their switches); owners may do everything. A clinic has no shop-only
-                // sections, so for them nobody "may": every screen and link that asks hides itself.
-                'viewFinancials' => $shop !== null && ! $shop->isClinic() && $currentShop->allows(StaffPermission::Money),
+                // What this person may do (Team → their switches); owners may do everything. A clinic or responder has no shop-only
+                // sections, so for them nobody "may": every screen and link that asks hides itself (a responder keeps Posts).
+                'viewFinancials' => $shop !== null && $shop->isShop() && $currentShop->allows(StaffPermission::Money),
                 ...collect(StaffPermission::cases())->mapWithKeys(fn (StaffPermission $permission): array => [
-                    $permission->value => $shop !== null && (! $shop->isClinic() || $permission->appliesToClinic()) && $currentShop->allows($permission),
+                    $permission->value => $shop !== null && ($shop->isShop() || $permission->appliesToClinic() || ($shop->isResponder() && $permission === StaffPermission::Posts)) && $currentShop->allows($permission),
                 ])->all(),
             ],
             // Buyer chats still waiting to be handled: a badge on the Chats shortcut, so they are never out of sight on phones.

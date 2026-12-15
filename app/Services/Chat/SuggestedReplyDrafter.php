@@ -30,7 +30,7 @@ class SuggestedReplyDrafter
         $reply = trim((string) $decision->reply);
 
         // A clinic's booking request is handed over with a reply that is just as good coming from a colleague.
-        $usable = [null, HandoffReason::OrderReady, ...($this->currentShop->get()?->isClinic() ? [HandoffReason::Requested] : [])];
+        $usable = [null, HandoffReason::OrderReady, ...($this->currentShop->get()?->isShop() === false ? [HandoffReason::Requested] : [])];
 
         if ($reply !== '' && in_array($decision->handoff, $usable, true)) {
             return $reply;

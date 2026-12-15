@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\BusinessType;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\KnowledgeEntry;
@@ -21,17 +20,17 @@ function ownerWithClinic(): array
     return [User::factory()->owner($shop)->create(), $shop];
 }
 
-it('signs a clinic up', function () {
+it('does not offer clinics at sign-up for now', function () {
     Mail::fake();
 
-    $this->get('/register?type=clinic')->assertInertia(fn (Assert $page) => $page->component('Auth/Register')->where('businessType', 'clinic'));
+    $this->get('/register?type=clinic')->assertInertia(fn (Assert $page) => $page->component('Auth/Register')->where('businessType', 'shop'));
 
     $this->post('/register', [
         'business_type' => 'clinic', 'name' => 'Nino Beridze', 'shop_name' => 'Smile Clinic', 'country' => 'GE', 'email' => 'nino@example.com',
         'password' => 'Tbilisi-Shop-2026', 'password_confirmation' => 'Tbilisi-Shop-2026', 'terms' => '1',
-    ])->assertRedirect(route('verification.notice'));
+    ])->assertSessionHasErrors('business_type');
 
-    expect(Shop::sole()->business_type)->toBe(BusinessType::Clinic);
+    expect(Shop::count())->toBe(0);
 });
 
 it('keeps a clinic out of the online shop’s screens and sends it to its calendar', function () {

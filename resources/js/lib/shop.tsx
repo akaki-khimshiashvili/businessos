@@ -1,16 +1,31 @@
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { currencySymbol, symbolFirst } from '@/lib/money';
-import type { SharedProps } from '@/types/global';
+import type { BusinessType, SharedProps } from '@/types/global';
 
 /** Whether the current shop sells from Georgia: Georgian-only features (Trackings.ge, the 1% tax, +995 phones) follow this. */
 export function useIsGeorgian(): boolean {
     return usePage<SharedProps>().props.shop?.isGeorgian ?? true;
 }
 
+/** The current business type; a shop until the page says otherwise. */
+export function useBusinessType(): BusinessType {
+    return usePage<SharedProps>().props.shop?.businessType ?? 'shop';
+}
+
 /** Whether the current business is a clinic: no products or orders there, so their screens and buttons are hidden. */
 export function useIsClinic(): boolean {
     return usePage<SharedProps>().props.shop?.businessType === 'clinic';
+}
+
+/** Whether the current business is an AI responder: it only answers questions in chats, so products, orders and bookings are hidden. */
+export function useIsResponder(): boolean {
+    return usePage<SharedProps>().props.shop?.businessType === 'responder';
+}
+
+/** Whether the current business is an online shop (the only type with products, orders and stock). */
+export function useIsShop(): boolean {
+    return usePage<SharedProps>().props.shop?.businessType === 'shop';
 }
 
 /**

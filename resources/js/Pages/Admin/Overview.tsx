@@ -67,7 +67,7 @@ const HEALTH_HEADLINE: Record<HealthStatus, string> = {
  */
 export default function AdminOverview({ stats, planMix, daily, recentShops, recentPayments, health }: Props) {
     const conversion = stats.shops > 0 ? Math.round((stats.paying / stats.shops) * 100) : 0;
-    const planOrder = ["start", "business", "pro", "clinic_solo", "clinic_practice", "clinic_team", "clinic_center"];
+    const planOrder = ["start", "business", "pro", "clinic_solo", "clinic_practice", "clinic_team", "clinic_center", "responder_start", "responder_standard", "responder_plus"];
     // The chart shows one currency at a time: the one with the most revenue first.
     const chartCurrencies = (["GEL", "USD", "EUR"] as CurrencyCode[]).filter((currency) => daily.some((day) => (day.revenue[currency] ?? 0) > 0));
     const [chosenCurrency, setChosenCurrency] = useState<CurrencyCode | null>(null);

@@ -53,7 +53,7 @@ function countedReplies(Shop $shop, int $count, string $at): void
 }
 
 it('starts every new shop on a 14-day Business trial with 4000 AI replies', function () {
-    $this->get('/register')->assertInertia(fn (Assert $page) => $page->where('trial', ['plan' => 'Business', 'clinicPlan' => 'Clinic', 'days' => 14, 'aiReplies' => 4000]));
+    $this->get('/register')->assertInertia(fn (Assert $page) => $page->where('trial', ['plan' => 'Business', 'clinicPlan' => 'Clinic', 'responderPlan' => 'Plus', 'days' => 14, 'aiReplies' => 4000]));
 
     $shop = registerShop();
 

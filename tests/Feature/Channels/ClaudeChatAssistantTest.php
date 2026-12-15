@@ -2049,3 +2049,27 @@ it('keeps no question from a clinic’s patients', function () {
     expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Unsure)
         ->and(inShop($shop, fn () => AssistantQuestion::count()))->toBe(0);
 });
+
+it('answers an AI responder’s customer from its services and knowledge, without any calendar or order', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['name' => 'Glow Studio', 'business_type' => 'responder', 'settings' => ['ai_replies' => true]]);
+
+    inShop($shop, function (): void {
+        Service::create(['name' => 'სახის წმენდა', 'price' => 8000, 'price_from' => true]);
+        KnowledgeEntry::create(['title' => 'პარკინგი', 'body' => 'ეზოში უფასო პარკინგია.']);
+    });
+
+    $requests = claudeAnswers([['language' => 'Georgian', 'reply' => 'სახის წმენდა 80 ₾-დან ღირს.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'რა ღირს სახის წმენდა?');
+
+    $request = claudeRequest($requests);
+
+    expect(repliesSent())->toHaveCount(1)
+        ->and($request['system'][0]['text'])->toContain('Glow Studio')
+        ->toContain('სახის წმენდა')
+        ->toContain('ეზოში უფასო პარკინგია.')
+        ->not->toContain('Doctors who take bookings')
+        ->not->toContain('112')
+        ->and(array_keys($request['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff']);
+});

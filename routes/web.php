@@ -53,6 +53,7 @@ use App\Http\Controllers\PreferencesController;
 use App\Http\Controllers\ProductCategoryController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImportController;
+use App\Http\Controllers\ProfileImportController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\ServiceController;
@@ -242,7 +243,10 @@ Route::middleware('auth')->group(function (): void {
 
                 Route::get('/booking/settings', [BookingSettingsController::class, 'edit'])->name('booking.settings');
                 Route::put('/booking/settings', [BookingSettingsController::class, 'update'])->name('booking.settings.update');
+            });
 
+            // Clinics and AI responders: the services they offer and what their AI assistant should know.
+            Route::middleware('business:clinic,responder')->group(function (): void {
                 Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
                 Route::post('/services', [ServiceController::class, 'store'])->name('services.store');
                 Route::put('/services/{service}', [ServiceController::class, 'update'])->whereNumber('service')->name('services.update');
@@ -253,6 +257,34 @@ Route::middleware('auth')->group(function (): void {
                 Route::put('/knowledge/{entry}', [KnowledgeEntryController::class, 'update'])->whereNumber('entry')->name('knowledge.update');
                 Route::patch('/knowledge/{entry}/active', [KnowledgeEntryController::class, 'toggle'])->whereNumber('entry')->name('knowledge.toggle');
                 Route::delete('/knowledge/{entry}', [KnowledgeEntryController::class, 'destroy'])->whereNumber('entry')->name('knowledge.destroy');
+
+                // The AI's draft of the business's details, read from its Instagram, Facebook and website, for the owner to review.
+                Route::get('/setup/profile', [ProfileImportController::class, 'show'])->name('profile-import.show');
+                Route::get('/setup/profile/status', [ProfileImportController::class, 'status'])->middleware('throttle:60,1')->name('profile-import.status');
+                Route::post('/setup/profile/start', [ProfileImportController::class, 'start'])->middleware('throttle:5,1')->name('profile-import.start');
+                Route::put('/setup/profile/website', [ProfileImportController::class, 'website'])->middleware('throttle:10,1')->name('profile-import.website');
+                Route::post('/setup/profile', [ProfileImportController::class, 'apply'])->middleware('throttle:10,1')->name('profile-import.apply');
+                Route::delete('/setup/profile', [ProfileImportController::class, 'dismiss'])->name('profile-import.dismiss');
+            });
+
+            // Posts to Instagram and Facebook with their insights: shops and AI responders (the product links stay with shops).
+            Route::middleware('business:shop,responder')->group(function (): void {
+                Route::get('/posts', [PostController::class, 'index'])->name('posts.index');
+                Route::get('/posts/new', [PostController::class, 'create'])->name('posts.create');
+                Route::get('/posts/feed', [PostController::class, 'feed'])->middleware('throttle:60,1')->name('posts.feed');
+                Route::get('/posts/feed/stats', [PostController::class, 'stats'])->middleware('throttle:60,1')->name('posts.stats');
+                Route::middleware('throttle:60,1')->group(function (): void {
+                    Route::get('/posts/feed/post', [PostEngagementController::class, 'show'])->name('posts.open');
+                    Route::patch('/posts/feed/post', [PostEngagementController::class, 'update'])->name('posts.change');
+                    Route::delete('/posts/feed/post', [PostEngagementController::class, 'destroy'])->name('posts.remove');
+                    Route::post('/posts/feed/comments', [PostEngagementController::class, 'storeComment'])->name('posts.comments.store');
+                    Route::patch('/posts/feed/comments', [PostEngagementController::class, 'updateComment'])->name('posts.comments.update');
+                    Route::delete('/posts/feed/comments', [PostEngagementController::class, 'destroyComment'])->name('posts.comments.destroy');
+                });
+                Route::post('/posts', [PostController::class, 'store'])->middleware('throttle:20,1')->name('posts.store');
+                Route::post('/posts/translate', [PostController::class, 'translate'])->middleware('throttle:20,1')->name('posts.translate');
+                Route::post('/posts/{post}/retry', [PostController::class, 'retry'])->middleware('throttle:20,1')->name('posts.retry');
+                Route::delete('/posts/{post}', [PostController::class, 'destroy'])->name('posts.destroy');
             });
 
             Route::middleware('business:shop')->group(function (): void {
@@ -278,24 +310,8 @@ Route::middleware('auth')->group(function (): void {
                 Route::delete('/products/categories', [ProductCategoryController::class, 'destroy'])->name('products.categories.destroy');
                 Route::put('/products/categories/order', [ProductCategoryController::class, 'order'])->name('products.categories.order');
                 Route::post('/products/categories/sort', [ProductCategoryController::class, 'sort'])->middleware('throttle:10,1')->name('products.categories.sort');
-                Route::get('/posts', [PostController::class, 'index'])->name('posts.index');
-                Route::get('/posts/new', [PostController::class, 'create'])->name('posts.create');
-                Route::get('/posts/feed', [PostController::class, 'feed'])->middleware('throttle:60,1')->name('posts.feed');
                 Route::put('/posts/feed/product', [PostController::class, 'product'])->middleware('throttle:60,1')->name('posts.product');
-                Route::get('/posts/feed/stats', [PostController::class, 'stats'])->middleware('throttle:60,1')->name('posts.stats');
-                Route::middleware('throttle:60,1')->group(function (): void {
-                    Route::get('/posts/feed/post', [PostEngagementController::class, 'show'])->name('posts.open');
-                    Route::patch('/posts/feed/post', [PostEngagementController::class, 'update'])->name('posts.change');
-                    Route::delete('/posts/feed/post', [PostEngagementController::class, 'destroy'])->name('posts.remove');
-                    Route::post('/posts/feed/comments', [PostEngagementController::class, 'storeComment'])->name('posts.comments.store');
-                    Route::patch('/posts/feed/comments', [PostEngagementController::class, 'updateComment'])->name('posts.comments.update');
-                    Route::delete('/posts/feed/comments', [PostEngagementController::class, 'destroyComment'])->name('posts.comments.destroy');
-                });
-                Route::post('/posts', [PostController::class, 'store'])->middleware('throttle:20,1')->name('posts.store');
                 Route::post('/posts/caption', [PostController::class, 'caption'])->middleware('throttle:20,1')->name('posts.caption');
-                Route::post('/posts/translate', [PostController::class, 'translate'])->middleware('throttle:20,1')->name('posts.translate');
-                Route::post('/posts/{post}/retry', [PostController::class, 'retry'])->middleware('throttle:20,1')->name('posts.retry');
-                Route::delete('/posts/{post}', [PostController::class, 'destroy'])->name('posts.destroy');
                 Route::post('/stock-requests/{stockRequest}/tell', [StockRequestController::class, 'tell'])->middleware('throttle:30,1')->name('stock-requests.tell');
                 Route::delete('/stock-requests/{stockRequest}', [StockRequestController::class, 'destroy'])->name('stock-requests.destroy');
                 Route::get('/products/analytics', [InsightsController::class, 'products'])->name('products.analytics');

@@ -134,6 +134,22 @@ class Shop extends Model
     }
 
     /**
+     * An AI responder only answers questions in chats from its services and knowledge: no orders, bookings or products.
+     */
+    public function isResponder(): bool
+    {
+        return $this->business_type === BusinessType::Responder;
+    }
+
+    /**
+     * An online shop: products, stock, orders and payments. Clinics and responders are not.
+     */
+    public function isShop(): bool
+    {
+        return $this->business_type === BusinessType::Shop;
+    }
+
+    /**
      * Whether the shop sells in Georgia: it gets the Georgia-only features (Georgian couriers, +995 mobiles, the 1%
      * small-business tax, Georgian holidays in advice).
      */
@@ -428,7 +444,17 @@ class Shop extends Model
      */
     public function aiAdvicePerMonth(): int
     {
-        return $this->hasCustomPlan() ? ($this->isClinic() ? Plan::ClinicCenter : Plan::Pro)->aiAdvicePerMonth() : $this->plan()->aiAdvicePerMonth();
+        if (! $this->hasCustomPlan()) {
+            return $this->plan()->aiAdvicePerMonth();
+        }
+
+        $biggest = match ($this->business_type) {
+            BusinessType::Clinic => Plan::ClinicCenter,
+            BusinessType::Responder => Plan::ResponderPlus,
+            BusinessType::Shop => Plan::Pro,
+        };
+
+        return $biggest->aiAdvicePerMonth();
     }
 
     /**
@@ -531,7 +557,7 @@ class Shop extends Model
      */
     public function faqMaxItems(): int
     {
-        return $this->isClinic() ? 20 : 40;
+        return $this->isShop() ? 40 : 20;
     }
 
     /**
@@ -539,7 +565,7 @@ class Shop extends Model
      */
     public function faqMaxChars(): int
     {
-        return $this->isClinic() ? 3000 : 6000;
+        return $this->isShop() ? 6000 : 3000;
     }
 
     /**
@@ -647,6 +673,16 @@ class Shop extends Model
         $intro = trim((string) ($this->settings['ai_intro'] ?? ''));
 
         return $intro !== '' ? $intro : null;
+    }
+
+    /**
+     * The business's own website, as the owner saved it (a checked public address); null when none.
+     */
+    public function websiteUrl(): ?string
+    {
+        $url = trim((string) ($this->settings['website_url'] ?? ''));
+
+        return $url !== '' ? $url : null;
     }
 
     /**

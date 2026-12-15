@@ -474,7 +474,7 @@ class ChannelMessageIngestor
 
         if ($messages === []) {
             // Only a photo or a story reaction so far: someone pointing at an item usually wants to know if it is there.
-            $conversation->intent = $this->currentShop->get()?->isClinic() ? ChatIntent::Info : ChatIntent::Stock;
+            $conversation->intent = $this->currentShop->get()?->isShop() === false ? ChatIntent::Info : ChatIntent::Stock;
             $conversation->tags = $hinted === [] ? [] : [ChatIntent::Price->value];
             $conversation->confidence = $hinted === [] ? 0 : 60;
             // A new request starts from nothing: nothing of the previous order (or of what the assistant understood) is kept.

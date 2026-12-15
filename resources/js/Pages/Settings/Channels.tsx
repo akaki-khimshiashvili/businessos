@@ -11,7 +11,52 @@ import { Spinner } from "@/Components/ui/Spinner";
 import { TextField } from "@/Components/ui/TextField";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
-import { useIsClinic } from "@/lib/shop";
+import { useIsShop } from "@/lib/shop";
+
+/** Clinics and AI responders: read the connected Instagram / Facebook account into a draft of the business details. */
+function ProfileImportCard({ draft, connected }: { draft: { status: string } | null; connected: boolean }) {
+    const t = useT();
+    const [starting, setStarting] = useState(false);
+    const reading = draft?.status === "reading";
+    const waiting = draft?.status === "ready";
+
+    return (
+        <section className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card sm:p-6">
+            <div className="flex flex-col gap-1">
+                <h2 className="text-headline text-fg">{t("Fill my business from my accounts")}</h2>
+                <p className="text-footnote text-fg-2">
+                    {reading
+                        ? t("Reading your accounts. This takes a minute.")
+                        : waiting
+                          ? t("Your business details are drafted. Check them and save: nothing is saved until you do.")
+                          : t("The AI reads your Instagram, Facebook and website and drafts your services and what it should know. You check it before anything is saved.")}
+                </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                {(waiting || reading || draft?.status === "failed") && (
+                    <LinkButton href={route("profile-import.show")} size="sm" variant={waiting ? "primary" : "secondary"}>
+                        {waiting ? t("Review draft") : t("Open")}
+                    </LinkButton>
+                )}
+                {connected ? (
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={starting}
+                        disabled={reading}
+                        onClick={() => router.post(route("profile-import.start"), {}, { onStart: () => setStarting(true), onFinish: () => setStarting(false) })}
+                    >
+                        {t("Read my accounts again")}
+                    </Button>
+                ) : (
+                    <LinkButton href={route("profile-import.show")} size="sm" variant="secondary">
+                        {t("Use my website")}
+                    </LinkButton>
+                )}
+            </div>
+        </section>
+    );
+}
 
 type Provider = "instagram" | "facebook" | "whatsapp";
 
@@ -55,14 +100,16 @@ interface Props {
     configured: Record<Provider, boolean>;
     /** Whether the AI assistant answers buyers (off by default). */
     aiReplies: boolean;
+    /** Clinics and AI responders: the draft of their details read from the accounts (null: none waiting). */
+    profileDraft?: { status: string } | null;
 }
 
 
 /**
  * Connected accounts: log in with Meta once, and new Messenger / Instagram / WhatsApp messages arrive in Chats by themselves.
  */
-export default function ChannelSettings({ connections, shopify, configured, aiReplies }: Props) {
-    const isClinic = useIsClinic();
+export default function ChannelSettings({ connections, shopify, configured, aiReplies, profileDraft }: Props) {
+    const isShop = useIsShop();
     const t = useT();
 
     return (
@@ -89,7 +136,7 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
                     <ProviderWidget provider="instagram" title="Instagram" connections={connections.filter((connection) => connection.provider === "instagram")} configured={configured.instagram} />
                     <ProviderWidget provider="facebook" title="Facebook" connections={connections.filter((connection) => connection.provider === "facebook")} configured={configured.facebook} />
                     <ProviderWidget provider="whatsapp" title="WhatsApp" connections={connections.filter((connection) => connection.provider === "whatsapp")} configured={configured.whatsapp} />
-                    {!isClinic && <ShopifyWidget configured={shopify.configured} store={shopify.store} />}
+                    {isShop && <ShopifyWidget configured={shopify.configured} store={shopify.store} />}
                 </div>
 
                 {/* What is connected, in detail: each account with its numbers, and the Shopify sync. */}
@@ -104,7 +151,9 @@ export default function ChannelSettings({ connections, shopify, configured, aiRe
                     </section>
                 )}
 
-                {!isClinic && shopify.store && <ShopifyStorePanel store={shopify.store} />}
+                {isShop && shopify.store && <ShopifyStorePanel store={shopify.store} />}
+
+                {!isShop && <ProfileImportCard draft={profileDraft ?? null} connected={connections.some((connection) => connection.provider !== "whatsapp")} />}
 
                 {/* The assistant's switch, limits and settings live in their own section. */}
                 <Group>

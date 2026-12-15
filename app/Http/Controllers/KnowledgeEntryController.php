@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Knowledge\SaveKnowledgeEntryRequest;
 use App\Models\KnowledgeEntry;
+use App\Models\ProfileDraft;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,6 +36,7 @@ class KnowledgeEntryController extends Controller
             ],
             'usedCharacters' => KnowledgeEntry::activeCharacters(),
             'canManage' => $request->user()?->can('create', KnowledgeEntry::class) ?? false,
+            'profileDraft' => ProfileDraft::bannerFor($request->user()),
         ]);
     }
 

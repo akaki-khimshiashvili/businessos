@@ -25,6 +25,11 @@ class ShopFactory extends Factory
         ];
     }
 
+    public function responder(): static
+    {
+        return $this->state(['business_type' => BusinessType::Responder]);
+    }
+
     public function clinic(): static
     {
         return $this->state(['business_type' => BusinessType::Clinic]);

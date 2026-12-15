@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Services\SaveServiceRequest;
+use App\Models\ProfileDraft;
 use App\Models\Service;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
@@ -39,6 +40,7 @@ class ServiceController extends Controller
                     'doctorsCount' => (int) $service->getAttribute('doctors_count'),
                 ]),
             'canManage' => $request->user()?->can('create', Service::class) ?? false,
+            'profileDraft' => ProfileDraft::bannerFor($request->user()),
         ]);
     }
 

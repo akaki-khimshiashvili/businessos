@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\Billing\ChargeKind;
 use App\Enums\Billing\SubscriptionStatus;
+use App\Enums\BusinessType;
 use App\Enums\Currency;
 use App\Enums\Plan;
 use App\Http\Requests\Settings\UpdatePlanRequest;
@@ -80,7 +81,11 @@ class PlanController extends Controller
             // The free trial: running (days and replies left), or ended without a plan. Null once a plan is bought.
             'trial' => $this->trialProps($shop),
             'topUp' => ['aiReplies' => (int) $topUp['ai_replies'], 'price' => Plan::amountIn($topUp['price'], $currency) ?? 0],
-            'customFrom' => Plan::amountIn(config($shop->isClinic() ? 'businessos.billing.clinic_custom_from' : 'businessos.billing.custom_from'), $currency) ?? 0,
+            'customFrom' => Plan::amountIn(config(match ($shop->business_type) {
+                BusinessType::Clinic => 'businessos.billing.clinic_custom_from',
+                BusinessType::Responder => 'businessos.billing.responder_custom_from',
+                BusinessType::Shop => 'businessos.billing.custom_from',
+            }), $currency) ?? 0,
             'sale' => $sale,
             'freeMonths' => 12 - (int) config('businessos.billing.yearly_months'),
             'selfServe' => $this->billing->isEnabled() || (bool) config('businessos.billing.self_serve'),

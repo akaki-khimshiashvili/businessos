@@ -17,10 +17,11 @@ class HelpArticles
      * The articles this person may read on the help pages, in their language. Button and page names are written as
      * the screen shows them.
      */
-    public function text(string $locale, bool $isClinic, bool $isDoctor): string
+    public function text(string $locale, bool $isClinic, bool $isDoctor, bool $isResponder = false): string
     {
         $sections = match (true) {
-            ! $isClinic => array_diff(AppPagesController::HELP_SECTIONS, ['clinic']),
+            $isResponder => ['responder', 'accounts', 'chats', 'plan', 'team-account'],
+            ! $isClinic => array_diff(AppPagesController::HELP_SECTIONS, ['clinic', 'responder']),
             $isDoctor => ['clinic'],
             default => ['clinic', 'accounts', 'chats', 'plan', 'team-account'],
         };
@@ -31,7 +32,7 @@ class HelpArticles
             $content = (string) file_get_contents(resource_path("js/lib/help/sections/{$section}.ts"));
 
             foreach (array_slice(preg_split('/(?=\bid: \')/', $content) ?: [], 1) as $article) {
-                if ($isClinic && str_contains($article, 'shopOnly: true') || $isDoctor && ! str_contains($article, 'forDoctors: true')) {
+                if (($isClinic || $isResponder) && str_contains($article, 'shopOnly: true') || $isDoctor && ! str_contains($article, 'forDoctors: true')) {
                     continue;
                 }
 

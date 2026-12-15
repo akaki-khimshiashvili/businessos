@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Pages of one kind of business only ("business:shop", "business:clinic"): for the other kind they do not exist (404).
+ * Pages of one kind of business only ("business:shop", "business:clinic,responder"):for the other kind they do not exist (404).
  */
 class EnsureBusinessType
 {
@@ -18,9 +18,11 @@ class EnsureBusinessType
     /**
      * @param  Closure(Request): (Response)  $next
      */
-    public function handle(Request $request, Closure $next, string $type): Response
+    public function handle(Request $request, Closure $next, string ...$types): Response
     {
-        abort_unless($this->currentShop->get()?->business_type === BusinessType::from($type), 404);
+        $current = $this->currentShop->get()?->business_type;
+
+        abort_unless($current !== null && in_array($current, array_map(BusinessType::from(...), $types), true), 404);
 
         return $next($request);
     }

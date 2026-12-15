@@ -16,7 +16,7 @@ use Inertia\Response;
 class AppPagesController extends Controller
 {
     /** The help center's sections; their questions are in resources/js/lib/help/sections. */
-    public const HELP_SECTIONS = ['getting-started', 'accounts', 'chats', 'orders', 'products', 'customers', 'website', 'marketing', 'money', 'plan', 'team-account', 'clinic'];
+    public const HELP_SECTIONS = ['getting-started', 'accounts', 'chats', 'orders', 'products', 'customers', 'website', 'marketing', 'money', 'plan', 'team-account', 'clinic', 'responder'];
 
     public function more(): Response
     {
@@ -48,7 +48,7 @@ class AppPagesController extends Controller
     {
         $query = $request->validate(['q' => ['required', 'string', 'min:3', 'max:200']])['q'];
 
-        return response()->json(['matches' => $search->search($query, (int) $currentShop->id(), $currentShop->get()?->isClinic() === true)]);
+        return response()->json(['matches' => $search->search($query, (int) $currentShop->id(), $currentShop->get()?->isClinic() === true, $currentShop->get()?->isResponder() === true)]);
     }
 
     public function account(): Response

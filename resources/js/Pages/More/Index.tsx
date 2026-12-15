@@ -30,6 +30,7 @@ export default function MoreIndex() {
     const t = useT();
     const { auth, shop, can } = usePage().props;
     const isClinic = shop?.businessType === "clinic";
+    const isResponder = shop?.businessType === "responder";
     // A clinic's doctor opens only their calendar, their account and the help.
     const isDoctor = shop?.role === "doctor";
     const initials = (auth.user?.name ?? "?")
@@ -80,7 +81,18 @@ export default function MoreIndex() {
                     />
                 </Group>
                 )}
-                {!isClinic && (
+                {isResponder && can.posts && (
+                <Group className="lg:hidden">
+                    <Row
+                        icon={<Megaphone />}
+                        iconTint="bg-[#e0457b]"
+                        label={t("Posts")}
+                        detail={t("Publish on Instagram and Facebook, and see how posts did")}
+                        href={route("posts.index")}
+                    />
+                </Group>
+                )}
+                {!isClinic && !isResponder && (
                 <Group className="lg:hidden">
                     {can.chats && (
                         <Row
@@ -121,8 +133,8 @@ export default function MoreIndex() {
                 )}
 
                 {(can.manageShop || can.manageTeam) && (
-                    <Group title={isClinic ? t("Clinic") : t("Shop")}>
-                        {can.manageShop && !isClinic && (
+                    <Group title={isClinic ? t("Clinic") : isResponder ? t("Business") : t("Shop")}>
+                        {can.manageShop && !isClinic && !isResponder && (
                             <Row
                                 icon={<ListChecks />}
                                 iconTint="bg-[#34c759]"
@@ -152,7 +164,7 @@ export default function MoreIndex() {
                             <Row
                                 icon={<Store />}
                                 iconTint="bg-[#ff9f0a]"
-                                label={isClinic ? t("Clinic details") : t("Shop details")}
+                                label={isClinic ? t("Clinic details") : isResponder ? t("Business details") : t("Shop details")}
                                 href={route("settings.shop")}
                             />
                         )}

@@ -1,11 +1,13 @@
 import { Head, Link, useForm } from "@inertiajs/react";
-import { useEffect, useMemo, type FormEvent } from "react";
+import { Bot, Check, ShoppingBag, type LucideIcon } from "lucide-react";
+import { useMemo, type FormEvent } from "react";
 import { TermsConsent } from "@/Components/legal/TermsConsent";
 import { Button } from "@/Components/ui/Button";
 import { MenuSelect } from "@/Components/ui/MenuSelect";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { PasswordField, TextField } from "@/Components/ui/TextField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
+import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 import { formatCount } from "@/lib/count";
 import type { BusinessType, CurrencyCode } from "@/types/global";
@@ -22,12 +24,40 @@ const CURRENCY_NAMES: Record<CurrencyCode, string> = { GEL: "Georgian lari", USD
 
 /** The free trial every new shop gets. */
 interface Props {
-    trial: { plan: string; clinicPlan: string; days: number; aiReplies: number };
+    trial: { plan: string; clinicPlan: string; responderPlan: string; days: number; aiReplies: number };
     /** Georgia first, then by name. */
     countries: CountryOption[];
-    /** Preselected by ?type=clinic. */
+    /** Preselected by ?type=clinic or ?type=responder. */
     businessType: BusinessType;
 }
+
+/** The kinds of business the owner picks from, in the order they are listed. Clinics are not offered at sign-up for now. */
+const KINDS: { value: BusinessType; icon: LucideIcon; title: string; description: string; points: string[] }[] = [
+    {
+        value: "shop",
+        icon: ShoppingBag,
+        title: "Online shop",
+        description: "Sell from your chats.",
+        points: [
+            "Products, stock and orders",
+            "AI answers buyers and takes orders in chats",
+            "Customers, finances and sales",
+            "Posts, ads advice and your own website",
+        ],
+    },
+    {
+        value: "responder",
+        icon: Bot,
+        title: "AI responder",
+        description: "Answer customers' questions.",
+        points: [
+            "AI answers about your services, prices and info",
+            "Fills in your details from Instagram, Facebook and your website",
+            "Posts to Instagram and Facebook with insights",
+            "No orders or stock: a person takes over when needed",
+        ],
+    },
+];
 
 export default function Register({ trial, countries, businessType }: Props) {
     const t = useT();
@@ -46,16 +76,10 @@ export default function Register({ trial, countries, businessType }: Props) {
 
     const country = useMemo(() => countries.find((option) => option.code === form.data.country) ?? countries[0], [countries, form.data.country]);
     const isGeorgia = country.code === "GE";
-    const isClinic = form.data.business_type === "clinic";
+    const isClinic = false;
+    const isResponder = form.data.business_type === "responder";
+    const trialPlans: Record<BusinessType, string> = { shop: trial.plan, clinic: trial.clinicPlan, responder: trial.responderPlan };
 
-    // The page takes on the clinic's colours as soon as "Clinic" is picked.
-    useEffect(() => {
-        if (isClinic) {
-            document.documentElement.dataset.business = "clinic";
-        } else {
-            delete document.documentElement.dataset.business;
-        }
-    }, [isClinic]);
     const phoneExample = isGeorgia ? "555 12 34 56" : "";
 
     /** Georgia sells in lari; elsewhere the owner picks dollars or euros, starting from the country's usual one. */
@@ -76,40 +100,76 @@ export default function Register({ trial, countries, businessType }: Props) {
 
     return (
         <>
-            <Head title={isClinic ? t("Create your clinic") : t("Create a shop")} />
+            <Head title={isClinic ? t("Create your clinic") : isResponder ? t("Create your AI responder") : t("Create a shop")} />
             <AuthHeading
-                title={isClinic ? t("Create your clinic") : t("Create your shop")}
+                title={isClinic ? t("Create your clinic") : isResponder ? t("Create your AI responder") : t("Create your shop")}
                 subtitle={t(
                     "Try :plan free for :days days, with :replies AI replies. No card needed.",
-                    { plan: isClinic ? trial.clinicPlan : trial.plan, days: trial.days, replies: formatCount(trial.aiReplies) },
+                    { plan: trialPlans[form.data.business_type], days: trial.days, replies: formatCount(trial.aiReplies) },
                 )}
             />
 
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
                 <div className="flex flex-col gap-1.5">
                     <span className="px-1 text-footnote font-medium text-fg-2">{t("What do you run?")}</span>
-                    <SegmentedControl<BusinessType>
-                        label={t("What do you run?")}
-                        value={form.data.business_type}
-                        onChange={(type) => form.setData("business_type", type)}
-                        options={[
-                            { value: "shop", label: t("Online shop") },
-                            { value: "clinic", label: t("Clinic") },
-                        ]}
-                    />
+                    <div role="radiogroup" aria-label={t("What do you run?")} className="grid gap-3">
+                        {KINDS.map((kind) => {
+                            const selected = form.data.business_type === kind.value;
+
+                            return (
+                                <label
+                                    key={kind.value}
+                                    className={cn(
+                                        "relative flex cursor-pointer flex-col gap-3 rounded-2xl border p-4 transition-[background-color,border-color,box-shadow] duration-150 has-focus-visible:ring-2 has-focus-visible:ring-accent",
+                                        selected ? "border-accent bg-accent-soft shadow-sm" : "border-separator bg-surface hover:bg-surface-2",
+                                    )}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="business_type"
+                                        value={kind.value}
+                                        checked={selected}
+                                        onChange={() => form.setData("business_type", kind.value)}
+                                        className="sr-only"
+                                    />
+                                    <span className="flex items-center gap-3">
+                                        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", selected ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2")}>
+                                            <kind.icon className="size-5" aria-hidden="true" />
+                                        </span>
+                                        <span className="flex min-w-0 flex-1 flex-col">
+                                            <span className="text-callout font-semibold text-fg">{t(kind.title)}</span>
+                                            <span className="text-footnote text-fg-2">{t(kind.description)}</span>
+                                        </span>
+                                        <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color] duration-150", selected ? "border-accent bg-accent text-accent-fg" : "border-separator text-transparent")}>
+                                            <Check className="size-3.5" aria-hidden="true" />
+                                        </span>
+                                    </span>
+                                    <ul className="flex flex-col gap-1.5">
+                                        {kind.points.map((point) => (
+                                            <li key={point} className="flex items-start gap-2 text-footnote text-pretty text-fg-2">
+                                                <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", selected ? "bg-accent" : "bg-fg-3")} aria-hidden="true" />
+                                                {t(point)}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    <span className="text-footnote font-medium text-fg-3">{t("Free trial: :plan", { plan: trialPlans[kind.value] })}</span>
+                                </label>
+                            );
+                        })}
+                    </div>
                 </div>
                 <TextField
-                    label={isClinic ? t("Clinic name") : t("Shop name")}
+                    label={isClinic ? t("Clinic name") : isResponder ? t("Business name") : t("Shop name")}
                     name="shop_name"
                     autoComplete="organization"
-                    placeholder={isClinic ? t("e.g. Smile Clinic") : t("e.g. Nino Boutique")}
+                    placeholder={isClinic ? t("e.g. Smile Clinic") : isResponder ? t("e.g. Nino Beauty Studio") : t("e.g. Nino Boutique")}
                     value={form.data.shop_name}
                     onChange={(e) => form.setData("shop_name", e.target.value)}
                     error={form.errors.shop_name}
                     autoFocus
                 />
                 <MenuSelect
-                    label={isClinic ? t("Where is your clinic?") : t("Where is your shop?")}
+                    label={isClinic ? t("Where is your clinic?") : isResponder ? t("Where is your business?") : t("Where is your shop?")}
                     value={form.data.country}
                     onChange={chooseCountry}
                     groups={[{ options: countries.map((option) => ({ value: option.code, label: option.name })) }]}
@@ -191,7 +251,7 @@ export default function Register({ trial, countries, businessType }: Props) {
                     loading={form.processing}
                     className="mt-2"
                 >
-                    {isClinic ? t("Create clinic") : t("Create shop")}
+                    {isClinic ? t("Create clinic") : isResponder ? t("Create AI responder") : t("Create shop")}
                 </Button>
             </form>
 

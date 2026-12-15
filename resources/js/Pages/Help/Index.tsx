@@ -1,15 +1,16 @@
 import { Link, usePage } from '@inertiajs/react';
-import { CalendarDays, ChevronRight, ClipboardList, Megaphone, MessagesSquare, Package, Plug, Rocket, ShieldCheck, Sparkles, Store, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Bot, CalendarDays, ChevronRight, ClipboardList, Megaphone, MessagesSquare, Package, Plug, Rocket, ShieldCheck, Sparkles, Store, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { HelpSearch } from '@/Components/help/HelpSearch';
 import { StillStuck } from '@/Components/help/StillStuck';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { useLocale, useT } from '@/lib/i18n';
-import { useIsClinic } from '@/lib/shop';
+import { useBusinessType } from '@/lib/shop';
 import { helpSectionsFor } from '@/lib/help';
 
 const ICONS: Record<string, LucideIcon> = {
     clinic: CalendarDays,
+    responder: Bot,
     'getting-started': Rocket,
     accounts: Plug,
     chats: MessagesSquare,
@@ -24,7 +25,7 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 export default function HelpIndex({ aiSearch }: { aiSearch: boolean }) {
-    const isClinic = useIsClinic();
+    const businessType = useBusinessType();
     const isDoctor = usePage().props.shop?.role === 'doctor';
     const t = useT();
     const locale = useLocale() === 'ka' ? 'ka' : 'en';
@@ -34,7 +35,7 @@ export default function HelpIndex({ aiSearch }: { aiSearch: boolean }) {
             <PageHeader title={t('Help center')} subtitle={t('Answers to common questions, step by step.')} back={{ href: route('more'), label: t('More'), mobileOnly: true }} />
             <HelpSearch aiSearch={aiSearch}>
                 <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {helpSectionsFor(isClinic, isDoctor).map((section) => {
+                    {helpSectionsFor(businessType, isDoctor).map((section) => {
                         const Icon = ICONS[section.slug];
 
                         return (

@@ -49,8 +49,8 @@ class SetupGuide
      */
     public function isOpen(Shop $shop): bool
     {
-        // The steps are a shop's (products, delivery, website): a clinic has none.
-        if ($shop->isClinic() || $this->isHidden($shop)) {
+        // The steps are a shop's (products, delivery, website): a clinic or responder has none.
+        if (! $shop->isShop() || $this->isHidden($shop)) {
             return false;
         }
 
@@ -90,6 +90,10 @@ class SetupGuide
 
         if ($shop?->isClinic() === true) {
             return 'calendar.index';
+        }
+
+        if ($shop?->isResponder() === true) {
+            return 'inbox.index';
         }
 
         if ($shop === null || $membership->role !== ShopRole::Owner) {

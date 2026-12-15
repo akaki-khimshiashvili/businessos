@@ -121,7 +121,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             $text = $this->message($conversation, $shop, $decision);
 
             // The buyer wants a size that is sold out: the reply also asks whether they want a reminder when it is back.
-            $offer = $text !== '' && $decision->handoff === null && ! $shop->isClinic() ? $stockRequests->reminderOffer($conversation) : null;
+            $offer = $text !== '' && $decision->handoff === null && $shop->isShop() ? $stockRequests->reminderOffer($conversation) : null;
 
             if ($offer !== null) {
                 $text .= "\n\n".$offer['text'];
@@ -154,7 +154,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             }
 
             // The assistant did not know the answer: the owner can write it on Shop details, for next time.
-            if ($decision->handoff === HandoffReason::Unsure && ! $shop->isClinic()) {
+            if ($decision->handoff === HandoffReason::Unsure && $shop->isShop()) {
                 $this->keepQuestion($conversation);
             }
 

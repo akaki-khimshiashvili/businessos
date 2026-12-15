@@ -32,8 +32,8 @@ export function ChatsShortcut({ className }: { className?: string }) {
     const count = openChats ?? 0;
     const here = route().current('inbox.*');
 
-    // A clinic has Chats in its tab bar.
-    if (shop?.businessType === 'clinic') {
+    // A clinic and an AI responder have Chats in their tab bar.
+    if (shop?.businessType === 'clinic' || shop?.businessType === 'responder') {
         return null;
     }
 

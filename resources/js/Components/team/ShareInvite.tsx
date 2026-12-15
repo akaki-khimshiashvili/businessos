@@ -2,14 +2,15 @@ import { Check, Copy, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/Components/ui/Button';
 import { useT } from '@/lib/i18n';
-import { useIsClinic } from '@/lib/shop';
+import { useIsClinic, useIsResponder } from '@/lib/shop';
 
 /** The raw invite link, shown once: copy it or send it on. */
 export function ShareInvite({ url, onDone }: { url: string; onDone: () => void }) {
     const isClinic = useIsClinic();
+    const isResponder = useIsResponder();
     const t = useT();
     const [copied, setCopied] = useState(false);
-    const message = isClinic ? t('Join my clinic on BusinessOS: :url', { url }) : t('Join my shop on BusinessOS: :url', { url });
+    const message = isResponder ? t('Join my business on BusinessOS: :url', { url }) : isClinic ? t('Join my clinic on BusinessOS: :url', { url }) : t('Join my shop on BusinessOS: :url', { url });
 
     const copy = async () => {
         try {

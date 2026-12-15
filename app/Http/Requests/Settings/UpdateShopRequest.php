@@ -9,8 +9,10 @@ use App\Enums\ShopType;
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Models\Shop;
 use App\Rules\MobileNumber;
+use App\Rules\PublicWebsiteAddress;
 use App\Support\Countries;
 use App\Support\Money;
+use App\Support\Net\PublicUrlGuard;
 use App\Support\Tenancy\CurrentShop;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -128,6 +130,8 @@ class UpdateShopRequest extends FormRequest
             'morning_summary' => ['sometimes', 'boolean'],
             /* The assistant's first message to buyers; empty puts the built-in one back. Left out by older forms (then unchanged). */
             'ai_intro' => ['sometimes', 'nullable', 'string', 'max:600'],
+            /* The website of a clinic or AI responder: the assistant may point customers to it and the profile import reads it. Left out by older forms (then unchanged). */
+            'website_url' => ['sometimes', 'nullable', 'string', 'max:255', new PublicWebsiteAddress],
             /* What the owner tells the assistant about the shop, in their own words (see ShopFact). Left out by older forms (then unchanged). */
             ...collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => ['sometimes', 'nullable', 'string', 'max:'.$fact->maxLength()]])->all(),
         ];
@@ -205,7 +209,7 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{payment_details?: string|null, delivery_fee?: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels?: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool, ai_intro?: string|null, about?: string|null, opening_hours?: string|null, reply_hours?: string|null, delivery_time_city?: string|null, delivery_time_elsewhere?: string|null, delivery_abroad?: string|null, authenticity?: string|null, warranty?: string|null, size_guide?: string|null, discounts_note?: string|null, gift_wrapping?: string|null, preorders?: string|null, wholesale?: string|null, extra_info?: string|null}
+     * @return array{payment_details?: string|null, delivery_fee?: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels?: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool, ai_intro?: string|null, website_url?: string|null, about?: string|null, opening_hours?: string|null, reply_hours?: string|null, delivery_time_city?: string|null, delivery_time_elsewhere?: string|null, delivery_abroad?: string|null, authenticity?: string|null, warranty?: string|null, size_guide?: string|null, discounts_note?: string|null, gift_wrapping?: string|null, preorders?: string|null, wholesale?: string|null, extra_info?: string|null}
      */
     public function settings(): array
     {
@@ -215,10 +219,11 @@ class UpdateShopRequest extends FormRequest
         $faq = $this->has('faq') ? ['faq' => array_values(array_map(fn (array $item): array => ['question' => (string) $item['question'], 'answer' => (string) $item['answer']], (array) $this->validated('faq', [])))] : [];
 
         $intro = $this->has('ai_intro') ? ['ai_intro' => $blankToNull($this->validated('ai_intro'))] : [];
+        $website = $this->has('website_url') ? ['website_url' => app(PublicUrlGuard::class)->normalize($this->validated('website_url'))] : [];
 
-        // A clinic's form has no payment, delivery, product, return or shop fact fields: nothing of theirs is written or cleared.
-        if ($this->shop()->isClinic()) {
-            return [...$faq, ...$intro];
+        // A clinic's or responder's form has no payment, delivery, product, return or shop fact fields: nothing of theirs is written or cleared.
+        if (! $this->shop()->isShop()) {
+            return [...$faq, ...$intro, ...$website];
         }
 
         $facts = collect(ShopFact::cases())
