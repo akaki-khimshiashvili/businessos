@@ -39,7 +39,8 @@ Schedule::command('chats:nudge')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('stock:tell-waiting')->everyFifteenMinutes()->withoutOverlapping();
 
 /* Yesterday's ad numbers from Meta (Meta finishes a day's figures overnight), and fresh advice before the owner starts. */
-Schedule::command('ads:sync')->dailyAt('07:00')->withoutOverlapping();
+// Ads is switched off for now; it will be worked on later.
+// Schedule::command('ads:sync')->dailyAt('07:00')->withoutOverlapping();
 
 /* Each owner's day at a glance, before the shop gets busy: hourly, each shop is reached in its own 9:00 hour. */
 Schedule::command('shops:morning-summary')->hourly()->withoutOverlapping();

@@ -42,7 +42,7 @@ const KINDS: { value: BusinessType; icon: LucideIcon; title: string; description
             "Products, stock and orders",
             "AI answers buyers and takes orders in chats",
             "Customers, finances and sales",
-            "Posts, ads advice and your own website",
+            "Posts and your own website",
         ],
     },
     {

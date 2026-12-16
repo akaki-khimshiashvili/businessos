@@ -46,7 +46,7 @@ const GROUPS: IncludedGroup[] = [
     {
         title: "Marketing",
         icon: ChartColumn,
-        items: ["AI ads advisor: what works and what to fix", "Ready ad campaigns and post ideas"],
+        items: ["Instagram and Facebook posts, scheduled", "Discounts and promotions"],
     },
     {
         title: "Money",
@@ -125,7 +125,7 @@ export function PlanIncludes() {
                         ? t("The whole app, on every plan. Bigger plans add team members and AI replies.")
                         : isClinic
                         ? t("The whole app, on every plan. Bigger plans add doctors, staff and AI replies.")
-                        : t("The whole app, on every plan. Bigger plans add AI replies, products, team members and ads advice.")}
+                        : t("The whole app, on every plan. Bigger plans add AI replies, products and team members.")}
                 </p>
             </div>
 

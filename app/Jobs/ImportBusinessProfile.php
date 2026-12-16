@@ -13,8 +13,8 @@ use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
 /**
- * Reads a clinic's or AI responder's connected Instagram / Facebook account (and website) into a draft of the
- * business's details for the owner to review. Shops never have one.
+ * Reads a business's connected Instagram / Facebook account (and website) into a draft of its details for the owner to
+ * review. An online shop is read only when its owner asked for it on Shop details (a draft is waiting to be read).
  */
 class ImportBusinessProfile implements ShouldBeUnique, ShouldQueue
 {
@@ -37,11 +37,17 @@ class ImportBusinessProfile implements ShouldBeUnique, ShouldQueue
     {
         $shop = Shop::query()->find($this->shopId);
 
-        if ($shop === null || $shop->isShop()) {
+        if ($shop === null) {
             return;
         }
 
-        $currentShop->runAs($shop, fn () => $importer->run($shop));
+        $currentShop->runAs($shop, function () use ($importer, $shop): void {
+            if ($shop->isShop() && ProfileDraft::current()?->status !== ProfileDraft::READING) {
+                return;
+            }
+
+            $importer->run($shop);
+        });
     }
 
     public function failed(?Throwable $exception): void

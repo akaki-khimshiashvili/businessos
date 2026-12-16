@@ -261,7 +261,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
             <section className="flex flex-col gap-5" aria-label={t("Choose a plan")}>
                 <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-end sm:justify-between">
                     <div className="flex min-w-0 flex-col gap-1">
-                        <p className="text-callout text-pretty text-fg-2">{isResponder ? t("Every plan has the whole app and an AI that answers your customers. Bigger plans fit a bigger team and have more AI replies.") : isClinic ? t("Every plan has the whole app and an AI that answers your patients. Bigger plans fit more doctors and staff and have more AI replies.") : t("Every plan has the whole app and AI that sorts your chats. Bigger plans answer more buyers, fit a bigger team and get more ads advice.")}</p>
+                        <p className="text-callout text-pretty text-fg-2">{isResponder ? t("Every plan has the whole app and an AI that answers your customers. Bigger plans fit a bigger team and have more AI replies.") : isClinic ? t("Every plan has the whole app and an AI that answers your patients. Bigger plans fit more doctors and staff and have more AI replies.") : t("Every plan has the whole app and AI that sorts your chats. Bigger plans answer more buyers and fit a bigger team.")}</p>
                     </div>
                     <SegmentedControl<Period>
                         label={t("Billing period")}
@@ -394,10 +394,6 @@ function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: stri
         text: plan.teamSeats === null ? t("Unlimited team members") : t("Up to :count team members", { count: plan.teamSeats }),
         lead,
     });
-    const advice = (lead: boolean): Feature => ({
-        text: plan.aiAdvice === 1 ? t("1 AI ads advice a month") : t(":count AI ads advice a month", { count: plan.aiAdvice }),
-        lead,
-    });
 
     // An AI responder plan grows by AI replies and team seats; it has no products, doctors or ads advice.
     if (isResponder) {
@@ -438,15 +434,12 @@ function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: stri
         features.push({ text: t("AI answers buyers in seconds, day and night") }, { text: t("AI reply suggestions in every chat") });
     }
 
-    // Products, the team and the ads advice grow with the plan: a card names them when they differ from the plan before it.
+    // Products and the team grow with the plan: a card names them when they differ from the plan before it.
     if (plan.productLimit !== null && (previous === null || previous.productLimit !== plan.productLimit)) {
         features.push({ text: t("Up to :count products for sale", { count: formatCount(plan.productLimit) }), lead: previous !== null });
     }
     if (previous === null || previous.teamSeats !== plan.teamSeats) {
         features.push(team(previous !== null));
-    }
-    if (previous === null || previous.aiAdvice !== plan.aiAdvice) {
-        features.push(advice(previous !== null));
     }
 
     return { intro: previous ? t("Everything in :plan, plus:", { plan: previous.name }) : null, features };

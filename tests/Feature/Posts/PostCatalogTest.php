@@ -340,3 +340,21 @@ it('carries the labels of a post made here to the account’s post, photo by pho
             ]);
     });
 });
+
+it('does not fail when another request saves the same new post while its picture downloads', function () {
+    [$shop, $connection] = shopWithPostedProducts();
+
+    Http::fake([
+        'cdn.test/*' => function () use ($shop, $connection) {
+            AccountPost::query()->insertOrIgnore(['shop_id' => $shop->id, 'channel_connection_id' => $connection->id, 'external_id' => 'raced-1']);
+
+            return Http::response(catalogPicture(7), 200, ['Content-Type' => 'image/png']);
+        },
+    ]);
+
+    $item = ['id' => 'raced-1', 'caption' => 'New', 'permalink' => null, 'imageUrl' => 'https://cdn.test/raced.png', 'publishedAt' => null];
+
+    inShop($shop, fn () => (new ReflectionMethod(PostCatalog::class, 'remember'))->invoke(app(PostCatalog::class), $connection, $item, []));
+
+    expect(inShop($shop, fn () => AccountPost::query()->where('external_id', 'raced-1')->pluck('caption')->all()))->toBe(['New']);
+});

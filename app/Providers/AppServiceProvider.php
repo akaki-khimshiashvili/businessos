@@ -25,6 +25,7 @@ use Illuminate\Foundation\DevCommands;
 use Illuminate\Notifications\Channels\DatabaseChannel;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Translation\Translator;
@@ -80,6 +81,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // The Vite dev server is only reachable from this computer: through the dev tunnel, pages use the built assets.
+        if ($this->app->environment('local') && ! in_array(request()->getHost(), ['localhost', '127.0.0.1', '::1', '[::1]'], true)) {
+            Vite::useHotFile(storage_path('framework/vite-hot-disabled'));
+        }
+
         Model::preventLazyLoading(! $this->app->isProduction());
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
 

@@ -1,4 +1,11 @@
 {
+    "Bigger plans answer more buyers and fit a bigger team.": "დიდ პაკეტებში AI მეტ მყიდველს პასუხობს და გუნდიც უფრო დიდია.",
+    "Every plan has the whole app and AI that sorts your chats. Bigger plans answer more buyers and fit a bigger team.": "ყველა პაკეტში შედის მთელი აპლიკაცია და AI, რომელიც ჩატებს ახარისხებს. დიდ პაკეტებში AI მეტ მყიდველს პასუხობს და გუნდიც უფრო დიდია.",
+    "Instagram and Facebook posts, scheduled": "Instagram და Facebook პოსტები, დაგეგმილად",
+    "Discounts and promotions": "ფასდაკლებები და აქციები",
+    "The whole app, on every plan. Bigger plans add AI replies, products and team members.": "ყველა პაკეტში აპი სრულია. დიდ პაკეტებს ემატება AI პასუხები, პროდუქტები და გუნდის წევრები.",
+    "Posts and your own website": "პოსტები და საკუთარი ვებსაიტი",
+    "Posts, promotions and your website": "პოსტები, აქციები და თქვენი ვებსაიტი",
     ".xlsx, .ods or .csv, up to 10 MB": ".xlsx, .ods ან .csv, 10 MB-მდე",
     ":amount / month": ":amount / თვე",
     ":amount a year": "წელიწადში :amount",
@@ -2191,6 +2198,7 @@
     "Angry": "ბრაზი",
     "Meta does not share this post’s numbers yet. Reconnect the account in Connected accounts and allow access to insights.": "Meta ამ პოსტის მონაცემებს ჯერ არ აზიარებს. ხელახლა დააკავშირეთ ანგარიში „დაკავშირებულ ანგარიშებში“ და მიეცით სტატისტიკაზე წვდომა.",
     "a cloud provider in the European Union": "ღრუბლოვანი პროვაიდერი ევროკავშირში",
+    "Hetzner, in the European Union": "Hetzner, ევროკავშირში",
     "Starting look": "საწყისი იერსახე",
     "Pick the template closest to your shop. Every later step changes it further.": "აირჩიეთ შაბლონი, რომელიც თქვენს მაღაზიას ყველაზე მეტად შეეფერება. შემდეგი ნაბიჯები მას კიდევ შეცვლის.",
     "Colors": "ფერები",
@@ -3589,5 +3597,13 @@
     "No first message: the assistant answers straight away.": "პირველი შეტყობინების გარეშე: ასისტენტი პირდაპირ პასუხობს.",
     "The box is empty: the assistant will not introduce itself and answers customers straight away. Customers can still write “operator” to reach a person.": "ველი ცარიელია: ასისტენტი თავს არ წარადგენს და მომხმარებლებს პირდაპირ პასუხობს. მომხმარებელს მაინც შეუძლია დაწეროს „ოპერატორი“ ადამიანთან დასაკავშირებლად.",
     "If your text does not say how to reach a person, a short line about writing “operator” is added.": "თუ თქვენს ტექსტში არ წერია, როგორ დაუკავშირდნენ ადამიანს, ბოლოს დაემატება მოკლე ხაზი „ოპერატორის“ შესახებ.",
-    "Restore the built-in message": "სტანდარტული შეტყობინების დაბრუნება"
+    "Restore the built-in message": "სტანდარტული შეტყობინების დაბრუნება",
+    "Let us fill this in for you": "შევავსოთ თქვენ ნაცვლად",
+    "The AI reads your Instagram, Facebook or website and fills in what it finds on this page. Nothing is saved until you check it and press Save.": "AI წაიკითხავს თქვენს Instagram-ს, Facebook-ს ან ვებსაიტს და ნაპოვნით შეავსებს ამ გვერდს. არაფერი შეინახება, სანამ არ გადაამოწმებთ და „შენახვას“ არ დააჭერთ.",
+    "Connect Instagram": "დააკავშირეთ Instagram",
+    "Connect Facebook": "დააკავშირეთ Facebook",
+    "Read my website": "ჩემი საიტის წაკითხვა",
+    "Fill in from my accounts": "შევსება ჩემი ანგარიშებიდან",
+    "We filled in :count fields. Check them and press Save.": "შევავსეთ :count ველი. გადაამოწმეთ და დააჭირეთ „შენახვას“.",
+    "We read your accounts and found nothing new to fill in. What you have written stays as it is.": "წავიკითხეთ თქვენი ანგარიშები და შესავსები ახალი ვერაფერი ვიპოვეთ. რაც დაწერილი გაქვთ, უცვლელი დარჩება."
 }

@@ -14,6 +14,7 @@ use App\Models\ShopWebsite;
 use App\Services\Account\ShopData;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\ShopTypeDetector;
+use App\Services\Profile\ShopAutofill;
 use App\Services\Website\Hosts\SiteHostException;
 use App\Services\Website\WebsiteAddresses;
 use App\Services\Website\WebsitePublisher;
@@ -30,7 +31,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ShopSettingsController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop, private ShopTypeDetector $shopType, private WebsitePublisher $publisher) {}
+    public function __construct(private CurrentShop $currentShop, private ShopTypeDetector $shopType, private WebsitePublisher $publisher, private ShopAutofill $autofill) {}
 
     public function edit(): Response
     {
@@ -74,6 +75,8 @@ class ShopSettingsController extends Controller
                 // What the owner told the assistant about the shop, by ShopFact key.
                 'facts' => collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => $shop->fact($fact)])->all(),
             ],
+            // Online shops: the card that fills this page in from Instagram, Facebook and the website. Polled while reading.
+            'autofill' => fn (): ?array => $shop->isShop() ? $this->autofill->props($shop) : null,
             // The built-in first message, shown as the placeholder.
             'aiIntroDefault' => __($shop->isClinic()
                 ? 'Hi! I am the automatic assistant of the clinic :shop. Write “operator” any time to talk to a person.'

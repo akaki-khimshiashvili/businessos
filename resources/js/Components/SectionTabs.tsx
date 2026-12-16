@@ -67,12 +67,13 @@ const SECTIONS: Record<Section, Tab[]> = {
             permission: "posts",
         },
         { label: "Promotions", route: "sales.index", matches: ["sales.*"] },
-        {
-            label: "Ads",
-            route: "marketing.ads",
-            matches: ["marketing.ads"],
-            permission: "ads",
-        },
+        // Ads is switched off for now; it will be worked on later.
+        // {
+        //     label: "Ads",
+        //     route: "marketing.ads",
+        //     matches: ["marketing.ads"],
+        //     permission: "ads",
+        // },
         { label: "Website", route: "website.index", matches: ["website.*"] },
     ],
 };

@@ -39,6 +39,29 @@ enum ShopFact: string
     }
 
     /**
+     * What belongs in the fact, for the model that drafts it from the shop's accounts and website.
+     */
+    public function draftingDescription(): string
+    {
+        return match ($this) {
+            self::About => 'what the shop sells, in 1-3 sentences',
+            self::OpeningHours => 'the days and hours the shop is open',
+            self::ReplyHours => 'when the team answers messages from buyers, and how fast',
+            self::DeliveryTimeCity => 'how long delivery takes inside the main city (Tbilisi for a shop in Georgia); time only, never a price',
+            self::DeliveryTimeElsewhere => 'how long delivery takes outside the main city; time only, never a price',
+            self::DeliveryAbroad => 'whether the shop delivers to other countries, and to which',
+            self::Authenticity => 'whether the items are original or authentic, and where they come from',
+            self::Warranty => 'the warranty the shop gives',
+            self::SizeGuide => 'the size guide and how items fit',
+            self::Discounts => 'the standing rules on discounts and bargaining (not a one-off or expired sale)',
+            self::GiftWrapping => 'whether the shop wraps gifts, and how',
+            self::PreOrders => 'pre-orders and custom orders',
+            self::Wholesale => 'whether the shop sells wholesale, and from what quantity',
+            self::ExtraInfo => 'anything else useful to buyers that fits no other field (never bank accounts, card or payment details, or delivery prices)',
+        };
+    }
+
+    /**
      * How the assistant's instructions name the fact; null for the delivery times, which belong to the delivery lines.
      */
     public function instructionLabel(): ?string

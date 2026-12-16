@@ -116,7 +116,7 @@ export default function MoreIndex() {
                         iconTint="bg-[#e0457b]"
                         label={t("Marketing")}
                         detail={t(
-                            "Posts, promotions, ads with AI advice, and your website",
+                            "Posts, promotions and your website",
                         )}
                         href={route("marketing")}
                     />

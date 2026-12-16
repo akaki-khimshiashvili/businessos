@@ -32,6 +32,9 @@ class ChannelConnectionController extends Controller
 {
     private const STATE_KEY = 'channels.oauth_state';
 
+    /** Pages the owner may be brought back to after Meta's login, by the "return" value they connect with. */
+    private const RETURN_ROUTES = ['shop' => 'settings.shop'];
+
     public function __construct(private CurrentShop $currentShop, private MetaClient $meta, private ShopifyClient $shopify) {}
 
     public function index(): Response
@@ -77,7 +80,13 @@ class ChannelConnectionController extends Controller
         }
 
         $state = Str::random(40);
-        $request->session()->put(self::STATE_KEY, ['state' => $state, 'provider' => $provider->value, 'shop' => $this->currentShop->id()]);
+        $return = $request->input('return');
+        $request->session()->put(self::STATE_KEY, [
+            'state' => $state,
+            'provider' => $provider->value,
+            'shop' => $this->currentShop->id(),
+            ...(is_string($return) && isset(self::RETURN_ROUTES[$return]) ? ['return' => $return] : []),
+        ]);
 
         return Inertia::location($this->meta->authorizeUrl($provider, $this->redirectUri($provider), $state));
     }
@@ -92,18 +101,19 @@ class ChannelConnectionController extends Controller
 
         $expected = $request->session()->pull(self::STATE_KEY);
         $state = (string) $request->query('state');
+        $returnRoute = self::RETURN_ROUTES[is_array($expected) ? (string) ($expected['return'] ?? '') : ''] ?? 'settings.channels';
 
         // The state proves this login was started here, by this person, for this shop.
         if (! is_array($expected) || $expected['provider'] !== $provider->value || $expected['shop'] !== $shop?->id || ! hash_equals((string) $expected['state'], $state)) {
             Inertia::flash('error', __('The login could not be confirmed. Please try again.'));
 
-            return redirect()->route('settings.channels');
+            return redirect()->route($returnRoute);
         }
 
         if (! is_string($request->query('code')) || $request->query('code') === '') {
             Inertia::flash('error', __('Connecting was cancelled.'));
 
-            return redirect()->route('settings.channels');
+            return redirect()->route($returnRoute);
         }
 
         try {
@@ -112,7 +122,7 @@ class ChannelConnectionController extends Controller
             Log::warning('Meta connect failed', ['provider' => $provider->value, 'shop' => $shop?->id, 'error' => $exception->getMessage()]);
             Inertia::flash('error', __('Meta did not allow the connection: :reason', ['reason' => $exception->getMessage()]));
 
-            return redirect()->route('settings.channels');
+            return redirect()->route($returnRoute);
         }
 
         if ($accounts === []) {
@@ -120,7 +130,7 @@ class ChannelConnectionController extends Controller
                 ? __('No WhatsApp number was shared. Connect again and finish every step in Meta’s window.')
                 : __('No Facebook Page was shared. Connect again and tick your shop’s Page.'));
 
-            return redirect()->route('settings.channels');
+            return redirect()->route($returnRoute);
         }
 
         // A shop has one Instagram account and one Facebook Page: its chats, its AI replies and its buyers all belong to
@@ -133,7 +143,7 @@ class ChannelConnectionController extends Controller
                     ? __('Choose only one Instagram account: a shop connects one. Connect again and pick just the shop’s account.')
                     : __('Choose only one Facebook Page: a shop connects one. Connect again and tick just the shop’s Page.'));
 
-                return redirect()->route('settings.channels');
+                return redirect()->route($returnRoute);
             }
 
             $current = ChannelConnection::query()->where('provider', $provider)->where('is_demo', false)->first();
@@ -144,7 +154,7 @@ class ChannelConnectionController extends Controller
                     ? __(':name is already connected. Disconnect it first to connect another Instagram account.', ['name' => $current->name])
                     : __(':name is already connected. Disconnect it first to connect another Facebook Page.', ['name' => $current->name]));
 
-                return redirect()->route('settings.channels');
+                return redirect()->route($returnRoute);
             }
         }
 
@@ -181,7 +191,7 @@ class ChannelConnectionController extends Controller
 
         Inertia::flash('success', trans_choice('{1} Connected. New messages will appear in Chats.|[2,*] :count accounts connected. New messages will appear in Chats.', count($accounts), ['count' => count($accounts)]).($readsProfile ? ' '.__('We are reading your profile to draft your business details: you can check them before anything is saved.') : ''));
 
-        return redirect()->route('settings.channels');
+        return redirect()->route($returnRoute);
     }
 
     /**

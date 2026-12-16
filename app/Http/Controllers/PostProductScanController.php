@@ -288,12 +288,11 @@ class PostProductScanController extends Controller
     private function linkPosts(PostProductScan $scan, array $item, Product $product, array $paths, PostCatalog $catalog): void
     {
         foreach ($item['postIds'] as $position => $postId) {
-            $post = AccountPost::firstOrNew(['channel_connection_id' => $scan->channel_connection_id, 'external_id' => $postId]);
-
-            if (! $post->exists) {
-                $permalink = $position === 0 ? $item['permalink'] : null;
-                $post->fill(['shop_id' => $scan->shop_id, 'permalink' => $permalink, 'shortcode' => AccountPost::shortcodeOf($permalink)]);
-            }
+            $permalink = $position === 0 ? $item['permalink'] : null;
+            $post = AccountPost::query()->firstOrCreate(
+                ['channel_connection_id' => $scan->channel_connection_id, 'external_id' => $postId],
+                ['shop_id' => $scan->shop_id, 'permalink' => $permalink, 'shortcode' => AccountPost::shortcodeOf($permalink)],
+            );
 
             // A scan's photo is named after its post and its place in it: "{post}-{number}.jpg".
             $file = '/^'.preg_quote((string) preg_replace('/[^A-Za-z0-9_-]/', '_', $postId), '/').'-(\d+)\.jpg$/';

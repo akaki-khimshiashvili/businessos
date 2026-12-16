@@ -1,5 +1,5 @@
 import { router } from "@inertiajs/react";
-import { Bot, Building2, CircleHelp, CreditCard, Hand, Megaphone, MessageSquareText, MessagesSquare, Package, Plus, Truck, Undo2, BookOpen, ConciergeBell, Stethoscope } from "lucide-react";
+import { Bot, Building2, CircleHelp, CreditCard, Hand, MessageSquareText, MessagesSquare, Package, Plus, Truck, Undo2, BookOpen, ConciergeBell, Stethoscope } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
@@ -30,7 +30,7 @@ interface Props {
  * Everything about the AI in one place: the assistant's switch, what is left of its limits, and where its first
  * message and the facts it answers from are written.
  */
-export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp, advice }: Props) {
+export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp }: Props) {
     const isClinic = useIsClinic();
     const isResponder = useIsResponder();
     const t = useT();
@@ -71,19 +71,7 @@ export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp, 
                                 </div>
                             </div>
                         )}
-                        {!isClinic && !isResponder && (
-                        <Row
-                            icon={<Megaphone />}
-                            label={t("AI ads advice")}
-                            detail={
-                                advice.left > 0
-                                    ? t(":left of :limit AI advice left this month", { left: advice.left, limit: advice.limit })
-                                    : t("All :limit AI advice used this month, more on the 1st", { limit: advice.limit })
-                            }
-                            href={route("marketing.ads")}
-                        />
-                        )}
-                        <Row icon={<CreditCard />} label={t("Plan")} detail={isClinic || isResponder ? t("Bigger plans have more AI replies.") : t("Bigger plans have more AI replies and ads advice.")} href={route("settings.plan")} />
+                        <Row icon={<CreditCard />} label={t("Plan")} detail={t("Bigger plans have more AI replies.")} href={route("settings.plan")} />
                     </Group>
                 </section>
 

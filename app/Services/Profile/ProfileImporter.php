@@ -12,7 +12,7 @@ use App\Support\Net\PublicUrlGuard;
 use RuntimeException;
 
 /**
- * Reads the connected Instagram account and Facebook Page (and the business's website) of a clinic or AI responder and
+ * Reads the connected Instagram account and Facebook Page (and the website) of a clinic, AI responder or online shop and
  * stores an AI-drafted profile for the owner to review. Runs inside the shop (see ImportBusinessProfile). Demo
  * connections never reach Meta: they give a fixed demo profile.
  */
@@ -63,7 +63,7 @@ class ProfileImporter
 
         foreach ($connections as $connection) {
             try {
-                [$profile, $posts] = $connection->is_demo ? $this->demo($connection) : [$this->meta->businessProfile($connection), $this->meta->recentCaptions($connection)];
+                [$profile, $posts] = $connection->is_demo ? ($shop->isShop() ? $this->demoShop($connection) : $this->demo($connection)) : [$this->meta->businessProfile($connection), $this->meta->recentCaptions($connection)];
             } catch (MetaApiException $exception) {
                 if ($exception->isExpiredLogin()) {
                     $connection->markLoginExpired($exception->getMessage());
@@ -118,6 +118,35 @@ class ProfileImporter
         }
 
         return null;
+    }
+
+    /**
+     * A made-up clothing shop, so a shop's demo connection can be tried without a real account.
+     *
+     * @return array{0: array<string, string|null>, 1: list<string>}
+     */
+    private function demoShop(ChannelConnection $connection): array
+    {
+        return [
+            [
+                'name' => 'Nino Boutique',
+                'username' => $connection->username ?? 'nino.boutique.tbilisi',
+                'bio' => 'ქალის ტანსაცმელი და აქსესუარები თურქეთიდან. შეკვეთა ჩატში, მიტანა მთელ საქართველოში.',
+                'category' => 'Clothing Store',
+                'website' => null,
+                'phone' => '+995 555 12 34 56',
+                'email' => null,
+                'address' => 'ჭავჭავაძის გამზ. 37, თბილისი',
+                'hours' => 'ყოველდღე 11:00-20:00',
+            ],
+            [
+                'თბილისში მიტანა მეორე დღეს, რეგიონებში 2-3 სამუშაო დღეში.',
+                'გაცვლა 14 დღის განმავლობაში, თუ ნივთი არ არის ნახმარი და ეტიკეტი ადევს.',
+                'S არის 36, M არის 38, L არის 40. კაბები პატარაა, აიღეთ ერთი ზომით დიდი.',
+                'საჩუქრად შეფუთვა უფასოა, უბრალოდ მოგვწერეთ შეკვეთისას.',
+                'საბითუმოდ ვყიდით 10 ცალიდან.',
+            ],
+        ];
     }
 
     /**

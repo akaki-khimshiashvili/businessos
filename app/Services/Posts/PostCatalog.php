@@ -208,7 +208,8 @@ class PostCatalog
      */
     private function remember(ChannelConnection $connection, array $item, array $names, bool $withPicture = true): AccountPost
     {
-        $post = AccountPost::query()->firstOrNew(['channel_connection_id' => $connection->id, 'external_id' => $item['id']]);
+        // Claimed before the slow work below: the hourly sync and the Posts page can meet the same new post at once.
+        $post = AccountPost::query()->firstOrCreate(['channel_connection_id' => $connection->id, 'external_id' => $item['id']], ['shop_id' => $connection->shop_id]);
         $post->fill([
             'shop_id' => $connection->shop_id,
             'permalink' => $item['permalink'],

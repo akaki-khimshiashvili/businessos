@@ -1,10 +1,11 @@
-import { useForm } from "@inertiajs/react";
+import { router, useForm } from "@inertiajs/react";
 import { Apple, Download, Gem, Lamp, LayoutGrid, Footprints, Plus, RotateCcw, Shirt, Smartphone, SprayCan, Sparkles, Check, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { PaymentType } from "@/Components/orders/shared";
 import { ConfirmDeletionSheet } from "@/Components/legal/ConfirmDeletionSheet";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
+import { AutofillCard, type Autofill } from "@/Components/shop-details/AutofillCard";
 import { Card } from "@/Components/shop-details/Card";
 import { KnowledgeCard, showField, type Topic } from "@/Components/shop-details/KnowledgeCard";
 import { UnansweredQuestions, type UnansweredQuestion } from "@/Components/shop-details/UnansweredQuestions";
@@ -81,6 +82,8 @@ interface Props {
         /** What the owner told the assistant about the shop, in their own words. */
         facts: Record<FactKey, string | null>;
     };
+    /** Filling the page in from Instagram, Facebook and the website (shops only). */
+    autofill: Autofill | null;
     /** The built-in first message, shown as the placeholder. */
     aiIntroDefault: string;
     limits: { faqItems: number; faqChars: number; facts: Record<FactKey, number> };
@@ -146,7 +149,7 @@ const TYPE_ICONS: Record<ShopType, LucideIcon> = {
     other: LayoutGrid,
 };
 
-export default function ShopSettings({ details, presets, countries, aiIntroDefault, limits, questions }: Props) {
+export default function ShopSettings({ details, autofill, presets, countries, aiIntroDefault, limits, questions }: Props) {
     const t = useT();
     const moneyAdornment = useMoneyAdornment();
     // A clinic sells no products and takes no orders: those cards are not there, and their values are not sent.
@@ -235,11 +238,19 @@ export default function ShopSettings({ details, presets, countries, aiIntroDefau
             const data = { ...formData, ai_intro: text === aiIntroDefault ? "" : text, ai_intro_off: text === "" };
             const sent = !isShop
                 ? { name: data.name, phone: data.phone, country: data.country, currency: data.currency, timezone: data.timezone, address: data.address, city: data.city, ai_intro: data.ai_intro, ai_intro_off: data.ai_intro_off, website_url: data.website_url }
-                : data;
+                : { ...data, website_url: data.website_url.trim() === (details.websiteUrl ?? "") ? undefined : data.website_url };
 
             return JSON.stringify(faq) === JSON.stringify(initialFaq) ? sent : { ...sent, faq };
         });
-        form.put(route("settings.shop.update"), { preserveScroll: true });
+        form.put(route("settings.shop.update"), {
+            preserveScroll: true,
+            onSuccess: () => {
+                // What was filled in from the accounts is saved now: the draft is done with.
+                if (autofill?.draft?.status === "ready") {
+                    router.delete(route("settings.shop.autofill.dismiss"), { preserveScroll: true });
+                }
+            },
+        });
     };
 
     // The page is long: the first field with a problem is brought into view.
@@ -317,12 +328,24 @@ export default function ShopSettings({ details, presets, countries, aiIntroDefau
 
             {isShop && (
                 <div className="mb-5 flex flex-col gap-5">
+                    {autofill && (
+                        <AutofillCard
+                            autofill={autofill}
+                            data={form.data}
+                            setData={form.setData}
+                            introIsBuiltIn={details.aiIntro === null && !details.aiIntroOff && form.data.ai_intro === aiIntroDefault}
+                            limits={limits}
+                            websiteError={errors.website_url}
+                            formId="shop-details-form"
+                            saving={form.processing}
+                        />
+                    )}
                     <KnowledgeCard topics={topics} />
                     {questions.length > 0 && <UnansweredQuestions questions={questions} onAnswered={addSaved} />}
                 </div>
             )}
 
-            <form ref={formRef} onSubmit={submit} className="flex flex-col gap-5" noValidate>
+            <form ref={formRef} id="shop-details-form" onSubmit={submit} className="flex flex-col gap-5" noValidate>
                 {isShop && (
                 <Card title={t("What do you sell?")} description={t("Worked out from your products, so products, orders and replies use the right words.")}>
                     {/* The result in one line. Picking by hand is tucked away: most shops never need it. */}

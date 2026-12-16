@@ -2,8 +2,8 @@ import type { HelpSection } from '../types';
 
 const section: HelpSection = {
     slug: 'marketing',
-    title: { en: 'Posts, promotions and ads', ka: 'პოსტები, ფასდაკლებები და რეკლამა' },
-    summary: { en: 'Publishing, scheduling, discounts, ad advice', ka: 'გამოქვეყნება, დაგეგმვა, ფასდაკლება, რეკლამის რჩევები' },
+    title: { en: 'Posts and promotions', ka: 'პოსტები და ფასდაკლებები' },
+    summary: { en: 'Publishing, scheduling, discounts', ka: 'გამოქვეყნება, დაგეგმვა, ფასდაკლება' },
     articles: [
         {
             id: 'post',
@@ -40,20 +40,14 @@ const section: HelpSection = {
             steps: { en: ['Open {Sales}.', 'Press {Pause}, or open the sale and press {Delete sale}.'], ka: ['გახსენით {Sales}.', 'დააჭირეთ {Pause}, ან გახსენით აქცია და დააჭირეთ {Delete sale}.'] },
             link: { route: 'sales.index', label: 'Sales' },
         },
-        {
-            id: 'ads',
-            q: { en: 'How do I see my Facebook and Instagram ads here?', ka: 'როგორ ვნახო აქ ჩემი Facebook-ისა და Instagram-ის რეკლამები?' },
-            a: { en: 'Connect the Meta ad account. Log in with the Facebook profile that runs the shop’s ads and leave every permission on.', ka: 'დააკავშირეთ Meta-ს სარეკლამო ანგარიში. შედით იმ Facebook პროფილით, რომელიც მაღაზიის რეკლამას მართავს, და ყველა ნებართვა ჩართული დატოვეთ.' },
-            steps: { en: ['Open {Marketing}, then {Ads}.', 'Press {Connect Meta ads}.', 'Choose the shop’s ad account. Numbers appear in about a minute.'], ka: ['გახსენით {Marketing}, შემდეგ {Ads}.', 'დააჭირეთ {Connect Meta ads}.', 'აირჩიეთ მაღაზიის სარეკლამო ანგარიში. მონაცემები დაახლოებით ერთ წუთში გამოჩნდება.'] },
-            link: { route: 'marketing.ads', label: 'Ads' },
-        },
-        {
-            id: 'advice',
-            q: { en: 'What is the AI ads advice and why can I not get more?', ka: 'რა არის AI-ს სარეკლამო რჩევა და რატომ ვეღარ ვიღებ ახალს?' },
-            a: { en: 'The AI reads your sales, chats, posts and ads and writes what to do next. Each plan allows a number per month (Starter 1, Business 4, Pro 8); new ones come on the 1st.', ka: 'AI კითხულობს გაყიდვებს, ჩატებს, პოსტებსა და რეკლამას და წერს, რა გააკეთოთ. ყოველ გეგმას თვიური რაოდენობა აქვს (Starter 1, Business 4, Pro 8); ახალი ყოველი თვის 1-ში.' },
-            steps: { en: ['Open {Ads}.', 'Set {Your goal} and budget so the advice fits.', 'Press {Get advice}.'], ka: ['გახსენით {Ads}.', 'მიუთითეთ {Your goal} და ბიუჯეტი, რომ რჩევა მოერგოს.', 'დააჭირეთ {Get advice}.'] },
-            link: { route: 'marketing.ads', label: 'Ads' },
-        },
+        // Ads is switched off for now; it will be worked on later.
+        // {
+        //     id: 'ads',
+        //     q: { en: 'How do I see my Facebook and Instagram ads here?', ka: 'როგორ ვნახო აქ ჩემი Facebook-ისა და Instagram-ის რეკლამები?' },
+        //     a: { en: 'Connect the Meta ad account. Log in with the Facebook profile that runs the shop’s ads and leave every permission on.', ka: 'დააკავშირეთ Meta-ს სარეკლამო ანგარიში. შედით იმ Facebook პროფილით, რომელიც მაღაზიის რეკლამას მართავს, და ყველა ნებართვა ჩართული დატოვეთ.' },
+        //     steps: { en: ['Open {Marketing}, then {Ads}.', 'Press {Connect Meta ads}.', 'Choose the shop’s ad account. Numbers appear in about a minute.'], ka: ['გახსენით {Marketing}, შემდეგ {Ads}.', 'დააჭირეთ {Connect Meta ads}.', 'აირჩიეთ მაღაზიის სარეკლამო ანგარიში. მონაცემები დაახლოებით ერთ წუთში გამოჩნდება.'] },
+        //     link: { route: 'marketing.ads', label: 'Ads' },
+        // },
     ],
 };
 

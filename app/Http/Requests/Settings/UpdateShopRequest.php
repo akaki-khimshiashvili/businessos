@@ -132,7 +132,7 @@ class UpdateShopRequest extends FormRequest
             'ai_intro' => ['sometimes', 'nullable', 'string', 'max:600'],
             /* True when the owner emptied the first message on purpose: the assistant then answers without introducing itself. */
             'ai_intro_off' => ['sometimes', 'boolean'],
-            /* The website of a clinic or AI responder: the assistant may point customers to it and the profile import reads it. Left out by older forms (then unchanged). */
+            /* The business's own website: the profile import reads it (and a clinic's or AI responder's assistant may point customers to it). Left out by older forms (then unchanged). */
             'website_url' => ['sometimes', 'nullable', 'string', 'max:255', new PublicWebsiteAddress],
             /* What the owner tells the assistant about the shop, in their own words (see ShopFact). Left out by older forms (then unchanged). */
             ...collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => ['sometimes', 'nullable', 'string', 'max:'.$fact->maxLength()]])->all(),
@@ -268,6 +268,7 @@ class UpdateShopRequest extends FormRequest
             ] : []),
             ...$faq,
             ...$intro,
+            ...$website,
             ...$facts,
         ];
     }
