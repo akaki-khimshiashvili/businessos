@@ -1,5 +1,5 @@
 import { Link, router, usePage, usePoll } from '@inertiajs/react';
-import { Globe, Plus, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
+import { CopyCheck, Globe, Plus, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
@@ -20,6 +20,8 @@ type DraftService = {
     /** Where the AI found it and the words that show it (only on drafted rows). */
     source?: 'website' | 'facebook' | 'instagram' | 'several';
     evidence?: string;
+    /** The service or note the business already has that this repeats. */
+    same_as?: string | null;
 };
 
 interface Draft {
@@ -32,7 +34,7 @@ interface Draft {
     phone: string | null;
     aiIntro: string | null;
     services: DraftService[];
-    knowledge: { title: string; body: string }[];
+    knowledge: { title: string; body: string; same_as?: string | null }[];
     faq: { question: string; answer: string }[];
 }
 
@@ -48,7 +50,8 @@ interface Props {
 
 type Row<T> = T & { include: boolean };
 
-const withInclude = <T,>(items: T[]): Row<T>[] => items.map((item) => ({ ...item, include: true }));
+/** Everything starts ticked, except what the business already has. */
+const withInclude = <T extends object>(items: T[]): Row<T>[] => items.map((item) => ({ ...item, include: !('same_as' in item && item.same_as) }));
 
 /** The AI's draft of the business's details, read from its Instagram, Facebook and website. Nothing is saved until the owner saves. */
 export default function ProfileImport({ connections, draft, websiteUrl, fetches, current, currency, canManage }: Props) {
@@ -274,7 +277,7 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
 
             <ListSection title={t('Services')} count={services.length} onAdd={() => setServices([...services, { include: true, name: '', category: null, price: '', price_from: false, description: null }])} addLabel={t('Add service')}>
                 {services.map((service, index) => (
-                    <Item key={index} include={service.include} onInclude={(include) => update(services, setServices, index, { include })} onRemove={() => remove(services, setServices, index)}>
+                    <Item key={index} sameAs={service.same_as} include={service.include} onInclude={(include) => update(services, setServices, index, { include })} onRemove={() => remove(services, setServices, index)}>
                         <div className={cn('grid grid-cols-1 gap-3', !isResponder && 'sm:grid-cols-2')}>
                             <TextField label={t('Name')} value={service.name} onChange={(event) => update(services, setServices, index, { name: event.target.value })} error={errors[`services.${index}.name`]} />
                             {!isResponder && (
@@ -307,13 +310,14 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
 
             <ListSection title={t('What the AI should know')} count={knowledge.length} onAdd={() => setKnowledge([...knowledge, { include: true, title: '', body: '' }])} addLabel={t('Add')}>
                 {knowledge.map((entry, index) => (
-                    <Item key={index} include={entry.include} onInclude={(include) => update(knowledge, setKnowledge, index, { include })} onRemove={() => remove(knowledge, setKnowledge, index)}>
+                    <Item key={index} sameAs={entry.same_as} include={entry.include} onInclude={(include) => update(knowledge, setKnowledge, index, { include })} onRemove={() => remove(knowledge, setKnowledge, index)}>
                         <TextField label={t('Title')} value={entry.title} onChange={(event) => update(knowledge, setKnowledge, index, { title: event.target.value })} error={errors[`knowledge.${index}.title`]} />
                         <TextArea label={t('Text')} rows={3} value={entry.body} onChange={(event) => update(knowledge, setKnowledge, index, { body: event.target.value })} error={errors[`knowledge.${index}.body`]} />
                     </Item>
                 ))}
             </ListSection>
 
+            {!isResponder && (
             <ListSection title={t('Common questions')} count={faq.length} onAdd={() => setFaq([...faq, { include: true, question: '', answer: '' }])} addLabel={t('Add')}>
                 {faq.map((item, index) => (
                     <Item key={index} include={item.include} onInclude={(include) => update(faq, setFaq, index, { include })} onRemove={() => remove(faq, setFaq, index)}>
@@ -322,6 +326,7 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
                     </Item>
                 ))}
             </ListSection>
+            )}
 
             <Section
                 title={t('First message')}
@@ -391,11 +396,17 @@ function ListSection({ title, count, onAdd, addLabel, children }: { title: strin
     );
 }
 
-function Item({ include, onInclude, onRemove, children }: { include: boolean; onInclude: (include: boolean) => void; onRemove: () => void; children: React.ReactNode }) {
+function Item({ include, sameAs, onInclude, onRemove, children }: { include: boolean; sameAs?: string | null; onInclude: (include: boolean) => void; onRemove: () => void; children: React.ReactNode }) {
     const t = useT();
 
     return (
-        <div className={cn('flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card sm:p-5', !include && 'opacity-60')}>
+        <div className={cn('flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card sm:p-5', !include && !sameAs && 'opacity-60')}>
+            {sameAs && (
+                <p className="flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2.5 text-footnote text-pretty text-warning">
+                    <CopyCheck className="mt-px size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 break-words">{t('You already have this as “:name”, so it will not be added. Tick Save if it is something different.', { name: sameAs })}</span>
+                </p>
+            )}
             <div className="flex items-center justify-between gap-2">
                 <IncludeBox checked={include} onChange={onInclude} label={t('Save')} />
                 <button type="button" onClick={onRemove} aria-label={t('Delete')} className="pressable inline-flex size-10 items-center justify-center rounded-lg text-danger hover:bg-danger-soft">

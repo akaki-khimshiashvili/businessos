@@ -245,20 +245,20 @@ class DoctorController extends Controller
     public function invite(InviteDoctorRequest $request, Doctor $doctor, InviteService $invites): RedirectResponse
     {
         Invite::query()->pending()->where('doctor_id', $doctor->id)->update(['revoked_at' => now()]);
-        $email = $request->validated('channel') === 'email' ? $request->validated('email') : null;
+        $email = $request->validated('email');
 
         ['url' => $url] = $invites->create(
             $this->currentShop->get(),
             $request->user(),
             $email,
-            $email === null ? $request->validated('phone') : null,
+            null,
             ShopRole::Doctor,
             doctorId: $doctor->id,
         );
 
         // The raw link exists only now; hand it to the owner once so they can share it.
         Inertia::flash('inviteUrl', $url);
-        Inertia::flash('success', $email !== null ? __('Invite sent to :email.', ['email' => $email]) : __('Invite link created. Share it on WhatsApp or Viber.'));
+        Inertia::flash('success', __('Invite sent to :email.', ['email' => $email]));
 
         return back();
     }

@@ -9,7 +9,7 @@ const section: HelpSection = {
             id: 'invite',
             q: { en: 'How do I give a staff member access?', ka: 'როგორ მივცე თანამშრომელს წვდომა?' },
             a: { en: 'Invite them and switch on only what they need: orders, chats, products, customers, posts, sales, ads, money, deleting, website. The link works once and for 7 days.', ka: 'მოიწვიეთ და ჩაურთეთ მხოლოდ საჭირო: შეკვეთები, ჩატები, პროდუქტები, მომხმარებლები, პოსტები, აქციები, რეკლამა, ფინანსები, წაშლა, ვებსაიტი. ბმული ერთჯერადია და 7 დღე მოქმედებს.' },
-            steps: { en: ['Open {Team} and press {Invite staff}.', 'Choose {Email} or {Mobile phone}.', 'Switch on their access and press {Create invite}.', 'For a phone invite, send them the link on WhatsApp or Viber.'], ka: ['გახსენით {Team} და დააჭირეთ {Invite staff}.', 'აირჩიეთ {Email} ან {Mobile phone}.', 'ჩართეთ წვდომა და დააჭირეთ {Create invite}.', 'ტელეფონით მოწვევისას ბმული გაუგზავნეთ WhatsApp-ით ან Viber-ით.'] },
+            steps: { en: ['Open {Team} and press {Invite staff}.', 'Write their email address.', 'Switch on their access and press {Create invite}. They get the link by email.'], ka: ['გახსენით {Team} და დააჭირეთ {Invite staff}.', 'ჩაწერეთ მისი ელფოსტა.', 'ჩართეთ წვდომა და დააჭირეთ {Create invite}. ბმული ელფოსტაზე მიუვა.'] },
             link: { route: 'team.index', label: 'Team', can: 'manageTeam' },
         },
         {

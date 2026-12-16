@@ -6,8 +6,11 @@ use Anthropic\Client;
 use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
 use App\Enums\ShopFact;
+use App\Models\KnowledgeEntry;
+use App\Models\Service;
 use App\Models\Shop;
 use App\Support\ShopMarket;
+use App\Support\Tenancy\CurrentShop;
 use RuntimeException;
 
 /**
@@ -131,6 +134,19 @@ class BusinessProfileDrafter
      */
     public function sanitize(array $read, Shop $shop): array
     {
+        $saved = [];
+
+        foreach ($this->savedItems($shop) as $item) {
+            $saved[mb_strtolower($item['name'])] = $item['name'];
+        }
+
+        // What it repeats: only a name the business really has saved, spelled as it is saved.
+        $sameAs = function (mixed $value) use ($saved): ?string {
+            $name = $this->text($value, 160);
+
+            return $name === null ? null : ($saved[mb_strtolower($name)] ?? null);
+        };
+
         $services = [];
 
         foreach (is_array($read['services'] ?? null) ? $read['services'] : [] as $item) {
@@ -160,6 +176,7 @@ class BusinessProfileDrafter
                 'price' => $price,
                 'price_from' => $price !== null && ($item['price_from'] ?? false) === true,
                 'description' => $this->text($item['description'] ?? null, 1000, multiline: true),
+                ...array_filter(['same_as' => $sameAs($item['same_as'] ?? null) ?? $sameAs($name)]),
             ];
         }
 
@@ -170,7 +187,7 @@ class BusinessProfileDrafter
             $body = is_array($item) ? $this->text($item['body'] ?? null, 3000, multiline: true) : null;
 
             if ($title !== null && $body !== null) {
-                $knowledge[mb_strtolower($title)] ??= ['title' => $title, 'body' => $body];
+                $knowledge[mb_strtolower($title)] ??= ['title' => $title, 'body' => $body, ...array_filter(['same_as' => $sameAs($item['same_as'] ?? null) ?? $sameAs($title)])];
             }
         }
 
@@ -194,6 +211,37 @@ class BusinessProfileDrafter
             'knowledge' => array_slice(array_values($knowledge), 0, self::MAX_KNOWLEDGE),
             'faq' => array_slice(array_values($faq), 0, self::MAX_FAQ),
             'ai_intro' => $this->text($read['ai_intro'] ?? null, 500, multiline: true),
+        ];
+    }
+
+    /**
+     * The services and knowledge the business already has, which a new read must not add a second time.
+     *
+     * @return list<array{kind: string, name: string, text: string}>
+     */
+    private function savedItems(Shop $shop): array
+    {
+        return app(CurrentShop::class)->runAs($shop, fn (): array => [
+            ...Service::query()->orderBy('id')->get()->map(fn (Service $service): array => ['kind' => 'service', 'name' => $service->name, 'text' => (string) $service->description])->all(),
+            ...KnowledgeEntry::query()->orderBy('id')->get()->map(fn (KnowledgeEntry $entry): array => ['kind' => 'knowledge', 'name' => $entry->title, 'text' => $entry->body])->all(),
+        ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function savedLines(Shop $shop): array
+    {
+        $items = $this->savedItems($shop);
+
+        if ($items === []) {
+            return [];
+        }
+
+        return [
+            '',
+            '=== ALREADY SAVED in the app (for "same_as" only; not a source of facts) ===',
+            ...array_map(fn (array $item): string => '- '.$item['kind'].' "'.$item['name'].'": '.mb_substr((string) preg_replace('/\s+/u', ' ', $item['text']), 0, 300), $items),
         ];
     }
 
@@ -255,6 +303,10 @@ class BusinessProfileDrafter
             $lines[] = mb_substr($page['text'], 0, 8000);
         }
 
+        if (! $shop->isShop()) {
+            array_push($lines, ...$this->savedLines($shop));
+        }
+
         // The text cannot close the block it sits in.
         $text = str_ireplace(['<social_account_text>', '</social_account_text>'], '', implode("\n", $lines));
 
@@ -282,6 +334,7 @@ class BusinessProfileDrafter
             {$services}
             - "knowledge": short entries the assistant can use to answer customers: opening hours, location and how to find it, payment methods, booking and cancellation, parking, delivery, policies, anything else useful. Each has a short "title" and a "body" with concrete facts only. At most 15. Do not repeat the services or the contact details already listed, and do not make two entries about the same thing.
             - "faq": up to 10 questions customers are likely to ask, with answers that come only from the text. No question whose answer is already a knowledge entry.
+            - "same_as" (on every service and knowledge entry): the business may already have services and knowledge saved, listed under ALREADY SAVED. When your item is about the same service or the same topic as one of them, even under another name, in other words or with more or less detail, put that saved item's name here exactly as it is written there (for a knowledge entry this may be a saved service that already says it). Write "" only when it is really new.
             - "summary": 2-3 sentences on what the business does, plain and factual, no marketing language and nothing that is not in the text.
             - "ai_intro": one short friendly first message the assistant can send to a new customer, in the business's voice; null if you cannot tell the business well enough.
             - "city", "address", "phone": only as written in the text; null when not stated. Prefer the website's value.
@@ -391,8 +444,9 @@ class BusinessProfileDrafter
                 'description' => $text,
                 'source' => ['type' => 'string', 'enum' => ['website', 'facebook', 'instagram', 'several']],
                 'evidence' => ['type' => 'string'],
+                'same_as' => ['type' => 'string'],
             ])],
-            'knowledge' => ['type' => 'array', 'items' => $object(['title' => ['type' => 'string'], 'body' => ['type' => 'string']])],
+            'knowledge' => ['type' => 'array', 'items' => $object(['title' => ['type' => 'string'], 'body' => ['type' => 'string'], 'same_as' => ['type' => 'string']])],
             'faq' => ['type' => 'array', 'items' => $object(['question' => ['type' => 'string'], 'answer' => ['type' => 'string']])],
             'ai_intro' => $text,
         ]);

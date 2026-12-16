@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { Check, Mail, Phone, Send, Trash2 } from 'lucide-react';
+import { Check, Send, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { HoursEditor, RangeRows } from '@/Components/clinic/HoursEditor';
 import { PlanLimit } from '@/Components/clinic/PlanLimit';
@@ -363,10 +363,9 @@ export function LoginSheet({ doctor, onClose }: { doctor: Doctor | null; onClose
 
 function Login({ doctor, onClose }: { doctor: Doctor; onClose: () => void }) {
     const t = useT();
-    const phoneField = phoneFieldProps(useIsGeorgian());
     const { flash } = usePage();
     const [url, setUrl] = useState<string | null>(null);
-    const form = useForm<{ channel: 'email' | 'phone'; email: string; phone: string }>({ channel: 'phone', email: '', phone: (doctor.phone ?? '').replace(phoneField.prefix ? /^\+995\s*/ : /^$/, '') });
+    const form = useForm<{ channel: 'email'; email: string }>({ channel: 'email', email: '' });
 
     // The raw invite link is shown once, right after it is created.
     useEffect(() => {
@@ -408,39 +407,7 @@ function Login({ doctor, onClose }: { doctor: Doctor; onClose: () => void }) {
 
     return (
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-            <SegmentedControl<'email' | 'phone'>
-                label={t('Send invite by')}
-                value={form.data.channel}
-                onChange={(value) => {
-                    form.setData('channel', value);
-                    form.clearErrors();
-                }}
-                options={[
-                    {
-                        value: 'phone',
-                        label: (
-                            <>
-                                <Phone />
-                                {t('Phone')}
-                            </>
-                        ),
-                    },
-                    {
-                        value: 'email',
-                        label: (
-                            <>
-                                <Mail />
-                                {t('Email')}
-                            </>
-                        ),
-                    },
-                ]}
-            />
-            {form.data.channel === 'email' ? (
-                <TextField key="email" label={t('Email')} type="email" inputMode="email" autoCapitalize="none" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} error={form.errors.email} hint={t('We email them the link.')} />
-            ) : (
-                <TextField key="phone" label={t('Mobile phone')} type="tel" inputMode="tel" {...phoneField} value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} error={form.errors.phone} hint={t('You get a link to send them on WhatsApp or Viber.')} />
-            )}
+            <TextField label={t('Email')} type="email" inputMode="email" autoCapitalize="none" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} error={form.errors.email} hint={t('We email them the link.')} />
             <Button type="submit" fullWidth loading={form.processing} icon={<Send className="size-4.5" />}>
                 {t('Create invite')}
             </Button>

@@ -10,24 +10,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(fn () => Mail::fake());
 
-function createdInviteToken($response): string
-{
-    $url = session('inertia.flash_data.inviteUrl') ?? $response->getSession()?->get('inertia.flash_data')['inviteUrl'] ?? null;
-
-    if ($url === null) {
-        // Fall back to whatever key Inertia used for flash data.
-        foreach (session()->all() as $value) {
-            if (is_array($value) && isset($value['inviteUrl'])) {
-                $url = $value['inviteUrl'];
-            }
-        }
-    }
-
-    expect($url)->toBeString();
-
-    return basename(parse_url($url, PHP_URL_PATH));
-}
-
 it('lets the owner invite by email and mails the link', function () {
     [$owner, $shop] = ownerWithShop();
 
@@ -38,14 +20,12 @@ it('lets the owner invite by email and mails the link', function () {
     Mail::assertQueued(InviteMail::class, fn ($mail) => $mail->hasTo('staff@example.com'));
 });
 
-it('creates a shareable link for a phone invite without sending any SMS or email', function () {
+it('takes invites by email only', function () {
     [$owner] = ownerWithShop();
 
-    $response = $this->actingAs($owner)->post('/team/invites', ['channel' => 'phone', 'phone' => '577 00 11 22'])->assertSessionHasNoErrors();
+    $this->actingAs($owner)->post('/team/invites', ['channel' => 'phone', 'phone' => '577 00 11 22'])->assertSessionHasErrors(['channel', 'email']);
 
-    expect(Invite::withoutGlobalScope(ShopScope::class)->sole()->phone)->toBe('+995577001122');
-    expect(createdInviteToken($response))->toHaveLength(48);
-    Mail::assertNothingQueued();
+    expect(Invite::withoutGlobalScope(ShopScope::class)->count())->toBe(0);
 });
 
 it('does not let staff invite anyone', function () {

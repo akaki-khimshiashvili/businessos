@@ -1,5 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { BookOpen, Pencil, Plus, Trash2 } from 'lucide-react';
+import { KnowledgeOverview, type Overview } from '@/Components/profile/KnowledgeOverview';
+import { KnowledgeTabs } from '@/Components/profile/KnowledgeTabs';
 import { useState, type FormEvent } from 'react';
 import { Page } from '@/Components/Page';
 import { AutofillPrompt } from '@/Components/profile/AutofillPrompt';
@@ -28,6 +30,9 @@ interface Props {
     usedCharacters: number;
     canManage: boolean;
     profileDraft?: { status: string } | null;
+    /** An AI responder's services, contact details and first message; null for a clinic. */
+    overview: Overview | null;
+    unansweredTopics: number;
 }
 
 type Editing = { id: number | null; title: string; body: string; isActive: boolean; hint: string };
@@ -51,7 +56,7 @@ const RESPONDER_STARTERS: { title: string; hint: string }[] = [
     { title: 'Contact and who to ask', hint: 'Which phone number or person to contact for what.' },
 ];
 
-export default function KnowledgeIndex({ entries, limits, usedCharacters, canManage, profileDraft }: Props) {
+export default function KnowledgeIndex({ entries, limits, usedCharacters, canManage, profileDraft, overview, unansweredTopics }: Props) {
     const t = useT();
     const isResponder = useIsResponder();
     const [editing, setEditing] = useState<Editing | null>(null);
@@ -76,10 +81,19 @@ export default function KnowledgeIndex({ entries, limits, usedCharacters, canMan
                 }
             />
 
+            {canManage && <KnowledgeTabs current="knowledge" count={unansweredTopics} />}
+
             <ProfileDraftBanner draft={profileDraft} />
             {entries.length === 0 && !profileDraft && <AutofillPrompt />}
 
             <div className="flex flex-col gap-6">
+                {overview && (
+                    <>
+                        <KnowledgeOverview overview={overview} />
+                        <h2 className="-mb-3 mt-2 text-title text-fg">{t('Notes for the AI')}</h2>
+                    </>
+                )}
+
                 <section className="flex flex-col gap-2 rounded-xl bg-surface p-4 shadow-card sm:p-5">
                     <p className="flex flex-wrap justify-between gap-x-4 text-footnote text-fg-2 tabular-nums">
                         <span>{t(':used of :limit entries', { used: entries.length, limit: limits.entries })}</span>

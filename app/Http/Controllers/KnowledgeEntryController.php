@@ -3,8 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Knowledge\SaveKnowledgeEntryRequest;
+use App\Models\AssistantQuestionTopic;
 use App\Models\KnowledgeEntry;
 use App\Models\ProfileDraft;
+use App\Models\Service;
+use App\Models\Shop;
+use App\Services\Auth\PhoneNormalizer;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -17,8 +22,10 @@ use Inertia\Response;
  */
 class KnowledgeEntryController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, CurrentShop $currentShop): Response
     {
+        $shop = $currentShop->get();
+
         Gate::authorize('viewAny', KnowledgeEntry::class);
 
         return Inertia::render('Knowledge/Index', [
@@ -37,7 +44,30 @@ class KnowledgeEntryController extends Controller
             'usedCharacters' => KnowledgeEntry::activeCharacters(),
             'canManage' => $request->user()?->can('create', KnowledgeEntry::class) ?? false,
             'profileDraft' => ProfileDraft::bannerFor($request->user()),
+            'unansweredTopics' => AssistantQuestionTopic::query()->has('questions')->count(),
+            'overview' => $shop->isResponder() ? $this->overview($request, $shop) : null,
         ]);
+    }
+
+    /**
+     * Everything besides the notes that an AI responder answers from, so the owner sees it on one page.
+     *
+     * @return array{name: string, phone: string|null, city: string|null, address: string|null, websiteUrl: string|null, aiIntro: string|null, services: list<array{id: int, name: string, description: string|null}>, canEdit: bool}
+     */
+    private function overview(Request $request, Shop $shop): array
+    {
+        return [
+            'name' => $shop->name,
+            'phone' => PhoneNormalizer::format($shop->phone),
+            'city' => $shop->city,
+            'address' => $shop->address,
+            'websiteUrl' => $shop->websiteUrl(),
+            'aiIntro' => $shop->assistantIntro(),
+            'services' => Service::query()->where('is_active', true)->orderBy('name')->get()
+                ->map(fn (Service $service): array => ['id' => $service->id, 'name' => $service->name, 'description' => $service->description])
+                ->values()->all(),
+            'canEdit' => $request->user()?->can('update', $shop) ?? false,
+        ];
     }
 
     public function store(SaveKnowledgeEntryRequest $request): RedirectResponse

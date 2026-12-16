@@ -63,11 +63,20 @@ enum StaffPermission: string
     }
 
     /**
-     * What it lets them see and do, in one sentence (translation key).
+     * What it lets them see and do, in one sentence (translation key). A clinic and an AI responder have no orders or
+     * products, so their two switches are described in their own words.
      */
-    public function description(): string
+    public function description(BusinessType $businessType = BusinessType::Shop): string
     {
-        return match ($this) {
+        $own = match ([$businessType, $this]) {
+            [BusinessType::Responder, self::Chats] => 'Read and answer customers’ Instagram, Facebook and WhatsApp chats.',
+            [BusinessType::Responder, self::Delete] => 'Delete chats and posts.',
+            [BusinessType::Clinic, self::Chats] => 'Read and answer patients’ Instagram, Facebook and WhatsApp chats.',
+            [BusinessType::Clinic, self::Delete] => 'Delete chats.',
+            default => null,
+        };
+
+        return $own ?? match ($this) {
             self::Orders => 'See, take and update orders: statuses, couriers and delivery details.',
             self::Chats => 'Read and answer buyers’ Instagram and Facebook chats, use saved replies and import chats.',
             self::Products => 'Add and edit products, prices, stock, photos and categories, and import products from a file.',

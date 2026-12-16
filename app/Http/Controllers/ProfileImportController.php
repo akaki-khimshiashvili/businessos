@@ -223,6 +223,10 @@ class ProfileImportController extends Controller
      */
     private function saveFaq(Shop $shop, array $items): int
     {
+        if ($shop->isResponder()) {
+            return 0;
+        }
+
         $faq = $shop->faqItems();
         $known = array_map(fn (array $item): string => mb_strtolower(trim($item['question'])), $faq);
         $saved = 0;

@@ -214,7 +214,7 @@ it('drafts an AI responder’s services as a name and a self-contained text', fu
 
     expect($sent['model'])->toBe('claude-sonnet-5-5')
         ->and($sent['system'])->toContain('self-contained')->toContain('One product is one service')->toContain('evidence')->not->toContain('price_from')
-        ->and(array_keys($sent['output_config']['format']['schema']['properties']['services']['items']['properties']))->toBe(['name', 'description', 'source', 'evidence']);
+        ->and(array_keys($sent['output_config']['format']['schema']['properties']['services']['items']['properties']))->toBe(['name', 'description', 'source', 'evidence', 'same_as']);
 });
 
 it('still drafts a clinic’s services with category and price fields', function () {
@@ -228,7 +228,7 @@ it('still drafts a clinic’s services with category and price fields', function
     $sent = json_decode((string) $requests[0]['request']->getBody(), true);
 
     expect($sent['system'])->toContain('price_from')
-        ->and(array_keys($sent['output_config']['format']['schema']['properties']['services']['items']['properties']))->toBe(['name', 'category', 'price', 'price_from', 'description', 'source', 'evidence']);
+        ->and(array_keys($sent['output_config']['format']['schema']['properties']['services']['items']['properties']))->toBe(['name', 'category', 'price', 'price_from', 'description', 'source', 'evidence', 'same_as']);
 });
 
 it('fails with a clear message when no Anthropic key is set', function () {
@@ -825,4 +825,27 @@ it('does not start a second fetch while one is reading, but does after a stuck o
 
     expect(inShop($shop, fn () => $allowance->start($shop)))->toBeNull()
         ->and(inShop($shop, fn () => $allowance->start($shop)))->toBe('We are already reading your accounts. This takes a minute.');
+});
+
+it('marks what a new read found that the business already has, under whatever name', function () {
+    [, $shop] = profileResponder();
+
+    $draft = inShop($shop, function () use ($shop) {
+        Service::factory()->for($shop)->create(['name' => 'BusinessOS for shops']);
+        KnowledgeEntry::factory()->for($shop)->create(['title' => 'Channels and languages']);
+
+        return app(BusinessProfileDrafter::class)->sanitize([
+            'services' => [
+                ['name' => 'BusinessOS', 'description' => 'An app.', 'source' => 'website', 'evidence' => 'BusinessOS', 'same_as' => 'businessos for shops'],
+                ['name' => 'Photo shoots', 'description' => 'Photos.', 'source' => 'website', 'evidence' => 'photos', 'same_as' => ''],
+            ],
+            'knowledge' => [
+                ['title' => 'Languages', 'body' => 'Georgian.', 'same_as' => 'Channels and languages'],
+                ['title' => 'Parking', 'body' => 'Free.', 'same_as' => 'Something made up'],
+            ],
+        ], $shop);
+    });
+
+    expect(collect($draft['services'])->mapWithKeys(fn (array $item): array => [$item['name'] => $item['same_as'] ?? null])->all())->toBe(['BusinessOS' => 'BusinessOS for shops', 'Photo shoots' => null])
+        ->and(collect($draft['knowledge'])->mapWithKeys(fn (array $item): array => [$item['title'] => $item['same_as'] ?? null])->all())->toBe(['Languages' => 'Channels and languages', 'Parking' => null]);
 });

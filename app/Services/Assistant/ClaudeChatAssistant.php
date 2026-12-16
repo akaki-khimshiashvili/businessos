@@ -123,7 +123,7 @@ class ClaudeChatAssistant implements ChatAssistant
         $shop = $this->currentShop->get();
 
         // Asking for a person is answered at once and the same way every time, without asking Claude.
-        if ($shop === null || $messages === [] || RuleBasedChatAssistant::mentionsPerson($this->latestBuyerText($conversation))) {
+        if ($shop === null || $messages === [] || RuleBasedChatAssistant::asksForPerson($this->latestBuyerText($conversation))) {
             return $this->fallback->decide($conversation);
         }
 
@@ -197,9 +197,9 @@ class ClaudeChatAssistant implements ChatAssistant
             $draft = $this->askQuick($shop, $messages, $note, $conversation, $indexed);
 
             // Once in a while the reply comes back in another language than the buyer's: ask once more, firmly.
-            if (is_array($draft) && $this->inWrongScript($draft['reply'], $conversation)) {
+            if (is_array($draft) && $this->inWrongScript($draft['reply'], $conversation, $draft['language'])) {
                 $retry = $this->askQuick($shop, $messages, $note."\nYour previous answer was in the wrong language. Write the reply in ".$this->replyLanguage($conversation).'.', $conversation, $indexed);
-                $draft = is_array($retry) && ! $this->inWrongScript($retry['reply'], $conversation) ? $retry : null;
+                $draft = is_array($retry) && ! $this->inWrongScript($retry['reply'], $conversation, $retry['language']) ? $retry : null;
             }
 
             // It needs the details of products it found in the index: once more, with those details.
@@ -387,9 +387,9 @@ class ClaudeChatAssistant implements ChatAssistant
             $draft = $ask($note, $canBook);
 
             // With something to do in the calendar, the app writes (or asks again for) the words: these are not sent.
-            if (is_array($draft) && ($draft['action']['type'] ?? 'none') === 'none' && $this->inWrongScript($draft['reply'], $conversation)) {
+            if (is_array($draft) && ($draft['action']['type'] ?? 'none') === 'none' && $this->inWrongScript($draft['reply'], $conversation, $draft['language'])) {
                 $retry = $ask($note."\nYour previous answer was in the wrong language. Write the reply in ".$this->replyLanguage($conversation).'.', $canBook);
-                $draft = is_array($retry) && ! $this->inWrongScript($retry['reply'], $conversation) ? $retry : null;
+                $draft = is_array($retry) && ! $this->inWrongScript($retry['reply'], $conversation, $retry['language']) ? $retry : null;
             }
         } catch (AnthropicException $exception) {
             $this->alertUnavailable($conversation, $exception);
@@ -485,7 +485,7 @@ class ClaudeChatAssistant implements ChatAssistant
 
             $said = is_array($second) ? $second['reply'] : null;
 
-            if ($said !== null && ! $this->inWrongScript($said, $conversation) && ! $this->booking->claims($said)
+            if ($said !== null && ! $this->inWrongScript($said, $conversation, $second['language']) && ! $this->booking->claims($said)
                 && ($outcome['times'] === [] || $this->booking->onlyTimes($said, $outcome['times']))) {
                 $reply = $conversation->buyerLocale() === 'ka' ? $this->georgian->edit($said, $this->latestBuyerText($conversation)) : $said;
             }
@@ -1862,10 +1862,17 @@ class ClaudeChatAssistant implements ChatAssistant
      * Georgian; otherwise none of the alphabet the buyer mostly wrote in (English to an Armenian or Russian message).
      * Georgian product names are fine anywhere, and a reply without letters (an emoji) is never wrong. Two languages in
      * the same alphabet (Turkish and English) cannot be told apart here: the reply names its language first for that.
+     * Georgian typed in Latin letters is answered in Georgian letters: the keyword guess misses much of it, so there
+     * the language Claude read decides.
      */
-    private function inWrongScript(?string $reply, ChatConversation $conversation): bool
+    private function inWrongScript(?string $reply, ChatConversation $conversation, ?string $readLanguage = null): bool
     {
         $reply ??= '';
+
+        if (self::appLocale($readLanguage) === 'ka' && $this->mainScript($this->latestBuyerText($conversation)) === 'Latin'
+            && $this->mainScript($reply) === 'Georgian') {
+            return false;
+        }
 
         if ($this->writesGeorgian($conversation)) {
             return preg_match('/\p{Cyrillic}/u', $reply) === 1 || (preg_match('/\p{Latin}/u', $reply) === 1 && preg_match('/\p{Georgian}/u', $reply) !== 1);

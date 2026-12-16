@@ -65,6 +65,7 @@ use App\Http\Controllers\StockRequestController;
 use App\Http\Controllers\StockRequestListController;
 use App\Http\Controllers\SupportRequestController;
 use App\Http\Controllers\TeamController;
+use App\Http\Controllers\UnansweredTopicController;
 use App\Http\Controllers\WebsiteController;
 use App\Http\Middleware\UseConsoleLocale;
 use App\Support\Tenancy\CurrentShop;
@@ -258,6 +259,9 @@ Route::middleware('auth')->group(function (): void {
                 Route::put('/knowledge/{entry}', [KnowledgeEntryController::class, 'update'])->whereNumber('entry')->name('knowledge.update');
                 Route::patch('/knowledge/{entry}/active', [KnowledgeEntryController::class, 'toggle'])->whereNumber('entry')->name('knowledge.toggle');
                 Route::delete('/knowledge/{entry}', [KnowledgeEntryController::class, 'destroy'])->whereNumber('entry')->name('knowledge.destroy');
+                Route::get('/knowledge/questions', [UnansweredTopicController::class, 'index'])->name('knowledge.questions.index');
+                Route::post('/knowledge/questions/{topic}', [UnansweredTopicController::class, 'answer'])->whereNumber('topic')->name('knowledge.questions.answer');
+                Route::delete('/knowledge/questions/{topic}', [UnansweredTopicController::class, 'destroy'])->whereNumber('topic')->name('knowledge.questions.destroy');
 
                 // The AI's draft of the business's details, read from its Instagram, Facebook and website, for the owner to review.
                 Route::get('/setup/profile', [ProfileImportController::class, 'show'])->name('profile-import.show');

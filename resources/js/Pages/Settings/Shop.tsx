@@ -184,6 +184,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
         website_url: details.websiteUrl ?? "",
         ...(Object.fromEntries(Object.entries(details.facts).map(([key, value]) => [key, value ?? ""])) as Record<FactKey, string>),
     });
+    const initial = useRef(form.data);
     const errors = form.errors as Record<string, string | undefined>;
     const [newSlot, setNewSlot] = useState("");
     const addSlot = (slot: string) => {
@@ -334,6 +335,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                         websiteError={errors.website_url}
                         formId="shop-details-form"
                         saving={form.processing}
+                        unsaved={(["name", "phone", "country", "currency", "timezone", "address", "city", "ai_intro"] as const).some((key) => form.data[key] !== initial.current[key])}
                     />
                 </div>
             )}
@@ -732,6 +734,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                 </>
                 )}
 
+                {!isResponder && (
                 <div id="topic-faq">
                 <Card
                     id="answers"
@@ -818,6 +821,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                     {errors.faq && <p data-error className="px-1 text-footnote text-danger">{errors.faq}</p>}
                 </Card>
                 </div>
+                )}
 
                 {!isShop && (
                     <Card id="website" title={t("Your website")} description={t("The assistant may point customers to this address when it helps. The profile import also reads a few of its pages.")}>

@@ -158,6 +158,11 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 $this->keepQuestion($conversation);
             }
 
+            // A clinic or AI responder sees these grouped by topic, and answers a topic with an AI knowledge entry.
+            if ($decision->handoff === HandoffReason::Unsure && ! $shop->isShop()) {
+                GroupUnansweredQuestion::dispatch($conversation->id, $shop->id);
+            }
+
             if ($decision->handoff !== null) {
                 $this->handOff($conversation, $decision->handoff);
             }

@@ -5,7 +5,6 @@ namespace App\Http\Requests\Clinic;
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Models\Doctor;
 use App\Models\User;
-use App\Rules\MobileNumber;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -36,9 +35,8 @@ class InviteDoctorRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'channel' => ['required', 'in:email,phone'],
-            'email' => ['required_if:channel,email', 'nullable', 'string', 'email:rfc', 'max:255'],
-            'phone' => ['required_if:channel,phone', 'nullable', 'string', new MobileNumber],
+            'channel' => ['required', 'in:email'],
+            'email' => ['required', 'string', 'email:rfc', 'max:255'],
         ];
     }
 
@@ -53,13 +51,12 @@ class InviteDoctorRequest extends FormRequest
                     return;
                 }
 
-                $field = $this->input('channel') === 'email' ? 'email' : 'phone';
-                $existing = User::query()->where($field, $this->input($field))->first();
+                $existing = User::query()->where('email', $this->input('email'))->first();
 
                 if ($this->route('doctor')->user_id !== null) {
-                    $validator->errors()->add($field, __('This doctor already has a login.'));
+                    $validator->errors()->add('email', __('This doctor already has a login.'));
                 } elseif ($existing !== null && $existing->memberships()->where('shop_id', app(CurrentShop::class)->id())->exists()) {
-                    $validator->errors()->add($field, __('This person is already on your team.'));
+                    $validator->errors()->add('email', __('This person is already on your team.'));
                 }
             },
         ];

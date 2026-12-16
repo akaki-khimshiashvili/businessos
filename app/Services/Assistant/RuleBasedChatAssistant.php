@@ -36,6 +36,18 @@ class RuleBasedChatAssistant implements ChatAssistant
         'оператор', 'человек', 'менеджер', 'консультант',
     ];
 
+    /** Words that mean a person who answers. With any way of asking for one, the buyer wants a person. */
+    private const WHO_ANSWERS = 'ოპერატორ|ადამიან|ცოცხალ|operator|adamian|human|real person|a person|an agent|someone real|representative|оператор|человек';
+
+    /** Words that are as often the topic of a question ("how many employees can I add?"): a person only when asked to talk to them. */
+    private const STAFF = 'მენეჯერ|კონსულტანტ|თანამშრომელ|menejer|manager|agent|менеджер|консультант';
+
+    /** Asking to be put through or talked to. */
+    private const CONTACT = 'დამაკავშირ|დამალაპარაკ|ლაპარაკ|საუბარ|სასაუბრ|გადამრთ|გადამამისამართ|დამიძახ|დამირეკ|მიპასუხ|laparak|saubar|damakavshir|damalaparak|mipasu|gadamrt|talk|speak|connect|transfer|поговорить|соедин|позов|переключ';
+
+    /** Wanting something: enough next to a word for who answers, not next to a staff word ("I want to add an employee"). */
+    private const WANT = 'მინდა|მსურს|მჭირდება|მომეცით|minda|mchirdeba|want|need|get me|хочу|нужен';
+
     public function __construct(private ChatPresenter $presenter, private CurrentShop $currentShop) {}
 
     public function decide(ChatConversation $conversation): AssistantDecision
@@ -43,10 +55,10 @@ class RuleBasedChatAssistant implements ChatAssistant
         // A clinic or responder customer gets nothing made up from a product catalog: without Claude, a person answers, and the
         // patient is told so in neutral words (the handover line).
         if ($this->currentShop->get()?->isShop() === false) {
-            return AssistantDecision::handOff(self::mentionsPerson($this->latestBuyerText($conversation)) ? HandoffReason::Requested : HandoffReason::Unsure);
+            return AssistantDecision::handOff(self::asksForPerson($this->latestBuyerText($conversation)) ? HandoffReason::Requested : HandoffReason::Unsure);
         }
 
-        if (self::mentionsPerson($this->latestBuyerText($conversation))) {
+        if (self::asksForPerson($this->latestBuyerText($conversation))) {
             return AssistantDecision::handOff(HandoffReason::Requested);
         }
 
@@ -187,7 +199,39 @@ class RuleBasedChatAssistant implements ChatAssistant
     }
 
     /**
-     * Whether a text talks about reaching a person: a buyer asking for one, or an introduction telling them how.
+     * Whether a buyer's message asks to be answered by a person. A message that only mentions people ("how many employees
+     * can I add?", "are you a bot or a human?") is left to the assistant, which can still hand over if it reads it as a request.
+     */
+    public static function asksForPerson(string $text): bool
+    {
+        // "Like a human" is about how something writes.
+        $text = (string) preg_replace('/ადამიანივით|adamianivit/u', ' ', mb_strtolower($text));
+        $has = fn (string $words): bool => preg_match('/(?<!\p{L})(?:'.$words.')/u', $text) === 1;
+
+        if (preg_match('/(?<!\p{L})(?:(?:talk|speak) to someone|ვინმეს (?:და)?ვ?ე?ლაპარაკ|ვინმესთან (?:საუბ|ლაპარაკ)|vinmes (?:da)?ve?laparak|vinmestan (?:saub|laparak))/u', $text) === 1) {
+            return true;
+        }
+
+        $who = $has(self::WHO_ANSWERS);
+
+        if (! $who && ! $has(self::STAFF)) {
+            return false;
+        }
+
+        // Verbs of talking carry prefixes in Georgian and Latin letters ("ველაპარაკო", "დალაპარაკება"), so they match anywhere.
+        if (preg_match('/'.self::CONTACT.'/u', $text) === 1 || ($who && $has(self::WANT))) {
+            return true;
+        }
+
+        // Nothing but the word itself: "operator", "ადამიანი?", "manager please".
+        $rest = (string) preg_replace(['/(?<!\p{L})(?:'.self::WHO_ANSWERS.'|'.self::STAFF.')\p{L}*/u', '/(?<!\p{L})(?:გთხოვთ|please|pls|plz)(?!\p{L})/u'], ' ', $text);
+
+        return preg_match('/\p{L}/u', $rest) !== 1;
+    }
+
+    /**
+     * Whether a text talks about reaching a person, however it is put: for checking that an owner's first message tells
+     * buyers how. A buyer's own message is read with asksForPerson().
      */
     public static function mentionsPerson(string $text): bool
     {

@@ -6,15 +6,12 @@ import { PageHeader } from "@/Components/PageHeader";
 import { Badge } from "@/Components/ui/Badge";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
-import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Sheet } from "@/Components/ui/Sheet";
 import { TextField } from "@/Components/ui/TextField";
 import { PermissionSwitches, accessSummary, type PermissionInfo, type Permissions } from "@/Components/team/PermissionSwitches";
 import { MemberAccessSheet } from "@/Components/team/MemberAccessSheet";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
-import { phoneFieldProps } from "@/lib/phone";
-import { useIsGeorgian } from "@/lib/shop";
 import { ShareInvite } from "@/Components/team/ShareInvite";
 
 interface Member {
@@ -55,7 +52,6 @@ interface Props {
 
 export default function TeamIndex({ members, invites, inviteTtlDays, seats, permissionList }: Props) {
     const t = useT();
-    const phoneField = phoneFieldProps(useIsGeorgian());
     const isFull = seats.limit !== null && seats.taken >= seats.limit;
     const { flash } = usePage();
     const [inviteOpen, setInviteOpen] = useState(false);
@@ -65,11 +61,10 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
     const defaults = Object.fromEntries(permissionList.map((permission) => [permission.key, permission.default])) as Permissions;
 
     const form = useForm<{
-        channel: "email" | "phone";
+        channel: "email";
         email: string;
-        phone: string;
         permissions: Permissions;
-    }>({ channel: "phone", email: "", phone: "", permissions: defaults });
+    }>({ channel: "email", email: "", permissions: defaults });
 
     // The raw invite link is shown once, right after it is created.
     useEffect(() => {
@@ -82,7 +77,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
         event.preventDefault();
         form.post(route("team.invites.store"), {
             preserveScroll: true,
-            onSuccess: () => form.reset("email", "phone", "permissions"),
+            onSuccess: () => form.reset("email", "permissions"),
         });
     };
 
@@ -217,67 +212,17 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                         className="flex flex-col gap-4 pt-2"
                         noValidate
                     >
-                        <SegmentedControl<"email" | "phone">
-                            label={t("Send invite by")}
-                            value={form.data.channel}
-                            onChange={(value) => {
-                                form.setData("channel", value);
-                                form.clearErrors();
-                            }}
-                            options={[
-                                {
-                                    value: "phone",
-                                    label: (
-                                        <>
-                                            <Phone />
-                                            {t("Phone")}
-                                        </>
-                                    ),
-                                },
-                                {
-                                    value: "email",
-                                    label: (
-                                        <>
-                                            <Mail />
-                                            {t("Email")}
-                                        </>
-                                    ),
-                                },
-                            ]}
+                        <TextField
+                            label={t("Email")}
+                            type="email"
+                            inputMode="email"
+                            autoCapitalize="none"
+                            value={form.data.email}
+                            onChange={(e) => form.setData("email", e.target.value)}
+                            error={form.errors.email}
+                            hint={t("We email them the link.")}
+                            autoFocus
                         />
-                        {form.data.channel === "email" ? (
-                            <TextField
-                                key="email"
-                                label={t("Email")}
-                                type="email"
-                                inputMode="email"
-                                autoCapitalize="none"
-                                value={form.data.email}
-                                onChange={(e) =>
-                                    form.setData("email", e.target.value)
-                                }
-                                error={form.errors.email}
-                                hint={t("We email them the link.")}
-                                autoFocus
-                            />
-                        ) : (
-                            <TextField
-                                key="phone"
-                                label={t("Mobile phone")}
-                                type="tel"
-                                inputMode="tel"
-                                {...phoneField}
-                                value={form.data.phone}
-                                onChange={(e) =>
-                                    form.setData("phone", e.target.value)
-                                }
-                                error={form.errors.phone}
-                                hint={t(
-                                    "You get a link to send them on WhatsApp or Viber.",
-                                )}
-                                autoFocus
-                            />
-                        )}
                         <PermissionSwitches
                             permissions={form.data.permissions}
                             list={permissionList}

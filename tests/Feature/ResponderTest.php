@@ -182,6 +182,15 @@ it('gives Claude a responder’s services as name and text, with no price fields
         ->not->toContain('[Other]');
 });
 
+it('tells Claude to hand over a service that is not listed instead of turning the customer away', function () {
+    [, $shop] = ownerWithResponder();
+
+    $prompt = inShop($shop, fn (): string => app(ResponderPrompt::class)->instructions($shop->fresh()));
+
+    expect($prompt)->toContain('never say or imply that the business does not offer it')
+        ->toContain('Say the business does not offer something only when the facts below say so');
+});
+
 it('takes a responder’s service without a duration', function () {
     [$owner, $shop] = ownerWithResponder();
     $this->actingAs($owner);
@@ -206,8 +215,14 @@ it('saves a responder’s shop settings with the reduced field set', function ()
     $shop->refresh();
 
     expect($shop->name)->toBe('Glow Studio')
-        ->and($shop->settings['faq'][0]['answer'])->toBe('No.')
         ->and($shop->settings['ai_intro'])->toBe('Hello!');
+});
+
+it('gives a responder no common questions, even ones saved earlier', function () {
+    [, $shop] = ownerWithResponder();
+    $shop->update(['settings' => [...($shop->settings ?? []), 'faq' => [['question' => 'Open Sundays?', 'answer' => 'No.']]]]);
+
+    expect($shop->fresh()->faqItems())->toBe([])->and($shop->fresh()->faq())->toBeNull();
 });
 
 it('makes the demo responder once, however often it runs', function () {
@@ -279,4 +294,22 @@ it('still lets a shop post, with its products', function () {
 
     $this->actingAs($owner)->get(route('posts.index'))->assertOk();
     $this->get(route('posts.create'))->assertOk();
+});
+
+it('shows a responder everything its AI answers from on the knowledge page', function () {
+    [$owner, $shop] = ownerWithResponder();
+    $shop->update(['city' => 'Tbilisi', 'settings' => [...($shop->settings ?? []), 'ai_intro' => 'Hello!']]);
+    inShop($shop, function () use ($shop) {
+        Service::factory()->for($shop)->create(['name' => 'Consultation', 'is_active' => true]);
+        Service::factory()->for($shop)->create(['name' => 'Old offer', 'is_active' => false]);
+    });
+
+    $this->actingAs($owner)->get(route('knowledge.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('overview.city', 'Tbilisi')
+        ->where('overview.aiIntro', 'Hello!')
+        ->has('overview.services', 1)
+        ->where('overview.services.0.name', 'Consultation'));
+
+    $clinicOwner = User::factory()->owner(Shop::factory()->clinic()->create())->create();
+    $this->actingAs($clinicOwner)->get(route('knowledge.index'))->assertInertia(fn (Assert $page) => $page->where('overview', null));
 });

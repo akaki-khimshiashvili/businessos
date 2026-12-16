@@ -70,7 +70,7 @@ class TeamController extends Controller
                 ->map(fn (StaffPermission $permission): array => [
                     'key' => $permission->value,
                     'label' => __($permission->label()),
-                    'description' => __($permission->description()),
+                    'description' => __($permission->description($shop->business_type)),
                     'area' => $permission->area(),
                     'default' => $permission->isOnByDefault(),
                 ])->values(),
@@ -83,15 +83,13 @@ class TeamController extends Controller
             $this->currentShop->get(),
             $request->user(),
             $request->contactEmail(),
-            $request->contactPhone(),
+            null,
             permissions: $request->permissions(),
         );
 
         // The raw link exists only now; hand it to the owner once so they can share it.
         Inertia::flash('inviteUrl', $url);
-        Inertia::flash('success', $request->contactEmail() !== null
-            ? __('Invite sent to :email.', ['email' => $request->contactEmail()])
-            : __('Invite link created. Share it on WhatsApp or Viber.'));
+        Inertia::flash('success', __('Invite sent to :email.', ['email' => $request->contactEmail()]));
 
         return back();
     }

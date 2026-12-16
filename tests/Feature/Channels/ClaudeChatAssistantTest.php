@@ -715,6 +715,32 @@ it('asks Claude once more when its reply comes back in the wrong language', func
         ->and(repliesSent()[0])->toContain('120 ₾ ღირს')->not->toContain('Вечернее');
 });
 
+it('keeps a reply in Georgian letters to Georgian typed in Latin letters that the keyword guess read as English', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([['language' => 'Georgian', 'reply' => 'კი, გვაქვს.', 'handoff' => 'none', 'order' => null]]);
+
+    buyerSends($connection, 'dzalian lamazia, M aris?');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    expect($requests)->toHaveCount(1)
+        ->and($chat->handoff_reason)->toBeNull()
+        ->and(repliesSent()[0])->toContain('კი, გვაქვს.');
+});
+
+it('still asks once more when an English message gets a reply in Georgian letters', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        ['language' => 'English', 'reply' => 'კი, გვაქვს.', 'handoff' => 'none', 'order' => null],
+        ['language' => 'English', 'reply' => 'Yes, we have it in M.', 'handoff' => 'none', 'order' => null],
+    ]);
+
+    buyerSends($connection, 'Do you have it in M?');
+
+    expect($requests)->toHaveCount(2)
+        ->and(repliesSent()[0])->toContain('Yes, we have it in M.');
+});
+
 it('shows Claude what the owner wrote first when the buyer answers it', function () {
     [$shop, $connection] = shopForClaude();
     $requests = claudeAnswers([['reply' => 'შავი საღამოს კაბა 120 ₾ ღირს.', 'handoff' => 'none', 'order' => null]]);

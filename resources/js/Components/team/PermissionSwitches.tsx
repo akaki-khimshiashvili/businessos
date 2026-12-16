@@ -1,7 +1,8 @@
-import { Globe, Store } from "lucide-react";
+import { Globe, ShieldCheck, Store } from "lucide-react";
 import type { ReactNode } from "react";
 import { Toggle } from "@/Components/ui/Toggle";
 import { useT } from "@/lib/i18n";
+import { useIsClinic, useIsResponder } from "@/lib/shop";
 
 /** One switch: what it is called, what it allows, where it applies and whether new staff get it. */
 export interface PermissionInfo {
@@ -23,7 +24,8 @@ export function accessSummary(permissions: Permissions, list: PermissionInfo[], 
     const on = list.filter((permission) => permissions[permission.key]).map((permission) => permission.label);
 
     if (on.length === 0) {
-        return t("Sees products only");
+        // Without a products switch (a clinic, an AI responder) there are no products to fall back to.
+        return list.some((permission) => permission.key === "products") ? t("Sees products only") : t("No access switched on");
     }
 
     if (on.length === list.length) {
@@ -47,12 +49,16 @@ export function PermissionSwitches({
     onChange: (permissions: Permissions) => void;
 }) {
     const t = useT();
+    const isClinic = useIsClinic();
+    const isResponder = useIsResponder();
+    const isShop = !isClinic && !isResponder;
+    const website = list.filter((permission) => permission.area === "website");
 
     const set = (key: string, value: boolean) => onChange({ ...permissions, [key]: value });
 
     return (
         <div className="flex flex-col gap-5">
-            <Area icon={<Store className="size-4" aria-hidden="true" />} title={t("In the shop")}>
+            <Area icon={isShop ? <Store className="size-4" aria-hidden="true" /> : <ShieldCheck className="size-4" aria-hidden="true" />} title={isShop ? t("In the shop") : t("Access")}>
                 {list
                     .filter((permission) => permission.area === "shop")
                     .map((permission) => (
@@ -66,9 +72,9 @@ export function PermissionSwitches({
                         />
                     ))}
             </Area>
+            {website.length > 0 && (
             <Area icon={<Globe className="size-4" aria-hidden="true" />} title={t("On the website")}>
-                {list
-                    .filter((permission) => permission.area === "website")
+                {website
                     .map((permission) => (
                         <Toggle
                             key={permission.key}
@@ -80,8 +86,13 @@ export function PermissionSwitches({
                         />
                     ))}
             </Area>
+            )}
             <p className="text-footnote leading-relaxed text-pretty text-fg-3">
-                {t("Always only you: shop details, connected accounts, the team, the plan and payments.")}
+                {isClinic
+                    ? t("Always only you: clinic details, connected accounts, the team, the plan and payments.")
+                    : isResponder
+                      ? t("Always only you: business details, connected accounts, the team, the plan and payments.")
+                      : t("Always only you: shop details, connected accounts, the team, the plan and payments.")}
             </p>
         </div>
     );

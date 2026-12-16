@@ -526,11 +526,16 @@ class Shop extends Model
     /**
      * The owner's answers to what buyers often ask, one question at a time. Shops that wrote them as one text before
      * get it split: each block that opens with a "?" line is a question, any other block an answer without one.
+     * A responder has none: it answers from its services and knowledge.
      *
      * @return list<array{question: string, answer: string}>
      */
     public function faqItems(): array
     {
+        if ($this->isResponder()) {
+            return [];
+        }
+
         $stored = $this->settings['faq'] ?? null;
 
         if (is_array($stored)) {

@@ -59,13 +59,15 @@ interface Props<T extends Fillable> {
     /** Id of the page's form, for the Save button inside the card. */
     formId: string;
     saving: boolean;
+    /** The form has edits that leaving the page would lose. */
+    unsaved: boolean;
 }
 
 /**
  * Fills Shop details in from the shop's Instagram, Facebook and website. The AI's draft goes into empty fields only and
  * nothing is stored until the owner presses Save.
  */
-export function AutofillCard<T extends Fillable>({ autofill, reviews, data, setData, limits, websiteError, formId, saving }: Props<T>) {
+export function AutofillCard<T extends Fillable>({ autofill, reviews, data, setData, limits, websiteError, formId, saving, unsaved }: Props<T>) {
     const t = useT();
     const { draft } = autofill;
     const reading = draft?.status === "reading";
@@ -80,6 +82,21 @@ export function AutofillCard<T extends Fillable>({ autofill, reviews, data, setD
 
         return stop;
     }, [reading, start, stop]);
+
+    // A read that finishes while the owner waits here takes them to what was found. Unsaved edits keep them on the page.
+    const ready = draft?.status === "ready";
+    const waited = useRef(false);
+    useEffect(() => {
+        if (reading) {
+            waited.current = true;
+        } else if (waited.current && reviews && ready) {
+            waited.current = false;
+
+            if (!unsaved) {
+                router.visit(route("profile-import.show"));
+            }
+        }
+    }, [reading, ready, reviews, unsaved]);
 
     const [filled, setFilled] = useState<Filled | null>(null);
     const merged = useRef<string | null>(null);
@@ -258,7 +275,7 @@ export function AutofillCard<T extends Fillable>({ autofill, reviews, data, setD
     const hasWebsite = data.website_url.trim() !== "" || autofill.websiteUrl !== null;
 
     return (
-        <Card title={t("Let us fill this in for you")} description={t("The AI reads your Instagram, Facebook or website and fills in what it finds on this page. Nothing is saved until you check it and press Save.")}>
+        <Card title={t("Let us fill this in for you")} description={reviews ? t("The AI reads your Instagram, Facebook or website and fills in your business information with what it finds. Nothing is saved until you check it and press Save.") : t("The AI reads your Instagram, Facebook or website and fills in what it finds on this page. Nothing is saved until you check it and press Save.")}>
             {failed && (
                 <div className="flex items-start gap-2 rounded-xl bg-danger-soft px-4 py-3 text-footnote text-danger" role="alert">
                     <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

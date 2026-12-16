@@ -14,15 +14,17 @@ use Illuminate\Support\Carbon;
 
 /**
  * A buyer's question the AI assistant could not answer, kept until the owner answers it (it then joins the common
- * questions) or dismisses it, on Shop details.
+ * questions) or dismisses it, on Shop details. For a clinic or AI responder it belongs to a topic instead (see
+ * AssistantQuestionTopic).
  *
  * @property int $id
  * @property int $shop_id
  * @property int|null $chat_conversation_id Null once the chat is deleted
+ * @property int|null $assistant_question_topic_id Null for an online shop's questions
  * @property string $question The buyer's own words
  * @property Carbon $created_at
  */
-#[Fillable(['shop_id', 'chat_conversation_id', 'question'])]
+#[Fillable(['shop_id', 'chat_conversation_id', 'assistant_question_topic_id', 'question'])]
 class AssistantQuestion extends Model
 {
     /** @use HasFactory<AssistantQuestionFactory> */
