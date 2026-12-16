@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { CalendarDays, Clock, ConciergeBell, Plus, Stethoscope, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Page } from '@/Components/Page';
+import { AutofillPrompt } from '@/Components/profile/AutofillPrompt';
 import { ProfileDraftBanner } from '@/Components/profile/ProfileDraftBanner';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/Button';
@@ -139,6 +140,7 @@ export default function ServicesIndex({ services, canManage, profileDraft }: Pro
             />
 
             <ProfileDraftBanner draft={profileDraft} />
+            {services.length === 0 && !profileDraft && <AutofillPrompt />}
 
             {services.length === 0 ? (
                 <EmptyState
@@ -148,7 +150,7 @@ export default function ServicesIndex({ services, canManage, profileDraft }: Pro
                     action={
                         canManage && (
                             <div className="flex max-w-md flex-col items-center gap-3">
-                                <p className="text-footnote text-fg-3">{t('Tap an example to add it, then set its price.')}</p>
+                                <p className="text-footnote text-fg-3">{isResponder ? t('Tap an example to add it, then write the information about it.') : t('Tap an example to add it, then set its price.')}</p>
                                 <div className="flex flex-wrap justify-center gap-2">
                                     {(isResponder ? RESPONDER_EXAMPLES : EXAMPLES).map((example) => (
                                         <button
@@ -167,6 +169,12 @@ export default function ServicesIndex({ services, canManage, profileDraft }: Pro
                         )
                     }
                 />
+            ) : isResponder ? (
+                <ul className="divide-y divide-separator rounded-xl bg-surface shadow-card">
+                    {services.map((service) => (
+                        <ServiceRow key={service.id} service={service} canManage={canManage} isResponder onEdit={() => setEditing(toEditing(service))} />
+                    ))}
+                </ul>
             ) : (
                 <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
                     {groups.map((group) => (
@@ -197,7 +205,7 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
         <span className={cn('flex min-w-0 flex-1 flex-col gap-1 text-left', !service.isActive && 'opacity-55')}>
             <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="min-w-0 text-callout font-semibold text-pretty break-words text-fg">{service.name}</span>
-                <span className="text-callout font-semibold text-fg tabular-nums">{price}</span>
+                {!isResponder && <span className="text-callout font-semibold text-fg tabular-nums">{price}</span>}
             </span>
             {service.description && <span className="line-clamp-2 text-footnote text-fg-2">{service.description}</span>}
             {isResponder ? (
@@ -307,6 +315,8 @@ function ServiceSheet({ editing, onChange, categories }: { editing: Editing | nu
                         maxLength={160}
                         autoFocus={editing.id === null}
                     />
+                    {!isResponder && (
+                    <>
                     <div className="flex flex-col gap-2">
                         <TextField
                             label={t('Category (optional)')}
@@ -347,7 +357,6 @@ function ServiceSheet({ editing, onChange, categories }: { editing: Editing | nu
                         label={t('Price starts from')}
                         description={t('The assistant says “from” before the price.')}
                     />
-                    {!isResponder && (
                     <div role="group" aria-label={t('Duration, minutes')} className="flex flex-col gap-1.5">
                         <span className="px-1 text-footnote font-medium text-fg-2">{t('Duration, minutes')}</span>
                         <div className="flex flex-wrap gap-2">
@@ -381,9 +390,12 @@ function ServiceSheet({ editing, onChange, categories }: { editing: Editing | nu
                             </p>
                         )}
                     </div>
+                    </>
                     )}
                     <TextArea
-                        label={t('Description (optional)')}
+                        label={isResponder ? t('Information') : t('Description (optional)')}
+                        placeholder={isResponder ? t('What it is, what is included, the price, how long it takes…') : undefined}
+                        rows={isResponder ? 8 : undefined}
                         value={editing.description}
                         onChange={(e) => onChange({ ...editing, description: e.target.value })}
                         error={errors.description}

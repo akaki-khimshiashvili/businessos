@@ -85,6 +85,7 @@ beforeEach(function () {
 
 it('answers a question itself, introducing itself the first time, and keeps the chat in “AI is answering”', function () {
     [$owner, $shop, $connection] = shopWithAssistant();
+    $shop->update(['settings' => [...$shop->settings, 'ai_intro' => 'გამარჯობა! გწერთ მაღაზია „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი. ადამიანთან სასაუბროდ დაწერეთ „ოპერატორი“.']]);
 
     buyerWrites($connection, 'გამარჯობა, შავი საღამოს კაბა რა ღირს?');
 
@@ -443,7 +444,7 @@ it('adds how to reach a person when the owner’s message does not say it', func
     expect(sentToBuyer()[0])->toStartWith("სალამი, მადლობა რომ მოგვწერეთ!\nადამიანთან სასაუბროდ ნებისმიერ დროს მომწერეთ „ოპერატორი“.");
 });
 
-it('goes back to the built-in first message when the owner clears theirs, and shows it as the placeholder', function () {
+it('has no first message when the owner clears theirs', function () {
     [$owner, $shop] = shopWithAssistant();
     $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'ai_intro' => 'სალამი!']);
 
@@ -452,7 +453,7 @@ it('goes back to the built-in first message when the owner clears theirs, and sh
     expect($shop->fresh()->assistantIntro())->toBeNull();
     $this->actingAs($owner)->get('/settings/shop')->assertInertia(fn (Assert $page) => $page
         ->where('details.aiIntro', null)
-        ->where('aiIntroDefault', fn (string $text) => str_contains($text, $shop->name)));
+        ->missing('aiIntroDefault'));
 });
 
 it('answers straight away without introducing itself when the owner emptied the first message on purpose', function () {
@@ -681,9 +682,9 @@ it('tells the owner at 80% of the month’s AI replies and when they are used up
 
     expect($sent)->toHaveCount(2)
         ->and($sent[0]['title'])->toBe('4 of 5 AI replies used this month')
-        ->and($sent[0]['body'])->toBe('When they run out, your team answers until '.now()->addMonthNoOverflow()->startOfMonth()->translatedFormat('j F').'. Business gives 30 000 AI replies a month for 299 ₾.')
+        ->and($sent[0]['body'])->toBe('When they run out, your team answers until '.now()->addMonthNoOverflow()->startOfMonth()->translatedFormat('j F').'. Business gives 12 000 AI replies a month for 299 ₾.')
         ->and($sent[1]['title'])->toBe('AI replies for this month are used up')
-        ->and($sent[1]['body'])->toEndWith('Business gives 30 000 AI replies a month for 299 ₾.')
+        ->and($sent[1]['body'])->toEndWith('Business gives 12 000 AI replies a month for 299 ₾.')
         ->and($sent[1]['url'])->toBe(route('settings.ai'));
 });
 
@@ -1260,4 +1261,13 @@ it('keeps answering after a chat is deleted, when Meta delivers the old thread a
         ->and($back->handoff_reason)->toBeNull()
         ->and($back->isAnsweredByAi())->toBeTrue()
         ->and(sentToBuyer())->toHaveCount(2);
+});
+
+it('starts with one short line until the owner writes their own first message', function () {
+    [, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
+
+    expect($shop->fresh()->assistantIntro())->toBeNull()
+        ->and(sentToBuyer()[0])->toStartWith("გწერთ „{$shop->name}“-ის ავტომოპასუხე.")->toContain('120')->not->toContain('ოპერატორი');
 });

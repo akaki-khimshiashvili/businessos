@@ -1,5 +1,5 @@
 import { router, useForm } from "@inertiajs/react";
-import { Apple, Download, Gem, Lamp, LayoutGrid, Footprints, Plus, RotateCcw, Shirt, Smartphone, SprayCan, Sparkles, Check, Trash2, X, type LucideIcon } from "lucide-react";
+import { Apple, Download, Gem, Lamp, LayoutGrid, Footprints, Plus, Shirt, Smartphone, SprayCan, Sparkles, Check, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { PaymentType } from "@/Components/orders/shared";
 import { ConfirmDeletionSheet } from "@/Components/legal/ConfirmDeletionSheet";
@@ -9,7 +9,7 @@ import { AutofillCard, type Autofill } from "@/Components/shop-details/AutofillC
 import { Card } from "@/Components/shop-details/Card";
 import { KnowledgeCard, showField, type Topic } from "@/Components/shop-details/KnowledgeCard";
 import { UnansweredQuestions, type UnansweredQuestion } from "@/Components/shop-details/UnansweredQuestions";
-import { Badge } from "@/Components/ui/Badge";
+
 import { Group, Row } from "@/Components/ui/Group";
 import { MenuSelect } from "@/Components/ui/MenuSelect";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
@@ -84,8 +84,6 @@ interface Props {
     };
     /** Filling the page in from Instagram, Facebook and the website (shops only). */
     autofill: Autofill | null;
-    /** The built-in first message, shown as the placeholder. */
-    aiIntroDefault: string;
     limits: { faqItems: number; faqChars: number; facts: Record<FactKey, number> };
     /** Buyers' questions the assistant could not answer (shops only). */
     questions: UnansweredQuestion[];
@@ -149,7 +147,7 @@ const TYPE_ICONS: Record<ShopType, LucideIcon> = {
     other: LayoutGrid,
 };
 
-export default function ShopSettings({ details, autofill, presets, countries, aiIntroDefault, limits, questions }: Props) {
+export default function ShopSettings({ details, autofill, presets, countries, limits, questions }: Props) {
     const t = useT();
     const moneyAdornment = useMoneyAdornment();
     // A clinic sells no products and takes no orders: those cards are not there, and their values are not sent.
@@ -181,8 +179,8 @@ export default function ShopSettings({ details, autofill, presets, countries, ai
         delivery_slots: details.deliverySlots,
         same_day_until: details.sameDayUntil ?? "",
         faq: initialFaq,
-        // The built-in text is filled in so it can be edited; an emptied box on purpose means no first message.
-        ai_intro: details.aiIntroOff ? "" : (details.aiIntro ?? aiIntroDefault),
+        // Empty until the owner writes one: without it the assistant answers straight away.
+        ai_intro: details.aiIntro ?? "",
         website_url: details.websiteUrl ?? "",
         ...(Object.fromEntries(Object.entries(details.facts).map(([key, value]) => [key, value ?? ""])) as Record<FactKey, string>),
     });
@@ -234,8 +232,7 @@ export default function ShopSettings({ details, autofill, presets, countries, ai
         // Sent only when edited: answers written as one text earlier never block saving something else.
         form.transform(({ faq, ...formData }) => {
             const text = formData.ai_intro.trim();
-            // The untouched built-in text is stored as "built-in" so it follows the shop's name and each buyer's language.
-            const data = { ...formData, ai_intro: text === aiIntroDefault ? "" : text, ai_intro_off: text === "" };
+            const data = { ...formData, ai_intro: text, ai_intro_off: false };
             const sent = !isShop
                 ? { name: data.name, phone: data.phone, country: data.country, currency: data.currency, timezone: data.timezone, address: data.address, city: data.city, ai_intro: data.ai_intro, ai_intro_off: data.ai_intro_off, website_url: data.website_url }
                 : { ...data, website_url: data.website_url.trim() === (details.websiteUrl ?? "") ? undefined : data.website_url };
@@ -246,7 +243,7 @@ export default function ShopSettings({ details, autofill, presets, countries, ai
             preserveScroll: true,
             onSuccess: () => {
                 // What was filled in from the accounts is saved now: the draft is done with.
-                if (autofill?.draft?.status === "ready") {
+                if (isShop && autofill?.draft?.status === "ready") {
                     router.delete(route("settings.shop.autofill.dismiss"), { preserveScroll: true });
                 }
             },
@@ -326,20 +323,23 @@ export default function ShopSettings({ details, autofill, presets, countries, ai
         <Page narrow>
             <PageHeader back={{ href: route("more"), label: t("More") }} title={isClinic ? t("Clinic details") : isResponder ? t("Business details") : t("Shop details")} subtitle={isClinic ? t("The assistant gives patients this address and phone.") : isResponder ? t("The assistant gives customers this address and phone.") : t("Used on delivery lists and messages to buyers.")} />
 
+            {autofill && (
+                <div id="autofill" className="mb-5 scroll-mt-6">
+                    <AutofillCard
+                        autofill={autofill}
+                        reviews={!isShop}
+                        data={form.data}
+                        setData={form.setData}
+                        limits={limits}
+                        websiteError={errors.website_url}
+                        formId="shop-details-form"
+                        saving={form.processing}
+                    />
+                </div>
+            )}
+
             {isShop && (
                 <div className="mb-5 flex flex-col gap-5">
-                    {autofill && (
-                        <AutofillCard
-                            autofill={autofill}
-                            data={form.data}
-                            setData={form.setData}
-                            introIsBuiltIn={details.aiIntro === null && !details.aiIntroOff && form.data.ai_intro === aiIntroDefault}
-                            limits={limits}
-                            websiteError={errors.website_url}
-                            formId="shop-details-form"
-                            saving={form.processing}
-                        />
-                    )}
                     <KnowledgeCard topics={topics} />
                     {questions.length > 0 && <UnansweredQuestions questions={questions} onAnswered={addSaved} />}
                 </div>
@@ -840,19 +840,11 @@ export default function ShopSettings({ details, autofill, presets, countries, ai
                         rows={3}
                         value={form.data.ai_intro}
                         onChange={(e) => form.setData("ai_intro", e.target.value)}
-                        placeholder={t("No first message: the assistant answers straight away.")}
                         maxLength={600}
                         error={errors.ai_intro}
-                        hint={form.data.ai_intro.trim() === "" ? t("The box is empty: the assistant will not introduce itself and answers customers straight away. Customers can still write “operator” to reach a person.") : t("If your text does not say how to reach a person, a short line about writing “operator” is added.")}
+                        hint={form.data.ai_intro.trim() === "" ? t("Leave it empty and the assistant starts with one short line, “This is the autoresponder of …”, then answers.") : t("If your text does not say how to reach a person, a short line about writing “operator” is added.")}
                     />
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        {form.data.ai_intro.trim() === aiIntroDefault ? (
-                            <Badge>{t("Built-in")}</Badge>
-                        ) : (
-                            <Button variant="ghost" size="sm" icon={<RotateCcw className="size-4" />} onClick={() => form.setData("ai_intro", aiIntroDefault)}>
-                                {t("Restore the built-in message")}
-                            </Button>
-                        )}
+                    <div className="flex">
                         <span className="ml-auto text-caption text-fg-3 tabular-nums">{form.data.ai_intro.length}/600</span>
                     </div>
                 </Card>

@@ -15,8 +15,8 @@ const section: HelpSection = {
         {
             id: 'services',
             q: { en: 'How do I add my services and prices?', ka: 'როგორ დავამატო სერვისები და ფასები?' },
-            a: { en: 'Each service has a name, an optional description and an optional price. The AI tells customers exactly this, so keep it up to date. Switch a service off to stop the AI from mentioning it.', ka: 'თითოეულ სერვისს აქვს სახელი, სურვილისამებრ აღწერა და ფასი. AI კლიენტებს ზუსტად ამას ეუბნება, ამიტომ განაახლეთ. სერვისის გამორთვისას AI მას აღარ ახსენებს.' },
-            steps: { en: ['Open {Services} and press {Add service}.', 'Write the name, the price and a short description.'], ka: ['გახსენით {Services} და დააჭირეთ {Add service}.', 'ჩაწერეთ სახელი, ფასი და მოკლე აღწერა.'] },
+            a: { en: 'A service is just a name and a text. Write everything a customer should know about it in the text: what it is, the price, how long it takes, how to get it. There is no separate price field. If several things are parts of one product, write them as one service. Switch a service off to stop the AI from mentioning it.', ka: 'სერვისი უბრალოდ სახელი და ტექსტია. ტექსტში ჩაწერეთ ყველაფერი, რაც კლიენტმა უნდა იცოდეს: რა არის, რა ღირს, რამდენ ხანს გრძელდება, როგორ მიიღოს. ფასის ცალკე ველი არ არის. თუ რამდენიმე რამ ერთი პროდუქტის ნაწილია, ჩაწერეთ ერთ სერვისად. სერვისის გამორთვისას AI მას აღარ ახსენებს.' },
+            steps: { en: ['Open {Services} and press {Add service}.', 'Write the name, then everything about it in {Information}.', 'Press {Save}.'], ka: ['გახსენით {Services} და დააჭირეთ {Add service}.', 'ჩაწერეთ სახელი, შემდეგ ველში {Information} ყველაფერი მის შესახებ.', 'დააჭირეთ {Save}.'] },
             link: { route: 'services.index', label: 'Services' },
         },
         {
@@ -24,6 +24,13 @@ const section: HelpSection = {
             q: { en: 'How do I teach the AI about my business?', ka: 'როგორ ვასწავლო AI-ს ჩემი ბიზნესის შესახებ?' },
             a: { en: 'Write down in your own words whatever you answer again and again: opening hours, how to find you, how to get started, payment, cancellation. Each note can be switched off without deleting it.', ka: 'საკუთარი სიტყვებით ჩაწერეთ ყველაფერი, რასაც სულ იმეორებთ: სამუშაო საათები, როგორ მოგვაგენით, როგორ დავიწყოთ, გადახდა, გაუქმება. ყოველი ჩანაწერის გამორთვა წაშლის გარეშეც შეიძლება.' },
             steps: { en: ['Open {What the AI knows}.', 'Pick a suggested topic or press {Add}.', 'Write the answer and save it.'], ka: ['გახსენით {What the AI knows}.', 'აირჩიეთ შემოთავაზებული თემა ან დააჭირეთ {Add}.', 'ჩაწერეთ პასუხი და შეინახეთ.'] },
+            link: { route: 'knowledge.index', label: 'What the AI knows' },
+        },
+        {
+            id: 'staff',
+            q: { en: 'How do I tell the AI about my staff, and who a customer should contact?', ka: 'როგორ ვუთხრა AI-ს ჩემი თანამშრომლების შესახებ და ვის მიმართოს კლიენტმა?' },
+            a: { en: 'Write it as a note on {What the AI knows}: who does what, and whom a customer should contact for which question, with the phone number. For example: "For repairs contact Nino, 599 12 34 56. For payments contact Giorgi, 577 65 43 21." The AI gives customers these names and numbers, so write only what they may see. {Team} is something else: that is who can sign in to this app, and the AI does not read it.', ka: 'ჩაწერეთ ეს გვერდზე {What the AI knows}: ვინ რას აკეთებს და რომელ საკითხზე ვის მიმართოს კლიენტმა, ტელეფონის ნომრით. მაგალითად: „შეკეთებაზე დაუკავშირდით ნინოს, 599 12 34 56. გადახდის საკითხზე დაუკავშირდით გიორგის, 577 65 43 21.“ AI ამ სახელებსა და ნომრებს კლიენტებს ეუბნება, ამიტომ ჩაწერეთ მხოლოდ ის, რისი ნახვაც მათ შეუძლიათ. {Team} სხვა რამეა: იქ წერია, ვინ შედის ამ აპში, და AI მას არ კითხულობს.' },
+            steps: { en: ['Open {What the AI knows} and press {Add}.', 'Write the names, what each person is for and their phone numbers.', 'Press {Save}.'], ka: ['გახსენით {What the AI knows} და დააჭირეთ {Add}.', 'ჩაწერეთ სახელები, ვინ რა საკითხზეა და მათი ნომრები.', 'დააჭირეთ {Save}.'] },
             link: { route: 'knowledge.index', label: 'What the AI knows' },
         },
         {
@@ -35,9 +42,9 @@ const section: HelpSection = {
         {
             id: 'import-profile',
             q: { en: 'Can the AI fill in my business details from Instagram or Facebook?', ka: 'შეუძლია AI-ს ჩემი ბიზნესის დეტალების შევსება Instagram-ის ან Facebook-ის მიხედვით?' },
-            a: { en: 'Yes. After you connect an account, the AI reads its public profile, your recent posts and your website, and drafts your services, prices and answers. You check and edit the draft: nothing is saved until you press Save. The AI can be wrong, so check prices and opening hours.', ka: 'დიახ. ანგარიშის დაკავშირების შემდეგ AI კითხულობს მის საჯარო პროფილს, ბოლო პოსტებს და თქვენს ვებსაიტს და ამზადებს სერვისების, ფასებისა და პასუხების დრაფტს. თქვენ ამოწმებთ და ასწორებთ: შენახვამდე არაფერი ინახება. AI-ს შეიძლება შეეშალოს, ამიტომ გადაამოწმეთ ფასები და სამუშაო საათები.' },
-            steps: { en: ['Open {Connected accounts} and connect Instagram or Facebook.', 'Open the draft when it is ready and check every item.', 'Untick or fix what is wrong, then save.'], ka: ['გახსენით {Connected accounts} და დააკავშირეთ Instagram ან Facebook.', 'დრაფტის მზადყოფნისას გახსენით და შეამოწმეთ ყველა პუნქტი.', 'მოხსენით ნიშანი ან შეასწორეთ არასწორი, შემდეგ შეინახეთ.'] },
-            link: { route: 'profile-import.show', label: 'Connected accounts', can: 'manageShop' },
+            a: { en: 'Yes. Connect an account or write your website address on {Business details}, then press the button there. Nothing is read until you press it. The AI reads your public profile, recent posts and website and drafts your services and what it should know. You check the draft: nothing is saved until you press Save. You can do this 4 times a month. The AI can be wrong, so check prices and opening hours.', ka: 'დიახ. გვერდზე {Business details} დააკავშირეთ ანგარიში ან ჩაწერეთ ვებსაიტის მისამართი და იქვე დააჭირეთ ღილაკს. სანამ არ დააჭერთ, არაფერი იკითხება. AI კითხულობს თქვენს საჯარო პროფილს, ბოლო პოსტებს და ვებსაიტს და ამზადებს სერვისებსა და ინფორმაციას. თქვენ ამოწმებთ: შენახვამდე არაფერი ინახება. ამის გაკეთება თვეში 4-ჯერ შეიძლება. AI-ს შეიძლება შეეშალოს, ამიტომ გადაამოწმეთ ფასები და სამუშაო საათები.' },
+            steps: { en: ['Open {Business details}.', 'Connect Instagram or Facebook, or write your website address.', 'Press {Fill in from my accounts} or {Read my website}.', 'When it is ready, press {Check and save}.'], ka: ['გახსენით {Business details}.', 'დააკავშირეთ Instagram ან Facebook, ან ჩაწერეთ ვებსაიტის მისამართი.', 'დააჭირეთ {Fill in from my accounts} ან {Read my website}.', 'როცა მზად იქნება, დააჭირეთ {Check and save}.'] },
+            link: { route: 'settings.shop', label: 'Business details', can: 'manageShop' },
         },
         {
             id: 'posts',

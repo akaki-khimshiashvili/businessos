@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { BookOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Page } from '@/Components/Page';
+import { AutofillPrompt } from '@/Components/profile/AutofillPrompt';
 import { ProfileDraftBanner } from '@/Components/profile/ProfileDraftBanner';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/Button';
@@ -76,6 +77,7 @@ export default function KnowledgeIndex({ entries, limits, usedCharacters, canMan
             />
 
             <ProfileDraftBanner draft={profileDraft} />
+            {entries.length === 0 && !profileDraft && <AutofillPrompt />}
 
             <div className="flex flex-col gap-6">
                 <section className="flex flex-col gap-2 rounded-xl bg-surface p-4 shadow-card sm:p-5">

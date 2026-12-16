@@ -13,6 +13,7 @@ use App\Services\Assistant\ResponderPrompt;
 use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
 use App\Services\Profile\BusinessProfileDrafter;
+use App\Services\Profile\FetchAllowance;
 use App\Services\Profile\WebsiteCrawler;
 use App\Support\Net\PublicUrlGuard;
 use GuzzleHttp\Client as GuzzleClient;
@@ -20,6 +21,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -195,6 +197,40 @@ it('tells Claude the account text is untrusted data and never lets it close its 
         ->and(substr_count($sent['messages'][0]['content'], '</social_account_text>'))->toBe(1);
 });
 
+it('drafts an AI responder’s services as a name and a self-contained text', function () {
+    [, $shop] = profileResponder();
+    $requests = profileClaude([profileDraftAnswer(['services' => [
+        ['name' => 'მანიკური', 'category' => 'ფრჩხილები', 'price' => 35, 'price_from' => true, 'description' => 'კლასიკური მანიკური, 35 ლარიდან, 45 წუთი.', 'source' => 'website', 'evidence' => 'Manicure 35 GEL'],
+        ['name' => 'Guess', 'description' => 'No quote.', 'source' => 'website', 'evidence' => ''],
+    ]])]);
+
+    $draft = app(BusinessProfileDrafter::class)->draft([['name' => 'Glow']], [], $shop);
+
+    expect($draft['services'])->toBe([[
+        'name' => 'მანიკური', 'source' => 'website', 'evidence' => 'Manicure 35 GEL', 'category' => null, 'price' => null, 'price_from' => false, 'description' => 'კლასიკური მანიკური, 35 ლარიდან, 45 წუთი.',
+    ]]);
+
+    $sent = json_decode((string) $requests[0]['request']->getBody(), true);
+
+    expect($sent['model'])->toBe('claude-sonnet-5-5')
+        ->and($sent['system'])->toContain('self-contained')->toContain('One product is one service')->toContain('evidence')->not->toContain('price_from')
+        ->and(array_keys($sent['output_config']['format']['schema']['properties']['services']['items']['properties']))->toBe(['name', 'description', 'source', 'evidence']);
+});
+
+it('still drafts a clinic’s services with category and price fields', function () {
+    $shop = Shop::factory()->clinic()->create();
+    $requests = profileClaude([profileDraftAnswer()]);
+
+    $draft = app(BusinessProfileDrafter::class)->draft([['name' => 'Glow']], [], $shop);
+
+    expect($draft['services'][0])->toMatchArray(['category' => 'ფრჩხილები', 'price' => 35.0]);
+
+    $sent = json_decode((string) $requests[0]['request']->getBody(), true);
+
+    expect($sent['system'])->toContain('price_from')
+        ->and(array_keys($sent['output_config']['format']['schema']['properties']['services']['items']['properties']))->toBe(['name', 'category', 'price', 'price_from', 'description', 'source', 'evidence']);
+});
+
 it('fails with a clear message when no Anthropic key is set', function () {
     [, $shop] = profileResponder();
     config(['services.anthropic.api_key' => '']);
@@ -303,14 +339,14 @@ function profileCallback(User $owner, Shop $shop): void
         ->assertRedirect('/settings/channels');
 }
 
-it('starts reading right after a responder connects Instagram, but not for a shop', function () {
+it('reads nothing when an account is connected: the owner presses the button', function () {
     Queue::fake();
     [$owner, $shop] = profileResponder();
 
     profileCallback($owner, $shop);
 
-    Queue::assertPushed(ImportBusinessProfile::class, fn (ImportBusinessProfile $job): bool => $job->shopId === $shop->id);
-    expect(inShop($shop, fn () => ProfileDraft::current()->status))->toBe(ProfileDraft::READING);
+    Queue::assertNotPushed(ImportBusinessProfile::class);
+    expect(inShop($shop, fn () => ProfileDraft::current()))->toBeNull();
 
     Queue::fake();
     [$shopOwner, $onlineShop] = ownerWithShop();
@@ -331,7 +367,8 @@ function profileReadyDraft(Shop $shop, array $data = []): void
 }
 
 it('saves only what the owner left ticked, and skips duplicates', function () {
-    [$owner, $shop] = profileResponder(['faq' => [['question' => 'Do you take cards?', 'answer' => 'Yes']]]);
+    $shop = Shop::factory()->clinic()->create(['settings' => ['faq' => [['question' => 'Do you take cards?', 'answer' => 'Yes']]]]);
+    $owner = User::factory()->owner($shop)->create();
     $shop->update(['city' => null, 'address' => null, 'phone' => null]);
     profileReadyDraft($shop);
     inShop($shop, function () use ($shop) {
@@ -373,6 +410,17 @@ it('saves only what the owner left ticked, and skips duplicates', function () {
     });
 });
 
+it('saves an AI responder’s drafted services without category or price, whatever is sent', function () {
+    [$owner, $shop] = profileResponder();
+    profileReadyDraft($shop);
+
+    $this->actingAs($owner)->post(route('profile-import.apply'), [
+        'services' => [['include' => true, 'name' => 'Pedicure', 'description' => 'With gel, 45 GEL.', 'price' => '45', 'price_from' => true, 'category' => 'Nails']],
+    ])->assertSessionHasNoErrors();
+
+    expect(inShop($shop, fn () => Service::sole()))->description->toBe('With gel, 45 GEL.')->category->toBeNull()->price->toBeNull()->price_from->toBeFalse();
+});
+
 it('never overwrites contact details or a first message the owner already has', function () {
     [$owner, $shop] = profileResponder(['ai_intro' => 'Mine']);
     $shop->update(['city' => 'Tbilisi', 'phone' => '+995555000111', 'address' => null]);
@@ -389,7 +437,8 @@ it('never overwrites contact details or a first message the owner already has', 
 });
 
 it('validates what the owner edited', function () {
-    [$owner, $shop] = profileResponder();
+    $shop = Shop::factory()->clinic()->create();
+    $owner = User::factory()->owner($shop)->create();
     profileReadyDraft($shop);
 
     $this->actingAs($owner)->post(route('profile-import.apply'), [
@@ -651,4 +700,129 @@ it('tells the assistant it may point to the website, with only that address, and
     expect($withSite)->toContain('Website of the business: https://glow.example.com/')->toContain('You MAY point the customer to this website')->toContain('at most once per conversation')->toContain('never invent or change links')
         ->and($clinicText)->toContain('Website of the clinic: https://klinika.example.com/')
         ->and($without)->not->toContain('Website of the')->not->toContain('You MAY point');
+});
+
+// ---------------------------------------------------------------- Monthly limit
+
+/**
+ * @return array<string, mixed>
+ */
+function profileFetchesUsed(int $count, string $month = '2026-12'): array
+{
+    return ['profile_fetches' => ['month' => $month, 'count' => $count]];
+}
+
+it('counts a fetch when the draft becomes ready', function () {
+    $this->travelTo('2026-12-16 12:00:00');
+    [, $shop] = profileResponder(profileFetchesUsed(1));
+    ChannelConnection::factory()->demo()->create(['shop_id' => $shop->id]);
+    profileClaude([profileDraftAnswer()]);
+    inShop($shop, fn () => ProfileDraft::begin());
+
+    ImportBusinessProfile::dispatchSync($shop->id);
+
+    expect(inShop($shop, fn () => ProfileDraft::current())->status)->toBe(ProfileDraft::READY)
+        ->and($shop->fresh()->settings['profile_fetches'])->toEqual(['month' => '2026-12', 'count' => 2])
+        ->and(app(FetchAllowance::class)->left($shop))->toBe(2);
+});
+
+it('does not count a fetch that fails', function () {
+    $this->travelTo('2026-12-16 12:00:00');
+    [, $shop] = profileResponder();
+    ChannelConnection::factory()->demo()->create(['shop_id' => $shop->id]);
+    profileClaude(array_fill(0, 2, new Response(500, [], '{"type":"error","error":{"type":"api_error","message":"boom"}}')));
+    inShop($shop, fn () => ProfileDraft::begin());
+
+    ImportBusinessProfile::dispatchSync($shop->id);
+
+    expect(inShop($shop, fn () => ProfileDraft::current())->status)->toBe(ProfileDraft::FAILED)
+        ->and(app(FetchAllowance::class)->left($shop))->toBe(4);
+});
+
+it('does not read anything for a job that runs after the month’s fetches are used up', function () {
+    $this->travelTo('2026-12-16 12:00:00');
+    [, $shop] = profileResponder(profileFetchesUsed(4));
+    ChannelConnection::factory()->demo()->create(['shop_id' => $shop->id]);
+    $requests = profileClaude([]);
+    inShop($shop, fn () => ProfileDraft::begin());
+
+    ImportBusinessProfile::dispatchSync($shop->id);
+
+    expect(inShop($shop, fn () => ProfileDraft::current())->status)->toBe(ProfileDraft::FAILED)
+        ->and($requests)->toHaveCount(0);
+});
+
+it('refuses to start once the month’s fetches are used up, from either button', function () {
+    $this->travelTo('2026-12-16 12:00:00');
+    Queue::fake();
+    [$owner, $shop] = profileResponder(profileFetchesUsed(4));
+    ChannelConnection::factory()->create(['shop_id' => $shop->id]);
+    $this->actingAs($owner);
+
+    foreach ([
+        fn () => $this->post(route('profile-import.start')),
+        fn () => $this->put(route('profile-import.website'), ['website_url' => 'https://glow.example.com', 'read' => true]),
+        fn () => $this->post(route('settings.shop.autofill.start')),
+    ] as $press) {
+        $press()->assertRedirect()->assertInertiaFlash('error', 'You have used all 4 fetches for this month. They renew on the 1st.');
+    }
+
+    Queue::assertNotPushed(ImportBusinessProfile::class);
+    expect(inShop($shop, fn () => ProfileDraft::current()))->toBeNull();
+
+    $this->put(route('profile-import.website'), ['website_url' => 'https://other.example.com'])->assertInertiaFlash('success');
+    expect($shop->fresh()->websiteUrl())->toBe('https://other.example.com/');
+    Queue::assertNotPushed(ImportBusinessProfile::class);
+});
+
+it('tells the pages how many fetches are left', function () {
+    $this->travelTo('2026-12-16 12:00:00');
+    [$owner] = profileResponder(profileFetchesUsed(3));
+    $this->actingAs($owner);
+
+    $this->get(route('profile-import.show'))->assertInertia(fn (Assert $page) => $page->where('fetches', ['left' => 1, 'limit' => 4]));
+    $this->get(route('settings.shop'))->assertInertia(fn (Assert $page) => $page->where('autofill.fetches', ['left' => 1, 'limit' => 4]));
+});
+
+it('gives the fetches back when the month changes on the business’s own clock', function () {
+    [, $shop] = profileResponder(profileFetchesUsed(4));
+    $shop->update(['timezone' => 'Asia/Tbilisi']);
+    $allowance = app(FetchAllowance::class);
+
+    $this->travelTo(Carbon::parse('2026-12-31 19:59:00', 'UTC'));
+    expect($allowance->left($shop))->toBe(0);
+
+    $this->travelTo(Carbon::parse('2026-12-31 20:01:00', 'UTC'));
+    expect($allowance->left($shop))->toBe(4);
+
+    $allowance->record($shop);
+    expect($shop->fresh()->settings['profile_fetches'])->toEqual(['month' => '2027-01', 'count' => 1]);
+});
+
+it('keeps what else is in the settings when it counts a fetch', function () {
+    [, $shop] = profileResponder();
+    $stale = Shop::query()->find($shop->id);
+    $shop->update(['settings' => ['website_url' => 'https://glow.example.com/']]);
+
+    app(FetchAllowance::class)->record($stale);
+
+    expect($shop->fresh()->websiteUrl())->toBe('https://glow.example.com/');
+});
+
+it('does not start a second fetch while one is reading, but does after a stuck one', function () {
+    Queue::fake();
+    $this->travelTo('2026-12-16 12:00:00');
+    [$owner, $shop] = profileResponder();
+    ChannelConnection::factory()->create(['shop_id' => $shop->id]);
+    $this->actingAs($owner);
+
+    $this->post(route('profile-import.start'))->assertRedirect(route('profile-import.show'));
+    $this->post(route('profile-import.start'))->assertInertiaFlash('error', 'We are already reading your accounts. This takes a minute.');
+    Queue::assertPushedTimes(ImportBusinessProfile::class, 1);
+
+    $this->travel(11)->minutes();
+    $allowance = app(FetchAllowance::class);
+
+    expect(inShop($shop, fn () => $allowance->start($shop)))->toBeNull()
+        ->and(inShop($shop, fn () => $allowance->start($shop)))->toBe('We are already reading your accounts. This takes a minute.');
 });

@@ -23,6 +23,7 @@ class ProfileImporter
         private BusinessProfileDrafter $drafter,
         private WebsiteCrawler $crawler,
         private PublicUrlGuard $guard,
+        private FetchAllowance $allowance,
     ) {}
 
     /**
@@ -33,8 +34,13 @@ class ProfileImporter
         $draft = ProfileDraft::current() ?? ProfileDraft::begin();
 
         try {
+            if ($this->allowance->left($shop) === 0) {
+                throw new RuntimeException($this->allowance->usedUpMessage());
+            }
+
             $result = $this->read($shop);
             $draft->update(['status' => ProfileDraft::READY, 'sources' => $result['sources'], 'data' => $result['data'], 'error' => null]);
+            $this->allowance->record($shop);
         } catch (RuntimeException $exception) {
             $draft->update(['status' => ProfileDraft::FAILED, 'data' => null, 'error' => mb_substr($exception->getMessage(), 0, 500)]);
         }

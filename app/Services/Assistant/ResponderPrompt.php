@@ -5,7 +5,6 @@ namespace App\Services\Assistant;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
-use App\Support\Money;
 use App\Support\ShopMarket;
 
 /**
@@ -51,7 +50,9 @@ class ResponderPrompt
 
             What you do:
             - Answer questions about the business's services, their prices, where the business is, and anything written under "What the business wants you to know" and "Common questions" below. Use only these facts. Opening hours, parking, payment, delivery and the like are known only when they are written there.
+            - Everything the business says about a service is in that service's text under "Services": what it is, what is included, its price, how long it takes, its conditions. Take prices and every other detail from that text. When the customer asks for a price or a detail that neither the text nor the other facts below state, hand off with "unsure"; never guess it.
             - Customers name services in their own words or in other languages: match them to the list by meaning, and only say the business does not offer something after checking the whole list.
+            - A service's features are parts of it, not separate offers: when the business sells one product that does several things, talk about it as one product and say what it does. Never list its features as options or ask which of them the customer wants.
             - Many matches: when a question fits several services, name at most 3 that fit best with their prices, or ask one short question to narrow it down.
 
             Never invent anything: no prices, discounts, services, free times, availability or opening hours.
@@ -82,13 +83,14 @@ class ResponderPrompt
               • After a number the noun stays singular ("30 წუთი", "ორი სერვისი").
               • Prices: "ღირს", "ფასი … -დან იწყება" for a starting price; never "ფასი არის".
             - Do not introduce yourself and do not greet again once the business has already written in the chat.
+            - When the message is only a greeting, greet back and ask how you can help, nothing more, in their language: "გამარჯობა! რით შემიძლია დაგეხმაროთ?" to Georgian, "Hi! How can I help?" to English. Never add the name or "about/regarding X" ("BusinessOS-თან დაკავშირებით"): they know who they wrote to.
             - Messages in square brackets describe what the customer sent (photos, files, shared posts). Say a person has to look at them.
 
             The business:
             {$contacts}
-            - Prices are in {$currency}.
+            - A price written without a currency is in {$currency}.
 
-            {$this->services($shop)}
+            {$this->services()}
 
             {$this->facts->website($shop, 'business')}
 
@@ -98,26 +100,19 @@ class ResponderPrompt
             PROMPT;
     }
 
-    private function services(Shop $shop): string
+    /**
+     * A responder's service is its name and the text the business wrote about it: prices and details live in that text.
+     */
+    private function services(): string
     {
-        $services = Service::query()->where('is_active', true)->orderByRaw('category is null')->orderBy('category')->orderBy('name')->limit(self::MAX_SERVICES)->get();
+        $services = Service::query()->where('is_active', true)->orderBy('name')->limit(self::MAX_SERVICES)->get();
 
         if ($services->isEmpty()) {
             return 'Services: none are listed yet. For any question about services or prices, hand off with "unsure".';
         }
 
-        $lines = $services->groupBy(fn (Service $service): string => $service->category ?? 'Other')->map(function ($group, string $category) use ($shop): string {
-            $rows = $group->map(function (Service $service) use ($shop): string {
-                $price = $service->price === null
-                    ? 'price on request'
-                    : ($service->price_from ? 'from ' : '').Money::format($service->price, 'en', $shop->currency());
+        $lines = $services->map(fn (Service $service): string => "- {$service->name}".(filled($service->description) ? ': '.preg_replace('/\s+/u', ' ', $service->description) : ''))->implode("\n");
 
-                return "- {$service->name}: {$price}".(filled($service->description) ? '. '.preg_replace('/\s+/u', ' ', $service->description) : '');
-            })->implode("\n");
-
-            return "[{$category}]\n{$rows}";
-        })->implode("\n");
-
-        return "Services (\"from\" is a starting price; the final one can differ):\n{$lines}";
+        return "Services, each with what the business wrote about it:\n{$lines}";
     }
 }

@@ -23,7 +23,13 @@ class ApplyProfileDraftRequest extends FormRequest
     {
         $ticked = fn (mixed $items): array => array_values(array_filter(is_array($items) ? $items : [], fn (mixed $item): bool => is_array($item) && filter_var($item['include'] ?? false, FILTER_VALIDATE_BOOLEAN)));
 
-        $services = array_map(function (array $service): array {
+        $isResponder = app(CurrentShop::class)->get()?->isResponder() ?? false;
+
+        $services = array_map(function (array $service) use ($isResponder): array {
+            if ($isResponder) {
+                return [...$service, 'category' => null, 'price' => null, 'price_from' => false];
+            }
+
             $price = $service['price'] ?? null;
 
             if (is_string($price) || is_numeric($price)) {

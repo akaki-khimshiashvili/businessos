@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ChannelProvider;
-use App\Jobs\ImportBusinessProfile;
+use App\Models\AccountPost;
 use App\Models\ChannelConnection;
 use App\Models\Product;
 use App\Models\ProfileDraft;
@@ -162,7 +162,7 @@ class ChannelConnectionController extends Controller
             app(Alerter::class)->resolve("channel.{$account['external_id']}");
 
             // An account belongs to one shop: whoever proves access to it in Meta takes it over.
-            ChannelConnection::withoutGlobalScope(ShopScope::class)->updateOrCreate(
+            $connection = ChannelConnection::withoutGlobalScope(ShopScope::class)->updateOrCreate(
                 ['provider' => $provider, 'external_id' => $account['external_id']],
                 [
                     'shop_id' => $shop->id,
@@ -179,17 +179,13 @@ class ChannelConnectionController extends Controller
                     ...array_intersect_key($account, array_flip(['business_account_id', 'registration_pin'])),
                 ],
             );
+
+            // The posts kept while another shop had the account belong to that shop: this one reads them afresh.
+            AccountPost::withoutGlobalScope(ShopScope::class)->where('channel_connection_id', $connection->id)->where('shop_id', '!=', $shop->id)->delete();
         }
 
-        // A clinic or AI responder gets its details drafted from the account; the owner reviews them before anything is saved.
-        $readsProfile = $shop !== null && ! $shop->isShop() && $provider !== ChannelProvider::Whatsapp;
-
-        if ($readsProfile) {
-            ProfileDraft::begin();
-            ImportBusinessProfile::dispatch($shop->id);
-        }
-
-        Inertia::flash('success', trans_choice('{1} Connected. New messages will appear in Chats.|[2,*] :count accounts connected. New messages will appear in Chats.', count($accounts), ['count' => count($accounts)]).($readsProfile ? ' '.__('We are reading your profile to draft your business details: you can check them before anything is saved.') : ''));
+        // Nothing is read from the account here: the owner connects what they want first, then presses the fetch button.
+        Inertia::flash('success', trans_choice('{1} Connected. New messages will appear in Chats.|[2,*] :count accounts connected. New messages will appear in Chats.', count($accounts), ['count' => count($accounts)]));
 
         return redirect()->route($returnRoute);
     }

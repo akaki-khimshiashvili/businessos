@@ -3,7 +3,7 @@ import { CircleCheck, Globe, Sparkles, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { BrandIcon } from "@/Components/icons/BrandIcon";
 import { Card } from "@/Components/shop-details/Card";
-import { Button } from "@/Components/ui/Button";
+import { Button, LinkButton } from "@/Components/ui/Button";
 import { TextField } from "@/Components/ui/TextField";
 import { useT } from "@/lib/i18n";
 
@@ -14,6 +14,7 @@ export interface Autofill {
     connections: { provider: Provider; name: string }[];
     configured: Record<Provider, boolean>;
     websiteUrl: string | null;
+    fetches: { left: number; limit: number };
     draft: null | {
         status: "reading" | "ready" | "failed";
         error: string | null;
@@ -49,10 +50,10 @@ const faqLength = (items: FaqItem[]) => items.reduce((total, item) => total + Ar
 
 interface Props<T extends Fillable> {
     autofill: Autofill;
+    /** A clinic or AI responder: what was found (services, knowledge) is checked and saved on its own review page. */
+    reviews: boolean;
     data: T;
     setData: (update: (data: T) => T) => void;
-    /** The first message can be filled only when the owner has none of their own and did not switch it off. */
-    introIsBuiltIn: boolean;
     limits: { faqItems: number; faqChars: number };
     websiteError?: string;
     /** Id of the page's form, for the Save button inside the card. */
@@ -64,7 +65,7 @@ interface Props<T extends Fillable> {
  * Fills Shop details in from the shop's Instagram, Facebook and website. The AI's draft goes into empty fields only and
  * nothing is stored until the owner presses Save.
  */
-export function AutofillCard<T extends Fillable>({ autofill, data, setData, introIsBuiltIn, limits, websiteError, formId, saving }: Props<T>) {
+export function AutofillCard<T extends Fillable>({ autofill, reviews, data, setData, limits, websiteError, formId, saving }: Props<T>) {
     const t = useT();
     const { draft } = autofill;
     const reading = draft?.status === "reading";
@@ -105,7 +106,6 @@ export function AutofillCard<T extends Fillable>({ autofill, data, setData, intr
         offer("city", found.city);
         offer("address", found.address);
         offer("phone", found.phone);
-        offer("ai_intro", found.aiIntro, introIsBuiltIn);
 
         const questions: FaqItem[] = [];
         const rows = data.faq.filter((item) => !isBlankRow(item));
@@ -132,7 +132,7 @@ export function AutofillCard<T extends Fillable>({ autofill, data, setData, intr
             ...(current.website_url.trim() === "" && autofill.websiteUrl ? { website_url: autofill.websiteUrl } : {}),
         }));
         setFilled({ key: draft.key, count: Object.keys(fields).length + questions.length, fields, questions });
-    }, [draft, data, setData, introIsBuiltIn, limits, autofill.websiteUrl]);
+    }, [draft, data, setData, limits, autofill.websiteUrl]);
 
     const [dismissing, setDismissing] = useState(false);
     const dismiss = () => router.delete(route("settings.shop.autofill.dismiss"), { preserveScroll: true, onStart: () => setDismissing(true), onFinish: () => setDismissing(false) });
@@ -194,6 +194,25 @@ export function AutofillCard<T extends Fillable>({ autofill, data, setData, intr
                             <div className="h-10 rounded-lg bg-surface-2" />
                         </div>
                     ))}
+                </div>
+            </Card>
+        );
+    }
+
+    if (draft?.status === "ready" && reviews) {
+        return (
+            <Card title={t("Let us fill this in for you")}>
+                <p className="flex items-start gap-2 rounded-xl bg-success-soft px-4 py-3 text-callout text-pretty text-fg" role="status">
+                    <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
+                    {t("We read your accounts and prepared your services and what the AI should know. Check them and save.")}
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                    <LinkButton href={route("profile-import.show")} size="sm">
+                        {t("Check and save")}
+                    </LinkButton>
+                    <Button variant="secondary" size="sm" onClick={dismiss} loading={dismissing}>
+                        {t("Discard")}
+                    </Button>
                 </div>
             </Card>
         );
@@ -284,10 +303,15 @@ export function AutofillCard<T extends Fillable>({ autofill, data, setData, intr
                     error={websiteError ?? pageError}
                 />
                 <div className="flex flex-col sm:flex-row">
-                    <Button type="submit" variant={hasAccount || hasWebsite ? "primary" : "secondary"} size="sm" loading={starting} disabled={(!hasAccount && !hasWebsite) || connecting !== null} icon={failed ? undefined : hasAccount ? <Sparkles className="size-4" /> : <Globe className="size-4" />}>
+                    <Button type="submit" variant={hasAccount || hasWebsite ? "primary" : "secondary"} size="sm" loading={starting} disabled={(!hasAccount && !hasWebsite) || connecting !== null || autofill.fetches.left === 0} icon={failed ? undefined : hasAccount ? <Sparkles className="size-4" /> : <Globe className="size-4" />}>
                         {failed ? t("Try again") : hasAccount ? t("Fill in from my accounts") : t("Read my website")}
                     </Button>
                 </div>
+                <p className="text-footnote text-pretty text-fg-3 tabular-nums">
+                    {autofill.fetches.left === 0
+                        ? t("You have used all :limit fetches for this month. They renew on the 1st.", { limit: autofill.fetches.limit })
+                        : t(":left of :limit fetches left this month", { left: autofill.fetches.left, limit: autofill.fetches.limit })}
+                </p>
             </form>
         </Card>
     );

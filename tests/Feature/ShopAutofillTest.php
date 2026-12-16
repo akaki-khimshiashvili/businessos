@@ -130,14 +130,22 @@ it('is for the owner only', function () {
     expect($shop->fresh()->websiteUrl())->toBeNull();
 });
 
-it('is not there for clinics and AI responders', function (string $state) {
+it('is on Business details for clinics and AI responders, with the draft left for its review page', function (string $state) {
+    Queue::fake();
     [$owner, $shop] = ownerWithShop();
     $shop->update(['business_type' => $state]);
     $this->actingAs($owner);
 
-    $this->post(route('settings.shop.autofill.start'))->assertNotFound();
-    $this->delete(route('settings.shop.autofill.dismiss'))->assertNotFound();
-    $this->get(route('settings.shop'))->assertInertia(fn (Assert $page) => $page->where('autofill', null));
+    $this->post(route('settings.shop.autofill.start'), ['website_url' => 'https://example.com'])->assertRedirect(route('settings.shop'));
+    Queue::assertPushed(ImportBusinessProfile::class);
+
+    inShop($shop, fn () => ProfileDraft::current()->update(['status' => ProfileDraft::READY, 'data' => ['summary' => 'A studio']]));
+    $this->get(route('settings.shop'))->assertInertia(fn (Assert $page) => $page
+        ->where('autofill.draft.status', ProfileDraft::READY)
+        ->where('autofill.draft.data', null));
+
+    $this->delete(route('settings.shop.autofill.dismiss'))->assertRedirect(route('settings.shop'));
+    expect(inShop($shop, fn () => ProfileDraft::current()->status))->toBe(ProfileDraft::DISMISSED);
 })->with(['clinic', 'responder']);
 
 it('drafts a shop’s details from its connected account', function () {

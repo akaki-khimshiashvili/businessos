@@ -106,7 +106,7 @@ it('starts the plan when Flitt calls back with an approved payment', function ()
         ->and($subscription->card_token)->toBe('tok_123')
         ->and($subscription->current_period_ends_at->isSameDay(now()->addMonthNoOverflow()))->toBeTrue()
         ->and($shop->refresh()->plan())->toBe(Plan::Business)
-        ->and($shop->aiRepliesPerMonth())->toBe(30000);
+        ->and($shop->aiRepliesPerMonth())->toBe(12000);
 });
 
 it('rejects callbacks with a wrong signature or a different amount', function () {
@@ -295,13 +295,13 @@ it('lets the owner cancel renewal, keeping the plan until the paid period ends',
 
     $this->actingAs($owner)->delete('/settings/plan/subscription')->assertRedirect();
     expect($subscription->refresh()->cancel_at_period_end)->toBeTrue()
-        ->and($shop->refresh()->aiRepliesPerMonth())->toBe(8000);
+        ->and($shop->refresh()->aiRepliesPerMonth())->toBe(6000);
 
     // Not ended a day early just because renewals run a day early.
     $this->travelTo($subscription->current_period_ends_at->copy()->subHours(12));
     $this->artisan('billing:renew');
     expect($subscription->refresh()->status)->toBe(SubscriptionStatus::Active)
-        ->and($shop->refresh()->aiRepliesPerMonth())->toBe(8000);
+        ->and($shop->refresh()->aiRepliesPerMonth())->toBe(6000);
 
     $this->travel(13)->hours();
     $this->artisan('billing:renew');

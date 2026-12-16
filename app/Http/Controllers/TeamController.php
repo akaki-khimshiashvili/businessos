@@ -64,6 +64,8 @@ class TeamController extends Controller
             'inviteTtlDays' => config('businessos.auth.invite_ttl_days'),
             'seats' => $this->seats($shop),
             'permissionList' => collect(StaffPermission::cases())
+                // Ads is switched off for now, so its switch is not offered.
+                ->reject(fn (StaffPermission $permission): bool => $permission === StaffPermission::Ads)
                 ->filter(fn (StaffPermission $permission): bool => $shop->isShop() || $permission->appliesToClinic())
                 ->map(fn (StaffPermission $permission): array => [
                     'key' => $permission->value,

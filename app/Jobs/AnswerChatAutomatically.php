@@ -265,10 +265,14 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
         $reply = $decision->reply;
 
-        if ($reply !== null && ! $introduced && $shop->assistantIntroIsOff()) {
-            // The owner chose no first message: the assistant just answers, as it wrote it.
+        if ($reply !== null && ! $introduced && $shop->assistantIntro() === null) {
+            // No first message written by the owner: one short line saying who is answering, then the assistant's own
+            // words as they are, greeting included.
+            if (! $shop->assistantIntroIsOff()) {
+                $parts[] = __('This is the autoresponder of :shop.', ['shop' => $shop->name], $language);
+            }
         } elseif ($reply !== null && ! $introduced) {
-            $parts[] = $this->introduction($shop, $language);
+            $parts[] = $this->introduction($shop->assistantIntro(), $language);
             $reply = self::withoutGreeting($reply);
         } elseif ($reply !== null && $conversation->isAiTakingOver()) {
             // Always the built-in line: the owner's own introduction is written for a first contact.
@@ -308,19 +312,10 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
     }
 
     /**
-     * The owner's own first message, or the built-in one. Buyers must always learn how to reach a person (Meta requires it),
-     * so an own message that does not say it gets one short line added.
+     * The owner's own first message. One that does not say how to reach a person gets one short line added.
      */
-    private function introduction(Shop $shop, string $language): string
+    private function introduction(string $custom, string $language): string
     {
-        $custom = $shop->assistantIntro();
-
-        if ($custom === null) {
-            return __($shop->isClinic()
-                ? 'Hi! I am the automatic assistant of the clinic :shop. Write “operator” any time to talk to a person.'
-                : 'Hi! I am the automatic assistant of :shop. Write “operator” any time to talk to a person.', ['shop' => $shop->name], $language);
-        }
-
         return RuleBasedChatAssistant::mentionsPerson($custom)
             ? $custom
             : $custom."\n".__('Write “operator” any time to talk to a person.', [], $language);

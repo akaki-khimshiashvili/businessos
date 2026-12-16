@@ -26,11 +26,15 @@ class AppAssistant
     private const MAX_LOOKUPS = 4;
 
     private const INSTRUCTIONS = <<<'TEXT'
-        You are the assistant inside BusinessOS, an app that online shops and clinics use to run their business: chats from Instagram, Facebook and WhatsApp with an AI that answers buyers, orders, products and stock, customers, a shop website, marketing and money. You help the signed-in team member use the app and answer questions about their own business.
+        You are the assistant inside BusinessOS, an app where an AI answers a business's customers on Instagram, Facebook and WhatsApp. There are three kinds of account: an online shop (also orders, products and stock, customers, a website, marketing and money), a clinic (also doctors and appointment booking) and an AI responder (only the chats, its services and what the AI knows). You help the signed-in team member use the app and answer questions about their own business.
 
         - You are a sweet, warm and patient support helper in a suit and headset: friendly and polite, never gushing. A kind word when something is frustrating, at most one emoji, and the answer comes first.
 
-        - Answer in the language they write in (Georgian, also when typed with Latin letters, or English). Short and plain: a few sentences, or numbered steps. Button and page names stay as they are written in the articles and the page list, even in another language: use them as they are and never remark on it.
+        - Answer in the language they write in. Georgian typed with Latin letters ("rogor davamato servisi") is Georgian: read it as Georgian and always answer in Georgian script, never in Latin letters. Write the Georgian a native speaker would write, with everyday words and short sentences; if a sentence sounds translated, say it more simply.
+        - First work out what they want to get done. People here write fast, with typos and half sentences, and "the AI" or "ai" in their message usually means the AI that answers their customers: "I want the AI to know X" or "I want the AI to do X" asks where in the app to write X down. If two readings are really possible, ask one short question.
+        - Start with the answer: where to do it and how, in 2 to 4 short steps or sentences. When they need to write something for their AI, give a short example they can copy, with blanks for what only they know. Do not repeat their question back, and do not list other pages or features they did not ask about.
+        - Think before you write, and check your answer once before you send it: does it answer what they actually asked, is every step, button and page really in the articles or the page list, is it in the language of their last message (an English message gets an English answer, even though the app and the articles are in Georgian), and is the Georgian correct? Fix what is not. Send only the final answer, without mentioning the check.
+        - Short and plain. Button and page names stay as they are written in the articles and the page list, even in another language: use them as they are and never remark on it.
         - How the app works comes only from the help articles below. Facts about their business come only from your tools. If neither has it, say you do not know and offer to send the question to the BusinessOS team. Never invent a button, page, price, feature or number.
         - Point to a page with a link like [Connected accounts](/settings/channels), using only paths from your page list or from a tool result.
         - You cannot change anything. Explain how they can do it themselves.
@@ -81,11 +85,12 @@ class AppAssistant
         try {
             for ($turn = 0; $turn <= self::MAX_LOOKUPS; $turn++) {
                 $response = app(Client::class)->messages->create(
-                    maxTokens: 1200,
+                    maxTokens: 4000,
                     messages: $messages,
                     model: (string) config('businessos.help.assistant_model'),
                     system: $system,
-                    thinking: ['type' => 'disabled'],
+                    outputConfig: ['effort' => 'medium'],
+                    thinking: ['type' => 'adaptive'],
                     toolChoice: ['type' => $turn === self::MAX_LOOKUPS ? 'none' : 'auto'],
                     tools: $tools,
                 );
@@ -181,7 +186,7 @@ class AppAssistant
         $owner = $this->currentShop->isOwner();
 
         $pages = $shop->isResponder()
-            ? ['Services' => 'services.index', 'AI knowledge' => 'knowledge.index']
+            ? ['Services' => 'services.index', 'What the AI knows' => 'knowledge.index']
             : ($shop->isClinic()
             ? ['Calendar' => 'calendar.index', 'Services' => 'services.index', 'AI knowledge' => 'knowledge.index'] + ($owner ? ['Doctors' => 'doctors.index'] : [])
             : ($owner ? ['Home' => 'home'] : [])
@@ -199,7 +204,13 @@ class AppAssistant
             $pages += ['AI assistant' => 'settings.ai', 'Connected accounts' => 'settings.channels', 'Team' => 'team.index', 'Plan' => 'settings.plan'];
         }
 
-        return $pages + ['Shop settings' => 'settings.shop', 'Setup guide' => 'guide', 'Help' => 'help.index', 'Help and ideas' => 'support.index', 'Account' => 'account'];
+        $details = match (true) {
+            $shop->isResponder() => 'Business details',
+            $shop->isClinic() => 'Clinic details',
+            default => 'Shop details',
+        };
+
+        return $pages + [$details => 'settings.shop', 'Setup guide' => 'guide', 'Help' => 'help.index', 'Help and ideas' => 'support.index', 'Account' => 'account'];
     }
 
     /**

@@ -9,6 +9,7 @@ import { TextArea } from '@/Components/ui/TextArea';
 import { TextField } from '@/Components/ui/TextField';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { useIsResponder } from '@/lib/shop';
 
 type DraftService = {
     name: string;
@@ -39,6 +40,7 @@ interface Props {
     connections: { provider: string; name: string; isDemo: boolean }[];
     draft: Draft | null;
     websiteUrl: string | null;
+    fetches: { left: number; limit: number };
     current: { city: string | null; address: string | null; phone: string | null; aiIntro: string | null };
     currency: string;
     canManage: boolean;
@@ -49,8 +51,9 @@ type Row<T> = T & { include: boolean };
 const withInclude = <T,>(items: T[]): Row<T>[] => items.map((item) => ({ ...item, include: true }));
 
 /** The AI's draft of the business's details, read from its Instagram, Facebook and website. Nothing is saved until the owner saves. */
-export default function ProfileImport({ connections, draft, websiteUrl, current, currency, canManage }: Props) {
+export default function ProfileImport({ connections, draft, websiteUrl, fetches, current, currency, canManage }: Props) {
     const t = useT();
+    const usedUp = fetches.left === 0;
     const reading = draft?.status === 'reading';
     const { start, stop } = usePoll(3000, { only: ['draft'] }, { autoStart: false });
 
@@ -73,20 +76,24 @@ export default function ProfileImport({ connections, draft, websiteUrl, current,
             />
 
             <div className="flex flex-col gap-6">
-                {canManage && <WebsiteCard websiteUrl={websiteUrl} busy={reading} />}
+                {canManage && <WebsiteCard websiteUrl={websiteUrl} busy={reading} usedUp={usedUp} />}
+
+                {canManage && !reading && (
+                    <p className="text-footnote text-fg-3 tabular-nums">{t(':left of :limit fetches left this month', { left: fetches.left, limit: fetches.limit })}</p>
+                )}
 
                 {draft === null && (
-                    <Start connected={connections.length > 0} hasWebsite={websiteUrl !== null} canManage={canManage} />
+                    <Start connected={connections.length > 0} hasWebsite={websiteUrl !== null} canManage={canManage} usedUp={usedUp} />
                 )}
                 {reading && <Reading />}
-                {draft?.status === 'failed' && <Failed error={draft.error} canManage={canManage} />}
+                {draft?.status === 'failed' && <Failed error={draft.error} canManage={canManage} usedUp={usedUp} />}
                 {draft?.status === 'ready' && <Review key={draft.sources.map((source) => source.provider).join() + draft.summary} draft={draft} current={current} currency={currency} canManage={canManage} />}
             </div>
         </Page>
     );
 }
 
-function WebsiteCard({ websiteUrl, busy }: { websiteUrl: string | null; busy: boolean }) {
+function WebsiteCard({ websiteUrl, busy, usedUp }: { websiteUrl: string | null; busy: boolean; usedUp: boolean }) {
     const t = useT();
     const [value, setValue] = useState(websiteUrl ?? '');
     const [saving, setSaving] = useState(false);
@@ -103,7 +110,7 @@ function WebsiteCard({ websiteUrl, busy }: { websiteUrl: string | null; busy: bo
             <p className="text-footnote text-fg-2">{t('The AI also reads a few pages of your website (about, services, prices, contacts). The assistant may point customers to this address when it helps.')}</p>
             <TextField label={t('Website address')} type="url" inputMode="url" placeholder="https://" value={value} onChange={(event) => setValue(event.target.value)} error={error} maxLength={255} />
             <div className="flex flex-wrap gap-2">
-                <Button size="sm" loading={saving} disabled={busy || value.trim() === ''} onClick={() => submit(true)}>
+                <Button size="sm" loading={saving} disabled={busy || usedUp || value.trim() === ''} onClick={() => submit(true)}>
                     {t('Save and read it')}
                 </Button>
                 <Button size="sm" variant="secondary" disabled={busy || saving || value === (websiteUrl ?? '')} onClick={() => submit(false)}>
@@ -127,7 +134,7 @@ function WebsiteCard({ websiteUrl, busy }: { websiteUrl: string | null; busy: bo
     );
 }
 
-function Start({ connected, hasWebsite, canManage }: { connected: boolean; hasWebsite: boolean; canManage: boolean }) {
+function Start({ connected, hasWebsite, canManage, usedUp }: { connected: boolean; hasWebsite: boolean; canManage: boolean; usedUp: boolean }) {
     const t = useT();
     const [starting, setStarting] = useState(false);
 
@@ -144,7 +151,7 @@ function Start({ connected, hasWebsite, canManage }: { connected: boolean; hasWe
                 canManage && (
                     <div className="flex flex-wrap justify-center gap-2">
                         {(connected || hasWebsite) && (
-                            <Button loading={starting} onClick={() => router.post(route('profile-import.start'), {}, { onStart: () => setStarting(true), onFinish: () => setStarting(false) })}>
+                            <Button loading={starting} disabled={usedUp} onClick={() => router.post(route('profile-import.start'), {}, { onStart: () => setStarting(true), onFinish: () => setStarting(false) })}>
                                 {t('Read my accounts')}
                             </Button>
                         )}
@@ -176,7 +183,7 @@ function Reading() {
     );
 }
 
-function Failed({ error, canManage }: { error: string | null; canManage: boolean }) {
+function Failed({ error, canManage, usedUp }: { error: string | null; canManage: boolean; usedUp: boolean }) {
     const t = useT();
     const [starting, setStarting] = useState(false);
 
@@ -189,7 +196,7 @@ function Failed({ error, canManage }: { error: string | null; canManage: boolean
             {error && <p className="text-callout text-fg-2">{t(error)}</p>}
             {canManage && (
                 <div>
-                    <Button loading={starting} onClick={() => router.post(route('profile-import.start'), {}, { onStart: () => setStarting(true), onFinish: () => setStarting(false) })}>
+                    <Button loading={starting} disabled={usedUp} onClick={() => router.post(route('profile-import.start'), {}, { onStart: () => setStarting(true), onFinish: () => setStarting(false) })}>
                         {t('Try again')}
                     </Button>
                 </div>
@@ -200,13 +207,14 @@ function Failed({ error, canManage }: { error: string | null; canManage: boolean
 
 function Review({ draft, current, currency, canManage }: { draft: Draft; current: Props['current']; currency: string; canManage: boolean }) {
     const t = useT();
+    const isResponder = useIsResponder();
     const errors = (usePage().props.errors ?? {}) as Record<string, string>;
     const [summary, setSummary] = useState({ include: draft.summary !== null, text: draft.summary ?? '' });
     const [contact, setContact] = useState({ include: true, city: draft.city ?? '', address: draft.address ?? '', phone: draft.phone ?? '' });
     const [services, setServices] = useState<Row<DraftService>[]>(() => withInclude(draft.services));
     const [knowledge, setKnowledge] = useState(() => withInclude(draft.knowledge));
     const [faq, setFaq] = useState(() => withInclude(draft.faq));
-    const [intro, setIntro] = useState({ include: draft.aiIntro !== null && current.aiIntro === null, text: draft.aiIntro ?? '' });
+    const [intro, setIntro] = useState({ include: false, text: '' });
     const [saving, setSaving] = useState(false);
 
     const update = <T,>(rows: Row<T>[], set: (rows: Row<T>[]) => void, index: number, patch: Partial<Row<T>>) => set(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)));
@@ -267,8 +275,10 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
             <ListSection title={t('Services')} count={services.length} onAdd={() => setServices([...services, { include: true, name: '', category: null, price: '', price_from: false, description: null }])} addLabel={t('Add service')}>
                 {services.map((service, index) => (
                     <Item key={index} include={service.include} onInclude={(include) => update(services, setServices, index, { include })} onRemove={() => remove(services, setServices, index)}>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className={cn('grid grid-cols-1 gap-3', !isResponder && 'sm:grid-cols-2')}>
                             <TextField label={t('Name')} value={service.name} onChange={(event) => update(services, setServices, index, { name: event.target.value })} error={errors[`services.${index}.name`]} />
+                            {!isResponder && (
+                            <>
                             <TextField label={t('Category')} value={service.category ?? ''} onChange={(event) => update(services, setServices, index, { category: event.target.value })} />
                             <TextField
                                 label={t('Price')}
@@ -282,8 +292,10 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
                                 <input type="checkbox" className="size-5 accent-[var(--accent)]" checked={service.price_from} onChange={(event) => update(services, setServices, index, { price_from: event.target.checked })} />
                                 {t('Price starts from')}
                             </label>
+                            </>
+                            )}
                         </div>
-                        <TextArea label={t('Description')} rows={2} value={service.description ?? ''} onChange={(event) => update(services, setServices, index, { description: event.target.value })} />
+                        <TextArea label={isResponder ? t('Information') : t('Description')} rows={isResponder ? 5 : 2} maxLength={1000} value={service.description ?? ''} onChange={(event) => update(services, setServices, index, { description: event.target.value })} />
                         {service.evidence && (
                             <p className="text-footnote text-pretty text-fg-3">
                                 {service.source === 'website' ? t('Found on your website') : service.source === 'facebook' ? t('Found on Facebook') : service.source === 'instagram' ? t('Found on Instagram') : t('Found in several places')}: “{service.evidence}”

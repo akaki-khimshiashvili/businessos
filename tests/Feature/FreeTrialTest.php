@@ -122,7 +122,7 @@ it('ends the trial when a plan is bought: the plan starts with all its replies',
     $shop->refresh();
     expect($shop->trial())->toBeNull()
         ->and($shop->plan())->toBe(Plan::Business)
-        ->and($shop->aiRepliesPerMonth())->toBe(30000)
+        ->and($shop->aiRepliesPerMonth())->toBe(12000)
         ->and(inShop($shop, fn () => app(AssistantAllowance::class)->used($shop)))->toBe(0);
 
     $this->actingAs($owner)->get('/orders')->assertInertia(fn (Assert $page) => $page->where('trial', null));
@@ -168,6 +168,6 @@ it('reminds the owner three days before the trial ends, and once when it ended',
 
     expect($sent[0]['title'])->toBe('Your free trial ends on 18 December')
         ->and($sent[1]['title'])->toBe('Your free trial has ended')
-        ->and($sent[1]['body'])->toEndWith('Business gives 30 000 AI replies a month for 299 ₾.')
+        ->and($sent[1]['body'])->toEndWith('Business gives 12 000 AI replies a month for 299 ₾.')
         ->and($sent[1]['url'])->toBe(route('settings.plan'));
 });

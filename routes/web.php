@@ -420,9 +420,9 @@ Route::middleware('auth')->group(function (): void {
             Route::put('/settings/shop', [ShopSettingsController::class, 'update'])->name('settings.shop.update');
             Route::get('/settings/shop/export', [ShopSettingsController::class, 'export'])->middleware('throttle:6,1')->name('settings.shop.export');
             Route::delete('/settings/shop', [ShopSettingsController::class, 'destroy'])->middleware('throttle:6,1')->name('settings.shop.destroy');
+            Route::post('/settings/shop/autofill', [ShopAutofillController::class, 'start'])->middleware('throttle:5,1')->name('settings.shop.autofill.start');
+            Route::delete('/settings/shop/autofill', [ShopAutofillController::class, 'dismiss'])->name('settings.shop.autofill.dismiss');
             Route::middleware('business:shop')->group(function (): void {
-                Route::post('/settings/shop/autofill', [ShopAutofillController::class, 'start'])->middleware('throttle:5,1')->name('settings.shop.autofill.start');
-                Route::delete('/settings/shop/autofill', [ShopAutofillController::class, 'dismiss'])->name('settings.shop.autofill.dismiss');
                 Route::post('/settings/shop/questions/{assistantQuestion}', [AssistantQuestionController::class, 'answer'])->name('settings.shop.questions.answer');
                 Route::delete('/settings/shop/questions/{assistantQuestion}', [AssistantQuestionController::class, 'destroy'])->name('settings.shop.questions.destroy');
             });

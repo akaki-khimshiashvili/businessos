@@ -24,6 +24,12 @@ class SaveServiceRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if ($this->isResponder()) {
+            $this->merge(['category' => null, 'price' => null, 'price_from' => false]);
+
+            return;
+        }
+
         $price = $this->input('price');
 
         if (is_string($price)) {
@@ -42,17 +48,17 @@ class SaveServiceRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:1000'],
             'price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'price_from' => ['boolean'],
-            'duration_minutes' => [$this->needsDuration() ? 'required' : 'nullable', 'integer', 'min:5', 'max:720'],
+            'duration_minutes' => [$this->isResponder() ? 'nullable' : 'required', 'integer', 'min:5', 'max:720'],
             'is_active' => ['boolean'],
         ];
     }
 
     /**
-     * An AI responder's services have no visit to time: the form may leave the duration out.
+     * An AI responder's service is a name and a text: it has no category, price or visit to time.
      */
-    private function needsDuration(): bool
+    private function isResponder(): bool
     {
-        return ! (app(CurrentShop::class)->get()?->isResponder() ?? false);
+        return app(CurrentShop::class)->get()?->isResponder() ?? false;
     }
 
     /**

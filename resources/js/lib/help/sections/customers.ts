@@ -23,7 +23,7 @@ const section: HelpSection = {
             id: 'history',
             q: { en: 'Where do I see what a buyer ordered before?', ka: 'სად ვნახო, რა შეუკვეთია მყიდველს ადრე?' },
             a: { en: 'The customer page shows order history, what they spent, refused deliveries, usual size and notes.', ka: 'მომხმარებლის გვერდზე ჩანს შეკვეთების ისტორია, დახარჯული თანხა, უარები, ჩვეული ზომა და შენიშვნები.' },
-            steps: { en: ['Open {Customers}.', 'Search by phone, name or Instagram.', 'Tap the person.'], ka: ['გახსენით {Customers}.', 'მოძებნეთ ტელეფონით, სახელით ან Instagram-ით.', 'შეეხეთ სასურველს.'] },
+            steps: { en: ['Open {Customers}.', 'Search by phone, name or Instagram.', 'Tap the person.'], ka: ['გახსენით {Customers}.', 'მოძებნეთ ტელეფონით, სახელით ან Instagram-ით.', 'დააჭირეთ სასურველს.'] },
             link: { route: 'customers.index', label: 'Customers', can: 'customers' },
         },
         {

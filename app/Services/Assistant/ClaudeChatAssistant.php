@@ -232,6 +232,16 @@ class ClaudeChatAssistant implements ChatAssistant
             return $this->fallback->decide($conversation);
         }
 
+        if (self::wantsToGiveUp($draft)) {
+            $draft = $this->thinkAgain($conversation, $draft, fn (): array|string|null => $this->ask(
+                model: (string) config('businessos.assistant.review_model'),
+                effort: 'medium',
+                system: [['type' => 'text', 'text' => $this->instructions($shop)]],
+                messages: [...$messages, ['role' => 'system', 'content' => $note."\n".self::THINK_AGAIN]],
+                conversation: $conversation,
+            ));
+        }
+
         // A finished order is checked before anyone sees it: in code first (free); only when that finds a problem does the
         // stronger reviewer model fix it. What still is not right goes to a person instead of to the buyer.
         if ($draft['handoff'] === HandoffReason::OrderReady && $draft['order'] !== null) {
@@ -252,6 +262,8 @@ class ClaudeChatAssistant implements ChatAssistant
         if ($draft['handoff'] === HandoffReason::Unsure && $draft['reply'] !== null && str_contains($draft['reply'], '?')) {
             $draft['handoff'] = null;
         }
+
+        $draft['reply'] = self::withoutNonAnswer($draft['reply'], $draft['handoff']);
 
         $photos = $this->photoProductIds($draft['photos'] ?? []);
 
@@ -279,6 +291,52 @@ class ClaudeChatAssistant implements ChatAssistant
             $draft['reply'] === null => new AssistantDecision(null, HandoffReason::Unsure, order: $draft['order'], language: $language),
             default => new AssistantDecision($draft['reply'], order: $draft['order'], photos: $photos, language: $language),
         };
+    }
+
+    /** What the stronger model is told when the quick one wanted to hand the chat over as unsure. */
+    private const THINK_AGAIN = 'A first quick look found no answer to the latest message and was about to hand this chat to a person. Before that happens, read all the facts above again and think it through: the answer may be worded differently, follow from several facts together, or need only one short question to them. If you can answer, answer and use "none". Only if a person really is needed, use "unsure" and leave "reply" empty.';
+
+    /**
+     * Whether the draft hands over as unsure without asking anything and without an emergency number in it.
+     *
+     * @param  array{reply: string|null, handoff: HandoffReason|null}  $draft
+     */
+    private static function wantsToGiveUp(array $draft): bool
+    {
+        $reply = (string) $draft['reply'];
+
+        return $draft['handoff'] === HandoffReason::Unsure && ! str_contains($reply, '?') && ! str_contains($reply, '112');
+    }
+
+    /**
+     * The stronger model's look at a chat the quick one gave up on. When it cannot be reached, the first answer stands.
+     *
+     * @template TDraft of array
+     *
+     * @param  TDraft  $draft
+     * @param  callable(): (array<string, mixed>|string|null)  $ask
+     * @return TDraft
+     */
+    private function thinkAgain(ChatConversation $conversation, array $draft, callable $ask): array
+    {
+        try {
+            $second = $ask();
+        } catch (\Throwable $exception) {
+            Log::warning('Claude assistant could not take a second look before handing over', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+
+            return $draft;
+        }
+
+        return is_array($second) ? $second : $draft;
+    }
+
+    /**
+     * A chat handed over as unsure gets only the app's "someone will follow up" line: the model's own "I don't have that
+     * information" in front of it says nothing. An emergency number always stays.
+     */
+    private static function withoutNonAnswer(?string $reply, ?HandoffReason $handoff): ?string
+    {
+        return $handoff === HandoffReason::Unsure && $reply !== null && ! str_contains($reply, '112') ? null : $reply;
     }
 
     /**
@@ -351,6 +409,17 @@ class ClaudeChatAssistant implements ChatAssistant
             return $this->fallback->decide($conversation);
         }
 
+        if (self::wantsToGiveUp($draft) && ($draft['action']['type'] ?? 'none') === 'none') {
+            $draft = $this->thinkAgain($conversation, $draft, fn (): array|string|null => $this->ask(
+                model: (string) config('businessos.assistant.review_model'),
+                effort: 'medium',
+                system: [['type' => 'text', 'text' => $responder ? $this->responder->instructions($shop) : $this->clinic->instructions($shop, $canBook)]],
+                messages: [...$messages, ['role' => 'system', 'content' => $note."\n".self::THINK_AGAIN]],
+                conversation: $conversation,
+                schema: $responder ? $this->responder->schema() : $this->clinic->schema($canBook),
+            ));
+        }
+
         $handoff = match ($draft['handoff']) {
             null, HandoffReason::Unsure => $draft['handoff'],
             default => HandoffReason::Requested,
@@ -371,6 +440,8 @@ class ClaudeChatAssistant implements ChatAssistant
         if ($handoff === HandoffReason::Unsure && $reply !== null && str_contains($reply, '?') && ! str_contains($reply, '112')) {
             $handoff = null;
         }
+
+        $reply = self::withoutNonAnswer($reply, $handoff);
 
         if ($reply !== null && $conversation->buyerLocale() === 'ka') {
             $reply = $this->georgian->edit($reply, $this->latestBuyerText($conversation));
@@ -1238,6 +1309,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 მყიდველი: მადლობა → შენ: არაფრის 😊
             - Each chat is a fresh conversation: talk only about what the buyer wants now. An order can have several items: every item the buyer wants goes into \"items\", each with its own {$firstOption}, {$secondOption} and quantity, however many they name in one message or add later. Keep all of them in the reply's summary and total. Only when they clearly change their mind (\"instead\", \"not that one\") does the new item replace the old one; never bring back an item they dropped.
             - Do not introduce yourself and do not greet again once the shop has already written in the chat.
+            - When the message is only a greeting, greet back and ask how you can help, nothing more, in their language: "გამარჯობა! რით შემიძლია დაგეხმაროთ?" to Georgian, "Hi! How can I help?" to English. Never add the name or "about/regarding X" ("BusinessOS-თან დაკავშირებით"): they know who they wrote to.
             - Call products by their names. In a reply that is not in Georgian, translate the name naturally (never spell Georgian words in other letters).
             - Never write the name of anything that is not in the catalog (a brand, a model, another shop's product), not even to say the shop does not have it: a misspelled brand looks careless. Say "this brand" or "that model" instead (in Georgian: "ეს ბრენდი", "ეს მოდელი") and go straight to what the shop does have.
             - Messages in square brackets describe what the buyer sent (photos, screenshots, shared posts, story replies) and which product the app recognised in them. A "recognised product" is that catalog product: answer about it (price, {$firstOption}, {$secondOption}, stock) without asking which item they mean. When a picture or video shows several different items and the buyer has not said which one they want, do not answer about all of them: ask which one they want, naming each briefly (the catalog name for the shop's own), and use "none". When a picture shows something but no product was recognised, it may still be one of the shop's products in a different photo: use what it shows (the kind of item, color, any brand, name or price written in it) to find it in the catalog, and when a brand or name in it matches a catalog product, answer about that product. When it is a kind of item the shop sells but the picture does not tell which product (no readable brand or model, or several products look like it), never say the shop does not have it and never pick one yourself: ask them to write the brand or model name, and name the catalog products it could be (at most 3, with prices) so they can simply pick one. Say the shop does not have it only when the picture shows a brand or model that is not in the catalog, or a kind of item the shop does not sell at all; then offer the closest products it has.

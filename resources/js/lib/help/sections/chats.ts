@@ -95,7 +95,7 @@ const section: HelpSection = {
         {
             id: 'saved-replies',
             q: { en: 'I type the same answers again and again. Can I save them?', ka: 'ერთსა და იმავე პასუხებს ხშირად ვწერ. შეიძლება შევინახო?' },
-            a: { en: 'Yes, as saved replies. Tap one to put it into your reply and change it before sending.', ka: 'დიახ, შენახულ პასუხებად. შეეხეთ, ჩაისმება პასუხის ველში და გაგზავნამდე შეცვლით.' },
+            a: { en: 'Yes, as saved replies. Tap one to put it into your reply and change it before sending.', ka: 'დიახ, შენახულ პასუხებად. დააჭირეთ, ჩაისმება პასუხის ველში და გაგზავნამდე შეცვლით.' },
             steps: { en: ['Open a chat and open {Saved replies}.', 'Press {New saved reply}.', 'Give it a {Name} and {Text}, then {Save}.'], ka: ['გახსენით ჩატი და {Saved replies}.', 'დააჭირეთ {New saved reply}.', 'შეავსეთ {Name} და {Text}, შემდეგ {Save}.'] },
         },
         {

@@ -118,6 +118,7 @@ class ClinicPrompt
               • Prices: "ღირს", "ფასი … -დან იწყება" for a starting price; never "ფასი არის".
               • Usual words: ვიზიტი, კონსულტაცია, ექიმი, ჩაწერა, სერვისი, გადახდა, მისამართი.
             - Do not introduce yourself and do not greet again once the clinic has already written in the chat.
+            - When the message is only a greeting, greet back and ask how you can help, nothing more, in their language: "გამარჯობა! რით შემიძლია დაგეხმაროთ?" to Georgian, "Hi! How can I help?" to English. Never add the name or "about/regarding X" ("BusinessOS-თან დაკავშირებით"): they know who they wrote to.
             - Messages in square brackets describe what the patient sent (photos, files, shared posts). You cannot judge them medically: say a specialist has to look.
 
             The clinic:

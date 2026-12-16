@@ -18,10 +18,10 @@ class ShopAutofill
 {
     private const PROVIDERS = [ChannelProvider::Instagram, ChannelProvider::Facebook];
 
-    public function __construct(private MetaClient $meta) {}
+    public function __construct(private MetaClient $meta, private FetchAllowance $allowance) {}
 
     /**
-     * @return array{connections: list<array{provider: string, name: string}>, configured: array<string, bool>, websiteUrl: string|null, draft: array{status: string, error: string|null, sources: list<array{provider: string, name: string|null, posts: int}>, key: string, data: array<string, mixed>|null}|null}
+     * @return array{connections: list<array{provider: string, name: string}>, configured: array<string, bool>, websiteUrl: string|null, fetches: array{left: int, limit: int}, draft: array{status: string, error: string|null, sources: list<array{provider: string, name: string|null, posts: int}>, key: string, data: array<string, mixed>|null}|null}
      */
     public function props(Shop $shop): array
     {
@@ -34,12 +34,13 @@ class ShopAutofill
                 'facebook' => $this->meta->isConfigured(ChannelProvider::Facebook),
             ],
             'websiteUrl' => $shop->websiteUrl(),
+            'fetches' => $this->allowance->props($shop),
             'draft' => $draft === null || ! $draft->isOpen() ? null : [
                 'status' => $draft->status,
                 'error' => $draft->error,
                 'sources' => $draft->sources ?? [],
                 'key' => md5($draft->id.'|'.$draft->updated_at->toIso8601String().'|'.json_encode($draft->data)),
-                'data' => $draft->status === ProfileDraft::READY ? $this->formData($shop, $draft->data ?? []) : null,
+                'data' => $draft->status === ProfileDraft::READY && $shop->isShop() ? $this->formData($shop, $draft->data ?? []) : null,
             ],
         ];
     }

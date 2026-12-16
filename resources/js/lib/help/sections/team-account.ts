@@ -16,7 +16,7 @@ const section: HelpSection = {
             id: 'staff-missing',
             q: { en: 'My staff member cannot see a section.', ka: 'თანამშრომელი რომელიმე განყოფილებას ვერ ხედავს.' },
             a: { en: 'Staff see only what is switched on for them. Changes apply the next time they open a page.', ka: 'თანამშრომელი მხოლოდ ჩართულს ხედავს. ცვლილება გვერდის მომდევნო გახსნისას ამოქმედდება.' },
-            steps: { en: ['Open {Team}.', 'Tap the person.', 'Switch on the access they need.'], ka: ['გახსენით {Team}.', 'შეეხეთ თანამშრომელს.', 'ჩაურთეთ საჭირო წვდომა.'] },
+            steps: { en: ['Open {Team}.', 'Tap the person.', 'Switch on the access they need.'], ka: ['გახსენით {Team}.', 'დააჭირეთ თანამშრომელს.', 'ჩაურთეთ საჭირო წვდომა.'] },
             link: { route: 'team.index', label: 'Team', can: 'manageTeam' },
         },
         {

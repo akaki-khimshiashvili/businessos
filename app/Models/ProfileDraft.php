@@ -60,7 +60,14 @@ class ProfileDraft extends Model
      */
     public static function begin(): self
     {
-        return self::query()->updateOrCreate([], ['status' => self::READING, 'sources' => null, 'data' => null, 'error' => null]);
+        $draft = self::query()->updateOrCreate([], ['status' => self::READING, 'sources' => null, 'data' => null, 'error' => null]);
+
+        // A draft that was already "reading" has no changed attributes, but the new read starts now.
+        if (! $draft->wasRecentlyCreated && ! $draft->wasChanged()) {
+            $draft->touch();
+        }
+
+        return $draft;
     }
 
     /**

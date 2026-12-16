@@ -28,7 +28,7 @@ const section: HelpSection = {
             id: 'plans',
             q: { en: 'What is the difference between the plans?', ka: 'რით განსხვავდება გეგმები?' },
             shopOnly: true,
-            a: { en: 'Every plan has the whole app. They differ in AI replies (Starter 8,000, Business 30,000, Pro 60,000 replies a month), products for sale at once (60, 150, 350) and team size (2, 5, unlimited). Prices are on the Plan page; a year costs 10 months.', ka: 'ყველა გეგმაში აპი სრულია. განსხვავდება AI პასუხები (Starter 8 000, Business 30 000, Pro 60 000 პასუხი თვეში), ერთდროულად გასაყიდი პროდუქტი (60, 150, 350) და გუნდის ზომა (2, 5, შეუზღუდავი). ფასები გვერდზე „გეგმა“; წლიური გადახდა 10 თვის ფასია.' },
+            a: { en: 'Every plan has the whole app. They differ in AI replies (Starter 6,000, Business 12,000, Pro 30,000 replies a month), products for sale at once (60, 150, 350) and team size (2, 5, unlimited). Prices are on the Plan page; a year costs 10 months.', ka: 'ყველა გეგმაში აპი სრულია. განსხვავდება AI პასუხები (Starter 6 000, Business 12 000, Pro 30 000 პასუხი თვეში), ერთდროულად გასაყიდი პროდუქტი (60, 150, 350) და გუნდის ზომა (2, 5, შეუზღუდავი). ფასები გვერდზე „გეგმა“; წლიური გადახდა 10 თვის ფასია.' },
             link: { route: 'settings.plan', label: 'Plan', can: 'manageShop' },
         },
         {

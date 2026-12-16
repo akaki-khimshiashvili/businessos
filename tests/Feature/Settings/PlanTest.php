@@ -23,23 +23,23 @@ it('shows the owner the plans with prices, AI replies and the current plan', fun
         ->where('current.plan', 'start')
         ->where('current.period', 'monthly')
         ->has('plans', 3)
-        ->where('plans.0', ['id' => 'start', 'name' => 'Starter', 'pitch' => 'For a shop that is just starting.', 'monthly' => 19900, 'regular' => 29000, 'yearly' => 199000, 'aiReplies' => 8000, 'teamSeats' => 2, 'doctorSeats' => null, 'aiAdvice' => 1, 'productLimit' => 60, 'change' => ['mode' => 'now', 'opensOn' => null], 'popular' => false])
+        ->where('plans.0', ['id' => 'start', 'name' => 'Starter', 'pitch' => 'For a shop that is just starting.', 'monthly' => 19900, 'regular' => 29000, 'yearly' => 199000, 'aiReplies' => 6000, 'teamSeats' => 2, 'doctorSeats' => null, 'aiAdvice' => 1, 'productLimit' => 60, 'change' => ['mode' => 'now', 'opensOn' => null], 'popular' => false])
         ->where('plans.1.id', 'business')
         ->where('plans.1.monthly', 29900)
         ->where('plans.1.yearly', 299000)
-        ->where('plans.1.aiReplies', 30000)
+        ->where('plans.1.aiReplies', 12000)
         ->where('plans.1.teamSeats', 5)
         ->where('plans.1.aiAdvice', 4)
         ->where('plans.1.productLimit', 150)
         ->where('plans.1.popular', true)
         ->where('plans.2.id', 'pro')
         ->where('plans.2.monthly', 49900)
-        ->where('plans.2.aiReplies', 60000)
+        ->where('plans.2.aiReplies', 30000)
         ->where('plans.2.teamSeats', null)
         ->where('plans.2.aiAdvice', 8)
         ->where('plans.2.productLimit', 350)
         ->where('usage.used', 0)
-        ->where('usage.allowance', 8000)
+        ->where('usage.allowance', 6000)
         ->where('topUp', ['aiReplies' => 2000, 'price' => 2500])
         ->where('customFrom', 59000)
         ->where('sale', ['endsOn' => null, 'label' => 'Launch price'])
@@ -62,17 +62,17 @@ it('switches the plan, and the AI replies follow it', function () {
     $shop->refresh();
     expect($shop->plan())->toBe(Plan::Business)
         ->and($shop->paysYearly())->toBeTrue()
-        ->and($shop->aiRepliesPerMonth())->toBe(30000);
+        ->and($shop->aiRepliesPerMonth())->toBe(12000);
 });
 
-it('keeps the AI assistant on Pro, with its 60000 AI replies', function () {
+it('keeps the AI assistant on Pro, with its 30000 AI replies', function () {
     [$owner, $shop] = ownerWithShop();
     $shop->update(['settings' => ['ai_replies' => true]]);
 
     $this->actingAs($owner)->put('/settings/plan', ['plan' => 'pro', 'period' => 'monthly'])->assertSessionHasNoErrors();
 
     expect($shop->fresh()->aiRepliesEnabled())->toBeTrue()
-        ->and($shop->fresh()->aiRepliesPerMonth())->toBe(60000);
+        ->and($shop->fresh()->aiRepliesPerMonth())->toBe(30000);
 });
 
 it('stops the assistant and AI suggestions when the paid plan lapses, and turns them back on with a new plan', function () {
@@ -89,7 +89,7 @@ it('stops the assistant and AI suggestions when the paid plan lapses, and turns 
     $subscription->update(['status' => SubscriptionStatus::Active, 'current_period_ends_at' => now()->addMonth()]);
 
     expect($shop->fresh()->aiRepliesEnabled())->toBeTrue()
-        ->and($shop->fresh()->aiRepliesPerMonth())->toBe(8000);
+        ->and($shop->fresh()->aiRepliesPerMonth())->toBe(6000);
 });
 
 it('refuses the removed Lite plan', function () {
@@ -112,7 +112,7 @@ it('adds extra AI replies that do not expire', function () {
     $this->actingAs($owner)->post('/settings/plan/top-up')->assertSessionHasNoErrors();
 
     expect($shop->fresh()->aiReplyCredits())->toBe(4000)
-        ->and($shop->fresh()->aiRepliesPerMonth())->toBe(8000);
+        ->and($shop->fresh()->aiRepliesPerMonth())->toBe(6000);
 
     $this->travel(3)->months();
 
@@ -129,7 +129,7 @@ it('does not switch plans or add replies on a live server until online payment i
     $this->actingAs($owner)->post('/settings/plan/top-up')->assertForbidden();
 
     expect($shop->fresh()->plan())->toBe(Plan::Start)
-        ->and($shop->fresh()->aiRepliesPerMonth())->toBe(8000);
+        ->and($shop->fresh()->aiRepliesPerMonth())->toBe(6000);
 });
 
 it('refuses a plan that does not exist', function () {

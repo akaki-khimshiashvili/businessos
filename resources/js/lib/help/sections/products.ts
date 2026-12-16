@@ -26,7 +26,7 @@ const section: HelpSection = {
             id: 'sold-out',
             q: { en: 'How do I see which sizes are sold out or running low?', ka: 'როგორ ვნახო, რომელი ზომა გაიყიდა ან მთავრდება?' },
             a: { en: 'On the products list each size shows its count: red and crossed out means sold out, amber means 3 or fewer. The two tiles at the top list products with any such size.', ka: 'პროდუქტების სიაში ყოველ ზომას თავისი რაოდენობა აწერია: წითელი და გადახაზული ნიშნავს, რომ გაიყიდა, ქარვისფერი კი 3 ან ნაკლებს. ზემოთ ორი ფილა აჩვენებს პროდუქტებს, რომლებშიც ასეთი ზომა არის.' },
-            steps: { en: ['Open {Products}.', 'Tap {Running low} or {Out of stock}.', 'Tap the tile again to see everything.'], ka: ['გახსენით {Products}.', 'აირჩიეთ {Running low} ან {Out of stock}.', 'ყველას სანახავად ფილას ხელახლა შეეხეთ.'] },
+            steps: { en: ['Open {Products}.', 'Tap {Running low} or {Out of stock}.', 'Tap the tile again to see everything.'], ka: ['გახსენით {Products}.', 'აირჩიეთ {Running low} ან {Out of stock}.', 'ყველას სანახავად ფილას ხელახლა დააჭირეთ.'] },
             link: { route: 'products.index', label: 'Products' },
         },
         {

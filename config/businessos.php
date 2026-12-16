@@ -33,9 +33,12 @@ return [
     ],
 
     'profile_import' => [
-        /* Reads a connected Instagram / Facebook account into a draft of the business's details (once per connect, so a
-           stronger model is affordable). The owner reviews the draft before anything is saved. */
+        /* Reads a connected Instagram / Facebook account and website into a draft of the business's details when the owner
+           presses the fetch button (a few times a month, so a stronger model is affordable). The owner reviews the draft
+           before anything is saved. */
         'model' => env('PROFILE_IMPORT_MODEL', 'claude-sonnet-5-5'),
+        /* How many fetches a business gets per calendar month, on its own clock. Only a read that ends in a draft counts. */
+        'per_month' => 4,
     ],
 
     'assistant' => [
@@ -112,9 +115,9 @@ return [
      * show a regular price the shop will really pay once the sale ends.
      */
     'plans' => [
-        'start' => ['price' => ['GEL' => 19900, 'USD' => 7500, 'EUR' => 6900], 'regular' => ['GEL' => 29000, 'USD' => 11000, 'EUR' => 10000], 'ai_replies' => 8000, 'products' => 60, 'team' => 2, 'ai_advice' => 1],
-        'business' => ['price' => ['GEL' => 29900, 'USD' => 11900, 'EUR' => 10900], 'regular' => ['GEL' => 43000, 'USD' => 17000, 'EUR' => 16000], 'ai_replies' => 30000, 'products' => 150, 'team' => 5, 'ai_advice' => 4],
-        'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => 72000, 'USD' => 29000, 'EUR' => 26000], 'ai_replies' => 60000, 'products' => 350, 'team' => null, 'ai_advice' => 8],
+        'start' => ['price' => ['GEL' => 19900, 'USD' => 7500, 'EUR' => 6900], 'regular' => ['GEL' => 29000, 'USD' => 11000, 'EUR' => 10000], 'ai_replies' => 6000, 'products' => 60, 'team' => 2, 'ai_advice' => 1],
+        'business' => ['price' => ['GEL' => 29900, 'USD' => 11900, 'EUR' => 10900], 'regular' => ['GEL' => 43000, 'USD' => 17000, 'EUR' => 16000], 'ai_replies' => 12000, 'products' => 150, 'team' => 5, 'ai_advice' => 4],
+        'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => 72000, 'USD' => 29000, 'EUR' => 26000], 'ai_replies' => 30000, 'products' => 350, 'team' => null, 'ai_advice' => 8],
 
         /* Clinics: priced by bookable (active) doctors ("doctors"). Doctor logins never use "team" seats. */
         'clinic_solo' => ['price' => ['GEL' => 7900, 'USD' => 2900, 'EUR' => 2700], 'regular' => null, 'ai_replies' => 4000, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0],
@@ -123,9 +126,9 @@ return [
         'clinic_center' => ['price' => ['GEL' => 59900, 'USD' => 22900, 'EUR' => 20900], 'regular' => null, 'ai_replies' => 70000, 'team' => null, 'doctors' => 25, 'ai_advice' => 0],
 
         /* AI responders: only answer questions in chats; priced by AI replies. No "products" or "doctors". */
-        'responder_start' => ['price' => ['GEL' => 4900, 'USD' => 1900, 'EUR' => 1700], 'regular' => null, 'ai_replies' => 3000, 'team' => 2, 'ai_advice' => 0],
-        'responder_standard' => ['price' => ['GEL' => 9900, 'USD' => 3900, 'EUR' => 3500], 'regular' => null, 'ai_replies' => 10000, 'team' => 4, 'ai_advice' => 0],
-        'responder_plus' => ['price' => ['GEL' => 19900, 'USD' => 7900, 'EUR' => 6900], 'regular' => null, 'ai_replies' => 30000, 'team' => null, 'ai_advice' => 0],
+        'responder_start' => ['price' => ['GEL' => 9900, 'USD' => 3900, 'EUR' => 3500], 'regular' => null, 'ai_replies' => 6000, 'team' => 2, 'ai_advice' => 0],
+        'responder_standard' => ['price' => ['GEL' => 19900, 'USD' => 7900, 'EUR' => 6900], 'regular' => null, 'ai_replies' => 12000, 'team' => 4, 'ai_advice' => 0],
+        'responder_plus' => ['price' => ['GEL' => 29900, 'USD' => 11900, 'EUR' => 10900], 'regular' => null, 'ai_replies' => 20000, 'team' => null, 'ai_advice' => 0],
     ],
 
     'billing' => [

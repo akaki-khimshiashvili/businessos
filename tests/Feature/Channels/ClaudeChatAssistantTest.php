@@ -128,6 +128,7 @@ beforeEach(function () {
 
 it('sends Claude’s answer to the buyer, with the shop’s live catalog and the chat as context', function () {
     [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'ai_intro' => 'გამარჯობა! გწერთ მაღაზია „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი. ადამიანთან სასაუბროდ დაწერეთ „ოპერატორი“.']]);
     $requests = claudeAnswers([['reply' => 'შავი საღამოს კაბა 120 ₾ ღირს, M ზომა გვაქვს 😊', 'handoff' => 'none']]);
 
     buyerSends($connection, 'შავი კაბა რა ღირს?');
@@ -456,7 +457,7 @@ it('passes the chat on with the new reason when the buyer of a handed-over order
 
 it('hands over when Claude is not sure, without a reply of its own', function () {
     [$shop, $connection] = shopForClaude();
-    claudeAnswers([['reply' => '', 'handoff' => 'unsure']]);
+    claudeAnswers(array_fill(0, 2, ['reply' => '', 'handoff' => 'unsure']));
 
     buyerSends($connection, 'ფასდაკლება გაქვთ?');
 
@@ -1154,7 +1155,8 @@ it('does not take the assistant’s own replies from an earlier session for some
 });
 
 it('drops only the greeting word from the first answer, never part of the sentence after it', function () {
-    [, $connection] = shopForClaude();
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'ai_intro' => 'გამარჯობა! გწერთ მაღაზია „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი. ადამიანთან სასაუბროდ დაწერეთ „ოპერატორი“.']]);
     claudeAnswers([['reply' => 'გამარჯობა რით შემიძლია დაგეხმაროთ?', 'handoff' => 'none', 'order' => null, 'photos' => []]]);
 
     buyerSends($connection, 'გამარჯობა');
@@ -1163,7 +1165,8 @@ it('drops only the greeting word from the first answer, never part of the senten
 });
 
 it('never starts a line with an emoji and swaps 🙂 for 😊', function () {
-    [, $connection] = shopForClaude();
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'ai_intro' => 'გამარჯობა! გწერთ მაღაზია „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი. ადამიანთან სასაუბროდ დაწერეთ „ოპერატორი“.']]);
     claudeAnswers([['reply' => 'გამარჯობა 🙂 რით შემიძლია დაგეხმაროთ?', 'handoff' => 'none', 'order' => null, 'photos' => []]]);
 
     buyerSends($connection, 'გამარჯობა');
@@ -1318,6 +1321,7 @@ it('still answers when the chat cannot be summarised', function () {
 
 it('introduces the assistant only once, with no continuation line, when the team wrote before it ever spoke', function () {
     [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'ai_intro' => 'გამარჯობა! გწერთ მაღაზია „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი. ადამიანთან სასაუბროდ დაწერეთ „ოპერატორი“.']]);
     claudeAnswers([
         claudeText('The buyer asked about the black dress in size M; the team said M is in stock.'),
         ['reply' => 'მიტანა 5 ₾ ღირს.', 'handoff' => 'none', 'order' => null],
@@ -1330,7 +1334,8 @@ it('introduces the assistant only once, with no continuation line, when the team
 });
 
 it('adds no continuation line to the assistant’s normal replies, and only the introduction to its first one', function () {
-    [, $connection] = shopForClaude();
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'ai_intro' => 'გამარჯობა! გწერთ მაღაზია „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი. ადამიანთან სასაუბროდ დაწერეთ „ოპერატორი“.']]);
     $requests = claudeAnswers([
         ['reply' => '120 ₾ ღირს.', 'handoff' => 'none'],
         ['reply' => 'M ზომა გვაქვს.', 'handoff' => 'none'],
@@ -1433,13 +1438,14 @@ it('asks how to pay when the shop accepts several ways', function () {
 
 it('introduces the assistant in the language Claude read, even when the keyword guess missed Georgian in Latin letters', function () {
     [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'ai_intro' => 'BusinessOS test']]);
     claudeAnswers([['language' => 'Georgian', 'reply' => 'კი, M ზომა გვაქვს.', 'handoff' => 'none', 'order' => null]]);
 
     buyerSends($connection, 'dzalian lamazia, M aris?');
 
     expect(inShop($shop, fn () => ChatConversation::sole())->buyerLocale())->toBe('en')
-        ->and(repliesSent()[0])->toStartWith('გამარჯობა! გწერთ მაღაზია „ნინოს ბუტიკი“-ის ავტომატური ასისტენტი.')
-        ->not->toContain('Hi! I am the automatic assistant');
+        ->and(repliesSent()[0])->toContain('ადამიანთან სასაუბროდ ნებისმიერ დროს მომწერეთ „ოპერატორი“.')
+        ->not->toContain('to talk to a person');
 });
 
 /**
@@ -2000,7 +2006,7 @@ it('gives Claude all the common questions, however long they are together', func
 
 it('keeps the question it could not answer for the owner', function () {
     [$shop, $connection] = shopForClaude();
-    claudeAnswers([['reply' => '', 'handoff' => 'unsure']]);
+    claudeAnswers(array_fill(0, 2, ['reply' => '', 'handoff' => 'unsure']));
 
     buyerSends($connection, '  ბათუმის ფილიალი გაქვთ?  ');
 
@@ -2012,7 +2018,7 @@ it('keeps the question it could not answer for the owner', function () {
 it('keeps one copy of a question, and only the newest ones', function () {
     [$shop, $connection] = shopForClaude();
     inShop($shop, fn () => AssistantQuestion::factory()->create(['shop_id' => $shop->id, 'question' => 'ბათუმის ფილიალი გაქვთ?']));
-    claudeAnswers([['reply' => '', 'handoff' => 'unsure']]);
+    claudeAnswers(array_fill(0, 2, ['reply' => '', 'handoff' => 'unsure']));
 
     buyerSends($connection, 'ბათუმის ფილიალი გაქვთ?');
 
@@ -2021,7 +2027,7 @@ it('keeps one copy of a question, and only the newest ones', function () {
     [$full, $fullConnection] = shopForClaude();
     inShop($full, fn () => AssistantQuestion::factory()->count(AssistantQuestion::MAX_PER_SHOP)->create(['shop_id' => $full->id]));
     $oldest = inShop($full, fn () => AssistantQuestion::query()->min('id'));
-    claudeAnswers([['reply' => '', 'handoff' => 'unsure']]);
+    claudeAnswers(array_fill(0, 2, ['reply' => '', 'handoff' => 'unsure']));
 
     buyerSends($fullConnection, 'ახალი კითხვა');
 
@@ -2042,7 +2048,7 @@ it('keeps no question when the chat goes to a person for another reason', functi
 
 it('keeps no question from a clinic’s patients', function () {
     [$shop, $connection] = clinicForClaude();
-    claudeAnswers([['reply' => '', 'handoff' => 'unsure']]);
+    claudeAnswers(array_fill(0, 2, ['reply' => '', 'handoff' => 'unsure']));
 
     buyerSends($connection, 'ბავშვებს იღებთ?');
 
@@ -2072,4 +2078,29 @@ it('answers an AI responder’s customer from its services and knowledge, withou
         ->not->toContain('Doctors who take bookings')
         ->not->toContain('112')
         ->and(array_keys($request['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff']);
+});
+
+it('thinks again with the stronger model before handing over, and answers when the answer was there', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        ['reply' => '', 'handoff' => 'unsure'],
+        ['reply' => 'მიტანა 5 ₾ ღირს.', 'handoff' => 'none'],
+    ]);
+
+    buyerSends($connection, 'კურიერი რამდენი დამიჯდება?');
+
+    expect($requests)->toHaveCount(2)
+        ->and(claudeRequest($requests, 1)['model'])->toBe(config('businessos.assistant.review_model'))
+        ->and(repliesSent()[0])->toContain('მიტანა 5 ₾ ღირს.')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
+});
+
+it('sends only the handover line when it really does not know, not its own “I don’t know”', function () {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers(array_fill(0, 2, ['reply' => 'ამაზე ზუსტი ინფორმაცია არ მაქვს.', 'handoff' => 'unsure']));
+
+    buyerSends($connection, 'ბათუმის ფილიალი გაქვთ');
+
+    expect(implode(' ', repliesSent()))->not->toContain('ზუსტი ინფორმაცია არ მაქვს')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Unsure);
 });

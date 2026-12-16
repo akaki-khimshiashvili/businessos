@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileImport\SaveWebsiteRequest;
-use App\Jobs\ImportBusinessProfile;
 use App\Models\ProfileDraft;
+use App\Services\Profile\FetchAllowance;
 use App\Services\Profile\ShopAutofill;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
@@ -17,7 +17,7 @@ use Inertia\Inertia;
  */
 class ShopAutofillController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop, private ShopAutofill $autofill) {}
+    public function __construct(private CurrentShop $currentShop, private ShopAutofill $autofill, private FetchAllowance $allowance) {}
 
     /**
      * Starts reading. A website address sent along is saved first; without one the saved address stays.
@@ -39,8 +39,11 @@ class ShopAutofillController extends Controller
             return redirect()->route('settings.shop');
         }
 
-        ProfileDraft::begin();
-        ImportBusinessProfile::dispatch($shop->id);
+        $refusal = $this->allowance->start($shop);
+
+        if ($refusal !== null) {
+            Inertia::flash('error', $refusal);
+        }
 
         return redirect()->route('settings.shop');
     }

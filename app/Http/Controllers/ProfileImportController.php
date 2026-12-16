@@ -5,13 +5,13 @@ namespace App\Http\Controllers;
 use App\Enums\ChannelProvider;
 use App\Http\Requests\ProfileImport\ApplyProfileDraftRequest;
 use App\Http\Requests\ProfileImport\SaveWebsiteRequest;
-use App\Jobs\ImportBusinessProfile;
 use App\Models\ChannelConnection;
 use App\Models\KnowledgeEntry;
 use App\Models\ProfileDraft;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Profile\FetchAllowance;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +26,7 @@ use Inertia\Response;
  */
 class ProfileImportController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop) {}
+    public function __construct(private CurrentShop $currentShop, private FetchAllowance $allowance) {}
 
     public function show(): Response
     {
@@ -41,6 +41,7 @@ class ProfileImportController extends Controller
                 ->map(fn (ChannelConnection $connection): array => ['provider' => $connection->provider->value, 'name' => $connection->name, 'isDemo' => $connection->is_demo])->all(),
             'draft' => $open ? $this->draftProps($draft) : null,
             'websiteUrl' => $shop->websiteUrl(),
+            'fetches' => $this->allowance->props($shop),
             'current' => [
                 'city' => $shop->city,
                 'address' => $shop->address,
@@ -76,8 +77,14 @@ class ProfileImportController extends Controller
             return back();
         }
 
-        ProfileDraft::begin();
-        ImportBusinessProfile::dispatch($shop->id);
+        $refusal = $this->allowance->start($shop);
+
+        if ($refusal !== null) {
+            Inertia::flash('error', $refusal);
+
+            return back();
+        }
+
         Inertia::flash('success', __('Reading your accounts. This takes a minute.'));
 
         return redirect()->route('profile-import.show');
@@ -103,9 +110,8 @@ class ProfileImportController extends Controller
         $shop->update(['settings' => $settings]);
 
         if ($request->boolean('read') && $url !== null) {
-            ProfileDraft::begin();
-            ImportBusinessProfile::dispatch($shop->id);
-            Inertia::flash('success', __('Reading your accounts. This takes a minute.'));
+            $refusal = $this->allowance->start($shop);
+            Inertia::flash($refusal === null ? 'success' : 'error', $refusal ?? __('Reading your accounts. This takes a minute.'));
         } else {
             Inertia::flash('success', __('Saved.'));
         }

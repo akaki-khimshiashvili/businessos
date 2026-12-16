@@ -55,7 +55,7 @@ it('shows the owner every switch, with what it allows, and each person’s acces
 
     $this->actingAs($owner)->get('/team')->assertInertia(fn (Assert $page) => $page
         ->component('Team/Index')
-        ->has('permissionList', count(StaffPermission::cases()))
+        ->has('permissionList', count(StaffPermission::cases()) - 1)
         ->where('permissionList.0', [
             'key' => 'orders',
             'label' => 'Orders',
@@ -63,7 +63,7 @@ it('shows the owner every switch, with what it allows, and each person’s acces
             'area' => 'shop',
             'default' => true,
         ])
-        ->where('permissionList.9.area', 'website')
+        ->where('permissionList.8.area', 'website')
         ->where('members.0.permissions.money', true)
         ->where('members.0.permissions.delete', true)
         ->where('members.1.name', $staff->name)

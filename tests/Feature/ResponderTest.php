@@ -114,7 +114,7 @@ it('lists only the responder plans on the plan page', function () {
         ->and(Plan::defaultFor(BusinessType::Responder))->toBe(Plan::ResponderStandard)
         ->and(Plan::ResponderStart->next())->toBe(Plan::ResponderStandard)
         ->and(Plan::ResponderPlus->next())->toBeNull()
-        ->and(Plan::ResponderStandard->aiReplies())->toBe(10000);
+        ->and(Plan::ResponderStandard->aiReplies())->toBe(12000);
 });
 
 it('writes the responder prompt from services and knowledge, without orders or bookings', function () {
@@ -138,6 +138,48 @@ it('writes the responder prompt from services and knowledge, without orders or b
         ->not->toContain('Doctors who take bookings')
         ->not->toContain('"action"')
         ->and(array_keys(app(ResponderPrompt::class)->schema()['properties']))->toBe(['language', 'reply', 'handoff']);
+});
+
+it('saves a responder’s service as a name and a text only, whatever else is sent', function () {
+    [$owner, $shop] = ownerWithResponder();
+    $this->actingAs($owner);
+
+    $this->post(route('services.store'), ['name' => 'Facial', 'description' => 'Deep cleansing, 80 GEL.', 'category' => 'Skin', 'price' => 'not a price', 'price_from' => true])->assertSessionHasNoErrors();
+
+    $service = inShop($shop, fn () => Service::sole());
+    expect($service)->description->toBe('Deep cleansing, 80 GEL.')->category->toBeNull()->price->toBeNull()->price_from->toBeFalse();
+
+    inShop($shop, fn () => $service->update(['category' => 'Old', 'price' => 8000, 'price_from' => true]));
+    $this->put(route('services.update', $service->id), ['name' => 'Facial', 'description' => 'New text', 'category' => 'Skin', 'price' => '90', 'price_from' => true])->assertSessionHasNoErrors();
+
+    expect(inShop($shop, fn () => Service::sole()))->description->toBe('New text')->category->toBeNull()->price->toBeNull()->price_from->toBeFalse();
+});
+
+it('keeps a clinic’s category and price on save', function () {
+    $shop = Shop::factory()->clinic()->create();
+    $this->actingAs(User::factory()->owner($shop)->create());
+
+    $this->post(route('services.store'), ['name' => 'Cleaning', 'category' => 'Hygiene', 'price' => '80', 'price_from' => true, 'duration_minutes' => 45])->assertSessionHasNoErrors();
+
+    expect(inShop($shop, fn () => Service::sole()))->category->toBe('Hygiene')->price->toBe(8000)->price_from->toBeTrue();
+});
+
+it('gives Claude a responder’s services as name and text, with no price fields', function () {
+    [, $shop] = ownerWithResponder();
+
+    $prompt = inShop($shop, function () use ($shop): string {
+        Service::create(['name' => 'Facial', 'category' => 'Skin care group', 'price' => 8000, 'price_from' => true, 'description' => "Deep cleansing.\nCosts 95 GEL."]);
+        Service::create(['name' => 'Consultation']);
+
+        return app(ResponderPrompt::class)->instructions($shop->fresh());
+    });
+
+    expect($prompt)->toContain("- Consultation\n- Facial: Deep cleansing. Costs 95 GEL.")
+        ->toContain('Take prices and every other detail from that text')
+        ->not->toContain('price on request')
+        ->not->toContain('80 ₾')
+        ->not->toContain('Skin care group')
+        ->not->toContain('[Other]');
 });
 
 it('takes a responder’s service without a duration', function () {
