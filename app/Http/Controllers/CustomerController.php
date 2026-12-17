@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\CustomerEventType;
 use App\Enums\CustomerSegment;
 use App\Enums\CustomerStage;
 use App\Enums\LeadLevel;
@@ -9,6 +10,7 @@ use App\Enums\OrderChannel;
 use App\Http\Requests\Customers\SaveCustomerRequest;
 use App\Models\ChatConversation;
 use App\Models\Customer;
+use App\Models\CustomerEvent;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Auth\PhoneNormalizer;
@@ -17,6 +19,7 @@ use App\Services\Reports\CustomerInsights;
 use App\Support\ShopTime;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,6 +34,9 @@ class CustomerController extends Controller
      * People shown at first and added per "Load more": enough to scan, small enough to load fast on a phone.
      */
     public const PER_PAGE = 20;
+
+    /** Lines of a person's history, and of their chats, loaded at a time. */
+    public const HISTORY_PER_PAGE = 15;
 
     /** The "channel" of a customer nobody knows the origin of. */
     private const BY_HAND = 'manual';
@@ -72,6 +78,7 @@ class CustomerController extends Controller
             ->select('customers.*')
             ->addSelect(['chat_id' => ChatConversation::query()->select('id')->whereColumn('customer_id', 'customers.id')->orderByRaw('last_message_at desc nulls last')->limit(1)])
             ->withCount('orders')
+            ->withExists(['events as was_hot' => fn ($query) => $query->where('type', CustomerEventType::Hot), 'events as was_warm' => fn ($query) => $query->where('type', CustomerEventType::Warm)])
             ->withMax('orders', 'created_at')
             // Latest activity first: whoever wrote or ordered last. The blacklist: most recently added first. Leads: the hot ones,
             // then whoever wrote last.
@@ -105,6 +112,13 @@ class CustomerController extends Controller
                     'isLead' => $customer->isLead(),
                     'leadStatus' => $customer->leadStatus(),
                     'leadReason' => $customer->isLead() ? $customer->lead_reason : null,
+                    // How good a lead they were at their best, once that is no longer what they are now.
+                    'wasLead' => match (true) {
+                        in_array($customer->leadStatus(), ['hot', 'warm'], true) => null,
+                        (bool) $customer->getAttribute('was_hot') => 'hot',
+                        (bool) $customer->getAttribute('was_warm') => 'warm',
+                        default => null,
+                    },
                     'isBlacklisted' => $customer->isBlacklisted(),
                     'blacklistReason' => $customer->blacklist_reason,
                     'ordersCount' => (int) $customer->getAttribute('orders_count'),
@@ -278,19 +292,20 @@ class CustomerController extends Controller
             'ordersCount' => $customer->orders()->count(),
             // Where they stand, what they like and every item they bought.
             'profile' => $insights->profile($customer, $withMoney, CarbonImmutable::now()),
-            // What they wrote about: every pasted chat from this person, newest first.
-            'chats' => $customer->conversations()
+            'history' => Inertia::scroll(fn (): LengthAwarePaginator => $this->history($customer)),
+            // What they wrote about: every chat from this person, newest first.
+            'chats' => Inertia::scroll(fn (): LengthAwarePaginator => $customer->conversations()
                 ->latest()
-                ->limit(20)
-                ->get()
-                ->map(fn (ChatConversation $chat): array => [
+                ->latest('id')
+                ->paginate(self::HISTORY_PER_PAGE, ['*'], 'chats')
+                ->through(fn (ChatConversation $chat): array => [
                     'id' => $chat->id,
                     'intent' => $chat->intent->value,
                     'status' => $chat->status->value,
                     'channel' => $chat->channel->value,
                     'preview' => mb_strimwidth(collect($chat->messages)->reject(fn (array $message): bool => $message['fromShop'])->pluck('text')->last() ?? '', 0, 120, '…'),
                     'date' => $chat->created_at->locale(app()->getLocale())->diffForHumans(),
-                ])->all(),
+                ])),
             'canEdit' => $request->user()?->can('update', $customer) ?? false,
             'canDelete' => $request->user()?->can('delete', $customer) ?? false,
             'canCreateOrder' => $request->user()?->can('create', Order::class) ?? false,
@@ -321,20 +336,44 @@ class CustomerController extends Controller
                 'lastContact' => $customer->last_contacted_at?->locale(app()->getLocale())->diffForHumans(),
                 'since' => $customer->created_at->locale(app()->getLocale())->translatedFormat('j F Y'),
             ],
-            'chats' => ! $seesChats ? [] : $customer->conversations()
+            'history' => Inertia::scroll(fn (): LengthAwarePaginator => $this->history($customer)),
+            'chats' => Inertia::scroll(fn (): LengthAwarePaginator => $customer->conversations()
+                ->when(! $seesChats, fn ($query) => $query->whereRaw('false'))
                 ->latest()
-                ->limit(20)
-                ->get()
-                ->map(fn (ChatConversation $chat): array => [
+                ->latest('id')
+                ->paginate(self::HISTORY_PER_PAGE, ['*'], 'chats')
+                ->through(fn (ChatConversation $chat): array => [
                     'id' => $chat->id,
                     'status' => $chat->status->value,
                     'channel' => $chat->channel->value,
                     'preview' => mb_strimwidth(collect($chat->messages)->reject(fn (array $message): bool => $message['fromShop'])->pluck('text')->last() ?? '', 0, 120, '…'),
                     'date' => $chat->created_at->locale(app()->getLocale())->diffForHumans(),
-                ])->all(),
+                ])),
             'canEdit' => $request->user()?->can('update', $customer) ?? false,
             'canDelete' => $request->user()?->can('delete', $customer) ?? false,
         ]);
+    }
+
+    /**
+     * The person's history, newest first, a page at a time.
+     *
+     * @return LengthAwarePaginator<int, array{id: int, type: string, label: string, detail: string|null, by: string|null, date: string}>
+     */
+    private function history(Customer $customer): LengthAwarePaginator
+    {
+        return $customer->events()
+            ->with('user:id,name')
+            ->latest('occurred_at')
+            ->latest('id')
+            ->paginate(self::HISTORY_PER_PAGE, ['*'], 'history')
+            ->through(fn (CustomerEvent $event): array => [
+                'id' => $event->id,
+                'type' => $event->type->value,
+                'label' => __($event->type->label()),
+                'detail' => $event->detail,
+                'by' => $event->user?->name,
+                'date' => ShopTime::local($event->occurred_at)->locale(app()->getLocale())->translatedFormat($event->occurred_at->isCurrentYear() ? 'j M, H:i' : 'j M Y'),
+            ]);
     }
 
     /**

@@ -91,7 +91,13 @@ class MetaWebhookParser
             attachment: $media[0]['type'] ?? null,
             media: $media,
             context: $context,
+            replyToMid: $this->id($message['reply_to']['mid'] ?? null),
         );
+    }
+
+    private function id(mixed $value): ?string
+    {
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     /**
@@ -186,6 +192,7 @@ class MetaWebhookParser
             media: $media,
             context: $context,
             profile: $fromShop ? null : ['name' => $names[$buyerId] ?? null, 'username' => null],
+            replyToMid: $this->id($message['context']['id'] ?? null),
         );
     }
 

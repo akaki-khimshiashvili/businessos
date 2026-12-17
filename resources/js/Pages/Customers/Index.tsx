@@ -373,10 +373,10 @@ export default function CustomersIndex({
                     }
                 />
             ) : (
-                /* Loads a page at a time: the next one only when asked for, so a long list never floods the screen. */
+                /* Loads a page at a time, the next one as the end of the list comes near. The button is for when that does not fire. */
                 <InfiniteScroll
                     data="customers"
-                    manual
+                    buffer={400}
                     onlyNext
                     className="flex flex-col gap-4"
                     itemsElement="#customer-rows"

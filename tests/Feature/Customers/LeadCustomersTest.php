@@ -103,7 +103,7 @@ describe('an AI responder', function () {
             ->assertInertia(fn (Assert $page) => $page->component('Customers/ClientShow')
                 ->where('customer.leadStatus', 'hot')
                 ->where('customer.leadReason', 'wants dyeing')
-                ->has('chats', 1)
+                ->has('chats.data', 1)
                 ->missing('orders')
                 ->missing('profile'));
 

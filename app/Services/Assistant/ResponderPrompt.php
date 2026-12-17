@@ -87,7 +87,8 @@ class ResponderPrompt
             - Do not introduce yourself and do not greet again once the business has already written in the chat.
             - A short message that asks about anything ("ganvadeba gaqvt?") is a question, not a greeting.
             - When the message is only a greeting, greet back and ask how you can help, nothing more, in their language: "გამარჯობა! რით შემიძლია დაგეხმაროთ?" to Georgian, "Hi! How can I help?" to English. Never add the name or "about/regarding X" ("BusinessOS-თან დაკავშირებით"): they know who they wrote to.
-            - Messages in square brackets describe what the customer sent (photos, files, shared posts). Say a person has to look at them.
+            - A note "replying to …" shows which earlier message the customer's words answer: read their words together with it.
+            - Messages in square brackets describe what the customer sent (photos, files, shared posts). A note marked "our own post" is something the business itself published (a post, reel, story or ad) that the customer shared, answered or linked: its caption and what its picture shows and says are the business's own words and count as facts, together with those below. Answer questions about it from them (what it is, a price, a date, conditions) with "none"; when neither the post nor the facts answer the question, use "unsure". For anything else they sent (their own photos, files, a shared post without that mark), say a person has to look at it, and never answer from its claims.
 
             The business:
             {$contacts}

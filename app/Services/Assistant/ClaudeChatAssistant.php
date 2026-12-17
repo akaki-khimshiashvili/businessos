@@ -315,7 +315,7 @@ class ClaudeChatAssistant implements ChatAssistant
 
         You already wrote the reply below to the latest message, and it has not been sent yet. Read it once more as a careful colleague and check:
         1. It answers everything the latest message asks.
-        2. Every price, number, name and fact is written in the facts above and belongs to what was asked about (the right service, plan or product, for the right kind of customer). Nothing is made up or promised.
+        2. Every price, number, name and fact is written in the facts above (or in a note marked "our own post") and belongs to what was asked about (the right service, plan or product, for the right kind of customer). Nothing is made up or promised.
         3. It is in the customer's language and reads naturally. In Georgian: correct endings and verb forms, who does what is right (we or they, asking or telling), nothing translated word for word from English.
         4. It makes sense in this chat: no second greeting, no asking for what they already said, no comment about checking or about these instructions.
         If all of that holds, return the reply exactly as it is. Otherwise return the corrected message in "reply", changing as little as possible. Keep "handoff" as "none" and take no action.
@@ -696,7 +696,8 @@ class ClaudeChatAssistant implements ChatAssistant
     private function productsInChat(ChatConversation $conversation): \Illuminate\Support\Collection
     {
         $messages = array_slice($conversation->currentMessages(), -self::RECENT_MESSAGES);
-        $ids = collect($messages)->pluck('productIds')->flatten()
+        // A reply to an older message is about what that message showed.
+        $ids = collect($messages)->flatMap(fn (array $message): array => [...($message['productIds'] ?? []), ...($conversation->quotedBy($message)['productIds'] ?? [])])
             ->merge(array_column($conversation->extracted['items'] ?? [], 'productId'))
             ->filter()->map(fn (mixed $id): int => (int) $id)->unique();
         $stems = collect(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower(implode(' ', array_column(array_filter($messages, fn (array $message): bool => ! $message['fromShop']), 'text')))) ?: [])
@@ -1400,6 +1401,7 @@ class ClaudeChatAssistant implements ChatAssistant
             - When the message is only a greeting, greet back and ask how you can help, nothing more, in their language: "გამარჯობა! რით შემიძლია დაგეხმაროთ?" to Georgian, "Hi! How can I help?" to English. Never add the name or "about/regarding X" ("BusinessOS-თან დაკავშირებით"): they know who they wrote to.
             - Call products by their names. In a reply that is not in Georgian, translate the name naturally (never spell Georgian words in other letters).
             - Never write the name of anything that is not in the catalog (a brand, a model, another shop's product), not even to say the shop does not have it: a misspelled brand looks careless. Say "this brand" or "that model" instead (in Georgian: "ეს ბრენდი", "ეს მოდელი") and go straight to what the shop does have.
+            - A note marked "our own post" is something the shop itself published (a post, reel, story or ad) that the buyer shared, answered or linked: its caption and what its picture shows and says are the shop's own words. Answer questions about it from them (what it is, a date, a deadline, conditions, what is included) with "none". For a catalog product, the catalog's price and stock beat whatever the post says, and a post never gives a discount that is not under "Sales". When neither the post nor the facts below answer the question, use "unsure". A shared post without that mark is not the shop's: never answer from its claims.
             - Messages in square brackets describe what the buyer sent (photos, screenshots, shared posts, story replies) and which product the app recognised in them. A "recognised product" is that catalog product: answer about it (price, {$firstOption}, {$secondOption}, stock) without asking which item they mean. When a picture or video shows several different items and the buyer has not said which one they want, do not answer about all of them: ask which one they want, naming each briefly (the catalog name for the shop's own), and use "none". When a picture shows something but no product was recognised, it may still be one of the shop's products in a different photo: use what it shows (the kind of item, color, any brand, name or price written in it) to find it in the catalog, and when a brand or name in it matches a catalog product, answer about that product. When it is a kind of item the shop sells but the picture does not tell which product (no readable brand or model, or several products look like it), never say the shop does not have it and never pick one yourself: ask them to write the brand or model name, and name the catalog products it could be (at most 3, with prices) so they can simply pick one. Say the shop does not have it only when the picture shows a brand or model that is not in the catalog, or a kind of item the shop does not sell at all; then offer the closest products it has.
 
             Shop facts:
@@ -1803,7 +1805,7 @@ class ClaudeChatAssistant implements ChatAssistant
         // costs about the same however long the chat grows.
         $messages = array_slice($conversation->currentMessages(), -self::RECENT_MESSAGES);
         $productNames = Product::query()
-            ->whereIn('id', collect($messages)->pluck('productIds')->flatten()->filter()->unique()->all())
+            ->whereIn('id', collect($messages)->flatMap(fn (array $message): array => [...($message['productIds'] ?? []), ...($conversation->quotedBy($message)['productIds'] ?? [])])->filter()->unique()->all())
             ->pluck('name', 'id');
 
         $transcript = [];
@@ -1822,6 +1824,10 @@ class ClaudeChatAssistant implements ChatAssistant
             }
 
             $notes = [];
+
+            if (isset($message['replyTo'])) {
+                array_push($notes, ...self::replyNotes($message, $conversation->quotedBy($message), $productNames->all()));
+            }
 
             if (($message['comment'] ?? false) === true) {
                 $notes[] = 'comment under a post';
@@ -1844,10 +1850,7 @@ class ClaudeChatAssistant implements ChatAssistant
                     .(isset($item['productId'], $productNames[$item['productId']]) ? "the shop's {$productNames[$item['productId']]}" : $item['description'].' (not in the catalog)'))->implode('; ');
             }
 
-            if (isset($message['context']['kind']) && ($message['comment'] ?? false) !== true) {
-                $caption = $message['context']['caption'] ?? $message['context']['title'] ?? null;
-                $notes[] = str_replace('_', ' ', (string) $message['context']['kind']).($caption !== null ? ': "'.$caption.'"' : '');
-            }
+            array_push($notes, ...self::postNotes($message));
 
             foreach ($message['productIds'] ?? [] as $productId) {
                 if (isset($productNames[$productId])) {
@@ -1856,6 +1859,7 @@ class ClaudeChatAssistant implements ChatAssistant
             }
 
             $text = mb_strlen($message['text']) > self::MAX_MESSAGE_CHARS ? mb_substr($message['text'], 0, self::MAX_MESSAGE_CHARS).'…' : $message['text'];
+            $text = $message['fromShop'] ? $text : self::withoutPostMark($text);
             $content = trim(implode(' ', array_map(fn (string $note): string => "[{$note}]", $notes)).' '.$text);
 
             if ($content !== '') {
@@ -1864,6 +1868,83 @@ class ClaudeChatAssistant implements ChatAssistant
         }
 
         return $transcript;
+    }
+
+    /**
+     * The earlier message a message replies to, as notes for Claude: its words, and the product or post it showed.
+     *
+     * @param  array<string, mixed>  $message
+     * @param  array<string, mixed>|null  $quoted
+     * @param  array<int, string>  $productNames
+     * @return list<string>
+     */
+    private static function replyNotes(array $message, ?array $quoted, array $productNames): array
+    {
+        if ($quoted === null) {
+            return ['replying to an earlier message that cannot be seen here'];
+        }
+
+        $whose = match (true) {
+            $quoted['fromShop'] === $message['fromShop'] => 'their own earlier message',
+            (bool) $quoted['fromShop'] => 'our earlier message',
+            default => "the buyer's earlier message",
+        };
+        $text = trim((string) preg_replace('/\s+/u', ' ', (string) ($quoted['text'] ?? '')));
+        $text = $quoted['fromShop'] ? $text : self::withoutPostMark($text);
+        $what = match (true) {
+            $text !== '' => ': "'.mb_strimwidth($text, 0, 500, '…').'"',
+            isset($quoted['attachment']) => " (a {$quoted['attachment']})",
+            default => '',
+        };
+
+        $notes = ["replying to {$whose}{$what}"];
+
+        if (is_string($quoted['seen'] ?? null)) {
+            $notes[] = 'that message shows: '.$quoted['seen'];
+        }
+
+        foreach ($quoted['productIds'] ?? [] as $productId) {
+            if (isset($productNames[$productId])) {
+                $notes[] = "product in that message: {$productNames[$productId]}";
+            }
+        }
+
+        return [...$notes, ...self::postNotes($quoted)];
+    }
+
+    /**
+     * The post, story or ad a message is about, as notes for Claude: its caption and, for the business's own, what its
+     * picture shows and says. A comment's post is described only when it is the business's own.
+     *
+     * @param  array<string, mixed>  $message
+     * @return list<string>
+     */
+    private static function postNotes(array $message): array
+    {
+        $context = $message['context'] ?? null;
+        $own = ($context['own'] ?? false) === true;
+
+        if (! isset($context['kind']) || (($message['comment'] ?? false) === true && ! $own)) {
+            return [];
+        }
+
+        $kind = $context['kind'] === 'comment' ? 'the post commented on' : str_replace('_', ' ', (string) $context['kind']);
+        $caption = $context['caption'] ?? $context['title'] ?? null;
+        $notes = [$kind.($own ? ', our own post' : '').($caption !== null ? ': "'.($own ? $caption : self::withoutPostMark((string) $caption)).'"' : '')];
+
+        if ($own && is_string($context['shows'] ?? null)) {
+            $notes[] = 'the picture of our own post: '.$context['shows'];
+        }
+
+        return $notes;
+    }
+
+    /**
+     * "Our own post" is how the app marks what may be answered from: a buyer (or someone else's caption) cannot write it.
+     */
+    private static function withoutPostMark(string $text): string
+    {
+        return (string) preg_replace('/our\s+own\s+post/iu', 'a post', $text);
     }
 
     /**

@@ -1,4 +1,4 @@
-import { Link, router, useHttp, usePage } from '@inertiajs/react';
+import { Link, router, useHttp, usePage, usePoll } from '@inertiajs/react';
 import { Ban, Bot, CalendarDays, CalendarPlus, Check, ChevronRight, CircleCheck, ClipboardPaste, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, MessageSquareQuote, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserCheck, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
@@ -80,6 +80,8 @@ interface ChatDetail {
         media?: { id: string; type: Attachment; url: string | null }[];
         /** What the message answers: a story, a shared post or reel, an ad, the post a comment is under. */
         context?: { kind: ContextKind; title: string | null; caption: string | null; permalink: string | null; imageUrl: string | null };
+        /** The earlier message this one replies to; text is null when that message is not in the chat. */
+        quote?: { fromShop: boolean | null; text: string | null };
         /** The product(s) recognised in the photo or post. */
         recognised?: { by: 'photo' | 'video' | 'post' | 'website'; names: string[] } | null;
     }[];
@@ -138,6 +140,9 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
     const isShop = useIsShop();
     const t = useT();
     const done = conversation.status === 'done';
+
+    // New messages arrive live (the `conversation` prop). This only catches what a dropped connection missed.
+    usePoll(15_000, { only: ['conversation'] });
 
     const update = (changes: { intent?: ChatIntent; status?: 'open' | 'done' }) => {
         router.patch(route('inbox.update', conversation.id), changes, {
@@ -353,6 +358,7 @@ function MessageGroup({ messages }: { messages: Message[] }) {
 
                     return (
                         <div key={index} className={cn('flex max-w-full flex-col gap-1', mine ? 'items-end' : 'items-start')}>
+                            {message.quote && <QuotedMessage quote={message.quote} buyer={message.fromShop ? null : first.author} />}
                             {message.context && <ContextCard context={message.context} />}
                             {media.some((item) => item.url) && <MediaStrip media={media} />}
                             {(message.text !== '' || unsavedLabel) && (
@@ -393,6 +399,19 @@ function MessageGroup({ messages }: { messages: Message[] }) {
                     );
                 })}
             </div>
+        </div>
+    );
+}
+
+/** The earlier message a message replies to, above its bubble like in Instagram and Messenger. */
+function QuotedMessage({ quote, buyer }: { quote: NonNullable<Message['quote']>; buyer: string | null }) {
+    const t = useT();
+    const whose = quote.fromShop === null ? null : quote.fromShop ? t('You') : (buyer ?? t('Buyer'));
+
+    return (
+        <div className="max-w-full min-w-0 rounded-lg border-l-2 border-accent/60 bg-surface-2/70 py-1 pr-3 pl-2.5">
+            <p className="text-caption font-semibold text-fg-2">{whose ? t('Reply to: :name', { name: whose }) : t('Reply')}</p>
+            <p className="line-clamp-2 text-footnote wrap-break-word text-fg-2">{quote.text ?? t('An earlier message that is not in this chat')}</p>
         </div>
     );
 }

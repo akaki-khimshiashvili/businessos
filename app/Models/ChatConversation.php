@@ -10,6 +10,7 @@ use App\Enums\OrderStatus;
 use App\Models\Concerns\BelongsToShop;
 use App\Models\Scopes\ShopScope;
 use App\Observers\ChatConversationObserver;
+use App\Services\Channels\MetaMessageId;
 use App\Services\Orders\OrderConfirmationMessage;
 use Database\Factories\ChatConversationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -563,6 +564,23 @@ class ChatConversation extends Model
      *
      * @return list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, assistantTag?: string}>
      */
+    /**
+     * The message a reply quotes, wherever it is in the thread; null when it is not a reply or the quoted message is not kept here.
+     *
+     * @param  array<string, mixed>  $message
+     * @return array<string, mixed>|null
+     */
+    public function quotedBy(array $message): ?array
+    {
+        $mid = $message['replyTo'] ?? null;
+
+        if (! is_string($mid)) {
+            return null;
+        }
+
+        return collect($this->messages)->first(fn (array $earlier): bool => MetaMessageId::same($earlier['mid'] ?? null, $mid));
+    }
+
     public function currentMessages(): array
     {
         return array_slice($this->messages, $this->request_from);

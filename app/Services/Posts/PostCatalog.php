@@ -13,6 +13,7 @@ use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * The shop's own posts with the product each one shows, so a buyer who answers a post, shares it, pastes its link or
@@ -40,7 +41,7 @@ class PostCatalog
      *
      * @throws MetaApiException
      */
-    public function sync(ChannelConnection $connection): int
+    public function sync(ChannelConnection $connection, int $most = self::MAX_POSTS): int
     {
         $names = $this->productNames();
         $after = null;
@@ -55,9 +56,26 @@ class PostCatalog
             }
 
             $after = $page['next'];
-        } while ($after !== null && $count < self::MAX_POSTS);
+        } while ($after !== null && $count < $most);
 
         return $count;
+    }
+
+    /**
+     * Brings the newest posts now, for a message about a post not seen yet (it may have been published since the hourly
+     * sync). At most once in a few minutes per account. False when nothing was asked, or Meta did not answer.
+     */
+    public function catchUp(ChannelConnection $connection): bool
+    {
+        if ($connection->is_demo || ! Cache::add("posts.caught-up.{$connection->id}", true, now()->addMinutes(5))) {
+            return false;
+        }
+
+        try {
+            return $this->sync($connection, self::PAGE_SIZE) > 0;
+        } catch (MetaApiException) {
+            return false;
+        }
     }
 
     /**
@@ -156,6 +174,63 @@ class PostCatalog
         }
 
         return $best['productIds'];
+    }
+
+    /**
+     * The business's own post a message points at: by Meta's id, by a link to it, or (a share that comes as a bare
+     * picture) by its picture. Null when it is none of the posts brought in, e.g. someone else's post.
+     *
+     * @param  list<string>  $pictures
+     */
+    public function ownPost(ChannelConnection $connection, ?string $mediaId, ?string $postId, string $text, array $pictures = []): ?AccountPost
+    {
+        $ids = array_values(array_filter([$mediaId, $postId], fn (?string $id): bool => $id !== null && $id !== ''));
+        $post = $ids === [] ? null : AccountPost::query()->where('channel_connection_id', $connection->id)->whereIn('external_id', $ids)->first();
+
+        if ($post !== null) {
+            return $post;
+        }
+
+        preg_match_all('~https?://[^\s<>"\']+~iu', $text, $matches);
+
+        foreach ($matches[0] as $url) {
+            $shortcode = AccountPost::shortcodeOf($url);
+            $post = match (true) {
+                $shortcode !== null => AccountPost::query()->where('shortcode', $shortcode)->first(),
+                $this->isFacebookLink($url) => $this->facebookPostLinked($url, AccountPost::query()->whereNull('shortcode')->get()),
+                default => null,
+            };
+
+            if ($post !== null) {
+                return $post;
+            }
+        }
+
+        $variants = array_merge([], ...array_map(fn (string $bytes): array => $this->fingerprint->variants($bytes), $pictures));
+
+        if ($variants === []) {
+            return null;
+        }
+
+        $scores = AccountPost::query()
+            ->whereNotNull('image_hash')
+            ->get()
+            ->map(fn (AccountPost $post): array => [
+                'post' => $post,
+                'distance' => min(array_map(fn (string $hash): int => $this->fingerprint->distance($hash, (string) $post->image_hash), $variants)),
+            ])
+            ->sortBy('distance')
+            ->values();
+
+        $best = $scores->first();
+        $runnerUp = $scores->get(1);
+
+        if ($best === null || $best['distance'] > ImageFingerprint::MAX_DISTANCE
+            || ($runnerUp !== null && $runnerUp['distance'] - $best['distance'] < self::MARGIN)) {
+            return null;
+        }
+
+        return $best['post'];
     }
 
     /**
@@ -311,20 +386,34 @@ class PostCatalog
             return $this->productsPostedHere(PostTarget::query()->where('permalink', 'like', "%/{$shortcode}/%"));
         }
 
-        if (preg_match('~(?:facebook\.com|fb\.com|fb\.watch)~i', $url) !== 1) {
+        if (! $this->isFacebookLink($url)) {
             return [];
         }
 
-        // Facebook links come in many shapes: the stored link itself, or one with the post's number in it.
+        return $this->facebookPostLinked($url, $this->facebookPosts())?->productIds() ?? [];
+    }
+
+    private function isFacebookLink(string $url): bool
+    {
+        return preg_match('~(?:facebook\.com|fb\.com|fb\.watch)~i', $url) === 1;
+    }
+
+    /**
+     * Facebook links come in many shapes: the stored link itself, or one with the post's number in it.
+     *
+     * @param  Collection<int, AccountPost>  $posts
+     */
+    private function facebookPostLinked(string $url, Collection $posts): ?AccountPost
+    {
         $link = $this->normalized($url);
 
-        return $this->facebookPosts()->first(function (AccountPost $post) use ($link, $url): bool {
+        return $posts->first(function (AccountPost $post) use ($link, $url): bool {
             $number = str_contains($post->external_id, '_') ? substr($post->external_id, strpos($post->external_id, '_') + 1) : $post->external_id;
 
             // The number may be in the query ("permalink.php?story_fbid=…"), so the whole link is searched for it.
             return ($post->permalink !== null && $this->normalized($post->permalink) === $link)
                 || preg_match('~(?<!\d)'.preg_quote($number, '~').'(?!\d)~', $url) === 1;
-        })?->productIds() ?? [];
+        });
     }
 
     /**

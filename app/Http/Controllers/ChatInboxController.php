@@ -154,7 +154,14 @@ class ChatInboxController extends Controller
             'periodCounts' => $showingDone ? $this->donePeriodCounts() : null,
             'resultCount' => $search !== '' ? $conversations->total() : null,
             'counts' => $counts,
-            'openCount' => $waiting,
+            // Live: its subscription tells the page a chat changed, and the page reloads the whole list. The page listens
+            // through Inertia like an open chat does: a second kind of subscriber to the same channel would unsubscribe
+            // the other one's when moving between the list and a chat.
+            'openCount' => Inertia::live(
+                fn (): int => $waiting,
+                on: ChatUpdated::BROADCAST_NAME,
+                channel: new PrivateChannel(ChatUpdated::channelName($currentShop->get()->id ?? 0)),
+            ),
             'hasAnyChats' => array_sum(array_intersect_key($counts, array_flip(self::SECTIONS))) > 0,
             'aiEnabled' => $aiEnabled,
             'hasConnections' => ChannelConnection::query()->exists(),

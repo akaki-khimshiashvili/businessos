@@ -2,6 +2,7 @@
 
 use App\Enums\HandoffReason;
 use App\Jobs\ProcessMetaWebhook;
+use App\Models\AccountPost;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Product;
@@ -532,15 +533,16 @@ it('asks for a screenshot or the model when a video shows nothing it recognises,
     expect(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBe(HandoffReason::Unsure);
 });
 
-it('asks for a screenshot or the model about a shared reel it does not recognise', function () {
-    [, , $connection] = shopWithPhotographedProduct();
+it('asks for a screenshot or the model about one of its own reels it does not recognise', function () {
+    [, $shop, $connection] = shopWithPhotographedProduct();
+    inShop($shop, fn () => AccountPost::factory()->create(['shop_id' => $shop->id, 'channel_connection_id' => $connection->id, 'external_id' => '1900', 'caption' => 'new drop', 'product_id' => null, 'product_source' => null]));
     Http::fake([
         'cdn.example.com/*' => Http::response('not really a video', 200, ['Content-Type' => 'video/mp4']),
         'graph.facebook.com/*/messages' => Http::response(['message_id' => 'm_out']),
         'graph.facebook.com/*' => Http::response([]),
     ]);
 
-    dm($connection, ['attachments' => [['type' => 'ig_reel', 'payload' => ['url' => 'https://cdn.example.com/reel.mp4', 'title' => 'new drop']]]]);
+    dm($connection, ['attachments' => [['type' => 'ig_reel', 'payload' => ['url' => 'https://cdn.example.com/reel.mp4', 'title' => 'new drop', 'reel_video_id' => '1900']]]]);
 
     expect(sentTexts()[0])->toContain('სქრინშოტი');
 });

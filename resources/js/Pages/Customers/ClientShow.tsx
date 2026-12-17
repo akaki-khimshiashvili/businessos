@@ -1,6 +1,7 @@
-import { Link, router, useForm } from "@inertiajs/react";
+import { InfiniteScroll, Link, router, useForm } from "@inertiajs/react";
 import { AtSign, Ban, Pencil, Phone, StickyNote, Trash2, UserCheck, UserRound } from "lucide-react";
 import { useState } from "react";
+import { CustomerHistory, type HistoryEvent } from "@/Components/customers/History";
 import { ChannelLabel, type ChatChannel } from "@/Components/inbox/shared";
 import {
     LeadLevelMenu,
@@ -36,19 +37,22 @@ interface Person {
 
 interface Props {
     customer: Person;
+    history: { data: HistoryEvent[] };
     chats: {
-        id: number;
-        status: "open" | "done";
-        channel: ChatChannel;
-        preview: string;
-        date: string;
-    }[];
+        data: {
+            id: number;
+            status: "open" | "done";
+            channel: ChatChannel;
+            preview: string;
+            date: string;
+        }[];
+    };
     canEdit: boolean;
     canDelete: boolean;
 }
 
 /** One person who wrote to an AI responder: how interested they are, how to reach them and their chats. */
-export default function ClientShow({ customer, chats, canEdit, canDelete }: Props) {
+export default function ClientShow({ customer, history, chats, canEdit, canDelete }: Props) {
     const t = useT();
     const setStage = (stage: "lead" | "customer") =>
         router.patch(route("customers.stage", customer.id), { stage }, { preserveScroll: true });
@@ -152,11 +156,14 @@ export default function ClientShow({ customer, chats, canEdit, canDelete }: Prop
                 </div>
 
                 <div className="flex flex-col gap-6">
-                    {chats.length > 0 && (
+                    <CustomerHistory history={history} />
+
+                    {chats.data.length > 0 && (
                         <section className="flex flex-col gap-2">
                             <h2 className="px-4 text-footnote font-semibold text-fg-2">{t("Chats")}</h2>
-                            <ul className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
-                                {chats.map((chat) => (
+                            <InfiniteScroll data="chats" onlyNext preserveUrl itemsElement="#person-chats">
+                            <ul id="person-chats" className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
+                                {chats.data.map((chat) => (
                                     <li key={chat.id}>
                                         <Link
                                             prefetch
@@ -175,6 +182,7 @@ export default function ClientShow({ customer, chats, canEdit, canDelete }: Prop
                                     </li>
                                 ))}
                             </ul>
+                            </InfiniteScroll>
                         </section>
                     )}
 

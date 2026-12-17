@@ -107,7 +107,7 @@ class RuleBasedChatAssistant implements ChatAssistant
 
         // Claude watched it (it says what it shows): the assistant answers from that instead.
         if (! $showsVideo
-            || collect($latest)->contains(fn (array $message): bool => ($message['productIds'] ?? []) !== [] || is_string($message['seen'] ?? null))
+            || collect($latest)->contains(fn (array $message): bool => ($message['productIds'] ?? []) !== [] || is_string($message['seen'] ?? null) || is_string($message['context']['shows'] ?? null))
             || $this->namesAProduct(implode(' ', array_column($latest, 'text')))) {
             return null;
         }

@@ -20,6 +20,7 @@ final readonly class IncomingMessage
      *                                                                                                                                                                               What it answers: a story, a shared post or reel, an ad, a post it comments on
      * @param  string|null  $commentId  Set for a comment under a post (answered with a private reply)
      * @param  array{name: string|null, username: string|null}|null  $profile  Who wrote it, when the webhook says so (comments do)
+     * @param  string|null  $replyToMid  The earlier message this one is a reply to (quoted in the messenger)
      */
     public function __construct(
         public ChannelProvider $provider,
@@ -34,6 +35,7 @@ final readonly class IncomingMessage
         public ?array $context = null,
         public ?string $commentId = null,
         public ?array $profile = null,
+        public ?string $replyToMid = null,
     ) {}
 
     public function isComment(): bool

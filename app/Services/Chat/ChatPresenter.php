@@ -275,6 +275,15 @@ class ChatPresenter
                 ];
             }
 
+            if (isset($message['replyTo'])) {
+                $quoted = $conversation->quotedBy($message);
+                $message['quote'] = [
+                    'fromShop' => $quoted !== null ? (bool) $quoted['fromShop'] : null,
+                    'text' => $quoted !== null ? mb_strimwidth($this->previewText($quoted), 0, 200, '…') : null,
+                ];
+                unset($message['replyTo']);
+            }
+
             // A photo the assistant sent has no words: it shows which product it was.
             $sentPhoto = ($message['fromShop'] ?? false) && ($message['byAssistant'] ?? false) && ($message['text'] ?? '') === '' && isset($message['productIds']);
 

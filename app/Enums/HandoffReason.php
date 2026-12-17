@@ -43,7 +43,7 @@ enum HandoffReason: string
             self::Requested => 'Asked for a person',
             self::OrderReady => 'Order ready to confirm',
             self::Return => 'Return or problem',
-            self::Unsure => 'AI was not sure',
+            self::Unsure => 'Operator needed for this chat',
             self::TakenOver => 'Taken over',
             self::Failed => 'AI reply failed',
             self::Comment => 'Comment under a post',

@@ -19,6 +19,8 @@ interface Person {
     channelLabel: string;
     leadStatus: LeadStatus | null;
     leadReason: string | null;
+    /** How good a lead they were at their best, when they are not that now (they became a client, say). */
+    wasLead: "hot" | "warm" | null;
     isBlacklisted: boolean;
     blacklistReason: string | null;
     /** When they last wrote. */
@@ -208,7 +210,7 @@ export default function ClientsIndex({
             ) : (
                 <InfiniteScroll
                     data="customers"
-                    manual
+                    buffer={400}
                     onlyNext
                     className="flex flex-col gap-4"
                     itemsElement="#client-rows"
@@ -260,9 +262,14 @@ function PersonRow({ person }: { person: Person }) {
                 >
                     {person.name}
                 </Link>
-                {(person.leadStatus || person.isBlacklisted) && (
-                    <span className="flex flex-wrap gap-1.5">
+                {(person.leadStatus || person.wasLead || person.isBlacklisted) && (
+                    <span className="flex flex-wrap items-center gap-1.5">
                         <LeadStatusBadge status={person.leadStatus} />
+                        {person.wasLead && (
+                            <span className="text-caption font-medium text-fg-3">
+                                {person.wasLead === "hot" ? t("Was a hot lead") : t("Was a warm lead")}
+                            </span>
+                        )}
                         {person.isBlacklisted && <BlacklistBadge />}
                     </span>
                 )}

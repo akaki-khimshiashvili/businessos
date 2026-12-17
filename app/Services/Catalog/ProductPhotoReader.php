@@ -223,7 +223,7 @@ class ProductPhotoReader
     /**
      * The picture as a JPEG no longer than $side on its longest side; null when it is not a readable image.
      */
-    private function jpeg(string $bytes, int $side): ?string
+    public function jpeg(string $bytes, int $side): ?string
     {
         if ($bytes === '' || ! function_exists('imagecreatefromstring')) {
             return null;

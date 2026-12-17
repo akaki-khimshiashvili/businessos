@@ -439,6 +439,7 @@ class ChannelMessageIngestor
             'text' => $incoming->text,
             'time' => null,
             'mid' => $incoming->mid,
+            'replyTo' => $incoming->replyToMid,
             'at' => $incoming->sentAt->toIso8601String(),
             'attachment' => $incoming->attachment,
             'media' => ($extras['media'] ?? []) ?: null,

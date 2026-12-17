@@ -2,6 +2,8 @@
 
 namespace App\Services\Channels;
 
+use App\Enums\ChannelProvider;
+use App\Models\AccountPost;
 use App\Models\ChannelConnection;
 use App\Models\Product;
 use App\Services\Catalog\ProductPhotoMatcher;
@@ -9,6 +11,7 @@ use App\Services\Catalog\ProductPhotoReader;
 use App\Services\Catalog\VideoFrames;
 use App\Services\Chat\ChatAnalyzer;
 use App\Services\Posts\PostCatalog;
+use App\Services\Posts\PostReader;
 use App\Services\Website\StorefrontLinks;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\Storage;
@@ -19,7 +22,10 @@ use Illuminate\Support\Str;
  *
  * - photos, videos, voice notes and files are downloaded into the shop's private storage (Meta's links expire);
  * - photos, screenshots and the first seconds of videos and shared reels are compared with the product photos;
- * - a story, shared post, reel, ad or the post a comment is under gets its caption, link and picture;
+ * - a story, shared post, reel, ad or the post a comment is under gets its caption, link and picture, and so does one
+ *   of the business's own posts whose link was pasted; when it is the business's own, Claude also reads what its picture
+ *   shows and says (PostReader), so the assistant can answer questions about the post. Another page's post, reel or story
+ *   is marked "foreign": the assistant never answers about it, the chat goes to a person;
  * - the product it is about is worked out: from a link to the shop's website, one of the shop's own posts (answered,
  *   shared, linked or screenshotted: see PostCatalog), the photo (fingerprint match) or the post's caption;
  * - a buyer's photo none of that recognised is looked at by Claude (ProductPhotoReader): what it shows, and the product.
@@ -35,7 +41,7 @@ class MessageEnricher
         'audio/ogg' => 'ogg', 'application/pdf' => 'pdf',
     ];
 
-    public function __construct(private MetaClient $meta, private ProductPhotoMatcher $photos, private ChatAnalyzer $analyzer, private VideoFrames $videos, private StorefrontLinks $links, private ProductPhotoReader $reader, private PostCatalog $posts) {}
+    public function __construct(private MetaClient $meta, private ProductPhotoMatcher $photos, private ChatAnalyzer $analyzer, private VideoFrames $videos, private StorefrontLinks $links, private ProductPhotoReader $reader, private PostCatalog $posts, private PostReader $postReader) {}
 
     /**
      * @return array{media: list<array{id: string, type: string, path: string|null, mime: string|null}>, context: array<string, mixed>|null, productIds: list<int>, matchedBy: string|null, seen: string|null, seenItems: list<array{description: string, productId: int|null}>}
@@ -62,7 +68,9 @@ class MessageEnricher
             }
         }
 
-        $context = $incoming->context === null ? null : $this->context($connection, $incoming->context, $pictures, $frames);
+        $context = $incoming->context === null
+            ? $this->linkedPost($incoming, $pictures, $frames)
+            : $this->context($connection, $incoming->context, $pictures, $frames);
 
         if ($isClinic) {
             return ['media' => $media, 'context' => $context, 'productIds' => [], 'matchedBy' => null, 'seen' => null, 'seenItems' => []];
@@ -169,6 +177,40 @@ class MessageEnricher
     }
 
     /**
+     * One of the business's own posts, when the message is only words with its link in them ("until when? <link>").
+     *
+     * @param  list<string>  $pictures
+     * @param  list<string>  $frames
+     * @return array<string, mixed>|null
+     */
+    private function linkedPost(IncomingMessage $incoming, array &$pictures, array &$frames): ?array
+    {
+        if ($incoming->fromShop || ! str_contains($incoming->text, '://')) {
+            return null;
+        }
+
+        $post = $this->posts->ownPost(new ChannelConnection, null, null, $incoming->text);
+
+        if ($post === null) {
+            // A link to a post that is none of the business's: somebody else's.
+            return preg_match('~https?://(?:www\.|m\.|web\.)?(?:instagram\.com/(?:[\w.]+/)?(?:p|reel|reels|tv)/|facebook\.com/(?:[^\s/]+/(?:posts|videos)/|permalink\.php|reel/|share/[prv]/)|fb\.watch/)[^\s]*~i', $incoming->text, $link) === 1
+                ? ['kind' => 'post_share', 'permalink' => $link[0], 'foreign' => true]
+                : null;
+        }
+
+        // Asked of the account the post is on: an Instagram link may be pasted into Messenger.
+        $owner = $post->channelConnection;
+        $isFacebook = $owner->provider === ChannelProvider::Facebook;
+
+        return $this->context($owner, [
+            'kind' => 'post_share',
+            'permalink' => $post->permalink,
+            'mediaId' => $isFacebook ? null : $post->external_id,
+            'postId' => $isFacebook ? $post->external_id : null,
+        ], $pictures, $frames);
+    }
+
+    /**
      * Caption, link and a saved copy of the picture of what the message refers to.
      *
      * @param  array<string, mixed>  $context
@@ -180,15 +222,18 @@ class MessageEnricher
     {
         $info = $connection->is_demo ? null : $this->meta->postInfo($connection, $context['mediaId'] ?? null, $context['postId'] ?? null);
         $file = is_string($context['url'] ?? null) ? $this->fetch($connection, $context['url']) : null;
+        $shown = [];
 
         // A shared reel links to its video: its frames are what it shows, and the first one stands for it in the chat.
         if ($file !== null && str_starts_with($file['mime'], 'video/')) {
             $reelFrames = $this->videos->of($file['bytes']);
             array_push($pictures, ...$reelFrames);
+            $shown = $reelFrames;
             $frames = $frames === [] ? $reelFrames : $frames;
             $file = $reelFrames === [] ? null : ['bytes' => $reelFrames[0], 'mime' => 'image/jpeg'];
         } elseif ($file !== null && str_starts_with($file['mime'], 'image/')) {
             $pictures[] = $file['bytes'];
+            $shown = [$file['bytes']];
         } else {
             $file = null;
         }
@@ -200,14 +245,35 @@ class MessageEnricher
 
             if ($file !== null) {
                 $pictures[] = $file['bytes'];
+                $shown = [$file['bytes']];
             }
         }
+
+        $mediaId = is_string($context['mediaId'] ?? null) ? $context['mediaId'] : null;
+        $postId = is_string($context['postId'] ?? null) ? $context['postId'] : null;
+        $find = fn (): ?AccountPost => $this->posts->ownPost($connection, $mediaId, $postId, (string) ($context['permalink'] ?? ''), $shown);
+        $isShare = in_array($context['kind'], ['post_share', 'reel_share'], true);
+        $post = $context['kind'] === 'story_mention' ? null : $find();
+
+        if ($post === null && $isShare && array_filter($info ?? []) === [] && $this->posts->catchUp($connection)) {
+            $post = $find();
+        }
+
+        // Meta only shows an account its own posts, so a post it described is the business's too. A story mention is
+        // somebody else's story, and so is a shared post that is none of the above.
+        $own = $context['kind'] !== 'story_mention'
+            && ($post !== null || array_filter($info ?? []) !== [] || in_array($context['kind'], ['story_reply', 'comment', 'ad', 'post'], true));
+        $caption = $info['caption'] ?? $post?->caption;
+        $shows = $own ? $this->postReader->read($post?->channelConnection ?? $connection, $post?->external_id ?? $mediaId ?? $postId, $shown) : null;
 
         return array_filter([
             'kind' => $context['kind'],
             'title' => $context['title'] ?? null,
-            'caption' => isset($info['caption']) ? mb_strimwidth((string) $info['caption'], 0, 600, '…') : ($context['caption'] ?? null),
-            'permalink' => $info['permalink'] ?? $context['permalink'] ?? null,
+            'caption' => $caption !== null ? mb_strimwidth((string) $caption, 0, $own ? 1500 : 600, '…') : ($context['caption'] ?? null),
+            'own' => $own ?: null,
+            'foreign' => (! $own && ! $connection->is_demo && ($isShare || $context['kind'] === 'story_mention')) ?: null,
+            'shows' => $shows,
+            'permalink' => $info['permalink'] ?? $post?->permalink ?? $context['permalink'] ?? null,
             'imagePath' => $file !== null ? $this->store($connection, $file)['path'] : null,
             'mediaId' => $context['mediaId'] ?? null,
             'postId' => $context['postId'] ?? null,

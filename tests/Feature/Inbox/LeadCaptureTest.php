@@ -105,6 +105,6 @@ it('shows a person\'s chats on their profile', function () {
     $this->actingAs($owner)->get("/customers/{$lead->id}")->assertInertia(fn (Assert $page) => $page
         ->where('customer.isLead', true)
         ->where('customer.sourceChannel', 'facebook')
-        ->has('chats', 1)
-        ->where('chats.0.intent', 'delivery'));
+        ->has('chats.data', 1)
+        ->where('chats.data.0.intent', 'delivery'));
 });

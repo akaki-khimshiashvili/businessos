@@ -1,3 +1,5 @@
+import { InfiniteScroll as ScrollList } from "@inertiajs/react";
+import { CustomerHistory, type HistoryEvent } from "@/Components/customers/History";
 import { Link, router } from "@inertiajs/react";
 import {
     AtSign,
@@ -120,7 +122,8 @@ interface Props {
     }[];
     ordersCount: number;
     profile: CustomerProfile;
-    chats: CustomerChat[];
+    chats: { data: CustomerChat[] };
+    history: { data: HistoryEvent[] };
     canEdit: boolean;
     canDelete: boolean;
     canCreateOrder: boolean;
@@ -132,6 +135,7 @@ export default function CustomerShow({
     ordersCount,
     profile,
     chats,
+    history,
     canEdit,
     canDelete,
     canCreateOrder,
@@ -421,7 +425,7 @@ export default function CustomerShow({
                 </div>
 
                 <div className="flex flex-col gap-7 lg:sticky lg:top-6">
-                    {chats.length > 0 && (
+                    {chats.data.length > 0 && (
                         <section
                             className={cn(
                                 "flex flex-col gap-2",
@@ -431,8 +435,9 @@ export default function CustomerShow({
                             <h2 className="px-4 text-footnote font-semibold text-fg-2">
                                 {t("Chats")}
                             </h2>
-                            <ul className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
-                                {chats.map((chat) => (
+                            <ScrollList data="chats" onlyNext preserveUrl itemsElement="#customer-chats">
+                            <ul id="customer-chats" className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
+                                {chats.data.map((chat) => (
                                     <li key={chat.id}>
                                         <Link
                                             prefetch
@@ -464,8 +469,11 @@ export default function CustomerShow({
                                     </li>
                                 ))}
                             </ul>
+                            </ScrollList>
                         </section>
                     )}
+
+                    <CustomerHistory history={history} />
 
                     {profile.items.length > 0 && (
                         <Purchases items={profile.items} />

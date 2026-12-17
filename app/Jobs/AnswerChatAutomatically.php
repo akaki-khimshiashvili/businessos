@@ -102,7 +102,10 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 return;
             }
 
-            $decision = $assistant->decide($conversation);
+            // Another page's post, reel or story: the assistant speaks only for this business's own, so a person answers.
+            $decision = $this->asksAboutSomeoneElsesPost($conversation)
+                ? AssistantDecision::handOff(HandoffReason::Unsure)
+                : $assistant->decide($conversation);
 
             // How interested the buyer is, from the same answer. A handover already tells the team, so no second alert.
             if ($decision->lead !== null && $conversation->customer_id !== null) {
@@ -191,6 +194,24 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             && $conversation->assistantMayAnswer()
             && $last !== null
             && ! $last['fromShop'];
+    }
+
+    /**
+     * Whether a message still waiting for an answer shares or links a post that is not the business's own (see MessageEnricher).
+     */
+    private function asksAboutSomeoneElsesPost(ChatConversation $conversation): bool
+    {
+        foreach (array_reverse($conversation->currentMessages()) as $message) {
+            if ($message['fromShop']) {
+                return false;
+            }
+
+            if (($message['context']['foreign'] ?? false) === true || ($conversation->quotedBy($message)['context']['foreign'] ?? false) === true) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

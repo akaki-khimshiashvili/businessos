@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CustomerEventType;
 use App\Enums\CustomerSegment;
 use App\Enums\CustomerStage;
 use App\Enums\LeadLevel;
@@ -76,6 +77,51 @@ class Customer extends Model
 
             $customer->converted_at = $customer->stage === CustomerStage::Customer ? now() : null;
         });
+
+        static::created(function (Customer $customer): void {
+            $customer->remember(CustomerEventType::Joined);
+        });
+
+        static::updated(function (Customer $customer): void {
+            $level = $customer->lead_level;
+
+            if ($level !== null && ($customer->wasChanged(['lead_level', 'lead_by_person']) || ($level !== LeadLevel::None && $customer->wasChanged('lead_reason')))) {
+                $customer->remember(CustomerEventType::fromLevel($level), $level === LeadLevel::None ? null : $customer->lead_reason);
+            }
+
+            if ($customer->wasChanged('stage')) {
+                $customer->remember($customer->isLead() ? CustomerEventType::BackToLead : CustomerEventType::Client);
+            }
+
+            if ($customer->wasChanged('blacklisted_at')) {
+                $customer->isBlacklisted()
+                    ? $customer->remember(CustomerEventType::Blacklisted, $customer->blacklist_reason)
+                    : $customer->remember(CustomerEventType::Unblacklisted);
+            }
+        });
+    }
+
+    /**
+     * Adds a line to the person's history.
+     */
+    private function remember(CustomerEventType $type, ?string $detail = null): void
+    {
+        CustomerEvent::query()->create([
+            'shop_id' => $this->shop_id,
+            'customer_id' => $this->id,
+            'type' => $type,
+            'detail' => $detail,
+            'user_id' => auth('web')->id(),
+            'occurred_at' => now(),
+        ]);
+    }
+
+    /**
+     * @return HasMany<CustomerEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(CustomerEvent::class);
     }
 
     /**

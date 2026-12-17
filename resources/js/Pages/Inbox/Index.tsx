@@ -1,5 +1,4 @@
 import { InfiniteScroll, Link, router, usePage } from '@inertiajs/react';
-import { useEcho } from '@laravel/echo-react';
 import { Ban, Bot, ChevronRight, CircleCheck, Download, Hand, LifeBuoy, MessagesSquare, Plug, SearchX, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
@@ -113,24 +112,31 @@ const QUESTION_TOPICS = INTENTS.filter((intent) => intent.value !== 'order' && i
 export default function InboxIndex({ conversations, filters, leadCounts, periodCounts, counts, openCount, hasAnyChats, resultCount, hasConnections, aiEnabled, assistantSwitchedOff = false }: Props) {
     const t = useT();
     const [importOpen, setImportOpen] = useState(false);
-    const { shop, can } = usePage().props;
+    const { can } = usePage().props;
     const isClinic = useIsClinic();
     const isResponder = useIsResponder();
     const reloadTimer = useRef<number | undefined>(undefined);
 
     // Any chat changing (a new message on Instagram / Messenger, a reply sent by a teammate) refreshes the list.
-    // A burst of messages is one refresh.
-    useEcho(
-        `shop.${shop?.id ?? 0}`,
-        '.chat.updated',
-        () => {
+    // A burst of messages is one refresh. The subscription is the live `openCount` prop's: never add a `useEcho` for
+    // this channel, leaving it on unmount would cut off the chat page that opens next.
+    useEffect(() => {
+        const stop = router.on('live', (event) => {
+            if (event.detail.event !== 'chat.updated') {
+                return;
+            }
+
+            // The list needs more than the one live prop, and its pages reset.
+            event.preventDefault();
             window.clearTimeout(reloadTimer.current);
             reloadTimer.current = window.setTimeout(() => router.reload({ only: INBOX_PROPS, reset: ['conversations'] }), 400);
-        },
-        [shop?.id],
-    );
+        });
 
-    useEffect(() => () => window.clearTimeout(reloadTimer.current), []);
+        return () => {
+            stop();
+            window.clearTimeout(reloadTimer.current);
+        };
+    }, []);
 
     const connectNudge = !hasConnections && can.manageShop && (
         <Link prefetch
