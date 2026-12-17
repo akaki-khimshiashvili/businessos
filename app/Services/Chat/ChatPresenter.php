@@ -105,6 +105,8 @@ class ChatPresenter
             'isRisky' => $conversation->customer?->isRisky() ?? false,
             // Already bought before: worth knowing before answering.
             'isKnownCustomer' => $conversation->customer !== null && ! $conversation->customer->isLead(),
+            // Hot or warm lead, or already a customer (see Customer::leadStatus); null when neither.
+            'leadStatus' => $conversation->customer?->leadStatus(),
             // Last activity: for an imported thread, when the latest message came in.
             'createdAt' => ($conversation->last_message_at ?? $conversation->created_at)->locale(app()->getLocale())->diffForHumans(),
             'isImported' => $conversation->isImported(),
@@ -188,6 +190,8 @@ class ChatPresenter
                 'isRisky' => $customer->isRisky(),
                 'refusedCount' => $customer->refused_count,
                 'isLead' => $customer->isLead(),
+                'leadLevel' => $customer->lead_level?->value,
+                'leadReason' => $customer->lead_reason,
                 // How many chats this person has sent: "returning" buyers are worth a closer look.
                 'chatsCount' => $customer->conversations()->count(),
             ],

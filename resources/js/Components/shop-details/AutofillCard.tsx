@@ -6,6 +6,7 @@ import { Card } from "@/Components/shop-details/Card";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { TextField } from "@/Components/ui/TextField";
 import { useT } from "@/lib/i18n";
+import { useIsResponder } from "@/lib/shop";
 
 type Provider = "instagram" | "facebook";
 type FaqItem = { question: string; answer: string };
@@ -69,6 +70,7 @@ interface Props<T extends Fillable> {
  */
 export function AutofillCard<T extends Fillable>({ autofill, reviews, data, setData, limits, websiteError, formId, saving, unsaved }: Props<T>) {
     const t = useT();
+    const isResponder = useIsResponder();
     const { draft } = autofill;
     const reading = draft?.status === "reading";
     const { start, stop } = usePoll(3000, { only: ["autofill"] }, { autoStart: false });
@@ -221,7 +223,7 @@ export function AutofillCard<T extends Fillable>({ autofill, reviews, data, setD
             <Card title={t("Let us fill this in for you")}>
                 <p className="flex items-start gap-2 rounded-xl bg-success-soft px-4 py-3 text-callout text-pretty text-fg" role="status">
                     <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
-                    {t("We read your accounts and prepared your services and what the AI should know. Check them and save.")}
+                    {isResponder ? t("We read your accounts and prepared what the AI should know. Check it and save.") : t("We read your accounts and prepared your services and what the AI should know. Check them and save.")}
                 </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                     <LinkButton href={route("profile-import.show")} size="sm">

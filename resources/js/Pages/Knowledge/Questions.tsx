@@ -64,8 +64,7 @@ function TopicCard({ topic, share, onTeach }: { topic: Topic; share: number; onT
         <li className="flex min-w-0 flex-col gap-4 rounded-xl bg-surface p-4 shadow-card sm:p-5">
             <div className="flex items-start gap-3">
                 <div className="flex size-14 shrink-0 flex-col items-center justify-center rounded-xl bg-warning-soft text-warning">
-                    <span className="text-title leading-none tabular-nums">{topic.count}</span>
-                    <span className="mt-1 text-caption leading-none">{t('times')}</span>
+                    <span className="text-title leading-none tabular-nums">{topic.count > 99 ? '99+' : topic.count}</span>
                 </div>
                 <div className="min-w-0 flex-1">
                     <h2 className="text-headline text-pretty break-words text-fg">{topic.title}</h2>
@@ -87,9 +86,9 @@ function TopicCard({ topic, share, onTeach }: { topic: Topic; share: number; onT
                 </button>
                 {open && (
                     <ul className="enter-fade mt-1 flex flex-col gap-2">
-                        {topic.examples.map((example) => (
+                        {topic.examples.slice(0, 3).map((example) => (
                             <li key={example.id} className="glass-well flex flex-col gap-1.5 rounded-xl px-4 py-3">
-                                <p className="text-footnote whitespace-pre-line break-words text-fg">{example.text}</p>
+                                <p className="line-clamp-3 text-footnote whitespace-pre-line break-words text-fg">{example.text}</p>
                                 <div className="flex items-center justify-between gap-2 text-caption text-fg-3">
                                     <span>{example.date}</span>
                                     {example.chatId !== null && (

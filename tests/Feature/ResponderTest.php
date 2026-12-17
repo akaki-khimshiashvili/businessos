@@ -10,6 +10,8 @@ use App\Models\Shop;
 use App\Models\User;
 use App\Services\Assistant\ResponderPrompt;
 use App\Services\Help\HelpArticles;
+use App\Services\Help\ShopLookup;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -17,7 +19,8 @@ use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
-| An AI responder only answers questions in chats from its services and knowledge: no orders, products, calendar or money.
+| An AI responder only answers questions in chats from what it wrote in "What the AI knows" (services and prices
+| included): no services page, orders, products, calendar or money.
 */
 
 /**
@@ -55,11 +58,11 @@ it('opens the responder’s own screens and starts at the chats', function () {
     [$owner] = ownerWithResponder();
     $this->actingAs($owner);
 
-    foreach (['inbox.index', 'services.index', 'knowledge.index', 'settings.channels', 'settings.ai', 'settings.plan'] as $route) {
+    foreach (['inbox.index', 'knowledge.index', 'settings.channels', 'settings.ai', 'settings.plan'] as $route) {
         $this->get(route($route))->assertOk();
     }
 
-    $this->get(route('services.index'))->assertInertia(fn (Assert $page) => $page
+    $this->get(route('knowledge.index'))->assertInertia(fn (Assert $page) => $page
         ->where('shop.businessType', 'responder')
         ->where('catalog', null)
         ->where('can.viewFinancials', false)
@@ -73,7 +76,7 @@ it('keeps a responder out of the shop and clinic screens', function () {
     [$owner] = ownerWithResponder();
     $this->actingAs($owner);
 
-    foreach (['/orders', '/products', '/calendar', '/doctors', '/customers', '/money', '/website', '/start', '/services/1/calendar'] as $path) {
+    foreach (['/orders', '/products', '/calendar', '/doctors', '/money', '/website', '/start', '/services/1/calendar'] as $path) {
         $this->get($path)->assertNotFound();
     }
 });
@@ -86,15 +89,27 @@ it('keeps an online shop out of the services and knowledge screens', function ()
     $this->get(route('knowledge.index'))->assertNotFound();
 });
 
-it('lets a responder keep services and knowledge', function () {
+it('keeps a responder out of the services pages and requests', function () {
+    [$owner, $shop] = ownerWithResponder();
+    $service = inShop($shop, fn () => Service::factory()->for($shop)->create());
+    $this->actingAs($owner);
+
+    $this->get(route('services.index'))->assertNotFound();
+    $this->post(route('services.store'), ['name' => 'Facial'])->assertNotFound();
+    $this->put(route('services.update', $service->id), ['name' => 'Facial'])->assertNotFound();
+    $this->patch(route('services.toggle', $service->id), ['is_active' => false])->assertNotFound();
+    $this->delete(route('services.destroy', $service->id))->assertNotFound();
+
+    expect(inShop($shop, fn () => Service::sole())->name)->toBe($service->name);
+});
+
+it('lets a responder keep knowledge', function () {
     [$owner, $shop] = ownerWithResponder();
     $this->actingAs($owner);
 
-    $this->post(route('services.store'), ['name' => 'Facial', 'category' => '', 'price' => '80', 'price_from' => false, 'duration_minutes' => 45, 'is_active' => true])->assertSessionHasNoErrors();
     $this->post(route('knowledge.store'), ['title' => 'Parking', 'body' => 'Free parking in the yard.', 'is_active' => true])->assertSessionHasNoErrors();
 
-    expect(inShop($shop, fn () => Service::count()))->toBe(1)
-        ->and(inShop($shop, fn () => KnowledgeEntry::count()))->toBe(1);
+    expect(inShop($shop, fn () => KnowledgeEntry::count()))->toBe(1);
 });
 
 it('lists only the responder plans on the plan page', function () {
@@ -117,42 +132,44 @@ it('lists only the responder plans on the plan page', function () {
         ->and(Plan::ResponderStandard->aiReplies())->toBe(12000);
 });
 
-it('writes the responder prompt from services and knowledge, without orders or bookings', function () {
+it('writes the responder prompt from what the AI knows, without orders or bookings', function () {
     [, $shop] = ownerWithResponder();
     $shop->update(['name' => 'Glow Studio']);
 
     $prompt = inShop($shop, function () use ($shop): string {
-        Service::create(['name' => 'Facial', 'price' => 8000, 'price_from' => true, 'description' => 'Deep cleansing.']);
-        Service::create(['name' => 'Hidden service', 'price' => 100, 'is_active' => false]);
+        KnowledgeEntry::create(['title' => 'Facial', 'body' => 'Deep cleansing. Costs 95 GEL.']);
         KnowledgeEntry::create(['title' => 'Parking', 'body' => 'Free parking in the yard.']);
+        KnowledgeEntry::create(['title' => 'Hidden offer', 'body' => 'Switched off.', 'is_active' => false]);
 
         return app(ResponderPrompt::class)->instructions($shop->fresh());
     });
 
     expect($prompt)->toContain('Glow Studio')
-        ->toContain('Facial')
-        ->toContain('Deep cleansing.')
+        ->toContain("## Facial\nDeep cleansing. Costs 95 GEL.")
         ->toContain('Free parking in the yard.')
-        ->toContain('What the business wants you to know')
-        ->not->toContain('Hidden service')
+        ->toContain('What the business wants you to know:')
+        ->toContain('Take prices and every other detail from that text')
+        ->not->toContain('Hidden offer')
+        ->not->toContain('nothing is written yet')
         ->not->toContain('Doctors who take bookings')
         ->not->toContain('"action"')
-        ->and(array_keys(app(ResponderPrompt::class)->schema()['properties']))->toBe(['language', 'reply', 'handoff']);
+        ->and(array_keys(app(ResponderPrompt::class)->schema()['properties']))->toBe(['language', 'reply', 'handoff', 'lead']);
 });
 
-it('saves a responder’s service as a name and a text only, whatever else is sent', function () {
-    [$owner, $shop] = ownerWithResponder();
-    $this->actingAs($owner);
+it('gives Claude none of a responder’s old services rows', function () {
+    [, $shop] = ownerWithResponder();
 
-    $this->post(route('services.store'), ['name' => 'Facial', 'description' => 'Deep cleansing, 80 GEL.', 'category' => 'Skin', 'price' => 'not a price', 'price_from' => true])->assertSessionHasNoErrors();
+    $prompt = inShop($shop, function () use ($shop): string {
+        Service::create(['name' => 'Laser peeling', 'category' => 'Skin care group', 'price' => 8000, 'price_from' => true, 'description' => 'Old row text.']);
 
-    $service = inShop($shop, fn () => Service::sole());
-    expect($service)->description->toBe('Deep cleansing, 80 GEL.')->category->toBeNull()->price->toBeNull()->price_from->toBeFalse();
+        return app(ResponderPrompt::class)->instructions($shop->fresh());
+    });
 
-    inShop($shop, fn () => $service->update(['category' => 'Old', 'price' => 8000, 'price_from' => true]));
-    $this->put(route('services.update', $service->id), ['name' => 'Facial', 'description' => 'New text', 'category' => 'Skin', 'price' => '90', 'price_from' => true])->assertSessionHasNoErrors();
-
-    expect(inShop($shop, fn () => Service::sole()))->description->toBe('New text')->category->toBeNull()->price->toBeNull()->price_from->toBeFalse();
+    expect($prompt)->toContain('What the business wants you to know: nothing is written yet. For any question about services or prices, hand off with "unsure".')
+        ->not->toContain('Laser peeling')
+        ->not->toContain('Old row text.')
+        ->not->toContain('Skin care group')
+        ->not->toContain('under "Services"');
 });
 
 it('keeps a clinic’s category and price on save', function () {
@@ -164,24 +181,6 @@ it('keeps a clinic’s category and price on save', function () {
     expect(inShop($shop, fn () => Service::sole()))->category->toBe('Hygiene')->price->toBe(8000)->price_from->toBeTrue();
 });
 
-it('gives Claude a responder’s services as name and text, with no price fields', function () {
-    [, $shop] = ownerWithResponder();
-
-    $prompt = inShop($shop, function () use ($shop): string {
-        Service::create(['name' => 'Facial', 'category' => 'Skin care group', 'price' => 8000, 'price_from' => true, 'description' => "Deep cleansing.\nCosts 95 GEL."]);
-        Service::create(['name' => 'Consultation']);
-
-        return app(ResponderPrompt::class)->instructions($shop->fresh());
-    });
-
-    expect($prompt)->toContain("- Consultation\n- Facial: Deep cleansing. Costs 95 GEL.")
-        ->toContain('Take prices and every other detail from that text')
-        ->not->toContain('price on request')
-        ->not->toContain('80 ₾')
-        ->not->toContain('Skin care group')
-        ->not->toContain('[Other]');
-});
-
 it('tells Claude to hand over a service that is not listed instead of turning the customer away', function () {
     [, $shop] = ownerWithResponder();
 
@@ -191,16 +190,42 @@ it('tells Claude to hand over a service that is not listed instead of turning th
         ->toContain('Say the business does not offer something only when the facts below say so');
 });
 
-it('takes a responder’s service without a duration', function () {
-    [$owner, $shop] = ownerWithResponder();
-    $this->actingAs($owner);
+it('asks a clinic for a service’s duration', function () {
+    $this->actingAs(User::factory()->owner(Shop::factory()->clinic()->create())->create())
+        ->post(route('services.store'), ['name' => 'Consultation'])->assertSessionHasErrors('duration_minutes');
+});
 
-    $this->post(route('services.store'), ['name' => 'Consultation', 'price' => '50', 'is_active' => true])->assertSessionHasNoErrors();
+it('copies a responder’s services into what the AI knows, once, and leaves clinics alone', function () {
+    [, $shop] = ownerWithResponder();
+    $clinic = Shop::factory()->clinic()->create();
 
-    expect(inShop($shop, fn () => Service::sole()->duration_minutes))->toBe(30);
+    inShop($shop, function () use ($shop): void {
+        Service::factory()->for($shop)->create(['name' => 'Facial', 'description' => '  Deep cleansing, 80 GEL.  ', 'category' => null, 'price' => null, 'price_from' => false]);
+        Service::factory()->for($shop)->create(['name' => 'Old offer', 'description' => null, 'price' => null, 'price_from' => false, 'is_active' => false]);
+        Service::factory()->for($shop)->create(['name' => 'Massage', 'description' => 'One hour.', 'price' => 12050, 'price_from' => true]);
+        Service::factory()->for($shop)->create(['name' => 'Parking', 'description' => 'Valet parking, 10 GEL.', 'price' => null, 'price_from' => false]);
+        Service::factory()->for($shop)->create(['name' => 'Hours', 'description' => 'Open until 8.', 'price' => null, 'price_from' => false]);
+        KnowledgeEntry::create(['title' => 'parking', 'body' => 'Free parking in the yard.']);
+        KnowledgeEntry::create(['title' => 'HOURS', 'body' => 'Every day. Open until 8.']);
+    });
+    inShop($clinic, fn () => Service::factory()->for($clinic)->create(['name' => 'Cleaning']));
 
-    [$clinicOwner] = [User::factory()->owner(Shop::factory()->clinic()->create())->create()];
-    $this->actingAs($clinicOwner)->post(route('services.store'), ['name' => 'Consultation'])->assertSessionHasErrors('duration_minutes');
+    $migration = require database_path('migrations/2026_12_17_121715_copy_responder_services_to_knowledge_entries.php');
+    $migration->up();
+    $migration->up();
+
+    $entries = inShop($shop, fn () => KnowledgeEntry::query()->orderBy('id')->get()->map(fn (KnowledgeEntry $entry): array => [$entry->title, $entry->body, $entry->is_active])->all());
+
+    expect($entries)->toBe([
+        ['parking', 'Free parking in the yard.', true],
+        ['HOURS', 'Every day. Open until 8.', true],
+        ['Facial', 'Deep cleansing, 80 GEL.', true],
+        ['Old offer', 'Old offer', false],
+        ['Massage', "One hour.\nPrice: from 120.5 GEL", true],
+        ['Parking (2)', 'Valet parking, 10 GEL.', true],
+    ])
+        ->and(inShop($shop, fn () => Service::count()))->toBe(5)
+        ->and(inShop($clinic, fn () => KnowledgeEntry::count()))->toBe(0);
 });
 
 it('saves a responder’s shop settings with the reduced field set', function () {
@@ -235,8 +260,8 @@ it('makes the demo responder once, however often it runs', function () {
 
     expect($shop->business_type)->toBe(BusinessType::Responder)
         ->and($shop->aiRepliesEnabled())->toBeTrue()
-        ->and(inShop($shop, fn () => Service::count()))->toBe(6)
-        ->and(inShop($shop, fn () => KnowledgeEntry::count()))->toBe(6)
+        ->and(inShop($shop, fn () => Service::count()))->toBe(0)
+        ->and(inShop($shop, fn () => KnowledgeEntry::count()))->toBe(12)
         ->and(inShop($shop, fn () => Post::count()))->toBe(3);
 });
 
@@ -298,18 +323,29 @@ it('still lets a shop post, with its products', function () {
 
 it('shows a responder everything its AI answers from on the knowledge page', function () {
     [$owner, $shop] = ownerWithResponder();
-    $shop->update(['city' => 'Tbilisi', 'settings' => [...($shop->settings ?? []), 'ai_intro' => 'Hello!']]);
-    inShop($shop, function () use ($shop) {
-        Service::factory()->for($shop)->create(['name' => 'Consultation', 'is_active' => true]);
-        Service::factory()->for($shop)->create(['name' => 'Old offer', 'is_active' => false]);
-    });
+    $shop->update(['city' => 'Tbilisi', 'address' => null, 'settings' => [...($shop->settings ?? []), 'ai_intro' => 'Hello!']]);
+    inShop($shop, fn () => KnowledgeEntry::create(['title' => 'Consultation', 'body' => '50 GEL.']));
 
     $this->actingAs($owner)->get(route('knowledge.index'))->assertInertia(fn (Assert $page) => $page
         ->where('overview.city', 'Tbilisi')
+        ->where('overview.address', null)
         ->where('overview.aiIntro', 'Hello!')
-        ->has('overview.services', 1)
-        ->where('overview.services.0.name', 'Consultation'));
+        ->where('overview.canEdit', true)
+        ->missing('overview.services')
+        ->has('entries', 1));
 
     $clinicOwner = User::factory()->owner(Shop::factory()->clinic()->create())->create();
     $this->actingAs($clinicOwner)->get(route('knowledge.index'))->assertInertia(fn (Assert $page) => $page->where('overview', null));
+});
+
+it('gives the app assistant no services tool for a responder', function () {
+    [$owner, $shop] = ownerWithResponder();
+
+    inShop($shop, function () use ($owner, $shop): void {
+        app(CurrentShop::class)->set($shop, $owner->memberships()->first());
+        $lookup = app(ShopLookup::class);
+
+        expect(array_column($lookup->tools(), 'name'))->toBe(['shop_status'])
+            ->and($lookup->run('list_services', []))->toContain('no access');
+    });
 });

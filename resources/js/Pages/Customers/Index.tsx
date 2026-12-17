@@ -13,6 +13,7 @@ import {
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
+import { LeadStatusBadge, type LeadStatus } from "@/Components/inbox/leads";
 import { SearchField } from "@/Components/SearchField";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
@@ -36,6 +37,10 @@ interface CustomerListItem {
     isRisky: boolean;
     /** Wrote to the shop (saved from a chat) but has not bought yet. */
     isLead: boolean;
+    /** A hot or warm lead, or already a customer. */
+    leadStatus: LeadStatus | null;
+    /** What a lead wants, in a few words. */
+    leadReason: string | null;
     /** On the shop's blacklist: the AI assistant never answers them. */
     isBlacklisted: boolean;
     blacklistReason: string | null;
@@ -48,7 +53,8 @@ interface CustomerListItem {
     chatUrl: string | null;
 }
 
-type Show = "all" | "buyers" | "leads" | "risky" | "blacklist";
+type LeadFilter = "hot" | "warm" | "write";
+type Show = "all" | "buyers" | "leads" | "risky" | "blacklist" | LeadFilter;
 type Sort = "recent" | "name";
 
 interface Props {
@@ -56,6 +62,7 @@ interface Props {
     /** segment: a buyer group from Insights (new, returning, loyal, slipping away, lost). */
     filters: {
         q: string;
+        lead: LeadFilter | null;
         risky: boolean;
         leads: boolean;
         buyers: boolean;
@@ -71,6 +78,9 @@ interface Props {
     leadCount: number;
     riskyCount: number;
     blacklistCount: number;
+    hotCount: number;
+    warmCount: number;
+    writeCount: number;
     /** The places customers came from, most first. */
     channels: { value: string; label: string; count: number }[];
     hasAnyCustomers: boolean;
@@ -94,19 +104,24 @@ export default function CustomersIndex({
     leadCount,
     riskyCount,
     blacklistCount,
+    hotCount,
+    warmCount,
+    writeCount,
     channels,
     hasAnyCustomers,
 }: Props) {
     const t = useT();
-    const show: Show = filters.blacklisted
-        ? "blacklist"
-        : filters.risky
-          ? "risky"
-          : filters.leads
-            ? "leads"
-            : filters.buyers
-              ? "buyers"
-              : "all";
+    const show: Show = filters.lead
+        ? filters.lead
+        : filters.blacklisted
+          ? "blacklist"
+          : filters.risky
+            ? "risky"
+            : filters.leads
+              ? "leads"
+              : filters.buyers
+                ? "buyers"
+                : "all";
     const segments = Object.keys(SEGMENTS) as Segment[];
 
     const visit = (next: {
@@ -138,6 +153,9 @@ export default function CustomersIndex({
                 ...(params.show === "leads" ? { stage: "lead" } : {}),
                 ...(params.show === "buyers" ? { stage: "customer" } : {}),
                 ...(params.show === "blacklist" ? { blacklisted: 1 } : {}),
+                ...(params.show === "hot" || params.show === "warm" || params.show === "write"
+                    ? { lead: params.show }
+                    : {}),
                 ...(params.segment ? { segment: params.segment } : {}),
                 ...(params.channel ? { channel: params.channel } : {}),
                 ...(params.sort === "name" ? { sort: "name" } : {}),
@@ -249,6 +267,32 @@ export default function CustomersIndex({
                         </button>
                     );
                 })}
+            </div>
+
+            <div role="group" aria-label={t("Leads")} className="mb-4 flex flex-wrap gap-1.5">
+                {(
+                    [
+                        { value: "hot", label: t("Hot"), count: hotCount },
+                        { value: "warm", label: t("Warm"), count: warmCount },
+                        { value: "write", label: t("Write to them"), count: writeCount },
+                    ] as { value: LeadFilter; label: string; count: number }[]
+                ).map((option) => (
+                    <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={show === option.value}
+                        onClick={() => visit({ show: show === option.value ? "all" : option.value })}
+                        className={cn(
+                            "pressable inline-flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-footnote font-semibold ring-1 transition-[background-color,color,box-shadow] duration-150 ring-inset",
+                            show === option.value
+                                ? "bg-fg text-canvas ring-transparent"
+                                : "bg-surface text-fg-2 ring-separator hover:text-fg",
+                        )}
+                    >
+                        <span className="truncate">{option.label}</span>
+                        <span className="tabular-nums opacity-70">{option.count}</span>
+                    </button>
+                ))}
             </div>
 
             <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -457,7 +501,7 @@ function Row({ customer }: { customer: CustomerListItem }) {
                             customer.isRisky ||
                             customer.isBlacklisted) && (
                             <span className="flex flex-wrap gap-1.5">
-                                {customer.isLead && <LeadBadge />}
+                                {customer.isLead && (customer.leadStatus ? <LeadStatusBadge status={customer.leadStatus} /> : <LeadBadge />)}
                                 {customer.isRisky && (
                                     <RiskBadge count={customer.refusedCount} />
                                 )}

@@ -5,6 +5,7 @@ use App\Enums\AppointmentSource;
 use App\Enums\AppointmentStatus;
 use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
+use App\Enums\LeadLevel;
 use App\Enums\PromotionType;
 use App\Http\Controllers\ChatPhotoController;
 use App\Jobs\AnswerChatAutomatically;
@@ -13,6 +14,7 @@ use App\Models\Appointment;
 use App\Models\AssistantQuestion;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
+use App\Models\Customer;
 use App\Models\Doctor;
 use App\Models\KnowledgeEntry;
 use App\Models\Order;
@@ -23,9 +25,11 @@ use App\Models\Service;
 use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\ChatHandoffNotification;
+use App\Notifications\LeadNotification;
 use App\Services\Assistant\ChatAssistant;
 use App\Services\Assistant\GeorgianEditor;
 use App\Services\Assistant\OrderCheck;
+use App\Services\Assistant\SignOffReplies;
 use App\Services\Channels\MetaClient;
 use App\Services\Chat\ChatPresenter;
 use GuzzleHttp\Client as GuzzleClient;
@@ -886,7 +890,7 @@ it('gives Claude each shop’s own catalog when one assistant answers chats of s
 
 it('tells Claude the shop sells in the United States in dollars, with no Georgian market assumptions', function () {
     [$shop, $connection] = shopForClaude();
-    $shop->update(['country' => 'US', 'currency' => 'USD', 'timezone' => 'America/New_York']);
+    $shop->update(['country' => 'US', 'currency' => 'USD', 'timezone' => 'America/New_York', 'phone' => '+12125550123', 'address' => '5th Avenue 10', 'city' => 'New York']);
     $requests = claudeAnswers([['reply' => 'The black dress is $120.', 'handoff' => 'none']]);
 
     buyerSends($connection, 'How much is the black dress?');
@@ -1683,7 +1687,7 @@ it('answers a clinic’s patient from its services and knowledge, never from a p
         ->toContain('112')
         ->not->toContain('გამორთული სერვისი')
         ->not->toContain('შავი საღამოს კაბა')
-        ->and(array_keys($request['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff']);
+        ->and(array_keys($request['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff', 'lead']);
 });
 
 it('never makes an order of a clinic chat, whatever Claude returns', function () {
@@ -1768,7 +1772,7 @@ it('offers free times and books the one the patient agrees to, writing the confi
         ->and(claudeRequest($requests)['system'][0]['text'])->toContain('ნინო ბერიძე')
         ->and(collect(claudeRequest($requests)['messages'])->last()['content'])->toContain('Visits booked from this chat: none.')->toContain('2026-12-15 = Tuesday')
         ->and(collect(claudeRequest($requests, 1)['messages'])->last()['content'])->toContain('2026-12-15')->toContain('10:00, ნინო ბერიძე')
-        ->and(array_keys(claudeRequest($requests, 1)['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff'])
+        ->and(array_keys(claudeRequest($requests, 1)['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff', 'lead'])
         ->and(visitsOf($shop))->toHaveCount(0);
 
     buyerSends($connection, 'კი, ანა 555 12 34 56');
@@ -1904,7 +1908,7 @@ it('takes wishes for the team, as before, when booking in the chat is off', func
 
     buyerSends($connection, 'ხვალ 12 საათზე ჩამწერეთ');
 
-    expect(array_keys(claudeRequest($requests)['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff'])
+    expect(array_keys(claudeRequest($requests)['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff', 'lead'])
         ->and(claudeRequest($requests)['system'][0]['text'])->toContain('you cannot book')
         ->and(visitsOf($shop))->toHaveCount(0)
         ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Requested);
@@ -2082,12 +2086,12 @@ it('keeps no question from a clinic’s patients', function () {
         ->and(inShop($shop, fn () => AssistantQuestion::count()))->toBe(0);
 });
 
-it('answers an AI responder’s customer from its services and knowledge, without any calendar or order', function () {
+it('answers an AI responder’s customer from what its AI knows, without any calendar or order', function () {
     [$shop, $connection] = shopForClaude();
     $shop->update(['name' => 'Glow Studio', 'business_type' => 'responder', 'settings' => ['ai_replies' => true]]);
 
     inShop($shop, function (): void {
-        Service::create(['name' => 'სახის წმენდა', 'price' => 8000, 'price_from' => true]);
+        KnowledgeEntry::create(['title' => 'სახის წმენდა', 'body' => 'ფასი 80 ₾-დან.']);
         KnowledgeEntry::create(['title' => 'პარკინგი', 'body' => 'ეზოში უფასო პარკინგია.']);
     });
 
@@ -2103,7 +2107,7 @@ it('answers an AI responder’s customer from its services and knowledge, withou
         ->toContain('ეზოში უფასო პარკინგია.')
         ->not->toContain('Doctors who take bookings')
         ->not->toContain('112')
-        ->and(array_keys($request['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff']);
+        ->and(array_keys($request['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff', 'lead']);
 });
 
 it('thinks again with the stronger model before handing over, and answers when the answer was there', function () {
@@ -2130,3 +2134,181 @@ it('sends only the handover line when it really does not know, not its own “I 
     expect(implode(' ', repliesSent()))->not->toContain('ზუსტი ინფორმაცია არ მაქვს')
         ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Unsure);
 });
+
+it('corrects an offer to tell the customer something that came out as an offer to ask them', function (string $draft, string $sent) {
+    expect(GeorgianEditor::polish($draft))->toBe($sent);
+})->with([
+    'about prices' => ['გსურთ ფასების შესახებაც გკითხოთ?', 'გსურთ ფასების შესახებაც გითხრათ?'],
+    'after another sentence' => ['ვებსაიტსაც ვქმნით. გნებავთ, პაკეტებზეც გკითხოთ?', 'ვებსაიტსაც ვქმნით. გნებავთ, პაკეტებზეც გითხრათ?'],
+    'may I ask you something stays' => ['შეიძლება რამე გკითხოთ?', 'შეიძლება რამე გკითხოთ?'],
+    'a price in another sentence stays' => ['ფასი 99 ₾-ია. გსურთ, რამე გკითხოთ?', 'ფასი 99 ₾-ია. გსურთ, რამე გკითხოთ?'],
+]);
+
+describe('double check before sending', function () {
+    beforeEach(function () {
+        config(['businessos.assistant.double_check' => true]);
+    });
+
+    it('sends the reply as corrected by the second read', function () {
+        [, $connection] = shopForClaude();
+        $requests = claudeAnswers([
+            ['reply' => 'The dress is 210 GEL.', 'handoff' => 'none'],
+            ['reply' => 'The dress is 120 GEL.', 'handoff' => 'none'],
+        ]);
+
+        buyerSends($connection, 'how much is the black dress?');
+
+        expect($requests)->toHaveCount(2)
+            ->and(json_encode(claudeRequest($requests, 1)))->toContain('The dress is 210 GEL.')
+            ->and(implode("\n", repliesSent()))->toContain('The dress is 120 GEL.')->not->toContain('210');
+    });
+
+    it('sends the first reply when the second read cannot be used', function (array|Response $second) {
+        [, $connection] = shopForClaude();
+        claudeAnswers([['reply' => 'The dress is 120 GEL.', 'handoff' => 'none'], $second]);
+
+        buyerSends($connection, 'how much is the black dress?');
+
+        expect(implode("\n", repliesSent()))->toContain('The dress is 120 GEL.');
+    })->with([
+        'the API fails' => [fn () => new Response(500, [], '{}')],
+        'an empty reply' => [['reply' => '', 'handoff' => 'none']],
+        'an unexpected shape' => [fn () => new Response(200, ['Content-Type' => 'application/json'], json_encode(['id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-haiku-5-5', 'content' => [['type' => 'text', 'text' => 'looks good!']], 'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 1, 'output_tokens' => 1]]))],
+    ]);
+
+    it('checks an AI responder’s answer too', function () {
+        [$shop, $connection] = shopForClaude();
+        $shop->update(['business_type' => 'responder', 'settings' => ['ai_replies' => true]]);
+        $requests = claudeAnswers([
+            ['reply' => 'We open at 12.', 'handoff' => 'none', 'language' => 'English'],
+            ['reply' => 'We open at 10.', 'handoff' => 'none', 'language' => 'English'],
+        ]);
+
+        buyerSends($connection, 'when do you open?');
+
+        expect($requests)->toHaveCount(2)
+            ->and(implode("\n", repliesSent()))->toContain('We open at 10.');
+    });
+
+    it('does not read a handover again', function () {
+        [$shop, $connection] = shopForClaude();
+        $shop->update(['business_type' => 'responder', 'settings' => ['ai_replies' => true]]);
+        $requests = claudeAnswers([['reply' => '', 'handoff' => 'requested', 'language' => 'English']]);
+
+        buyerSends($connection, 'I would like to book something for Friday');
+
+        expect($requests)->toHaveCount(1);
+    });
+});
+
+describe('lead scoring from the assistant’s answer', function () {
+    it('saves how interested the buyer is, with the reason, and tells the team', function () {
+        [$shop, $connection] = shopForClaude();
+        $requests = claudeAnswers([['reply' => 'M ზომა გვაქვს.', 'handoff' => 'none', 'lead' => ['level' => 'hot', 'reason' => 'უნდა კაბა M ზომაში']]]);
+
+        buyerSends($connection, 'ეს კაბა მომწონს');
+
+        $customer = inShop($shop, fn () => Customer::sole());
+        expect($customer->lead_level)->toBe(LeadLevel::Hot)
+            ->and($customer->lead_reason)->toBe('უნდა კაბა M ზომაში')
+            ->and($customer->lead_by_person)->toBeFalse()
+            ->and(claudeRequest($requests)['system'][0]['text'])->toContain('the "lead" field')
+            ->and(claudeRequest($requests)['output_config']['format']['schema']['required'])->toContain('lead');
+        Notification::assertSentTimes(LeadNotification::class, 1);
+    });
+
+    it('saves it when the same answer hands the chat over, without a second alert', function () {
+        [$shop, $connection] = shopForClaude();
+        $shop->update(['business_type' => 'responder', 'settings' => ['ai_replies' => true]]);
+        claudeAnswers([['language' => 'Georgian', 'reply' => '', 'handoff' => 'requested', 'lead' => ['level' => 'hot', 'reason' => 'ჩაწერა უნდა']]]);
+
+        buyerSends($connection, 'პარასკევს მოვალ');
+
+        expect(inShop($shop, fn () => Customer::sole())->lead_level)->toBe(LeadLevel::Hot)
+            ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Requested);
+        Notification::assertSentTimes(ChatHandoffNotification::class, 1);
+        Notification::assertSentTimes(LeadNotification::class, 0);
+    });
+
+    it('keeps the lead when a second look takes over the answer without saying', function () {
+        [$shop, $connection] = shopForClaude();
+        claudeAnswers([
+            ['reply' => '', 'handoff' => 'unsure', 'lead' => ['level' => 'warm', 'reason' => 'asked about delivery']],
+            ['reply' => '', 'handoff' => 'unsure'],
+        ]);
+
+        buyerSends($connection, 'ბათუმში აგზავნით');
+
+        expect(inShop($shop, fn () => Customer::sole())->lead_level)->toBe(LeadLevel::Warm);
+    });
+
+    it('saves it from a clinic’s answer', function () {
+        [$shop, $connection] = clinicForClaude();
+        claudeAnswers([['language' => 'Georgian', 'reply' => 'გთხოვთ მოგვწეროთ დღე.', 'handoff' => 'none', 'lead' => ['level' => 'warm', 'reason' => 'იკითხა კონსულტაცია']]]);
+
+        buyerSends($connection, 'კონსულტაცია გაქვთ?');
+
+        expect(inShop($shop, fn () => Customer::sole())->lead_level)->toBe(LeadLevel::Warm);
+    });
+
+    it('ignores what the double check says about the lead', function () {
+        config(['businessos.assistant.double_check' => true]);
+        [$shop, $connection] = shopForClaude();
+        claudeAnswers([
+            ['reply' => 'The dress is 120 GEL.', 'handoff' => 'none', 'lead' => ['level' => 'warm', 'reason' => 'asked about the dress']],
+            ['reply' => 'The dress is 120 GEL.', 'handoff' => 'none', 'lead' => ['level' => 'hot', 'reason' => 'something else']],
+        ]);
+
+        buyerSends($connection, 'the black dress, is it nice?');
+
+        $customer = inShop($shop, fn () => Customer::sole());
+        expect($customer->lead_level)->toBe(LeadLevel::Warm)
+            ->and($customer->lead_reason)->toBe('asked about the dress');
+    });
+
+    it('changes nothing when the answer says nothing usable about the lead', function (mixed $lead) {
+        [$shop, $connection] = shopForClaude();
+        claudeAnswers([['reply' => 'გამარჯობა! რით შემიძლია დაგეხმაროთ?', 'handoff' => 'none', ...($lead === 'absent' ? [] : ['lead' => $lead])]]);
+
+        buyerSends($connection, 'გამარჯობა');
+
+        expect(inShop($shop, fn () => Customer::sole())->lead_level)->toBeNull();
+    })->with(['absent' => ['absent'], 'none' => [['level' => 'none', 'reason' => '']], 'nonsense' => [['level' => 'boiling']]]);
+});
+
+it('has a ready answer for a message that is only a thank you or a goodbye', function (string $message, ?string $reply) {
+    expect(SignOffReplies::for($message)['reply'] ?? null)->toBe($reply);
+})->with([
+    ['დიდი მადლობა!', 'არაფრის! კარგ დღეს გისურვებთ 😊'],
+    ['კარგი, გმადლობთ 😊', 'არაფრის! კარგ დღეს გისურვებთ 😊'],
+    ['madloba', 'არაფრის! კარგ დღეს გისურვებთ 😊'],
+    ['ნახვამდის', 'ნახვამდის! კარგ დღეს გისურვებთ 😊'],
+    ['thank you so much', 'You’re welcome! Have a nice day 😊'],
+    ['bye', 'Goodbye! Have a nice day 😊'],
+    ['спасибо большое', 'Пожалуйста! Хорошего дня 😊'],
+    ['მადლობა, და რა ღირს?', null],
+    ['მადლობა მაგრამ ძვირია', null],
+    ['thanks, I want the Pro plan', null],
+    ['კარგი', null],
+    ['ok', null],
+    ['👍', null],
+]);
+
+it('answers a thank you without asking Claude', function () {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers([]);
+
+    buyerSends($connection, 'დიდი მადლობა!');
+
+    expect($requests)->toHaveCount(0)
+        ->and(implode("\n", repliesSent()))->toContain('არაფრის! კარგ დღეს გისურვებთ');
+});
+
+it('corrects the wishes the model gets wrong inside a longer answer', function (string $draft, string $sent) {
+    expect(GeorgianEditor::polish($draft))->toBe($sent);
+})->with([
+    ['არაფერს. კარგი დღე გისურვებთ! 😊', 'არაფრის. კარგ დღეს გისურვებთ! 😊'],
+    ['კარგი საღამო გისურვებთ', 'კარგ საღამოს გისურვებთ'],
+    ['სასიამოვნო დღე გისურვებთ!', 'სასიამოვნო დღეს გისურვებთ!'],
+    ['კარგ დღეს გისურვებთ', 'კარგ დღეს გისურვებთ'],
+]);

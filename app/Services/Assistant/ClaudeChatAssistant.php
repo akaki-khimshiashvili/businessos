@@ -8,6 +8,7 @@ use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
 use App\Enums\BusinessType;
 use App\Enums\HandoffReason;
+use App\Enums\LeadLevel;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentType;
 use App\Enums\ShopFact;
@@ -48,6 +49,9 @@ class ClaudeChatAssistant implements ChatAssistant
 
     /** @var list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}> The items of a website order the buyer just sent. */
     private array $websiteItems = [];
+
+    /** @var array{level: LeadLevel, reason: string|null}|null How interested the buyer is, from the latest answer that said so (never from the double-check). */
+    private ?array $lead = null;
 
     /** Most products whose sizes, colors and stock are sent with one reply. */
     private const MAX_DETAILED_PRODUCTS = 20;
@@ -112,9 +116,10 @@ class ClaudeChatAssistant implements ChatAssistant
         $this->activeProducts = null;
         $this->catalogProducts = null;
         $this->websiteItems = [];
+        $this->lead = null;
 
         // What the calls for this chat cost is recorded against it.
-        return $this->meter->forConversation($conversation->id, fn (): AssistantDecision => $this->answer($conversation));
+        return $this->meter->forConversation($conversation->id, fn (): AssistantDecision => $this->answer($conversation)->withLead($this->lead));
     }
 
     private function answer(ChatConversation $conversation): AssistantDecision
@@ -125,6 +130,13 @@ class ClaudeChatAssistant implements ChatAssistant
         // Asking for a person is answered at once and the same way every time, without asking Claude.
         if ($shop === null || $messages === [] || RuleBasedChatAssistant::asksForPerson($this->latestBuyerText($conversation))) {
             return $this->fallback->decide($conversation);
+        }
+
+        // "Thank you" and "goodbye" get a ready line: nothing to think about, and the model's Georgian slips exactly there.
+        $signOff = SignOffReplies::for($this->latestBuyerText($conversation));
+
+        if ($signOff !== null) {
+            return new AssistantDecision($signOff['reply'], language: $signOff['language']);
         }
 
         // A clinic or responder has its own instructions and answers: no catalog, order, photos or totals.
@@ -263,6 +275,10 @@ class ClaudeChatAssistant implements ChatAssistant
             $draft['handoff'] = null;
         }
 
+        if ($draft['handoff'] === null) {
+            $draft['reply'] = $this->doubleChecked($draft['reply'], $conversation, fn (string $check): array|string|null => $this->askQuick($shop, $messages, $note.$check, $conversation, $indexed));
+        }
+
         $draft['reply'] = self::withoutNonAnswer($draft['reply'], $draft['handoff']);
 
         $photos = $this->photoProductIds($draft['photos'] ?? []);
@@ -291,6 +307,56 @@ class ClaudeChatAssistant implements ChatAssistant
             $draft['reply'] === null => new AssistantDecision(null, HandoffReason::Unsure, order: $draft['order'], language: $language),
             default => new AssistantDecision($draft['reply'], order: $draft['order'], photos: $photos, language: $language),
         };
+    }
+
+    /** What the model is told when it reads its own answer once more, before the buyer sees it. */
+    private const DOUBLE_CHECK = <<<'PROMPT'
+
+
+        You already wrote the reply below to the latest message, and it has not been sent yet. Read it once more as a careful colleague and check:
+        1. It answers everything the latest message asks.
+        2. Every price, number, name and fact is written in the facts above and belongs to what was asked about (the right service, plan or product, for the right kind of customer). Nothing is made up or promised.
+        3. It is in the customer's language and reads naturally. In Georgian: correct endings and verb forms, who does what is right (we or they, asking or telling), nothing translated word for word from English.
+        4. It makes sense in this chat: no second greeting, no asking for what they already said, no comment about checking or about these instructions.
+        If all of that holds, return the reply exactly as it is. Otherwise return the corrected message in "reply", changing as little as possible. Keep "handoff" as "none" and take no action.
+
+        The reply to check:
+        PROMPT;
+
+    /**
+     * The reply after the model has read it once more and fixed what it got wrong. The check can only improve a reply,
+     * never hold one back: when it fails, says nothing or comes back unusable, the first reply is sent.
+     *
+     * @param  callable(string): (array<string, mixed>|string|null)  $ask  Asks again, with the given text added to the note
+     */
+    private function doubleChecked(?string $reply, ChatConversation $conversation, callable $ask): ?string
+    {
+        // An answer with the emergency number goes out at once, as it is.
+        if ($reply === null || str_contains($reply, '112') || ! (bool) config('businessos.assistant.double_check')) {
+            return $reply;
+        }
+
+        // Only the reply is taken from the check: what it says about the lead is ignored.
+        $lead = $this->lead;
+
+        try {
+            $checked = $ask(self::DOUBLE_CHECK."\n".$reply);
+            $this->lead = $lead;
+        } catch (\Throwable $exception) {
+            Log::warning('Claude assistant could not double-check its reply, the first one is sent', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+
+            return $reply;
+        }
+
+        $corrected = is_array($checked) ? ($checked['reply'] ?? null) : null;
+
+        if (! is_string($corrected)
+            || mb_strlen($corrected) > mb_strlen($reply) * 2 + 200
+            || $this->inWrongScript($corrected, $conversation, $checked['language'] ?? null)) {
+            return $reply;
+        }
+
+        return $corrected;
     }
 
     /** What the stronger model is told when the quick one wanted to hand the chat over as unsure. */
@@ -439,6 +505,10 @@ class ClaudeChatAssistant implements ChatAssistant
         // Asking the patient something while handing over would leave their answer unread (never for an emergency).
         if ($handoff === HandoffReason::Unsure && $reply !== null && str_contains($reply, '?') && ! str_contains($reply, '112')) {
             $handoff = null;
+        }
+
+        if ($handoff === null) {
+            $reply = $this->doubleChecked($reply, $conversation, fn (string $check): array|string|null => $ask($note.$check, $canBook));
         }
 
         $reply = self::withoutNonAnswer($reply, $handoff);
@@ -734,6 +804,8 @@ class ClaudeChatAssistant implements ChatAssistant
             return null;
         }
 
+        $this->lead = self::leadFrom($decision['lead'] ?? null) ?? $this->lead;
+
         // Catalog numbers are for the order card only; one that slips into the reply is taken out.
         $reply = trim((string) preg_replace(['/\s*\(#\d+\)/u', '/#\d+\s*/u'], '', $decision['reply']));
         $unmatched = [];
@@ -751,6 +823,18 @@ class ClaudeChatAssistant implements ChatAssistant
             // Missing or not a list (the reviewer, older answers): nothing to ask for.
             'ask_for' => array_values(array_intersect(self::ASK_FOR, array_filter(is_array($decision['ask_for'] ?? null) ? $decision['ask_for'] : [], is_string(...)))),
         ];
+    }
+
+    /**
+     * The "lead" part of an answer, or null when it is missing or not usable.
+     *
+     * @return array{level: LeadLevel, reason: string|null}|null
+     */
+    private static function leadFrom(mixed $lead): ?array
+    {
+        $level = is_array($lead) && is_string($lead['level'] ?? null) ? LeadLevel::tryFrom($lead['level']) : null;
+
+        return $level === null ? null : ['level' => $level, 'reason' => self::text($lead['reason'] ?? null)];
     }
 
     /**
@@ -1198,8 +1282,9 @@ class ClaudeChatAssistant implements ChatAssistant
                     'additionalProperties' => false,
                 ],
                 'photos' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Catalog names of products whose photo to send, only when the buyer asks to see a photo or picture of a specific item. At most 3. Empty otherwise.'],
+                'lead' => LeadPrompt::schema(),
             ],
-            'required' => ['language', 'reply', 'ask_for', 'handoff', 'order', 'photos'],
+            'required' => ['language', 'reply', 'ask_for', 'handoff', 'order', 'photos', 'lead'],
             'additionalProperties' => false,
         ];
 
@@ -1245,6 +1330,7 @@ class ClaudeChatAssistant implements ChatAssistant
             ? "the item, its options, the phone number, {$readyDelivery} and the way to pay are all known"
             : "the item, its options, the phone number and {$readyDelivery} are all known (there is only one way to pay: never wait for the buyer to choose it)";
         $readyPaymentDetails = $onlyPayment === null ? 'the payment details for the way they chose' : 'the payment details';
+        $leadRules = LeadPrompt::instructions($shop, 'buyer');
         $trustFacts = $shop->fact(ShopFact::Authenticity) !== null || $shop->fact(ShopFact::Warranty) !== null
             ? ', or the shop facts below on whether items are original and on warranty,'
             : ',';
@@ -1270,6 +1356,8 @@ class ClaudeChatAssistant implements ChatAssistant
             - "unsure": the answer is not in the facts below, or you cannot tell what the buyer wants even after asking. Never guess prices, stock, discounts, delivery times, sizes that fit, or shop policies. When a question to the buyer can clear it up (which item? which size?), ask it and use "none": the chat stays with you so you see their answer.
             - Questions whether items are original, authentic or under warranty: when the product's "owner's notes" or "about it", or the shop's answers to common questions{$trustFacts} settle it, answer from them and use "none". Otherwise never say you cannot confirm it or cast doubt on the goods; leave "reply" empty and hand off with "unsure" (the app tells the buyer the team will answer).
             Otherwise use "none". When you hand off, the app adds a line telling the buyer that someone from the team will follow up, so never say that yourself: for "return", "requested" and "unsure" leave "reply" empty unless you are also answering something you do know.
+
+            {$leadRules}
 
             Always fill "order" with what the buyer wants to buy so far, from the order summary given with the chat and the latest messages: each item by its name exactly as written in the catalog ("product"), its {$firstOption} (as "size") and {$secondOption} (as "color") written exactly as in the catalog, and the quantity; then the phone number, the city and the street address as the buyer wrote them, how they get it ("delivery": courier or pickup), and the way they chose to pay ("payment"). Use null (or no items) for what is not known yet. The team sees this as the order card.
 
@@ -1482,9 +1570,21 @@ class ClaudeChatAssistant implements ChatAssistant
             ->filter(fn (ShopFact $fact): bool => $fact->instructionLabel() !== null && $shop->fact($fact) !== null)
             ->map(fn (ShopFact $fact): string => "- {$fact->instructionLabel()}: ".self::quoted((string) $shop->fact($fact)));
 
-        return $lines->isEmpty()
-            ? ''
-            : $lines->prepend("- The texts in quotes in the next lines are the owner's own words: answer from them, in the buyer's language, and never add anything they do not say.")->implode("\n");
+        if ($lines->isNotEmpty()) {
+            $lines->prepend("- The texts in quotes in the next lines are the owner's own words: answer from them, in the buyer's language, and never add anything they do not say.");
+        }
+
+        $contacts = array_filter([
+            filled($shop->phone) ? 'phone '.PhoneNormalizer::format($shop->phone) : null,
+            $shop->websiteUrl() !== null ? 'website '.$shop->websiteUrl() : null,
+            filled($shop->address) ? 'address '.$shop->address.(filled($shop->city) ? ", {$shop->city}" : '') : null,
+        ]);
+
+        if ($contacts !== []) {
+            $lines->push('- How to reach the shop: '.implode('; ', $contacts).'. A buyer who asks for the phone number, the website or the address gets it from here, exactly as written: that is a question, never a reason to hand the chat over.');
+        }
+
+        return $lines->implode("\n");
     }
 
     /**

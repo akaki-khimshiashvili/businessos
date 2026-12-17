@@ -20,6 +20,12 @@ const section: HelpSection = {
             link: { route: 'customers.index', label: 'Customers', can: 'customers' },
         },
         {
+            id: 'leads',
+            q: { en: 'What do Hot and Warm mean?', ka: 'რას ნიშნავს „ცხელი“ და „თბილი“?' },
+            a: { en: 'They show how close someone who wrote is to buying. {Hot}: ready to order or gave a phone number. {Warm}: asking about a price, a size or a product. The AI assistant marks them as it reads the chat, and you can change the mark in the chat; your choice stays. An order turns them into a customer. {Write to them} lists hot leads with no message for a day.', ka: 'ჩანს, რამდენად ახლოს არის ყიდვასთან ის, ვინც მოგწერათ. {Hot}: მზად არის შესაკვეთად ან ნომერი დატოვა. {Warm}: ფასს, ზომას ან პროდუქტს კითხულობს. ნიშანს AI ასისტენტი სვამს ჩატის კითხვისას, თქვენ კი ჩატში შეცვლით და თქვენი არჩევანი დარჩება. შეკვეთის შემდეგ ადამიანი მომხმარებელი ხდება. {Write to them} აჩვენებს ცხელ ლიდებს, ვისთანაც ერთი დღეა მიმოწერა არ ყოფილა.' },
+            link: { route: 'customers.index', label: 'Customers', can: 'customers' },
+        },
+        {
             id: 'history',
             q: { en: 'Where do I see what a buyer ordered before?', ka: 'სად ვნახო, რა შეუკვეთია მყიდველს ადრე?' },
             a: { en: 'The customer page shows order history, what they spent, refused deliveries, usual size and notes.', ka: 'მომხმარებლის გვერდზე ჩანს შეკვეთების ისტორია, დახარჯული თანხა, უარები, ჩვეული ზომა და შენიშვნები.' },

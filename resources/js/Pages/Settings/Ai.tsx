@@ -1,5 +1,5 @@
 import { router } from "@inertiajs/react";
-import { Bot, Building2, CircleHelp, CreditCard, Hand, MessageSquareText, MessagesSquare, Package, Plus, Truck, Undo2, BookOpen, ConciergeBell, Stethoscope } from "lucide-react";
+import { Bot, Building2, CircleHelp, CreditCard, Hand, MessageSquareText, MessagesSquare, Package, Plus, Truck, Undo2, BookOpen, Stethoscope } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
@@ -77,8 +77,7 @@ export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp }
 
                 {isResponder ? (
                     <Group title={t("What the assistant answers from")} footer={t("Change these and the assistant’s answers change with them.")}>
-                        <Row icon={<ConciergeBell />} label={t("Services")} detail={t("What you offer and its prices")} href={route("services.index")} />
-                        <Row icon={<BookOpen />} label={t("What the AI knows")} detail={t("What you want customers to be told")} href={route("knowledge.index")} />
+                        <Row icon={<BookOpen />} label={t("What the AI knows")} detail={t("Your services, prices and what you want customers to be told")} href={route("knowledge.index")} />
                         <Row icon={<Building2 />} label={t("Business details")} detail={t("Name, address and phone")} href={route("settings.shop")} />
                         <Row icon={<CircleHelp />} label={t("Common questions")} href={`${route("settings.shop")}#answers`} />
                         <Row icon={<MessageSquareText />} label={t("First message to customers")} href={`${route("settings.shop")}#first-message`} />

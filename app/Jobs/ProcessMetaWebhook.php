@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Services\Channels\ChannelMessageIngestor;
 use App\Services\Channels\MetaWebhookParser;
+use App\Services\Channels\WebhookHealth;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -30,9 +31,10 @@ class ProcessMetaWebhook implements ShouldQueue
         return [5, 30, 120, 600];
     }
 
-    public function handle(MetaWebhookParser $parser, ChannelMessageIngestor $ingestor): void
+    public function handle(MetaWebhookParser $parser, ChannelMessageIngestor $ingestor, WebhookHealth $health): void
     {
         foreach ($parser->parse($this->payload) as $message) {
+            $health->received($message);
             $ingestor->ingest($message);
         }
     }

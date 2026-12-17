@@ -13,6 +13,7 @@ import {
 } from '@/Components/inbox/shared';
 import { NOTIFICATION_EVENT } from '@/Components/notifications/useLiveNotifications';
 import { ImportChatSheet } from '@/Components/inbox/ImportChatSheet';
+import { LeadStatusBadge, type LeadStatus } from '@/Components/inbox/leads';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { SearchField } from '@/Components/SearchField';
@@ -29,6 +30,7 @@ import type { NotificationBroadcast } from '@/types/global';
 
 type MissingField = 'product' | 'size' | 'color' | 'phone' | 'address';
 type QuestionTopic = Exclude<ChatIntent, 'order' | 'return'>;
+type LeadFilterValue = 'hot' | 'warm';
 /** When handled chats were finished. */
 type DonePeriod = 'today' | 'yesterday' | 'week' | 'month' | 'all';
 
@@ -53,6 +55,8 @@ interface ChatCardData {
     itemsCount: number;
     hasContact: boolean;
     isRisky: boolean;
+    /** A hot or warm lead, or already a client. */
+    leadStatus: LeadStatus | null;
     createdAt: string;
     isImported: boolean;
     /** Who answers it now: the AI assistant, or a person. */
@@ -72,7 +76,9 @@ interface ChatCardData {
 
 interface Props {
     conversations: { data: ChatCardData[] };
-    filters: { section: InboxSection; topic: QuestionTopic | null; q: string; period: DonePeriod | null };
+    filters: { section: InboxSection; topic: QuestionTopic | null; q: string; period: DonePeriod | null; lead: LeadFilterValue | null };
+    /** Hot and warm leads among the chats in view. */
+    leadCounts: Record<LeadFilterValue, number>;
     /** Handled chats per period (only on the handled pile). */
     periodCounts: Record<DonePeriod, number> | null;
     /** Set while searching: matches across all sections. */
@@ -100,11 +106,11 @@ const MISSING_LABELS: Record<MissingField, string> = {
  * Props a filter visit must refresh. `reset` alone turns a visit into a partial reload of just the list,
  * which would leave the selected section and the counts stale.
  */
-const INBOX_PROPS = ['conversations', 'filters', 'periodCounts', 'counts', 'openCount', 'hasAnyChats', 'resultCount', 'aiEnabled'];
+const INBOX_PROPS = ['conversations', 'filters', 'leadCounts', 'periodCounts', 'counts', 'openCount', 'hasAnyChats', 'resultCount', 'aiEnabled'];
 
 const QUESTION_TOPICS = INTENTS.filter((intent) => intent.value !== 'order' && intent.value !== 'return');
 
-export default function InboxIndex({ conversations, filters, periodCounts, counts, openCount, hasAnyChats, resultCount, hasConnections, aiEnabled, assistantSwitchedOff = false }: Props) {
+export default function InboxIndex({ conversations, filters, leadCounts, periodCounts, counts, openCount, hasAnyChats, resultCount, hasConnections, aiEnabled, assistantSwitchedOff = false }: Props) {
     const t = useT();
     const [importOpen, setImportOpen] = useState(false);
     const { shop, can } = usePage().props;
@@ -166,10 +172,10 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
     const searching = filters.q !== '';
 
     // Picking a section leaves search; typing a search looks through every section. Handled chats open on today's.
-    const visit = (section: InboxSection, topic: QuestionTopic | null = null, q = '', period: DonePeriod | null = null) => {
+    const visit = (section: InboxSection, topic: QuestionTopic | null = null, q = '', period: DonePeriod | null = null, lead: LeadFilterValue | null = null) => {
         router.get(
             route('inbox.index'),
-            { section, ...(topic ? { topic } : {}), ...(q ? { q } : {}), ...(period && period !== 'today' ? { period } : {}) },
+            { section, ...(topic ? { topic } : {}), ...(q ? { q } : {}), ...(period && period !== 'today' ? { period } : {}), ...(lead ? { lead } : {}) },
             { preserveState: true, preserveScroll: true, replace: true, only: INBOX_PROPS, reset: ['conversations'] },
         );
     };
@@ -252,8 +258,14 @@ export default function InboxIndex({ conversations, filters, periodCounts, count
                         <PeriodFilter current={filters.period ?? 'today'} counts={periodCounts} onSelect={(period) => visit('done', null, '', period)} />
                     )}
 
+                    {(filters.lead !== null || leadCounts.hot + leadCounts.warm > 0) && (
+                        <LeadFilter current={filters.lead} counts={leadCounts} onSelect={(lead) => visit(filters.section, filters.topic, filters.q, filters.period, lead)} />
+                    )}
+
                     {conversations.data.length === 0 ? (
-                        searching ? (
+                        filters.lead !== null ? (
+                            <EmptyState icon={<SearchX />} title={t('No leads here')} description={t('No chats in this list match the lead filter.')} />
+                        ) : searching ? (
                             <EmptyState icon={<SearchX />} title={t('Nothing found')} description={t('No chats match “:q”.', { q: filters.q })} />
                         ) : filters.section === 'done' && filters.period !== 'all' && counts.done > 0 ? (
                             <EmptyState
@@ -436,6 +448,41 @@ function TopicFilter({ current, counts, total, onSelect }: { current: QuestionTo
     );
 }
 
+/** Hot or warm leads within the list that is open. */
+function LeadFilter({ current, counts, onSelect }: { current: LeadFilterValue | null; counts: Record<LeadFilterValue, number>; onSelect: (lead: LeadFilterValue | null) => void }) {
+    const t = useT();
+    const chips: { value: LeadFilterValue | null; label: string; count: number | null; tone?: GlossTone }[] = [
+        { value: null, label: t('All chats'), count: null },
+        { value: 'hot', label: t('Hot'), count: counts.hot, tone: 'rose' },
+        { value: 'warm', label: t('Warm'), count: counts.warm, tone: 'amber' },
+    ];
+
+    return (
+        <div role="group" aria-label={t('Leads')} className="flex flex-wrap gap-1.5">
+            {chips.map((chip) => {
+                const active = current === chip.value;
+
+                return (
+                    <button
+                        key={chip.value ?? 'all'}
+                        type="button"
+                        onClick={() => onSelect(chip.value)}
+                        aria-pressed={active}
+                        className={cn(
+                            'pressable inline-flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-footnote font-semibold ring-1 transition-[background-color,color,box-shadow] duration-150 ring-inset',
+                            active ? 'bg-fg text-canvas ring-transparent' : 'text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg',
+                        )}
+                    >
+                        {chip.tone && <ToneDot tone={chip.tone} className="size-1.5" />}
+                        <span className="truncate">{chip.label}</span>
+                        {chip.count !== null && <span className="tabular-nums opacity-70">{chip.count}</span>}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
 /** When handled chats were finished: today first, so the pile stays short. */
 function PeriodFilter({ current, counts, onSelect }: { current: DonePeriod; counts: Record<DonePeriod, number>; onSelect: (period: DonePeriod) => void }) {
     const t = useT();
@@ -520,6 +567,7 @@ function BuyerMessage({ conversation }: { conversation: ChatCardData }) {
             <figcaption className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 px-0.5 text-caption text-fg-3">
                 <span className="max-w-full truncate font-medium text-fg-2">{conversation.buyerName ?? t('Buyer')}</span>
                 <ChannelLabel channel={conversation.channel} className="shrink-0" />
+                <LeadStatusBadge status={conversation.leadStatus} />
                 {conversation.isRisky && <RiskNote />}
                 <HandlerChip conversation={conversation} />
             </figcaption>
@@ -659,7 +707,11 @@ function ReturnCard({ conversation }: { conversation: ChatCardData }) {
 }
 
 function HandledCard({ conversation }: { conversation: ChatCardData }) {
-    return <CardShell conversation={conversation} quiet />;
+    return (
+        <CardShell conversation={conversation} quiet>
+            {conversation.leadStatus && <LeadStatusBadge status={conversation.leadStatus} className="self-start" />}
+        </CardShell>
+    );
 }
 
 function MarkDoneButton({ id }: { id: number }) {

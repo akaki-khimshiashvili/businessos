@@ -60,6 +60,11 @@ class NotificationPresenter
         [$title, $body, $url] = match ($kind) {
             'chat' => $this->chat($data),
             'handoff' => $this->handoff($data),
+            'lead' => [
+                ($data['buyerName'] ?? null) ?: __('A buyer'),
+                ($data['reason'] ?? null) ? __('Hot lead: :reason', ['reason' => (string) $data['reason']]) : __('Hot lead'),
+                route('inbox.show', $data['conversationId']),
+            ],
             'stock' => $this->stock($data),
             'restock' => $this->restock($data),
             'summary' => [

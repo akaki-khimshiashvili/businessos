@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
+use App\Enums\LeadLevel;
 use App\Enums\OrderChannel;
 use App\Events\ChatUpdated;
 use App\Http\Requests\Inbox\StoreChatRequest;
@@ -22,6 +23,7 @@ use App\Services\Channels\MetaApiException;
 use App\Services\Chat\ChatIntake;
 use App\Services\Chat\ChatPresenter;
 use App\Services\Chat\LeadCapture;
+use App\Services\Chat\LeadScoring;
 use App\Services\Chat\SuggestedReplyDrafter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -66,7 +68,11 @@ class ChatInboxController extends Controller
             'topic' => ['nullable', Rule::in($questionTopics)],
             'q' => ['nullable', 'string', 'max:100'],
             'period' => ['nullable', Rule::in(self::DONE_PERIODS)],
+            'lead' => ['nullable', Rule::in([LeadLevel::Hot->value, LeadLevel::Warm->value])],
         ]);
+
+        // Only hot or only warm leads, within whatever section or search is open. The piles' own counts stay as they are.
+        $lead = LeadLevel::tryFrom((string) ($filters['lead'] ?? ''));
 
         // A search looks through every chat, open or handled, whatever section it was sorted into.
         $search = trim($filters['q'] ?? '');
@@ -118,13 +124,16 @@ class ChatInboxController extends Controller
         $showingDone = $search === '' && $section === 'done';
         $period = $showingDone ? ($filters['period'] ?? 'today') : null;
 
-        $conversations = ChatConversation::query()
-            ->with('customer')
-            ->when($search !== '', fn ($query) => $query->search($search)
-                // Chats still waiting for a reply come before handled ones.
-                ->orderByRaw('case when status = ? then 0 else 1 end', [ChatStatus::Open->value]))
+        $listed = fn (): Builder => ChatConversation::query()
+            ->when($search !== '', fn ($query) => $query->search($search))
             ->when($search === '', fn ($query) => $query->inSection($section, $aiEnabled, $topic !== null ? [$topic] : $intentsOf($section)))
-            ->when($period !== null, fn ($query) => $this->finishedWithin($query, $period))
+            ->when($period !== null, fn ($query) => $this->finishedWithin($query, $period));
+
+        $conversations = $listed()
+            ->with('customer')
+            // Chats still waiting for a reply come before handled ones.
+            ->when($search !== '', fn ($query) => $query->orderByRaw('case when status = ? then 0 else 1 end', [ChatStatus::Open->value]))
+            ->when($lead !== null, fn ($query) => $query->whereHas('customer', fn (Builder $customer) => $customer->leadAt($lead)))
             // Latest activity first: an imported thread that just got a message comes to the top.
             ->latest($showingDone ? 'updated_at' : 'last_message_at')
             ->latest('id')
@@ -135,7 +144,12 @@ class ChatInboxController extends Controller
 
         return Inertia::render('Inbox/Index', [
             'conversations' => Inertia::scroll($conversations->through(fn (ChatConversation $conversation): array => $presenter->listItem($conversation))),
-            'filters' => ['section' => $section, 'topic' => $topic, 'q' => $search, 'period' => $period],
+            'filters' => ['section' => $section, 'topic' => $topic, 'q' => $search, 'period' => $period, 'lead' => $lead?->value],
+            // How many of the chats in view are hot or warm leads, for the Leads pills.
+            'leadCounts' => [
+                'hot' => $listed()->whereHas('customer', fn (Builder $customer) => $customer->leadAt(LeadLevel::Hot))->count(),
+                'warm' => $listed()->whereHas('customer', fn (Builder $customer) => $customer->leadAt(LeadLevel::Warm))->count(),
+            ],
             // How many handled chats each period holds, for the chips above the list.
             'periodCounts' => $showingDone ? $this->donePeriodCounts() : null,
             'resultCount' => $search !== '' ? $conversations->total() : null,
@@ -344,8 +358,8 @@ class ChatInboxController extends Controller
             ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
         }
 
-        // A clinic or responder has no Customers page to point at.
-        Inertia::flash('success', app(CurrentShop::class)->get()?->isShop() === false
+        // A clinic has no Customers page to point at.
+        Inertia::flash('success', app(CurrentShop::class)->get()?->isClinic() === true
             ? __('Blocked from AI replies. The chat waits for you in “Blocked from AI”.')
             : __('Blocked from AI replies and added to the blacklist (Customers). The chat waits for you in “Blocked from AI”.'));
 
@@ -461,6 +475,24 @@ class ChatInboxController extends Controller
     private function aiDrafts(?Shop $shop, AssistantAllowance $allowance): array
     {
         return $shop !== null && $allowance->mayDraftReplies($shop) ? ['allowed' => true, 'reason' => null] : ['allowed' => false, 'reason' => 'used_up'];
+    }
+
+    /**
+     * Someone from the team says how interested the buyer is: hot, warm or not a lead. Automatic signals stop changing it.
+     */
+    public function lead(Request $request, ChatConversation $conversation, LeadScoring $scoring): RedirectResponse
+    {
+        Gate::authorize('update', $conversation);
+        $level = LeadLevel::from($request->validate(['level' => ['required', Rule::enum(LeadLevel::class)]])['level']);
+
+        $customer = $conversation->customer_id !== null ? Customer::query()->find($conversation->customer_id) : null;
+        abort_if($customer === null, 404);
+
+        $scoring->setByPerson($customer, $level);
+
+        Inertia::flash('success', __('Saved.'));
+
+        return back();
     }
 
     /**

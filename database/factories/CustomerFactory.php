@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\CustomerStage;
+use App\Enums\LeadLevel;
 use App\Enums\OrderChannel;
 use App\Models\Customer;
 use App\Models\Shop;
@@ -48,6 +49,29 @@ class CustomerFactory extends Factory
             'source_channel' => OrderChannel::Instagram,
             'last_contacted_at' => now()->subHours(fake()->numberBetween(1, 72)),
         ]);
+    }
+
+    /**
+     * A lead ready to buy or book.
+     */
+    public function hot(?string $reason = null): static
+    {
+        return $this->leadAt(LeadLevel::Hot, $reason);
+    }
+
+    /**
+     * A lead still considering.
+     */
+    public function warm(?string $reason = null): static
+    {
+        return $this->leadAt(LeadLevel::Warm, $reason);
+    }
+
+    private function leadAt(LeadLevel $level, ?string $reason): static
+    {
+        return $this->lead()->state(fn (): array => ['lead_updated_at' => now()])->afterMaking(function (Customer $customer) use ($level, $reason): void {
+            $customer->forceFill(['lead_level' => $level, 'lead_reason' => $reason]);
+        });
     }
 
     public function risky(int $refusals = 2): static

@@ -75,6 +75,10 @@ return [
            corrections in GeorgianEditor::polish, which cost nothing extra. */
         'proofread_georgian' => (bool) env('ASSISTANT_PROOFREAD_GEORGIAN', false),
 
+        /* Before an answer goes out, the quick model reads it once more and fixes what it got wrong (a missed question, a wrong
+           price, broken Georgian). One more call with the same cached instructions; handovers are not checked. */
+        'double_check' => (bool) env('ASSISTANT_DOUBLE_CHECK', true),
+
         /* An AI chat with more replies than this in one session goes to "Might need help", where the owner can check it,
            let the assistant carry on, take over, or block the buyer from AI replies. */
         'review_after_replies' => (int) env('ASSISTANT_REVIEW_AFTER_REPLIES', 6),

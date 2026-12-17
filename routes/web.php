@@ -195,6 +195,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/inbox/{conversation}', [ChatInboxController::class, 'show'])->name('inbox.show');
             Route::patch('/inbox/{conversation}', [ChatInboxController::class, 'update'])->name('inbox.update');
             Route::post('/inbox/{conversation}/customer', [ChatInboxController::class, 'saveCustomer'])->name('inbox.customer');
+            Route::post('/inbox/{conversation}/lead', [ChatInboxController::class, 'lead'])->name('inbox.lead');
             Route::post('/inbox/{conversation}/reply', [ChatInboxController::class, 'reply'])->middleware('throttle:30,1')->name('inbox.reply');
             Route::post('/inbox/{conversation}/suggest', [ChatInboxController::class, 'suggest'])->middleware('throttle:20,1')->name('inbox.suggest');
             Route::get('/inbox/{conversation}/media/{media}', [ChatInboxController::class, 'media'])->middleware('signed')->name('inbox.media');
@@ -211,6 +212,11 @@ Route::middleware('auth')->group(function (): void {
             // A clinic only: its calendar, doctors, services and what its AI assistant should know.
             Route::middleware('business:clinic')->group(function (): void {
                 Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
+                Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
+                Route::post('/services', [ServiceController::class, 'store'])->name('services.store');
+                Route::put('/services/{service}', [ServiceController::class, 'update'])->whereNumber('service')->name('services.update');
+                Route::patch('/services/{service}/active', [ServiceController::class, 'toggle'])->whereNumber('service')->name('services.toggle');
+                Route::delete('/services/{service}', [ServiceController::class, 'destroy'])->whereNumber('service')->name('services.destroy');
                 Route::get('/services/{service}/calendar', [CalendarController::class, 'service'])->whereNumber('service')->name('services.calendar');
 
                 Route::controller(AppointmentController::class)->prefix('appointments')->name('appointments.')->group(function (): void {
@@ -247,13 +253,8 @@ Route::middleware('auth')->group(function (): void {
                 Route::put('/booking/settings', [BookingSettingsController::class, 'update'])->name('booking.settings.update');
             });
 
-            // Clinics and AI responders: the services they offer and what their AI assistant should know.
+            // Clinics and AI responders: what their AI assistant should know.
             Route::middleware('business:clinic,responder')->group(function (): void {
-                Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
-                Route::post('/services', [ServiceController::class, 'store'])->name('services.store');
-                Route::put('/services/{service}', [ServiceController::class, 'update'])->whereNumber('service')->name('services.update');
-                Route::patch('/services/{service}/active', [ServiceController::class, 'toggle'])->whereNumber('service')->name('services.toggle');
-                Route::delete('/services/{service}', [ServiceController::class, 'destroy'])->whereNumber('service')->name('services.destroy');
                 Route::get('/knowledge', [KnowledgeEntryController::class, 'index'])->name('knowledge.index');
                 Route::post('/knowledge', [KnowledgeEntryController::class, 'store'])->name('knowledge.store');
                 Route::put('/knowledge/{entry}', [KnowledgeEntryController::class, 'update'])->whereNumber('entry')->name('knowledge.update');
@@ -290,6 +291,16 @@ Route::middleware('auth')->group(function (): void {
                 Route::post('/posts/translate', [PostController::class, 'translate'])->middleware('throttle:20,1')->name('posts.translate');
                 Route::post('/posts/{post}/retry', [PostController::class, 'retry'])->middleware('throttle:20,1')->name('posts.retry');
                 Route::delete('/posts/{post}', [PostController::class, 'destroy'])->name('posts.destroy');
+            });
+
+            // The people who wrote in: a shop's buyers and an AI responder's leads and clients. Numeric ids only, so the
+            // shop's own pages under /customers (analytics, waiting for restock) are not read as a person.
+            Route::middleware('business:shop,responder')->group(function (): void {
+                Route::patch('/customers/{customer}/stage', [CustomerController::class, 'updateStage'])->whereNumber('customer')->name('customers.stage');
+                Route::patch('/customers/{customer}/lead', [CustomerController::class, 'updateLead'])->whereNumber('customer')->name('customers.lead');
+                Route::post('/customers/{customer}/blacklist', [CustomerController::class, 'blacklist'])->whereNumber('customer')->name('customers.blacklist');
+                Route::delete('/customers/{customer}/blacklist', [CustomerController::class, 'removeFromBlacklist'])->whereNumber('customer')->name('customers.blacklist.destroy');
+                Route::resource('customers', CustomerController::class)->where(['customer' => '[0-9]+']);
             });
 
             Route::middleware('business:shop')->group(function (): void {
@@ -348,12 +359,8 @@ Route::middleware('auth')->group(function (): void {
                 Route::delete('/sales/{promotion}', [PromotionController::class, 'destroy'])->name('sales.destroy');
 
                 Route::get('/customers/lookup', [CustomerController::class, 'lookup'])->middleware('throttle:120,1')->name('customers.lookup');
-                Route::patch('/customers/{customer}/stage', [CustomerController::class, 'updateStage'])->name('customers.stage');
-                Route::post('/customers/{customer}/blacklist', [CustomerController::class, 'blacklist'])->name('customers.blacklist');
-                Route::delete('/customers/{customer}/blacklist', [CustomerController::class, 'removeFromBlacklist'])->name('customers.blacklist.destroy');
                 Route::get('/customers/analytics', [InsightsController::class, 'customers'])->name('customers.analytics');
                 Route::get('/customers/waiting', StockRequestListController::class)->name('customers.waiting');
-                Route::resource('customers', CustomerController::class);
 
                 // Marketing: posts, promotions, ads with the AI's advice, and the website, under one section.
                 Route::get('/marketing', fn (CurrentShop $currentShop) => redirect()->route($currentShop->marketingRoute()))->name('marketing');

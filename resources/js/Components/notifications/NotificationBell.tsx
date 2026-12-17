@@ -27,7 +27,7 @@ type Filter = "all" | NotificationKind;
 
 /** Handoffs from the AI assistant are chats too; "back in stock" is stock news. */
 function inFilter(item: NotificationItem, filter: Filter): boolean {
-    return item.kind === filter || (filter === "chat" && item.kind === "handoff") || (filter === "stock" && item.kind === "restock");
+    return item.kind === filter || (filter === "chat" && (item.kind === "handoff" || item.kind === "lead")) || (filter === "stock" && item.kind === "restock");
 }
 
 /** "now", "5 min ago", "yesterday", in the reader's language. Re-rendered every minute while the panel is open. */

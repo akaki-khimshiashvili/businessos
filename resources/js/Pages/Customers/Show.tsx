@@ -28,6 +28,12 @@ import { TextArea } from "@/Components/ui/TextArea";
 import { formatMoney } from "@/lib/money";
 import { Avatar, LeadBadge } from "./Index";
 import {
+    LeadLevelMenu,
+    LeadStatusBadge,
+    type LeadLevel,
+    type LeadStatus,
+} from "@/Components/inbox/leads";
+import {
     ChannelLabel,
     IntentBadge,
     type ChatChannel,
@@ -78,6 +84,9 @@ interface CustomerDetail {
     isRisky: boolean;
     /** Wrote to the shop (saved from a chat) but has not bought yet. */
     isLead: boolean;
+    leadStatus: LeadStatus | null;
+    leadLevel: LeadLevel | null;
+    leadReason: string | null;
     /** On the shop's blacklist (the AI assistant never answers them); null when not. */
     blacklist: {
         reason: string | null;
@@ -227,10 +236,25 @@ export default function CustomerShow({
                     {customer.isLead && (
                         <div className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card sm:flex-row sm:items-center">
                             <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-                                <LeadBadge />
+                                <span className="flex flex-wrap items-center gap-1.5">
+                                    <LeadBadge />
+                                    <LeadStatusBadge status={customer.leadStatus} />
+                                </span>
                                 <p className="text-callout text-fg">
                                     {t("Wrote to you but has not bought yet.")}
                                 </p>
+                                {customer.leadReason && (
+                                    <p className="text-footnote text-pretty text-fg-2">
+                                        {customer.leadReason}
+                                    </p>
+                                )}
+                                {canEdit && (
+                                    <LeadLevelMenu
+                                        level={customer.leadLevel}
+                                        url={route("customers.lead", customer.id)}
+                                        method="patch"
+                                    />
+                                )}
                                 <p className="flex flex-wrap items-center gap-x-2 text-footnote text-fg-3">
                                     {customer.sourceChannel && (
                                         <ChannelLabel

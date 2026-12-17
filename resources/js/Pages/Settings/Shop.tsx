@@ -251,6 +251,24 @@ export default function ShopSettings({ details, autofill, presets, countries, li
         });
     };
 
+    // A link to one field ("#field-phone", from What the AI knows) opens the page with the cursor in that field.
+    useEffect(() => {
+        const id = window.location.hash.slice(1);
+
+        if (!id.startsWith("field-")) {
+            return;
+        }
+
+        // After Inertia has put the page's scroll in place.
+        const timer = window.setTimeout(() => {
+            const field = document.getElementById(id);
+            field?.scrollIntoView({ block: "center" });
+            field?.focus({ preventScroll: true });
+        }, 120);
+
+        return () => window.clearTimeout(timer);
+    }, []);
+
     // The page is long: the first field with a problem is brought into view.
     const formRef = useRef<HTMLFormElement>(null);
     useEffect(() => {
@@ -453,8 +471,9 @@ export default function ShopSettings({ details, autofill, presets, countries, li
 
                 <Card id="about" title={isClinic ? t("Clinic") : isResponder ? t("About the business") : t("About the shop")}>
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
-                        <TextField label={isClinic ? t("Clinic name") : isResponder ? t("Business name") : t("Shop name")} value={form.data.name} onChange={(e) => form.setData("name", e.target.value)} error={form.errors.name} />
+                        <TextField id="field-name" label={isClinic ? t("Clinic name") : isResponder ? t("Business name") : t("Shop name")} value={form.data.name} onChange={(e) => form.setData("name", e.target.value)} error={form.errors.name} />
                         <TextField
+                            id="field-phone"
                             label={isClinic ? t("Clinic phone") : isResponder ? t("Business phone") : t("Shop phone")}
                             type="tel"
                             inputMode="tel"
@@ -463,8 +482,9 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                             onChange={(e) => form.setData("phone", e.target.value)}
                             error={form.errors.phone}
                         />
-                        <TextField label={t("City")} autoComplete="address-level2" value={form.data.city} onChange={(e) => form.setData("city", e.target.value)} error={form.errors.city} />
+                        <TextField id="field-city" label={t("City")} autoComplete="address-level2" value={form.data.city} onChange={(e) => form.setData("city", e.target.value)} error={form.errors.city} />
                         <TextField
+                            id="field-address"
                             label={isClinic ? t("Address") : isResponder ? t("Address") : t("Pickup address")}
                             autoComplete="street-address"
                             value={form.data.address}
@@ -826,6 +846,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                 {!isShop && (
                     <Card id="website" title={t("Your website")} description={t("The assistant may point customers to this address when it helps. The profile import also reads a few of its pages.")}>
                         <TextField
+                            id="field-website"
                             label={t("Website address")}
                             type="url"
                             inputMode="url"
@@ -882,7 +903,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                 title={isClinic ? t("Your clinic's data") : isResponder ? t("Your business's data") : t("Your shop's data")}
                 footer={
                     isResponder
-                        ? t("The export is one file with your services, AI knowledge and chats. Deleting the business removes all of it at once, with photos and videos, and cannot be undone.")
+                        ? t("The export is one file with your AI knowledge and chats. Deleting the business removes all of it at once, with photos and videos, and cannot be undone.")
                         : isClinic
                         ? t("The export is one file with your services, AI knowledge and chats. Deleting the clinic removes all of it at once, with photos and videos, and cannot be undone.")
                         : t("The export is one file with your products, orders, customers, chats and finances. Deleting the shop removes all of it at once, with photos and videos, and cannot be undone.")
@@ -905,7 +926,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                 title={isClinic ? t("Delete the clinic?") : isResponder ? t("Delete the business?") : t("Delete the shop?")}
                 description={
                     isResponder
-                        ? t("Services, AI knowledge, chats with their photos and videos, the team and connected accounts are deleted at once. It cannot be undone. Export the data first if you want a copy. Enter your password to confirm.")
+                        ? t("AI knowledge, chats with their photos and videos, the team and connected accounts are deleted at once. It cannot be undone. Export the data first if you want a copy. Enter your password to confirm.")
                         : isClinic
                         ? t("Services, AI knowledge, chats with their photos and videos, the team and connected accounts are deleted at once. It cannot be undone. Export the data first if you want a copy. Enter your password to confirm.")
                         : t("Products, orders, customers, chats with their photos and videos, finances, the team and connected accounts are deleted at once. It cannot be undone. Export the data first if you want a copy. Enter your password to confirm.")

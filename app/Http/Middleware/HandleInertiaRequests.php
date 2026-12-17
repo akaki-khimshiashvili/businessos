@@ -97,10 +97,10 @@ class HandleInertiaRequests extends Middleware
                 'manageShop' => $isOwner,
                 'manageTeam' => $isOwner,
                 // What this person may do (Team → their switches); owners may do everything. A clinic or responder has no shop-only
-                // sections, so for them nobody "may": every screen and link that asks hides itself (a responder keeps Posts).
+                // sections, so for them nobody "may": every screen and link that asks hides itself (a responder keeps Posts and Customers).
                 'viewFinancials' => $shop !== null && $shop->isShop() && $currentShop->allows(StaffPermission::Money),
                 ...collect(StaffPermission::cases())->mapWithKeys(fn (StaffPermission $permission): array => [
-                    $permission->value => $shop !== null && ($shop->isShop() || $permission->appliesToClinic() || ($shop->isResponder() && $permission === StaffPermission::Posts)) && $currentShop->allows($permission),
+                    $permission->value => $shop !== null && ($shop->isShop() || $permission->appliesToClinic() || ($shop->isResponder() && in_array($permission, [StaffPermission::Posts, StaffPermission::Customers], true))) && $currentShop->allows($permission),
                 ])->all(),
             ],
             // Buyer chats still waiting to be handled: a badge on the Chats shortcut, so they are never out of sight on phones.

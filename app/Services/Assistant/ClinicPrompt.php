@@ -52,8 +52,9 @@ class ClinicPrompt
                 ...($booking ? ['action' => $action] : []),
                 'reply' => ['type' => 'string', 'description' => 'The message sent to the patient, in the patient\'s language: short and natural. Empty when there is nothing useful to add before handing off.'],
                 'handoff' => ['type' => 'string', 'enum' => ['none', 'requested', 'unsure']],
+                'lead' => LeadPrompt::schema(),
             ],
-            'required' => $booking ? ['language', 'action', 'reply', 'handoff'] : ['language', 'reply', 'handoff'],
+            'required' => $booking ? ['language', 'action', 'reply', 'handoff', 'lead'] : ['language', 'reply', 'handoff', 'lead'],
             'additionalProperties' => false,
         ];
     }
@@ -65,6 +66,7 @@ class ClinicPrompt
     {
         $neverInvent = 'Never invent anything: no prices, discounts, services, doctors\' names, free times or opening hours.'.($booking ? '' : ' Never say a time is free.');
         $bookingRules = $booking ? $this->bookingRules() : 'Booking: you cannot book, see the calendar, or confirm a time. When the patient wants to book, find out which service and which day and time suit them (ask only for what is missing, one question at a time, with "none"). A weekday with a time ("Saturday at 12") is already both: it means the next such day, so never ask again for what they gave. Once you know both, sum them up in one line, say the clinic will confirm the time, and hand off with "requested". Never write that the visit is booked or confirmed.';
+        $lead = LeadPrompt::instructions($shop, 'patient');
         $requested = $booking
             ? '"requested": the patient wants to talk to a person, or something about a visit that "Booking" says the team does.'
             : '"requested": the patient gave the service and the day and time they want (see Booking), wants to change or cancel a visit, or wants to talk to a person.';
@@ -95,10 +97,14 @@ class ClinicPrompt
 
             {$bookingRules}
 
+            How to reach the clinic: asking for its phone number, website or address ("send me your number, I'll call") is a question, not a request for a person. Give what is written below, with "none". Hand off with "unsure" only when that detail is not written anywhere.
+
             Hand the chat to a person (the "handoff" field):
             - {$requested}
             - "unsure": the answer is not in the facts below, it is a complaint, or you cannot tell what they want even after asking. Also for urgent symptoms (see above).
             - Otherwise "none". When you hand off, the app adds a line telling the patient that someone from the team will follow up, so never say that yourself; leave "reply" empty for "requested" and "unsure" unless you have something to tell them ({$summary} calling 112, or an answer you do know).
+
+            {$lead}
 
             Stay on the clinic's business:
             - Only talk about this clinic: its services, prices, visits and the facts below. For anything else (general knowledge, homework, translations, code, news, politics, other clinics, chatting about yourself), say in one short line that you can only help with questions about the clinic. Use "none" for this, not a handoff.

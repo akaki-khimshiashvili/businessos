@@ -11,6 +11,7 @@ use App\Models\ProfileDraft;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Profile\BusinessProfileDrafter;
 use App\Services\Profile\FetchAllowance;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\JsonResponse;
@@ -39,7 +40,7 @@ class ProfileImportController extends Controller
                 ->whereIn('provider', [ChannelProvider::Instagram, ChannelProvider::Facebook])
                 ->oldest('id')->get()
                 ->map(fn (ChannelConnection $connection): array => ['provider' => $connection->provider->value, 'name' => $connection->name, 'isDemo' => $connection->is_demo])->all(),
-            'draft' => $open ? $this->draftProps($draft) : null,
+            'draft' => $open ? $this->draftProps($draft, $shop) : null,
             'websiteUrl' => $shop->websiteUrl(),
             'fetches' => $this->allowance->props($shop),
             'current' => [
@@ -131,16 +132,23 @@ class ProfileImportController extends Controller
 
         abort_unless($draft !== null && $draft->status === ProfileDraft::READY, 404);
 
-        $counts = DB::transaction(fn (): array => [
-            'services' => $this->saveServices((array) $request->validated('services', [])),
-            'knowledge' => $this->saveKnowledge($request),
-            'faq' => $this->saveFaq($shop, (array) $request->validated('faq', [])),
-        ]);
+        $skipped = 0;
+        $counts = DB::transaction(function () use ($request, $shop, &$skipped): array {
+            return [
+                'services' => $shop->isResponder() ? 0 : $this->saveServices((array) $request->validated('services', [])),
+                'knowledge' => $this->saveKnowledge($request, $skipped),
+                'faq' => $this->saveFaq($shop, (array) $request->validated('faq', [])),
+            ];
+        });
 
         $this->saveShopDetails($shop, $request);
         $draft->update(['status' => ProfileDraft::APPLIED]);
 
-        Inertia::flash('success', __('Saved: :services services, :knowledge knowledge entries, :faq common questions.', $counts));
+        Inertia::flash('success', match (true) {
+            ! $shop->isResponder() => __('Saved: :services services, :knowledge knowledge entries, :faq common questions.', $counts),
+            $skipped > 0 => __('Saved: :knowledge entries. :skipped did not fit: switch off or shorten some of what your AI knows.', ['knowledge' => $counts['knowledge'], 'skipped' => $skipped]),
+            default => __('Saved: :knowledge entries of what your AI knows.', ['knowledge' => $counts['knowledge']]),
+        });
 
         return redirect()->route('knowledge.index');
     }
@@ -186,7 +194,10 @@ class ProfileImportController extends Controller
         return $saved;
     }
 
-    private function saveKnowledge(ApplyProfileDraftRequest $request): int
+    /**
+     * @param  int  $skipped  Counts the entries that did not fit into the business's knowledge limits
+     */
+    private function saveKnowledge(ApplyProfileDraftRequest $request, int &$skipped): int
     {
         $items = (array) $request->validated('knowledge', []);
         $summary = trim((string) $request->validated('summary', ''));
@@ -204,7 +215,13 @@ class ProfileImportController extends Controller
             $title = trim((string) $item['title']);
             $body = trim((string) $item['body']);
 
-            if (in_array(mb_strtolower($title), $titles, true) || $count >= KnowledgeEntry::MAX_ENTRIES || $characters + mb_strlen($body) > KnowledgeEntry::MAX_ACTIVE_CHARS) {
+            if (in_array(mb_strtolower($title), $titles, true)) {
+                continue;
+            }
+
+            if ($count >= KnowledgeEntry::MAX_ENTRIES || $characters + mb_strlen($body) > KnowledgeEntry::MAX_ACTIVE_CHARS) {
+                $skipped++;
+
                 continue;
             }
 
@@ -288,9 +305,15 @@ class ProfileImportController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function draftProps(ProfileDraft $draft): array
+    private function draftProps(ProfileDraft $draft, Shop $shop): array
     {
         $data = $draft->data ?? [];
+
+        // An AI responder has no services: what was found about each is one more thing its AI should know.
+        if ($shop->isResponder()) {
+            $data['knowledge'] = BusinessProfileDrafter::withServicesAsKnowledge($data['services'] ?? [], $data['knowledge'] ?? []);
+            $data['services'] = [];
+        }
 
         return [
             'status' => $draft->status,

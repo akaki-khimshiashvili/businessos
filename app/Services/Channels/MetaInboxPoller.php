@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Log;
  * Asks Meta for a connected account's newest messages and imports any the app does not have yet.
  *
  * Webhooks are the fast path, but Meta sometimes delivers late or not at all (an account dropped from the app's
- * webhook list, a reconnect, an outage on either side). This check runs every few seconds, so a buyer's message shows up
- * either way. Messages go through the same ChannelMessageIngestor as webhooks: one already in the chat (by webhook, or
+ * webhook list, a reconnect, an outage on either side). This check runs every few seconds for an account whose webhooks
+ * are not arriving and once a minute for one whose are (see WebhookHealth), so a buyer's message shows up either way. Messages go through the same ChannelMessageIngestor as webhooks: one already in the chat (by webhook, or
  * sent from here) is recognised by its id and skipped, so the two paths never add a message twice.
  *
  * Only messages written after the account was connected are imported, and at most a day back: older threads are history,
@@ -24,7 +24,7 @@ class MetaInboxPoller
     /** Each check looks a little further back than the previous one, for messages Meta lists late. */
     private const OVERLAP_MINUTES = 2;
 
-    public function __construct(private MetaClient $meta, private ChannelMessageIngestor $ingestor, private MetaApiMessages $apiMessages) {}
+    public function __construct(private MetaClient $meta, private ChannelMessageIngestor $ingestor, private MetaApiMessages $apiMessages, private WebhookHealth $health) {}
 
     /**
      * @return int How many messages were added
@@ -74,6 +74,7 @@ class MetaInboxPoller
                 // Nothing is added for a message of a chat that was deleted meanwhile.
                 if ($this->ingestor->ingest($message) !== null) {
                     $added++;
+                    $this->health->foundByPolling($connection, $message);
                 }
             }
         }

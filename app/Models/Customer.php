@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CustomerSegment;
 use App\Enums\CustomerStage;
+use App\Enums\LeadLevel;
 use App\Enums\OrderChannel;
 use App\Enums\OrderStatus;
 use App\Models\Concerns\BelongsToShop;
@@ -35,6 +36,11 @@ use Illuminate\Support\Carbon;
  * @property int|null $blacklisted_by
  * @property int $total_spent Tetri
  * @property Carbon|null $last_contacted_at Last pasted chat from this person
+ * @property LeadLevel|null $lead_level How interested they are (see LeadScoring); null until anything says so
+ * @property string|null $lead_reason What they want, in a few words
+ * @property bool $lead_by_person Someone from the team set the level: automatic signals leave it alone
+ * @property Carbon|null $lead_updated_at When the level or its reason last changed
+ * @property Carbon|null $converted_at When a lead became a customer
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
@@ -59,6 +65,20 @@ class Customer extends Model
     ];
 
     /**
+     * Remembers when a lead became a customer, however it happened (an order, or someone from the team).
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (Customer $customer): void {
+            if (! $customer->isDirty('stage')) {
+                return;
+            }
+
+            $customer->converted_at = $customer->stage === CustomerStage::Customer ? now() : null;
+        });
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -70,6 +90,10 @@ class Customer extends Model
             'blacklisted_at' => 'datetime',
             'total_spent' => 'integer',
             'last_contacted_at' => 'datetime',
+            'lead_level' => LeadLevel::class,
+            'lead_by_person' => 'boolean',
+            'lead_updated_at' => 'datetime',
+            'converted_at' => 'datetime',
         ];
     }
 
@@ -92,6 +116,24 @@ class Customer extends Model
     public function isLead(): bool
     {
         return $this->stage === CustomerStage::Lead;
+    }
+
+    /**
+     * Where the person stands, as screens and filters show it: a customer, else a hot or warm lead, else nothing.
+     *
+     * @return 'customer'|'hot'|'warm'|null
+     */
+    public function leadStatus(): ?string
+    {
+        if (! $this->isLead()) {
+            return 'customer';
+        }
+
+        return match ($this->lead_level) {
+            LeadLevel::Hot => 'hot',
+            LeadLevel::Warm => 'warm',
+            default => null,
+        };
     }
 
     public function isRisky(): bool
@@ -135,6 +177,28 @@ class Customer extends Model
                 $conversation->unblockFromAi();
                 $conversation->save();
             });
+    }
+
+    /**
+     * Leads at this level (the same rule as leadStatus(): someone who became a customer is no longer hot or warm).
+     *
+     * @param  Builder<Customer>  $query
+     */
+    public function scopeLeadAt(Builder $query, LeadLevel $level): void
+    {
+        $query->where('customers.stage', CustomerStage::Lead)->where('customers.lead_level', $level);
+    }
+
+    /**
+     * "Write to them": a hot lead, not blacklisted, with no contact in the last 24 hours.
+     *
+     * @param  Builder<Customer>  $query
+     */
+    public function scopeToWriteTo(Builder $query): void
+    {
+        $query->leadAt(LeadLevel::Hot)
+            ->whereNull('customers.blacklisted_at')
+            ->where('customers.last_contacted_at', '<', now()->subDay());
     }
 
     /**

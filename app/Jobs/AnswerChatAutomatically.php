@@ -19,6 +19,7 @@ use App\Services\Catalog\StockRequests;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Services\Chat\BankTransferDetails;
+use App\Services\Chat\LeadScoring;
 use App\Services\Health\Alerter;
 use App\Services\Orders\OrderConfirmationMessage;
 use App\Support\Tenancy\CurrentShop;
@@ -102,6 +103,11 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             }
 
             $decision = $assistant->decide($conversation);
+
+            // How interested the buyer is, from the same answer. A handover already tells the team, so no second alert.
+            if ($decision->lead !== null && $conversation->customer_id !== null) {
+                app(LeadScoring::class)->signal($conversation->customer_id, $decision->lead['level'], $decision->lead['reason'], $conversation, notify: $decision->handoff === null);
+            }
 
             // The assistant read the whole chat: its understanding of the order replaces the analyzer's keyword guess
             // (and is kept when the buyer writes again, see ChannelMessageIngestor::analyse).

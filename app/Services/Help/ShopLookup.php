@@ -107,7 +107,7 @@ class ShopLookup
             'find_customers' => $shop->isShop() && $this->currentShop->allows(StaffPermission::Customers),
             'money_summary' => $shop->isShop() && $this->currentShop->allows(StaffPermission::Money),
             'find_appointments' => $shop->isClinic(),
-            'list_services' => ! $shop->isShop() && ! $isDoctor,
+            'list_services' => $shop->isClinic() && ! $isDoctor,
             default => false,
         };
     }

@@ -7,7 +7,7 @@ import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
 import { useT } from "@/lib/i18n";
 import { phoneFieldProps } from "@/lib/phone";
-import { useIsGeorgian } from "@/lib/shop";
+import { useIsGeorgian, useIsResponder } from "@/lib/shop";
 
 interface EditableCustomer {
     id: number;
@@ -27,6 +27,8 @@ export default function CustomerEdit({
     customer: EditableCustomer | null;
 }) {
     const t = useT();
+    // An AI responder delivers nothing: no city or address, and no orders to find people by phone.
+    const isResponder = useIsResponder();
     const phoneField = phoneFieldProps(useIsGeorgian());
     const isNew = customer === null;
 
@@ -85,7 +87,7 @@ export default function CustomerEdit({
                         value={form.data.phone}
                         onChange={(e) => form.setData("phone", e.target.value)}
                         error={form.errors.phone}
-                        hint={t("Orders find this customer by phone.")}
+                        hint={isResponder ? undefined : t("Orders find this customer by phone.")}
                     />
                     <TextField
                         label={t("Instagram")}
@@ -101,6 +103,8 @@ export default function CustomerEdit({
                 </section>
 
                 <section className="flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
+                    {!isResponder && (
+                    <>
                     <h2 className="text-headline text-fg">{t("Delivery")}</h2>
                     <TextField
                         label={t("City")}
@@ -118,12 +122,14 @@ export default function CustomerEdit({
                         }
                         error={form.errors.address}
                     />
+                    </>
+                    )}
                     <TextArea
                         label={t("Notes")}
                         value={form.data.notes}
                         onChange={(e) => form.setData("notes", e.target.value)}
                         error={form.errors.notes}
-                        placeholder={t("e.g. Call before delivery")}
+                        placeholder={isResponder ? t("e.g. Prefers to be called in the evening") : t("e.g. Call before delivery")}
                     />
                 </section>
 

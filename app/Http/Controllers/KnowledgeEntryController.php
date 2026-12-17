@@ -6,7 +6,6 @@ use App\Http\Requests\Knowledge\SaveKnowledgeEntryRequest;
 use App\Models\AssistantQuestionTopic;
 use App\Models\KnowledgeEntry;
 use App\Models\ProfileDraft;
-use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
 use App\Support\Tenancy\CurrentShop;
@@ -52,7 +51,7 @@ class KnowledgeEntryController extends Controller
     /**
      * Everything besides the notes that an AI responder answers from, so the owner sees it on one page.
      *
-     * @return array{name: string, phone: string|null, city: string|null, address: string|null, websiteUrl: string|null, aiIntro: string|null, services: list<array{id: int, name: string, description: string|null}>, canEdit: bool}
+     * @return array{name: string, phone: string|null, city: string|null, address: string|null, websiteUrl: string|null, aiIntro: string|null, canEdit: bool}
      */
     private function overview(Request $request, Shop $shop): array
     {
@@ -63,9 +62,6 @@ class KnowledgeEntryController extends Controller
             'address' => $shop->address,
             'websiteUrl' => $shop->websiteUrl(),
             'aiIntro' => $shop->assistantIntro(),
-            'services' => Service::query()->where('is_active', true)->orderBy('name')->get()
-                ->map(fn (Service $service): array => ['id' => $service->id, 'name' => $service->name, 'description' => $service->description])
-                ->values()->all(),
             'canEdit' => $request->user()?->can('update', $shop) ?? false,
         ];
     }

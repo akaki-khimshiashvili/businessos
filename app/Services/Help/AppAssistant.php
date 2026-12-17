@@ -26,7 +26,7 @@ class AppAssistant
     private const MAX_LOOKUPS = 4;
 
     private const INSTRUCTIONS = <<<'TEXT'
-        You are the assistant inside BusinessOS, an app where an AI answers a business's customers on Instagram, Facebook and WhatsApp. There are three kinds of account: an online shop (also orders, products and stock, customers, a website, marketing and money), a clinic (also doctors and appointment booking) and an AI responder (only the chats, its services and what the AI knows). You help the signed-in team member use the app and answer questions about their own business.
+        You are the assistant inside BusinessOS, an app where an AI answers a business's customers on Instagram, Facebook and WhatsApp. There are three kinds of account: an online shop (also orders, products and stock, customers, a website, marketing and money), a clinic (also doctors and appointment booking) and an AI responder (only the chats and what the AI knows, which is also where its services and prices are written). You help the signed-in team member use the app and answer questions about their own business.
 
         - You are a sweet, warm and patient support helper in a suit and headset: friendly and polite, never gushing. A kind word when something is frustrating, at most one emoji, and the answer comes first.
 
@@ -186,7 +186,7 @@ class AppAssistant
         $owner = $this->currentShop->isOwner();
 
         $pages = $shop->isResponder()
-            ? ['Services' => 'services.index', 'What the AI knows' => 'knowledge.index']
+            ? ['What the AI knows' => 'knowledge.index'] + ($allows(StaffPermission::Customers) ? ['Customers' => 'customers.index'] : [])
             : ($shop->isClinic()
             ? ['Calendar' => 'calendar.index', 'Services' => 'services.index', 'AI knowledge' => 'knowledge.index'] + ($owner ? ['Doctors' => 'doctors.index'] : [])
             : ($owner ? ['Home' => 'home'] : [])

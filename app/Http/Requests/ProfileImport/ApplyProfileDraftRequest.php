@@ -3,6 +3,7 @@
 namespace App\Http\Requests\ProfileImport;
 
 use App\Models\KnowledgeEntry;
+use App\Services\Profile\BusinessProfileDrafter;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -25,11 +26,21 @@ class ApplyProfileDraftRequest extends FormRequest
 
         $isResponder = app(CurrentShop::class)->get()?->isResponder() ?? false;
 
-        $services = array_map(function (array $service) use ($isResponder): array {
-            if ($isResponder) {
-                return [...$service, 'category' => null, 'price' => null, 'price_from' => false];
-            }
+        if ($isResponder) {
+            // An AI responder has no services: anything sent as one is saved as knowledge.
+            $this->merge([
+                'services' => [],
+                'knowledge' => [
+                    ...BusinessProfileDrafter::withServicesAsKnowledge($ticked($this->input('services')), []),
+                    ...$ticked($this->input('knowledge')),
+                ],
+                'faq' => $ticked($this->input('faq')),
+            ]);
 
+            return;
+        }
+
+        $services = array_map(function (array $service): array {
             $price = $service['price'] ?? null;
 
             if (is_string($price) || is_numeric($price)) {
@@ -66,7 +77,7 @@ class ApplyProfileDraftRequest extends FormRequest
             'services.*.description' => ['nullable', 'string', 'max:1000'],
             'services.*.price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'services.*.price_from' => ['boolean'],
-            'knowledge' => ['array', 'max:15'],
+            'knowledge' => ['array', 'max:'.(app(CurrentShop::class)->get()?->isResponder() ? BusinessProfileDrafter::MAX_SERVICES + BusinessProfileDrafter::MAX_KNOWLEDGE : BusinessProfileDrafter::MAX_KNOWLEDGE)],
             'knowledge.*.title' => ['required', 'string', 'max:'.KnowledgeEntry::MAX_TITLE_CHARS],
             'knowledge.*.body' => ['required', 'string', 'max:'.KnowledgeEntry::MAX_BODY_CHARS],
             'faq' => ['array', 'max:10'],

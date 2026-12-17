@@ -9,7 +9,6 @@ use App\Models\KnowledgeEntry;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\Scopes\ShopScope;
-use App\Models\Service;
 use App\Models\Shop;
 use App\Models\User;
 use App\Services\Auth\RegistrationService;
@@ -22,12 +21,12 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * A ready AI responder to try that side of the app with: the owner account, services, AI knowledge and AI replies on.
+ * A ready AI responder to try that side of the app with: the owner account, AI knowledge (services included) and AI replies on.
  * Signed up the way anyone signs up. Running it again adds only what is missing and keeps the password unless a new
  * one is given.
  */
 #[Signature('demo:responder {--password= : The owner\'s password (made up and printed when left out)}')]
-#[Description('Create the demo AI responder "Glow Studio" (owner responder@businessos.test) with services and AI knowledge')]
+#[Description('Create the demo AI responder "Glow Studio" (owner responder@businessos.test) with AI knowledge')]
 class DemoResponder extends Command
 {
     private const EMAIL = 'responder@businessos.test';
@@ -35,17 +34,17 @@ class DemoResponder extends Command
     private const NAME = 'Glow Studio';
 
     /**
-     * Category, name, price in GEL (null: on request), "from", description.
+     * What it offers, as knowledge entries: the service's name and what the business says about it, price included.
      *
-     * @var list<array{0: string, 1: string, 2: int|null, 3: bool, 4: string}>
+     * @var array<string, string>
      */
     private const SERVICES = [
-        ['სახე', 'სახის წმენდა', 90, false, 'ღრმა წმენდა და დამატენიანებელი ნიღაბი. ფასი 90 ₾.'],
-        ['სახე', 'ანტი-ეიჯ პროცედურა', 150, true, 'ფასი 150 ₾-დან, კანის მდგომარეობის მიხედვით.'],
-        ['თმა', 'ქალის შეჭრა და მოწყობა', 60, true, 'შეჭრა, დაბანა და ვარცხნილობა. ფასი 60 ₾-დან.'],
-        ['თმა', 'შეღებვა', 120, true, 'ფასი 120 ₾-დან, თმის სიგრძისა და საღებავის მიხედვით.'],
-        ['ფრჩხილები', 'მანიკური გელ-ლაქით', 50, false, 'მანიკური და გელ-ლაქი ერთ პროცედურაში. ფასი 50 ₾.'],
-        ['კონსულტაცია', 'სილამაზის კონსულტაცია', null, false, 'ფასი დგინდება საუბრის შემდეგ.'],
+        'სახის წმენდა' => 'ღრმა წმენდა და დამატენიანებელი ნიღაბი. ფასი 90 ₾.',
+        'ანტი-ეიჯ პროცედურა' => 'ფასი 150 ₾-დან, კანის მდგომარეობის მიხედვით.',
+        'ქალის შეჭრა და მოწყობა' => 'შეჭრა, დაბანა და ვარცხნილობა. ფასი 60 ₾-დან.',
+        'შეღებვა' => 'ფასი 120 ₾-დან, თმის სიგრძისა და საღებავის მიხედვით.',
+        'მანიკური გელ-ლაქით' => 'მანიკური და გელ-ლაქი ერთ პროცედურაში. ფასი 50 ₾.',
+        'სილამაზის კონსულტაცია' => 'ფასი დგინდება საუბრის შემდეგ.',
     ];
 
     /** @var array<string, string> */
@@ -55,7 +54,7 @@ class DemoResponder extends Command
         'გადახდა' => 'გადახდა შეგიძლიათ ნაღდით ან ბარათით, პროცედურის შემდეგ ადგილზე.',
         'ჩაწერის გაუქმება' => 'ჩაწერის გაუქმება ან გადატანა გთხოვთ მინიმუმ 24 საათით ადრე გვაცნობოთ ჩვენს გუნდს.',
         'პარკინგი' => 'სტუდიის წინ უფასო პარკინგია. ეზოში ადგილები შეზღუდულია.',
-        'ხშირი კითხვები' => 'პირველი ვიზიტისთვის განსაკუთრებული მომზადება საჭირო არ არის. ალერგიის შესახებ სპეციალისტს წინასწარ შეატყობინეთ. პროცედურების ფასები მითითებულია სერვისების სიაში.',
+        'ხშირი კითხვები' => 'პირველი ვიზიტისთვის განსაკუთრებული მომზადება საჭირო არ არის. ალერგიის შესახებ სპეციალისტს წინასწარ შეატყობინეთ.',
     ];
 
     /**
@@ -139,16 +138,7 @@ class DemoResponder extends Command
         ]);
 
         $currentShop->runAs($shop, function (): void {
-            foreach (self::SERVICES as [$category, $name, $price, $from, $description]) {
-                Service::query()->firstOrCreate(['name' => $name], [
-                    'category' => $category,
-                    'price' => $price === null ? null : $price * 100,
-                    'price_from' => $from,
-                    'description' => $description,
-                ]);
-            }
-
-            foreach (self::KNOWLEDGE as $title => $body) {
+            foreach ([...self::SERVICES, ...self::KNOWLEDGE] as $title => $body) {
                 KnowledgeEntry::query()->firstOrCreate(['title' => $title], ['body' => $body]);
             }
         });

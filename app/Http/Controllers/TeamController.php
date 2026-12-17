@@ -66,7 +66,7 @@ class TeamController extends Controller
             'permissionList' => collect(StaffPermission::cases())
                 // Ads is switched off for now, so its switch is not offered.
                 ->reject(fn (StaffPermission $permission): bool => $permission === StaffPermission::Ads)
-                ->filter(fn (StaffPermission $permission): bool => $shop->isShop() || $permission->appliesToClinic())
+                ->filter(fn (StaffPermission $permission): bool => $shop->isShop() || $permission->appliesToClinic() || ($shop->isResponder() && $permission === StaffPermission::Customers))
                 ->map(fn (StaffPermission $permission): array => [
                     'key' => $permission->value,
                     'label' => __($permission->label()),

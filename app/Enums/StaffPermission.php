@@ -70,7 +70,8 @@ enum StaffPermission: string
     {
         $own = match ([$businessType, $this]) {
             [BusinessType::Responder, self::Chats] => 'Read and answer customers’ Instagram, Facebook and WhatsApp chats.',
-            [BusinessType::Responder, self::Delete] => 'Delete chats and posts.',
+            [BusinessType::Responder, self::Customers] => 'See the people who wrote to you: their contacts and who is a lead, and add and edit them.',
+            [BusinessType::Responder, self::Delete] => 'Delete chats, posts and customers.',
             [BusinessType::Clinic, self::Chats] => 'Read and answer patients’ Instagram, Facebook and WhatsApp chats.',
             [BusinessType::Clinic, self::Delete] => 'Delete chats.',
             default => null,

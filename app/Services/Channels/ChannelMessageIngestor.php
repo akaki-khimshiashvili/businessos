@@ -20,6 +20,7 @@ use App\Services\Auth\PhoneNormalizer;
 use App\Services\Chat\BankTransferDetails;
 use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\LeadCapture;
+use App\Services\Chat\LeadScoring;
 use App\Services\Chat\WebsiteOrderMessage;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -50,6 +51,7 @@ class ChannelMessageIngestor
         private WebsiteOrderMessage $websiteOrder,
         private BankTransferDetails $bankTransfer,
         private LeadCapture $leads,
+        private LeadScoring $leadScoring,
         private CurrentShop $currentShop,
         private MetaClient $meta,
         private MessageEnricher $enricher,
@@ -201,6 +203,10 @@ class ChannelMessageIngestor
         // Only direct messages are answered automatically; comments under posts are for the team.
         if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && $assistantAnswers) {
             AnswerChatAutomatically::dispatch($conversation->id)->delay(now()->addSeconds($this->replyWait($incoming)));
+        }
+
+        if ($changed && ! $incoming->fromShop && ! $incoming->isComment()) {
+            $this->leadScoring->fromBuyerMessage($conversation, $incoming->text, $assistantAnswers);
         }
 
         // With nobody answering automatically, the bank details are still sent on their own.

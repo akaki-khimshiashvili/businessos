@@ -410,15 +410,58 @@ it('saves only what the owner left ticked, and skips duplicates', function () {
     });
 });
 
-it('saves an AI responder’s drafted services without category or price, whatever is sent', function () {
+it('saves an AI responder’s ticked knowledge and anything sent as a service as knowledge, never as services', function () {
     [$owner, $shop] = profileResponder();
     profileReadyDraft($shop);
 
     $this->actingAs($owner)->post(route('profile-import.apply'), [
-        'services' => [['include' => true, 'name' => 'Pedicure', 'description' => 'With gel, 45 GEL.', 'price' => '45', 'price_from' => true, 'category' => 'Nails']],
-    ])->assertSessionHasNoErrors();
+        'services' => [
+            ['include' => true, 'name' => 'Pedicure', 'description' => 'With gel, 45 GEL.', 'price' => '45', 'price_from' => true, 'category' => 'Nails'],
+            ['include' => true, 'name' => 'Consultation', 'description' => null],
+            ['include' => false, 'name' => 'Hair'],
+        ],
+        'knowledge' => [['include' => true, 'title' => 'Hours', 'body' => '10-20']],
+    ])->assertSessionHasNoErrors()->assertInertiaFlash('success', 'Saved: 3 entries of what your AI knows.');
 
-    expect(inShop($shop, fn () => Service::sole()))->description->toBe('With gel, 45 GEL.')->category->toBeNull()->price->toBeNull()->price_from->toBeFalse();
+    inShop($shop, function (): void {
+        expect(Service::count())->toBe(0)
+            ->and(KnowledgeEntry::query()->orderBy('id')->get()->map(fn (KnowledgeEntry $entry): array => [$entry->title, $entry->body])->all())
+            ->toBe([['Pedicure', 'With gel, 45 GEL.'], ['Consultation', 'Consultation'], ['Hours', '10-20']]);
+    });
+});
+
+it('shows an AI responder the drafted services as knowledge, also in drafts read before', function () {
+    [$owner, $shop] = profileResponder();
+    profileReadyDraft($shop, [
+        'services' => [
+            ['name' => 'Manicure', 'category' => null, 'price' => null, 'price_from' => false, 'description' => 'With gel, 45 GEL.', 'source' => 'website', 'evidence' => 'Manicure 45 GEL'],
+            ['name' => 'Parking', 'category' => null, 'price' => null, 'price_from' => false, 'description' => 'Valet.', 'source' => 'website', 'evidence' => 'valet'],
+            ['name' => 'Facial', 'category' => null, 'price' => null, 'price_from' => false, 'description' => null, 'source' => 'instagram', 'evidence' => 'facials', 'same_as' => 'Facials'],
+        ],
+        'knowledge' => [['title' => 'parking', 'body' => 'Free in the yard.'], ['title' => 'Hours', 'body' => '10-20']],
+    ]);
+
+    $this->actingAs($owner)->get(route('profile-import.show'))->assertInertia(fn (Assert $page) => $page
+        ->where('draft.services', [])
+        ->has('draft.knowledge', 4)
+        ->where('draft.knowledge.0', ['source' => 'website', 'evidence' => 'Manicure 45 GEL', 'title' => 'Manicure', 'body' => 'With gel, 45 GEL.'])
+        ->where('draft.knowledge.1.body', "Valet.\nFree in the yard.")
+        ->where('draft.knowledge.2', ['source' => 'instagram', 'evidence' => 'facials', 'same_as' => 'Facials', 'title' => 'Facial', 'body' => 'Facial'])
+        ->where('draft.knowledge.3.title', 'Hours'));
+});
+
+it('takes a full responder draft and says what did not fit into the knowledge limits', function () {
+    [$owner, $shop] = profileResponder();
+    profileReadyDraft($shop);
+    inShop($shop, fn () => KnowledgeEntry::factory()->count(10)->create(['shop_id' => $shop->id, 'body' => 'x']));
+
+    $entries = array_map(fn (int $index): array => ['include' => true, 'title' => "Found {$index}", 'body' => 'Text'], range(1, 45));
+
+    $this->actingAs($owner)->post(route('profile-import.apply'), ['knowledge' => $entries])
+        ->assertSessionHasNoErrors()
+        ->assertInertiaFlash('success', 'Saved: 40 entries. 5 did not fit: switch off or shorten some of what your AI knows.');
+
+    expect(inShop($shop, fn () => KnowledgeEntry::count()))->toBe(KnowledgeEntry::MAX_ENTRIES);
 });
 
 it('never overwrites contact details or a first message the owner already has', function () {
@@ -481,7 +524,7 @@ it('shows the draft, starts a re-read and dismisses', function () {
     $this->actingAs($owner);
 
     $this->get(route('profile-import.show'))->assertInertia(fn (Assert $page) => $page->component('Profile/Import')
-        ->where('draft.status', 'ready')->where('draft.services.0.price', '35')->has('connections', 1));
+        ->where('draft.status', 'ready')->where('draft.services', [])->where('draft.knowledge.0.title', 'მანიკური')->has('connections', 1));
     $this->get(route('knowledge.index'))->assertInertia(fn (Assert $page) => $page->where('profileDraft.status', 'ready'));
 
     $this->post(route('profile-import.start'))->assertRedirect(route('profile-import.show'));
@@ -831,7 +874,8 @@ it('marks what a new read found that the business already has, under whatever na
     [, $shop] = profileResponder();
 
     $draft = inShop($shop, function () use ($shop) {
-        Service::factory()->for($shop)->create(['name' => 'BusinessOS for shops']);
+        KnowledgeEntry::factory()->for($shop)->create(['title' => 'BusinessOS for shops']);
+        Service::factory()->for($shop)->create(['name' => 'Photo shoots']);
         KnowledgeEntry::factory()->for($shop)->create(['title' => 'Channels and languages']);
 
         return app(BusinessProfileDrafter::class)->sanitize([

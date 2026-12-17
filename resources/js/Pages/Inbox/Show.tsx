@@ -1,7 +1,8 @@
 import { Link, router, useHttp, usePage } from '@inertiajs/react';
-import { Ban, Bot, CalendarDays, CalendarPlus, Check, ChevronRight, CircleCheck, ClipboardPaste, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, MessageSquareQuote, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserPlus, UserRound } from 'lucide-react';
+import { Ban, Bot, CalendarDays, CalendarPlus, Check, ChevronRight, CircleCheck, ClipboardPaste, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, MessageSquareQuote, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserCheck, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
+import { LeadLevelMenu, LeadStatusBadge, type LeadLevel, type LeadStatus } from '@/Components/inbox/leads';
 import { SavedRepliesSheet, type SavedReplies } from '@/Components/inbox/SavedRepliesSheet';
 import { StatusBadge, type OrderStatus } from '@/Components/orders/shared';
 import { Page } from '@/Components/Page';
@@ -94,7 +95,9 @@ interface ChatDetail {
     items: ChatItem[];
     total: number | null;
     missing: MissingField[];
-    customer: { id: number; name: string; isRisky: boolean; refusedCount: number; isLead: boolean; chatsCount: number } | null;
+    customer: { id: number; name: string; isRisky: boolean; refusedCount: number; isLead: boolean; leadLevel: LeadLevel | null; leadReason: string | null; chatsCount: number } | null;
+    /** A hot or warm lead, or already a client. */
+    leadStatus: LeadStatus | null;
     /** A clinic's visits booked from this chat. */
     appointments: { id: number; date: string; time: string; serviceName: string | null; doctorName: string | null; status: string }[];
     /** The order made from this chat. */
@@ -198,6 +201,8 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
                     )}
 
                     <BuyerCard conversation={conversation} />
+
+                    {conversation.customer && <LeadCard conversation={conversation} customer={conversation.customer} />}
 
                     {canDelete && (
                         <Button variant="danger-soft" onClick={destroy} icon={<Trash2 className="size-4.5" />} className="order-last self-start xl:order-0">
@@ -1026,7 +1031,9 @@ function BuyerCard({ conversation }: { conversation: ChatDetail }) {
     const isClinic = useIsClinic();
     const isShop = useIsShop();
     const isResponder = useIsResponder();
+    const { can } = usePage().props;
     const customer = conversation.customer;
+    const hasPage = isShop || (isResponder && can.customers);
     const footer = customer && isShop
         ? customer.isLead
             ? customer.chatsCount > 1
@@ -1043,7 +1050,7 @@ function BuyerCard({ conversation }: { conversation: ChatDetail }) {
                     iconTint={customer?.isLead === false ? 'bg-success' : 'bg-[#7088b0]'}
                     label={customer?.name ?? conversation.buyerName ?? t('Name not given')}
                     detail={customer && isShop ? (customer.isLead ? t('Potential customer') : t('Customer')) : undefined}
-                    href={customer && isShop ? route('customers.show', customer.id) : undefined}
+                    href={customer && hasPage ? route('customers.show', customer.id) : undefined}
                 />
                 <Row icon={<Phone />} iconTint="bg-[#34c759]" label={conversation.phone ?? t('No phone in the chat')} href={conversation.phoneE164 ? `tel:${conversation.phoneE164}` : undefined} />
                 {isShop && <Row icon={<MapPin />} iconTint="bg-[#ff9f0a]" label={conversation.address ?? t('No address in the chat')} detail={conversation.city ?? undefined} />}
@@ -1055,6 +1062,45 @@ function BuyerCard({ conversation }: { conversation: ChatDetail }) {
                 </Button>
             )}
         </div>
+    );
+}
+
+/**
+ * How interested the buyer is: what they want in a few words, the team's own say on it, and a tap for "they became a
+ * client". Kept up to date by the chat's live props.
+ */
+function LeadCard({ conversation, customer }: { conversation: ChatDetail; customer: NonNullable<ChatDetail['customer']> }) {
+    const t = useT();
+    const isClinic = useIsClinic();
+    const isShop = useIsShop();
+    const { can } = usePage().props;
+    const [busy, setBusy] = useState(false);
+
+    return (
+        <section className="order-4 flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card xl:order-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-callout font-semibold text-fg">{t('Lead')}</h2>
+                <LeadStatusBadge status={conversation.leadStatus} />
+            </div>
+            {customer.isLead && customer.leadReason && <p className="text-footnote text-pretty text-fg-2">{customer.leadReason}</p>}
+            {customer.isLead && <LeadLevelMenu level={customer.leadLevel} url={route('inbox.lead', conversation.id)} />}
+            {customer.isLead && !isClinic && can.customers && (
+                <Button
+                    variant="secondary"
+                    loading={busy}
+                    icon={<UserCheck className="size-4.5" />}
+                    onClick={() =>
+                        router.patch(route('customers.stage', customer.id), { stage: 'customer' }, {
+                            preserveScroll: true,
+                            onStart: () => setBusy(true),
+                            onFinish: () => setBusy(false),
+                        })
+                    }
+                >
+                    {isShop ? t('Became a customer') : t('Became a client')}
+                </Button>
+            )}
+        </section>
     );
 }
 

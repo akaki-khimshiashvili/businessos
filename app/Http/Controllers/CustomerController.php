@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\CustomerSegment;
 use App\Enums\CustomerStage;
+use App\Enums\LeadLevel;
 use App\Enums\OrderChannel;
 use App\Http\Requests\Customers\SaveCustomerRequest;
 use App\Models\ChatConversation;
@@ -11,7 +12,9 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Chat\LeadScoring;
 use App\Services\Reports\CustomerInsights;
+use App\Support\ShopTime;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -39,17 +42,21 @@ class CustomerController extends Controller
     {
         Gate::authorize('viewAny', Customer::class);
 
+        $shop = $currentShop->get();
+        // An AI responder has no orders: no refusals and no buyer groups, and its own, simpler page.
+        $responder = $shop?->isResponder() === true;
+
         $search = trim($request->string('q')->toString());
         $blacklistOnly = $request->boolean('blacklisted');
-        $riskyOnly = ! $blacklistOnly && $request->boolean('risky');
-        $stage = ! $blacklistOnly && ! $riskyOnly ? CustomerStage::tryFrom($request->string('stage')->toString()) : null;
+        $riskyOnly = ! $responder && ! $blacklistOnly && $request->boolean('risky');
+        $lead = ! $blacklistOnly && ! $riskyOnly && in_array($request->string('lead')->toString(), ['hot', 'warm', 'write'], true) ? $request->string('lead')->toString() : null;
+        $stage = ! $blacklistOnly && ! $riskyOnly && $lead === null ? CustomerStage::tryFrom($request->string('stage')->toString()) : null;
         // A buyer group from Insights (new, returning, loyal, slipping away, lost); works with search and channel, not the other filters.
-        $segment = ! $blacklistOnly && ! $riskyOnly && $stage === null ? CustomerSegment::tryFrom($request->string('segment')->toString()) : null;
+        $segment = ! $responder && ! $blacklistOnly && ! $riskyOnly && $lead === null && $stage === null ? CustomerSegment::tryFrom($request->string('segment')->toString()) : null;
         $channel = $request->string('channel')->toString();
         $channel = $channel === self::BY_HAND || OrderChannel::tryFrom($channel) !== null ? $channel : null;
         $sort = $request->string('sort')->toString() === 'name' ? 'name' : 'recent';
-        $shop = $currentShop->get();
-        $seesMoney = $shop !== null && ($request->user()?->can('viewFinancials', $shop) ?? false);
+        $seesMoney = $shop !== null && ! $responder && ($request->user()?->can('viewFinancials', $shop) ?? false);
         $seesChats = $request->user()?->can('viewAny', ChatConversation::class) ?? false;
 
         $customers = Customer::query()
@@ -57,16 +64,22 @@ class CustomerController extends Controller
             ->when($riskyOnly, fn ($query) => $query->where('refused_count', '>=', Customer::RISKY_REFUSALS))
             ->when($blacklistOnly, fn ($query) => $query->blacklisted())
             ->when($stage !== null, fn ($query) => $query->where('stage', $stage))
+            ->when($lead === 'hot', fn ($query) => $query->leadAt(LeadLevel::Hot))
+            ->when($lead === 'warm', fn ($query) => $query->leadAt(LeadLevel::Warm))
+            ->when($lead === 'write', fn ($query) => $query->toWriteTo())
             ->when($segment !== null, fn ($query) => $query->inSegment($segment))
             ->when($channel !== null, fn ($query) => $query->whereRaw(self::CHANNEL_SQL.' = ?', [$channel]))
             ->select('customers.*')
             ->addSelect(['chat_id' => ChatConversation::query()->select('id')->whereColumn('customer_id', 'customers.id')->orderByRaw('last_message_at desc nulls last')->limit(1)])
             ->withCount('orders')
             ->withMax('orders', 'created_at')
-            // Latest activity first: whoever wrote or ordered last. The blacklist: most recently added first.
-            ->when($sort === 'recent', fn ($query) => $blacklistOnly
-                ? $query->orderByDesc('blacklisted_at')
-                : $query->orderByRaw('coalesce(greatest(last_contacted_at, (select max(orders.created_at) from orders where orders.customer_id = customers.id)), created_at) desc'))
+            // Latest activity first: whoever wrote or ordered last. The blacklist: most recently added first. Leads: the hot ones,
+            // then whoever wrote last.
+            ->when($sort === 'recent', fn ($query) => match (true) {
+                $blacklistOnly => $query->orderByDesc('blacklisted_at'),
+                $lead !== null => $query->orderByRaw('case when lead_level = ? then 0 else 1 end', [LeadLevel::Hot->value])->orderByRaw('last_contacted_at desc nulls last'),
+                default => $query->orderByRaw('coalesce(greatest(last_contacted_at, (select max(orders.created_at) from orders where orders.customer_id = customers.id)), created_at) desc'),
+            })
             ->orderBy('name')
             ->orderBy('id')
             ->paginate(self::PER_PAGE)
@@ -90,6 +103,8 @@ class CustomerController extends Controller
                     'refusedCount' => $customer->refused_count,
                     'isRisky' => $customer->isRisky(),
                     'isLead' => $customer->isLead(),
+                    'leadStatus' => $customer->leadStatus(),
+                    'leadReason' => $customer->isLead() ? $customer->lead_reason : null,
                     'isBlacklisted' => $customer->isBlacklisted(),
                     'blacklistReason' => $customer->blacklist_reason,
                     'ordersCount' => (int) $customer->getAttribute('orders_count'),
@@ -101,10 +116,15 @@ class CustomerController extends Controller
 
         $all = Customer::query()->count();
 
-        return Inertia::render('Customers/Index', [
+        return Inertia::render($responder ? 'Customers/Clients' : 'Customers/Index', [
             'customers' => Inertia::scroll($customers),
+            'hotCount' => Customer::query()->leadAt(LeadLevel::Hot)->count(),
+            'warmCount' => Customer::query()->leadAt(LeadLevel::Warm)->count(),
+            'writeCount' => Customer::query()->toWriteTo()->count(),
+            'thisMonth' => $responder ? $this->thisMonth() : null,
             'filters' => [
                 'q' => $search,
+                'lead' => $lead,
                 'risky' => $riskyOnly,
                 'leads' => $stage === CustomerStage::Lead,
                 'buyers' => $stage === CustomerStage::Customer,
@@ -130,6 +150,23 @@ class CustomerController extends Controller
                 ->all(),
             'hasAnyCustomers' => $all > 0,
         ]);
+    }
+
+    /**
+     * An AI responder's month in two numbers, counted in the business's time zone. Leads: people whose hot or warm level
+     * was set or last changed this month (whether or not they became a client since). Clients: leads who became a client
+     * this month; people added by hand as clients are not counted.
+     *
+     * @return array{leads: int, clients: int}
+     */
+    private function thisMonth(): array
+    {
+        $since = ShopTime::now()->startOfMonth()->utc();
+
+        return [
+            'leads' => Customer::query()->whereIn('lead_level', [LeadLevel::Hot, LeadLevel::Warm])->where('lead_updated_at', '>=', $since)->count(),
+            'clients' => Customer::query()->where('stage', CustomerStage::Customer)->where('converted_at', '>=', $since)->count(),
+        ];
     }
 
     private function channelLabel(string $channel): string
@@ -195,6 +232,11 @@ class CustomerController extends Controller
         Gate::authorize('view', $customer);
 
         $shop = $currentShop->get();
+
+        if ($shop?->isResponder() === true) {
+            return $this->showClient($request, $customer);
+        }
+
         $withMoney = $shop !== null && ($request->user()?->can('viewFinancials', $shop) ?? false);
 
         return Inertia::render('Customers/Show', [
@@ -211,11 +253,10 @@ class CustomerController extends Controller
                 'refusedCount' => $customer->refused_count,
                 'isRisky' => $customer->isRisky(),
                 'isLead' => $customer->isLead(),
-                'blacklist' => $customer->isBlacklisted() ? [
-                    'reason' => $customer->blacklist_reason,
-                    'since' => $customer->blacklisted_at?->locale(app()->getLocale())->translatedFormat('j F Y'),
-                    'by' => $customer->blacklisted_by !== null ? User::query()->whereKey($customer->blacklisted_by)->value('name') : null,
-                ] : null,
+                'leadStatus' => $customer->leadStatus(),
+                'leadLevel' => $customer->lead_level?->value,
+                'leadReason' => $customer->lead_reason,
+                'blacklist' => $this->blacklistInfo($customer),
                 'sourceChannel' => $customer->source_channel?->value,
                 'lastContact' => $customer->last_contacted_at?->locale(app()->getLocale())->diffForHumans(),
                 'totalSpent' => $withMoney ? $customer->total_spent : null,
@@ -256,6 +297,58 @@ class CustomerController extends Controller
         ]);
     }
 
+    /**
+     * An AI responder's person: who they are, how interested, and their chats. Nothing about orders.
+     */
+    private function showClient(Request $request, Customer $customer): Response
+    {
+        $seesChats = $request->user()?->can('viewAny', ChatConversation::class) ?? false;
+
+        return Inertia::render('Customers/ClientShow', [
+            'customer' => [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'phone' => PhoneNormalizer::format($customer->phone),
+                'phoneE164' => $customer->phone,
+                'instagram' => $customer->instagram_handle,
+                'notes' => $customer->notes,
+                'isLead' => $customer->isLead(),
+                'leadStatus' => $customer->leadStatus(),
+                'leadLevel' => $customer->lead_level?->value,
+                'leadReason' => $customer->lead_reason,
+                'blacklist' => $this->blacklistInfo($customer),
+                'sourceChannel' => $customer->source_channel?->value,
+                'lastContact' => $customer->last_contacted_at?->locale(app()->getLocale())->diffForHumans(),
+                'since' => $customer->created_at->locale(app()->getLocale())->translatedFormat('j F Y'),
+            ],
+            'chats' => ! $seesChats ? [] : $customer->conversations()
+                ->latest()
+                ->limit(20)
+                ->get()
+                ->map(fn (ChatConversation $chat): array => [
+                    'id' => $chat->id,
+                    'status' => $chat->status->value,
+                    'channel' => $chat->channel->value,
+                    'preview' => mb_strimwidth(collect($chat->messages)->reject(fn (array $message): bool => $message['fromShop'])->pluck('text')->last() ?? '', 0, 120, '…'),
+                    'date' => $chat->created_at->locale(app()->getLocale())->diffForHumans(),
+                ])->all(),
+            'canEdit' => $request->user()?->can('update', $customer) ?? false,
+            'canDelete' => $request->user()?->can('delete', $customer) ?? false,
+        ]);
+    }
+
+    /**
+     * @return array{reason: string|null, since: string|null, by: string|null}|null
+     */
+    private function blacklistInfo(Customer $customer): ?array
+    {
+        return $customer->isBlacklisted() ? [
+            'reason' => $customer->blacklist_reason,
+            'since' => $customer->blacklisted_at?->locale(app()->getLocale())->translatedFormat('j F Y'),
+            'by' => $customer->blacklisted_by !== null ? User::query()->whereKey($customer->blacklisted_by)->value('name') : null,
+        ] : null;
+    }
+
     public function edit(Customer $customer): Response
     {
         Gate::authorize('update', $customer);
@@ -285,16 +378,36 @@ class CustomerController extends Controller
     }
 
     /**
+     * Someone from the team says how interested the person is: hot, warm or not a lead.
+     */
+    public function updateLead(Request $request, Customer $customer, LeadScoring $scoring): RedirectResponse
+    {
+        Gate::authorize('update', $customer);
+
+        $scoring->setByPerson($customer, LeadLevel::from($request->validate(['level' => ['required', Rule::enum(LeadLevel::class)]])['level']));
+
+        Inertia::flash('success', __('Saved.'));
+
+        return back();
+    }
+
+    /**
      * A potential customer bought (or the owner wants to treat them as a customer), or the other way round.
      */
-    public function updateStage(Request $request, Customer $customer): RedirectResponse
+    public function updateStage(Request $request, Customer $customer, CurrentShop $currentShop): RedirectResponse
     {
         Gate::authorize('update', $customer);
 
         $stage = CustomerStage::from($request->validate(['stage' => ['required', Rule::enum(CustomerStage::class)]])['stage']);
         $customer->update(['stage' => $stage]);
 
-        Inertia::flash('success', $stage === CustomerStage::Customer ? __(':name is now a customer.', ['name' => $customer->name]) : __(':name moved back to potential customers.', ['name' => $customer->name]));
+        $responder = $currentShop->get()?->isResponder() === true;
+        Inertia::flash('success', match (true) {
+            $stage === CustomerStage::Customer && $responder => __(':name is now a client.', ['name' => $customer->name]),
+            $stage === CustomerStage::Customer => __(':name is now a customer.', ['name' => $customer->name]),
+            $responder => __(':name moved back to leads.', ['name' => $customer->name]),
+            default => __(':name moved back to potential customers.', ['name' => $customer->name]),
+        });
 
         return back();
     }

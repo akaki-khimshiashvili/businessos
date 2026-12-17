@@ -215,6 +215,43 @@ class BusinessProfileDrafter
     }
 
     /**
+     * An AI responder's drafted services as knowledge entries (name as the title, description as the text), ahead of
+     * the drafted knowledge. A service with the same title as a drafted entry is joined into that entry.
+     *
+     * @param  array<int, array<string, mixed>>  $services
+     * @param  array<int, array<string, mixed>>  $knowledge
+     * @return list<array<string, mixed>>
+     */
+    public static function withServicesAsKnowledge(array $services, array $knowledge): array
+    {
+        $entries = [];
+
+        foreach ($services as $service) {
+            $name = trim((string) ($service['name'] ?? ''));
+            $description = trim((string) ($service['description'] ?? ''));
+            $title = mb_substr($name, 0, KnowledgeEntry::MAX_TITLE_CHARS);
+
+            $entries[] = [
+                ...array_intersect_key($service, array_flip(['source', 'evidence', 'same_as'])),
+                'title' => $title,
+                'body' => $description !== '' ? $description : $name,
+            ];
+        }
+
+        foreach ($knowledge as $item) {
+            $match = array_find_key($entries, fn (array $entry): bool => mb_strtolower($entry['title']) === mb_strtolower(trim((string) ($item['title'] ?? ''))));
+
+            if ($match === null) {
+                $entries[] = $item;
+            } elseif (! str_contains($entries[$match]['body'], (string) ($item['body'] ?? ''))) {
+                $entries[$match]['body'] = mb_substr($entries[$match]['body']."\n".$item['body'], 0, KnowledgeEntry::MAX_BODY_CHARS);
+            }
+        }
+
+        return $entries;
+    }
+
+    /**
      * The services and knowledge the business already has, which a new read must not add a second time.
      *
      * @return list<array{kind: string, name: string, text: string}>
@@ -222,7 +259,7 @@ class BusinessProfileDrafter
     private function savedItems(Shop $shop): array
     {
         return app(CurrentShop::class)->runAs($shop, fn (): array => [
-            ...Service::query()->orderBy('id')->get()->map(fn (Service $service): array => ['kind' => 'service', 'name' => $service->name, 'text' => (string) $service->description])->all(),
+            ...($shop->isResponder() ? [] : Service::query()->orderBy('id')->get()->map(fn (Service $service): array => ['kind' => 'service', 'name' => $service->name, 'text' => (string) $service->description])->all()),
             ...KnowledgeEntry::query()->orderBy('id')->get()->map(fn (KnowledgeEntry $entry): array => ['kind' => 'knowledge', 'name' => $entry->title, 'text' => $entry->body])->all(),
         ]);
     }

@@ -25,7 +25,7 @@ export function KnowledgeTabs({ current, count }: { current: 'knowledge' | 'ques
                     )}
                 >
                     {tab.label}
-                    {tab.key === 'questions' && count > 0 && <span className="min-w-6 rounded-full bg-warning-soft px-1.5 py-0.5 text-caption text-warning tabular-nums">{count}</span>}
+                    {tab.key === 'questions' && count > 0 && <span className="min-w-6 rounded-full bg-warning-soft px-1.5 py-0.5 text-caption text-warning tabular-nums">{count > 99 ? '99+' : count}</span>}
                 </Link>
             ))}
         </nav>

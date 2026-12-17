@@ -5,7 +5,6 @@ import {
     Bot,
     CalendarDays,
     ClipboardList,
-    ConciergeBell,
     Ellipsis,
     House,
     LifeBuoy,
@@ -259,17 +258,10 @@ function useNavItems(): NavItem[] {
         },
     ];
 
-    // An AI responder: chats, what it offers and what the AI knows. On phones: Chats, Services, Knowledge, More.
+    // An AI responder: chats, the people who wrote and what the AI knows (its services and prices are written there). On phones: Chats, Customers, Knowledge, More.
     const responderItems: NavItem[] = [
         { ...shared("inbox"), desktopOnly: false },
-        {
-            key: "services",
-            label: t("Services"),
-            href: route("services.index"),
-            icon: ConciergeBell,
-            active: is("services.*"),
-            tone: "amber",
-        },
+        { ...shared("customers"), tabLabel: t("Clients"), desktopOnly: false },
         {
             key: "knowledge",
             label: t("What the AI knows"),

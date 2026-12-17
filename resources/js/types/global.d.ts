@@ -28,7 +28,7 @@ export interface AuthUser {
     isAdmin: boolean;
 }
 
-export type NotificationKind = 'chat' | 'handoff' | 'stock' | 'restock' | 'summary' | 'expense' | 'assistant' | 'billing' | 'trial' | 'support' | 'appointment' | 'test';
+export type NotificationKind = 'chat' | 'handoff' | 'lead' | 'stock' | 'restock' | 'summary' | 'expense' | 'assistant' | 'billing' | 'trial' | 'support' | 'appointment' | 'test';
 
 /** One entry in the bell, already worded in the reader's language. */
 export interface NotificationItem {

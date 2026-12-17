@@ -198,7 +198,7 @@ export function useChatSounds() {
             const { item } = payload;
             const prefs = alertPrefs();
             const away = document.visibilityState !== 'visible' || !document.hasFocus();
-            const isChat = item.kind === 'chat' || item.kind === 'handoff' || item.kind === 'test';
+            const isChat = item.kind === 'chat' || item.kind === 'handoff' || item.kind === 'lead' || item.kind === 'test';
 
             if ((!isChat && !away) || !claim(item.id)) {
                 return;

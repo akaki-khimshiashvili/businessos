@@ -6,7 +6,9 @@ use App\Jobs\PollChannelMessages;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
+use App\Services\Channels\IncomingMessage;
 use App\Services\Channels\MetaInboxPoller;
+use App\Services\Channels\WebhookHealth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -142,6 +144,7 @@ it('keeps the shop’s own messages in the chat, oldest first', function () {
 });
 
 it('lets the AI answer a message found late at once, and waits the pause for a fresh one', function (int $secondsAgo, int $expectedWait) {
+    $this->freezeSecond();
     Queue::fake();
     config(['businessos.assistant.reply_delay' => 3]);
     [$shop, $connection] = pollingShop();
@@ -187,3 +190,69 @@ it('queues one check per live account with --queue, skipping demo and broken one
     Queue::assertPushed(PollChannelMessages::class, 1);
     Queue::assertPushed(PollChannelMessages::class, fn (PollChannelMessages $job) => $job->connectionId === $live->id);
 });
+
+function webhookFrom(ChannelConnection $connection, string $number, string $text): void
+{
+    Http::fake(['graph.facebook.com/*/igsid-7*' => Http::response(['name' => 'K K', 'username' => 'kk.buyer'])]);
+
+    ProcessMetaWebhook::dispatchSync(['object' => 'instagram', 'entry' => [[
+        'id' => $connection->external_id,
+        'time' => now()->getTimestampMs(),
+        'messaging' => [[
+            'sender' => ['id' => 'igsid-7'],
+            'recipient' => ['id' => $connection->external_id],
+            'timestamp' => now()->getTimestampMs(),
+            'message' => ['mid' => apiMessageId($number, new: false), 'text' => $text],
+        ]],
+    ]]]);
+}
+
+it('checks an account on every run until a webhook arrives, then only once a minute', function () {
+    [, $connection] = pollingShop();
+    $health = app(WebhookHealth::class);
+    $connection->forceFill(['messages_checked_at' => now()])->save();
+
+    expect($health->isDueForPolling($connection))->toBeTrue();
+
+    webhookFrom($connection, '1', 'გამარჯობა');
+
+    expect($health->isDueForPolling($connection))->toBeFalse();
+
+    $this->travel(61)->seconds();
+
+    expect($health->isDueForPolling($connection))->toBeTrue();
+});
+
+it('leaves an account with working webhooks out of the run between safety checks', function () {
+    Queue::fake();
+    [, $connection] = pollingShop();
+    $connection->forceFill(['messages_checked_at' => now()])->save();
+    app(WebhookHealth::class)->received(new IncomingMessage($connection->provider, $connection->external_id, 'igsid-7', 'mid-1', 'hi', false, now()));
+
+    $this->artisan('channels:poll --queue')->assertSuccessful();
+
+    Queue::assertNotPushed(PollChannelMessages::class);
+});
+
+it('goes back to checking on every run when the safety net finds a message the webhooks missed', function () {
+    [, $connection] = pollingShop();
+    webhookFrom($connection, '1', 'გამარჯობა');
+    fakeConversations([apiMessage($connection, apiMessageId('2'), 'ალო?', now()->subSeconds(45)->toIso8601String())]);
+
+    expect(app(MetaInboxPoller::class)->poll($connection))->toBe(1)
+        ->and(app(WebhookHealth::class)->isDueForPolling($connection->fresh()))->toBeTrue();
+});
+
+it('does not take comments, the shop’s own echoes or late retries as proof that webhooks work', function (bool $fromShop, ?string $commentId, int $minutesAgo) {
+    [, $connection] = pollingShop();
+    $connection->forceFill(['messages_checked_at' => now()])->save();
+    $health = app(WebhookHealth::class);
+
+    $health->received(new IncomingMessage($connection->provider, $connection->external_id, 'igsid-7', 'mid-1', 'hi', $fromShop, now()->subMinutes($minutesAgo), commentId: $commentId));
+
+    expect($health->isDueForPolling($connection))->toBeTrue();
+})->with([
+    'echo' => [true, null, 0],
+    'comment' => [false, 'comment-1', 0],
+    'late retry' => [false, null, 30],
+]);

@@ -34,7 +34,8 @@ interface Draft {
     phone: string | null;
     aiIntro: string | null;
     services: DraftService[];
-    knowledge: { title: string; body: string; same_as?: string | null }[];
+    /** For an AI responder the drafted services are in here too, with where they were found. */
+    knowledge: { title: string; body: string; same_as?: string | null; source?: DraftService['source']; evidence?: string }[];
     faq: { question: string; answer: string }[];
 }
 
@@ -56,6 +57,7 @@ const withInclude = <T extends object>(items: T[]): Row<T>[] => items.map((item)
 /** The AI's draft of the business's details, read from its Instagram, Facebook and website. Nothing is saved until the owner saves. */
 export default function ProfileImport({ connections, draft, websiteUrl, fetches, current, currency, canManage }: Props) {
     const t = useT();
+    const isResponder = useIsResponder();
     const usedUp = fetches.left === 0;
     const reading = draft?.status === 'reading';
     const { start, stop } = usePoll(3000, { only: ['draft'] }, { autoStart: false });
@@ -75,7 +77,7 @@ export default function ProfileImport({ connections, draft, websiteUrl, fetches,
             <PageHeader
                 back={{ href: route('knowledge.index'), label: t('AI knowledge') }}
                 title={t('Fill my business from my accounts')}
-                subtitle={t('The AI reads your Instagram, Facebook and website and drafts your services and what it should know. You check it before anything is saved.')}
+                subtitle={isResponder ? t('The AI reads your Instagram, Facebook and website and drafts what it should know. You check it before anything is saved.') : t('The AI reads your Instagram, Facebook and website and drafts your services and what it should know. You check it before anything is saved.')}
             />
 
             <div className="flex flex-col gap-6">
@@ -139,6 +141,7 @@ function WebsiteCard({ websiteUrl, busy, usedUp }: { websiteUrl: string | null; 
 
 function Start({ connected, hasWebsite, canManage, usedUp }: { connected: boolean; hasWebsite: boolean; canManage: boolean; usedUp: boolean }) {
     const t = useT();
+    const isResponder = useIsResponder();
     const [starting, setStarting] = useState(false);
 
     return (
@@ -148,7 +151,9 @@ function Start({ connected, hasWebsite, canManage, usedUp }: { connected: boolea
             description={
                 connected || hasWebsite
                     ? t('The AI drafts your details from what is public on your accounts. You review everything before it is saved.')
-                    : t('Connect your Instagram or Facebook, or enter your website above, and the AI drafts your services and answers for you to check.')
+                    : isResponder
+                      ? t('Connect your Instagram or Facebook, or enter your website above, and the AI drafts what it should know for you to check.')
+                      : t('Connect your Instagram or Facebook, or enter your website above, and the AI drafts your services and answers for you to check.')
             }
             action={
                 canManage && (
@@ -275,13 +280,12 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
                 </div>
             </Section>
 
+            {!isResponder && (
             <ListSection title={t('Services')} count={services.length} onAdd={() => setServices([...services, { include: true, name: '', category: null, price: '', price_from: false, description: null }])} addLabel={t('Add service')}>
                 {services.map((service, index) => (
                     <Item key={index} sameAs={service.same_as} include={service.include} onInclude={(include) => update(services, setServices, index, { include })} onRemove={() => remove(services, setServices, index)}>
-                        <div className={cn('grid grid-cols-1 gap-3', !isResponder && 'sm:grid-cols-2')}>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <TextField label={t('Name')} value={service.name} onChange={(event) => update(services, setServices, index, { name: event.target.value })} error={errors[`services.${index}.name`]} />
-                            {!isResponder && (
-                            <>
                             <TextField label={t('Category')} value={service.category ?? ''} onChange={(event) => update(services, setServices, index, { category: event.target.value })} />
                             <TextField
                                 label={t('Price')}
@@ -295,24 +299,20 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
                                 <input type="checkbox" className="size-5 accent-[var(--accent)]" checked={service.price_from} onChange={(event) => update(services, setServices, index, { price_from: event.target.checked })} />
                                 {t('Price starts from')}
                             </label>
-                            </>
-                            )}
                         </div>
-                        <TextArea label={isResponder ? t('Information') : t('Description')} rows={isResponder ? 5 : 2} maxLength={1000} value={service.description ?? ''} onChange={(event) => update(services, setServices, index, { description: event.target.value })} />
-                        {service.evidence && (
-                            <p className="text-footnote text-pretty text-fg-3">
-                                {service.source === 'website' ? t('Found on your website') : service.source === 'facebook' ? t('Found on Facebook') : service.source === 'instagram' ? t('Found on Instagram') : t('Found in several places')}: “{service.evidence}”
-                            </p>
-                        )}
+                        <TextArea label={t('Description')} rows={2} maxLength={1000} value={service.description ?? ''} onChange={(event) => update(services, setServices, index, { description: event.target.value })} />
+                        <Evidence source={service.source} evidence={service.evidence} />
                     </Item>
                 ))}
             </ListSection>
+            )}
 
             <ListSection title={t('What the AI should know')} count={knowledge.length} onAdd={() => setKnowledge([...knowledge, { include: true, title: '', body: '' }])} addLabel={t('Add')}>
                 {knowledge.map((entry, index) => (
                     <Item key={index} sameAs={entry.same_as} include={entry.include} onInclude={(include) => update(knowledge, setKnowledge, index, { include })} onRemove={() => remove(knowledge, setKnowledge, index)}>
                         <TextField label={t('Title')} value={entry.title} onChange={(event) => update(knowledge, setKnowledge, index, { title: event.target.value })} error={errors[`knowledge.${index}.title`]} />
                         <TextArea label={t('Text')} rows={3} value={entry.body} onChange={(event) => update(knowledge, setKnowledge, index, { body: event.target.value })} error={errors[`knowledge.${index}.body`]} />
+                        <Evidence source={entry.source} evidence={entry.evidence} />
                     </Item>
                 ))}
             </ListSection>
@@ -353,6 +353,20 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
                 </Link>
             </p>
         </div>
+    );
+}
+
+function Evidence({ source, evidence }: { source: DraftService['source']; evidence?: string }) {
+    const t = useT();
+
+    if (!evidence) {
+        return null;
+    }
+
+    return (
+        <p className="text-footnote text-pretty text-fg-3">
+            {source === 'website' ? t('Found on your website') : source === 'facebook' ? t('Found on Facebook') : source === 'instagram' ? t('Found on Instagram') : t('Found in several places')}: “{evidence}”
+        </p>
     );
 }
 

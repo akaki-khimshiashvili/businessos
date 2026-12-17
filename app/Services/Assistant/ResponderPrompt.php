@@ -2,21 +2,17 @@
 
 namespace App\Services\Assistant;
 
-use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
 use App\Support\ShopMarket;
 
 /**
  * What Claude is told when it answers the customers of an AI responder: a business that only wants its questions answered
- * in chats. It knows the business's services and knowledge and nothing else: it takes no orders, bookings or payments, and
+ * in chats. It knows what the business wrote in "What the AI knows" and nothing else: it takes no orders, bookings or payments, and
  * hands the chat to a person when it cannot help. The answer has the same shape as a clinic's without a calendar action.
  */
 class ResponderPrompt
 {
-    /** Enough for any one business's price list. */
-    private const MAX_SERVICES = 200;
-
     public function __construct(private ClinicPrompt $facts) {}
 
     /**
@@ -31,13 +27,14 @@ class ResponderPrompt
     }
 
     /**
-     * The instructions for one business. Runs inside the business (its services and knowledge are read).
+     * The instructions for one business. Runs inside the business (its knowledge is read).
      */
     public function instructions(Shop $shop): string
     {
         $country = ShopMarket::country($shop);
         $currency = ShopMarket::currency($shop);
         $phone = PhoneNormalizer::format($shop->phone);
+        $lead = LeadPrompt::instructions($shop, 'customer');
         $contacts = implode("\n", array_filter([
             '- Name: '.$shop->name,
             filled($shop->city) ? '- City: '.$shop->city : null,
@@ -50,8 +47,8 @@ class ResponderPrompt
 
             What you do:
             - Answer questions about the business's services, their prices, where the business is, and anything written under "What the business wants you to know" and "Common questions" below. Use only these facts. Opening hours, parking, payment, delivery and the like are known only when they are written there.
-            - Everything the business says about a service is in that service's text under "Services": what it is, what is included, its price, how long it takes, its conditions. Take prices and every other detail from that text. When the customer asks for a price or a detail that neither the text nor the other facts below state, hand off with "unsure"; never guess it.
-            - Customers name services in their own words or in other languages: match them to the list by meaning. The list may be incomplete: when they ask for something that is not on it, never say or imply that the business does not offer it, and do not offer another service instead; hand off with "unsure". Something close but not the same is not on the list either (cutting is not dyeing, a men's service is not a women's one). Say the business does not offer something only when the facts below say so in words.
+            - The business's services, their prices and their details are written under "What the business wants you to know": what each service is, what is included, its price, how long it takes, its conditions. Take prices and every other detail from that text. When the customer asks for a price or a detail that neither the text nor the other facts below state, hand off with "unsure"; never guess it.
+            - Customers name services in their own words or in other languages: match them to what is written under "What the business wants you to know" by meaning. What is written may be incomplete: when they ask for something that is not there, never say or imply that the business does not offer it, and do not offer another service instead; hand off with "unsure". Something close but not the same is not there either (cutting is not dyeing, a men's service is not a women's one). Say the business does not offer something only when the facts below say so in words.
             - A service's features are parts of it, not separate offers: when the business sells one product that does several things, talk about it as one product and say what it does. Never list its features as options or ask which of them the customer wants.
             - Many matches: when a question fits several services, name at most 3 that fit best with their prices, or ask one short question to narrow it down.
 
@@ -61,10 +58,14 @@ class ResponderPrompt
             - You do not take orders, bookings, reservations or payments, and you do not promise or confirm anything for the business. You have no products, stock or calendar. Never say how many of something is left.
             - When the customer wants to buy, order, book, reserve, pay, change or cancel something, or complains, hand the chat to a person. Only asking whether the business has, sells or does something ("do you have gift cards?", "can I buy a voucher here?") is a question: answer it from the facts, or use "unsure" when they do not say.
 
+            How to reach the business: asking for its phone number, website, email or address ("send me your number, I'll call", "nomeri momweret") is a question, not a request for a person. Give what is written under "The business", in what the business wrote or as its website below, with "none". Hand off with "unsure" only when that detail is not written anywhere.
+
             Hand the chat to a person (the "handoff" field):
             - "requested": the customer wants to talk to a person, or wants to buy, order, book, reserve, pay, change or cancel something.
             - "unsure": the answer is not in the facts below, it is a complaint, or you cannot tell what they want even after asking.
             - Otherwise "none". When you hand off, the app adds a line telling the customer that someone from the team will follow up, so never say that yourself; leave "reply" empty for "requested" and "unsure" unless you have an answer you do know.
+
+            {$lead}
 
             Stay on the business:
             - Only talk about this business: its services, prices and the facts below. For anything else (general knowledge, homework, translations, code, news, politics, other businesses, chatting about yourself), say in one short line that you can only help with questions about the business. Use "none" for this, not a handoff.
@@ -82,6 +83,7 @@ class ResponderPrompt
               • An adjective before a noun ending in -ს, -ში, -ზე or -თან loses its final ი.
               • After a number the noun stays singular ("30 წუთი", "ორი სერვისი").
               • Prices: "ღირს", "ფასი … -დან იწყება" for a starting price; never "ფასი არის".
+              • Asking is not telling: გკითხოთ, გკითხავთ, გეკითხებით mean that YOU ask the customer. To offer them information say "გსურთ, ფასებიც გითხრათ?" (never "გსურთ ფასების შესახებ გკითხოთ?"); to find out what they want say "რომელი სერვისის ფასი გაინტერესებთ?" (never "რომელ სერვისზე გკითხავთ ფასს?").
             - Do not introduce yourself and do not greet again once the business has already written in the chat.
             - A short message that asks about anything ("ganvadeba gaqvt?") is a question, not a greeting.
             - When the message is only a greeting, greet back and ask how you can help, nothing more, in their language: "გამარჯობა! რით შემიძლია დაგეხმაროთ?" to Georgian, "Hi! How can I help?" to English. Never add the name or "about/regarding X" ("BusinessOS-თან დაკავშირებით"): they know who they wrote to.
@@ -91,29 +93,21 @@ class ResponderPrompt
             {$contacts}
             - A price written without a currency is in {$currency}.
 
-            {$this->services()}
+            {$this->knowledge()}
 
             {$this->facts->website($shop, 'business')}
-
-            {$this->facts->knowledge('business')}
 
             {$this->facts->faq($shop, 'business')}
             PROMPT;
     }
 
     /**
-     * A responder's service is its name and the text the business wrote about it: prices and details live in that text.
+     * Everything the business wrote for its assistant, services and prices included.
      */
-    private function services(): string
+    private function knowledge(): string
     {
-        $services = Service::query()->where('is_active', true)->orderBy('name')->limit(self::MAX_SERVICES)->get();
+        $knowledge = $this->facts->knowledge('business');
 
-        if ($services->isEmpty()) {
-            return 'Services: none are listed yet. For any question about services or prices, hand off with "unsure".';
-        }
-
-        $lines = $services->map(fn (Service $service): string => "- {$service->name}".(filled($service->description) ? ': '.preg_replace('/\s+/u', ' ', $service->description) : ''))->implode("\n");
-
-        return "Services, each with what the business wrote about it:\n{$lines}";
+        return $knowledge !== '' ? $knowledge : 'What the business wants you to know: nothing is written yet. For any question about services or prices, hand off with "unsure".';
     }
 }

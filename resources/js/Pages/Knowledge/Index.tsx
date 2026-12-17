@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { BookOpen, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Pencil, Plus, Store, Trash2 } from 'lucide-react';
 import { KnowledgeOverview, type Overview } from '@/Components/profile/KnowledgeOverview';
 import { KnowledgeTabs } from '@/Components/profile/KnowledgeTabs';
 import { useState, type FormEvent } from 'react';
@@ -7,7 +7,7 @@ import { Page } from '@/Components/Page';
 import { AutofillPrompt } from '@/Components/profile/AutofillPrompt';
 import { ProfileDraftBanner } from '@/Components/profile/ProfileDraftBanner';
 import { PageHeader } from '@/Components/PageHeader';
-import { Button } from '@/Components/ui/Button';
+import { Button, LinkButton } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { Sheet } from '@/Components/ui/Sheet';
 import { TextArea } from '@/Components/ui/TextArea';
@@ -30,7 +30,7 @@ interface Props {
     usedCharacters: number;
     canManage: boolean;
     profileDraft?: { status: string } | null;
-    /** An AI responder's services, contact details and first message; null for a clinic. */
+    /** An AI responder's contact details and first message; null for a clinic. */
     overview: Overview | null;
     unansweredTopics: number;
 }
@@ -62,6 +62,7 @@ export default function KnowledgeIndex({ entries, limits, usedCharacters, canMan
     const [editing, setEditing] = useState<Editing | null>(null);
     const full = entries.length >= limits.entries;
     const starters = (isResponder ? RESPONDER_STARTERS : STARTERS).filter((starter) => !entries.some((entry) => entry.title === t(starter.title)));
+    const missingDetails = overview ? [overview.name, overview.phone, overview.city, overview.address, overview.websiteUrl].filter((value) => !value).length : 0;
     // Switching an entry on can go over the text limit: the server says so here.
     const toggleError = usePage().props.errors?.is_active;
 
@@ -73,10 +74,25 @@ export default function KnowledgeIndex({ entries, limits, usedCharacters, canMan
                 title={isResponder ? t('What the AI knows') : t('AI knowledge')}
                 subtitle={isResponder ? t('Write in your own words what your AI should know about your business. It answers customers from it.') : t('Write in your own words what patients should be told. The AI assistant answers from it.')}
                 actions={
-                    canManage && (
-                        <Button onClick={() => add()} disabled={full} icon={<Plus className="size-4.5" />}>
-                            {t('Add')}
-                        </Button>
+                    (canManage || overview?.canEdit) && (
+                        <>
+                            {canManage && (
+                                <Button onClick={() => add()} disabled={full} icon={<Plus className="size-4.5" />}>
+                                    {t('Add')}
+                                </Button>
+                            )}
+                            {overview?.canEdit && (
+                                <LinkButton href={`${route('settings.shop')}#about`} prefetch={false} variant="secondary" icon={<Store className="size-4.5" aria-hidden="true" />}>
+                                    {t('Business info')}
+                                    {missingDetails > 0 && (
+                                        <span className="min-w-6 rounded-full bg-warning-soft px-1.5 py-0.5 text-center text-caption text-warning tabular-nums">
+                                            <span aria-hidden="true">{missingDetails}</span>
+                                            <span className="sr-only">{t(':count not filled in', { count: missingDetails })}</span>
+                                        </span>
+                                    )}
+                                </LinkButton>
+                            )}
+                        </>
                     )
                 }
             />
