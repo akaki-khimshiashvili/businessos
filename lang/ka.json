@@ -1,4 +1,13 @@
 {
+    "Add a photo": "ფოტოს დამატება",
+    "Share a post": "პოსტის გაზიარება",
+    "Pick a post, as if a buyer sent it to you.": "აირჩიეთ პოსტი, თითქოს მყიდველმა გამოგიგზავნათ.",
+    "Post without a caption": "პოსტი ტექსტის გარეშე",
+    "Shared a post": "გააზიარა პოსტი",
+    "Product it recognised:": "ამოცნობილი პროდუქტი:",
+    "It did not recognise a product from your catalog.": "თქვენი კატალოგიდან პროდუქტი ვერ ამოიცნო.",
+    "What it saw:": "რა დაინახა:",
+    "This account has no posts yet.": "ამ ანგარიშზე პოსტები ჯერ არ არის.",
     "Test your assistant": "გამოცადეთ ასისტენტი",
     "Write as a buyer and see what it answers": "მისწერეთ, როგორც მყიდველმა, და ნახეთ, რას გიპასუხებთ",
     "Write as if you were a buyer. It is the same assistant that answers your messages, and nothing here is real: no orders, no bookings, nothing is sent.": "მისწერეთ, თითქოს მყიდველი ხართ. ეს იგივე ასისტენტია, რომელიც თქვენს შეტყობინებებს პასუხობს, და აქ არაფერია ნამდვილი: არც შეკვეთა, არც ჩაწერა და არაფერი იგზავნება.",

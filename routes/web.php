@@ -444,6 +444,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/settings/ai/test', [TestBotController::class, 'show'])->name('settings.ai.test');
             Route::post('/settings/ai/test', [TestBotController::class, 'store'])->middleware('throttle:20,1')->name('settings.ai.test.store');
             Route::delete('/settings/ai/test', [TestBotController::class, 'destroy'])->name('settings.ai.test.destroy');
+            Route::get('/settings/ai/test/photo/{file}', [TestBotController::class, 'photo'])->where('file', '[0-9a-f-]+\.jpg')->name('settings.ai.test.photo');
 
             Route::get('/settings/plan', [PlanController::class, 'show'])->name('settings.plan');
             Route::put('/settings/plan', [PlanController::class, 'update'])->middleware('throttle:10,1')->name('settings.plan.update');

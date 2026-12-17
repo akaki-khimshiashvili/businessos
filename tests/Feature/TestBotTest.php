@@ -1,16 +1,25 @@
 <?php
 
+use App\Enums\ChannelProvider;
 use App\Enums\HandoffReason;
+use App\Models\AccountPost;
 use App\Models\AiUsage;
+use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Customer;
+use App\Models\Post;
+use App\Models\PostTarget;
 use App\Models\Product;
 use App\Services\Assistant\AssistantDecision;
 use App\Services\Assistant\AssistantMessage;
 use App\Services\Assistant\ChatAssistant;
 use App\Services\Booking\ClinicNotifier;
 use App\Services\Booking\SilentClinicNotifier;
+use App\Services\Catalog\ProductPhotoMatcher;
+use App\Services\Catalog\ProductPhotoReader;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -240,3 +249,89 @@ it('does not ask how it can help in front of an answer', function (string $reply
     'an answer is untouched' => ['კი, გვაქვს შავი კაბა.', 'კი, გვაქვს შავი კაბა.'],
     'help mentioned later is untouched' => ['მიტანა 5 ₾-ია. კიდევ რით შემიძლია დაგეხმაროთ?', 'მიტანა 5 ₾-ია. კიდევ რით შემიძლია დაგეხმაროთ?'],
 ]);
+
+describe('photos and shared posts', function () {
+    beforeEach(function () {
+        Storage::fake(config('filesystems.default'));
+        $this->product = inShop($this->shop, fn () => Product::factory()->create(['shop_id' => $this->shop->id, 'name' => 'შავი ჰუდი']));
+        $this->send = fn (array $data) => $this->post(route('settings.ai.test.store'), $data);
+    });
+
+    it('looks at a buyer’s photo like a real message and tells the assistant what it is', function () {
+        $reader = Mockery::mock(ProductPhotoReader::class, [app(ProductPhotoMatcher::class)])->makePartial();
+        $reader->shouldReceive('read')->once()->andReturn(['productIds' => [$this->product->id], 'seen' => 'A black hoodie.', 'items' => []]);
+        app()->instance(ProductPhotoReader::class, $reader);
+
+        ($this->send)(['text' => 'ეს გაქვთ?', 'photos' => [UploadedFile::fake()->image('hoodie.jpg', 400, 500)]])->assertSessionHasNoErrors();
+
+        expect($this->assistant->saw[0][0])->toMatchArray(['attachment' => 'image', 'productIds' => [$this->product->id], 'matchedBy' => 'photo', 'seen' => 'A black hoodie.']);
+        $this->get(route('settings.ai.test'))->assertInertia(fn (Assert $page) => $page
+            ->has('messages.0.photos', 1)
+            ->where('messages.1.debug.recognised.products', ['შავი ჰუდი'])
+            ->where('messages.1.debug.recognised.seen', 'A black hoodie.'));
+    });
+
+    it('takes a photo without any words', function () {
+        ($this->send)(['photos' => [UploadedFile::fake()->image('a.png', 300, 300)]])->assertSessionHasNoErrors();
+
+        expect($this->assistant->saw)->toHaveCount(1)
+            ->and($this->assistant->saw[0][0]['text'])->toBe('');
+    });
+
+    it('shares one of the business’s posts, with its caption and the product on it', function () {
+        [$connection, $postId] = inShop($this->shop, function () {
+            $connection = ChannelConnection::factory()->create(['shop_id' => $this->shop->id, 'provider' => ChannelProvider::Instagram, 'is_demo' => true]);
+            Storage::disk(config('filesystems.default'))->put('posts/hoodie.jpg', UploadedFile::fake()->image('p.jpg', 400, 500)->getContent());
+            $post = Post::factory()->create(['shop_id' => $this->shop->id, 'caption' => 'ახალი ჰუდი, 95 ₾', 'media' => [['path' => 'posts/hoodie.jpg', 'width' => 400, 'height' => 500, 'productIds' => [$this->product->id]]]]);
+            PostTarget::factory()->create(['post_id' => $post->id, 'channel_connection_id' => $connection->id, 'provider' => ChannelProvider::Instagram, 'status' => PostTarget::PUBLISHED, 'external_id' => 'demo-hoodie', 'published_at' => now()]);
+
+            return [$connection, 'demo-hoodie'];
+        });
+
+        ($this->send)(['text' => 'რა ღირს?', 'post' => $postId, 'account' => $connection->id])->assertSessionHasNoErrors();
+
+        $message = $this->assistant->saw[0][0];
+
+        expect($message)->toMatchArray(['productIds' => [$this->product->id], 'matchedBy' => 'post'])
+            ->and($message['context'])->toMatchArray(['kind' => 'post_share', 'own' => true, 'caption' => 'ახალი ჰუდი, 95 ₾'])
+            ->and(AccountPost::withoutGlobalScopes()->count())->toBe(0);
+        $this->get(route('settings.ai.test'))->assertInertia(fn (Assert $page) => $page
+            ->has('messages.0.photos', 1)
+            ->where('messages.0.post.caption', 'ახალი ჰუდი, 95 ₾')
+            ->where('messages.1.debug.recognised.products', ['შავი ჰუდი']));
+    });
+
+    it('cannot share a post from another business’s account', function () {
+        [, $otherShop] = ownerWithShop();
+        $connection = inShop($otherShop, fn () => ChannelConnection::factory()->create(['shop_id' => $otherShop->id, 'is_demo' => true]));
+
+        ($this->send)(['post' => 'x', 'account' => $connection->id])->assertNotFound();
+
+        expect($this->assistant->saw)->toBeEmpty();
+    });
+
+    it('refuses a file that is not a photo, and more than three photos', function () {
+        ($this->send)(['photos' => [UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')]])->assertSessionHasErrors('photos.0');
+        ($this->send)(['photos' => array_map(fn (int $i) => UploadedFile::fake()->image("{$i}.jpg"), range(1, 4))])->assertSessionHasErrors('photos');
+
+        expect($this->assistant->saw)->toBeEmpty();
+    });
+
+    it('shows a test photo only to its owner, and deletes it when starting over', function () {
+        ($this->send)(['photos' => [UploadedFile::fake()->image('a.jpg', 300, 300)]]);
+        $disk = Storage::disk(config('filesystems.default'));
+        $files = $disk->files("test-bot/{$this->shop->id}/{$this->owner->id}");
+        $url = route('settings.ai.test.photo', ['file' => basename($files[0])]);
+
+        expect($files)->toHaveCount(1)
+            ->and($disk->allFiles("chat-media/{$this->shop->id}"))->toBeEmpty();
+        $this->get($url)->assertOk();
+
+        [$otherOwner] = ownerWithShop();
+        $this->actingAs($otherOwner)->get($url)->assertNotFound();
+
+        $this->actingAs($this->owner)->delete(route('settings.ai.test.destroy'));
+
+        expect($disk->allFiles('test-bot'))->toBeEmpty();
+    });
+});

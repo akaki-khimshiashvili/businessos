@@ -212,6 +212,12 @@ class ClaudeChatAssistant implements ChatAssistant
                 $draft = is_array($retry) && ! $this->inWrongScript($retry['reply'], $conversation, $retry['language']) ? $retry : null;
             }
 
+            // It saw a hello and answered only "How can I help?", though the buyer had already asked: once more.
+            if (is_array($draft) && $draft['handoff'] === null && $draft['lookup'] === [] && BuyerGreeting::leftUnanswered($draft['reply'], $this->latestBuyerText($conversation))) {
+                $retry = $this->askQuick($shop, $messages, $note."\n".self::ANSWER_THE_QUESTION, $conversation, $indexed);
+                $draft = is_array($retry) ? $retry : $draft;
+            }
+
             // It needs the details of products it found in the index: once more, with those details.
             if ($indexed && is_array($draft) && $draft['lookup'] !== []) {
                 $looked = $this->productsNamed($draft['lookup']);
@@ -306,6 +312,9 @@ class ClaudeChatAssistant implements ChatAssistant
             default => new AssistantDecision($draft['reply'], order: $draft['order'], photos: $photos, language: $language),
         };
     }
+
+    /** What the model is told when it only greeted back to a message that asked something. */
+    private const ANSWER_THE_QUESTION = 'The latest message already says what they want. Answer it from the facts above. Do not reply with only a greeting and do not ask how you can help.';
 
     /** What the model is told when it reads its own answer once more, before the buyer sees it. */
     private const DOUBLE_CHECK = <<<'PROMPT'
@@ -454,6 +463,11 @@ class ClaudeChatAssistant implements ChatAssistant
             if (is_array($draft) && ($draft['action']['type'] ?? 'none') === 'none' && $this->inWrongScript($draft['reply'], $conversation, $draft['language'])) {
                 $retry = $ask($note."\nYour previous answer was in the wrong language. Write the reply in ".$this->replyLanguage($conversation).'.', $canBook);
                 $draft = is_array($retry) && ! $this->inWrongScript($retry['reply'], $conversation, $retry['language']) ? $retry : null;
+            }
+
+            if (is_array($draft) && $draft['handoff'] === null && ($draft['action']['type'] ?? 'none') === 'none' && BuyerGreeting::leftUnanswered($draft['reply'], $this->latestBuyerText($conversation))) {
+                $retry = $ask($note."\n".self::ANSWER_THE_QUESTION, $canBook);
+                $draft = is_array($retry) ? $retry : $draft;
             }
         } catch (AnthropicException $exception) {
             $this->alertUnavailable($conversation, $exception);
@@ -1778,7 +1792,7 @@ class ClaudeChatAssistant implements ChatAssistant
             }
 
             $text = mb_strlen($message['text']) > self::MAX_MESSAGE_CHARS ? mb_substr($message['text'], 0, self::MAX_MESSAGE_CHARS).'…' : $message['text'];
-            $text = $message['fromShop'] ? $text : self::withoutPostMark($text);
+            $text = $message['fromShop'] ? $text : self::withoutPostMark(BuyerGreeting::without($text));
             $content = trim(implode(' ', array_map(fn (string $note): string => "[{$note}]", $notes)).' '.$text);
 
             if ($content !== '') {

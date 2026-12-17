@@ -27,6 +27,7 @@ use App\Models\User;
 use App\Notifications\ChatHandoffNotification;
 use App\Notifications\LeadNotification;
 use App\Services\Assistant\AssistantMessage;
+use App\Services\Assistant\BuyerGreeting;
 use App\Services\Assistant\ChatAssistant;
 use App\Services\Assistant\GeorgianEditor;
 use App\Services\Assistant\OrderCheck;
@@ -180,6 +181,45 @@ it('sends the whole conversation on the next message, the shop’s replies as Cl
     expect(array_column($messages, 'role'))->toBe(['user', 'assistant', 'user', 'system'])
         ->and($messages[2]['content'])->toBe('M ზომა გაქვთ?');
 });
+
+it('shows Claude the question without the greeting in front of it', function (string $text, string $read) {
+    [, $connection] = shopForClaude();
+    config(['businessos.assistant.double_check' => false]);
+    $requests = claudeAnswers([['reply' => 'გვაქვს კაბები.', 'handoff' => 'none'], ['reply' => 'გვაქვს კაბები.', 'handoff' => 'none']]);
+
+    buyerSends($connection, $text);
+
+    expect(claudeRequest($requests)['messages'][0]['content'])->toBe($read);
+})->with([
+    'Georgian' => ['გამარჯობა! რას ყიდით?', 'რას ყიდით?'],
+    'no punctuation' => ['გამარჯობა რა გაქვთ', 'რა გაქვთ'],
+    'Latin letters' => ['gamarjoba ras yidit', 'ras yidit'],
+    'English' => ['Hi! What do you sell?', 'What do you sell?'],
+    'only a greeting' => ['გამარჯობა', 'გამარჯობა'],
+    'a word that starts like one' => ['history of my order?', 'history of my order?'],
+]);
+
+it('asks once more when Claude only greets back to a buyer who already asked something', function () {
+    [, $connection] = shopForClaude();
+    config(['businessos.assistant.double_check' => false]);
+    $requests = claudeAnswers([['reply' => 'გამარჯობა! რით შემიძლია დაგეხმაროთ?', 'handoff' => 'none'], ['reply' => 'ვყიდით კაბებს.', 'handoff' => 'none'], ['reply' => 'ვყიდით კაბებს.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'გამარჯობა რა გაქვთ');
+
+    expect(json_encode(claudeRequest($requests, 1), JSON_UNESCAPED_UNICODE))->toContain('Do not reply with only a greeting')
+        ->and(implode("\n", repliesSent()))->toContain('ვყიდით კაბებს.')->not->toContain('დაგეხმაროთ');
+});
+
+it('tells a reply that left the question unanswered from one that rightly only greets', function (string $reply, string $buyer, bool $unanswered) {
+    expect(BuyerGreeting::leftUnanswered($reply, $buyer))->toBe($unanswered);
+})->with([
+    'question after a greeting' => ['გამარჯობა! რით შემიძლია დაგეხმაროთ?', 'გამარჯობა! რას ყიდით?', true],
+    'question in a second message' => ['Hi! How can I help? 😊', "hi\nwhat do you sell", true],
+    'only a greeting' => ['გამარჯობა! რით შემიძლია დაგეხმაროთ?', 'გამარჯობა', false],
+    'two greetings' => ['გამარჯობა! რით შემიძლია დაგეხმაროთ?', "gamarjoba\nსალამი", false],
+    'how are you' => ['გამარჯობა! რით შემიძლია დაგეხმაროთ?', 'გამარჯობა, როგორ ხართ?', false],
+    'a real answer' => ['გვაქვს კაბები. კიდევ რით შემიძლია დაგეხმაროთ?', 'გამარჯობა რა გაქვთ', false],
+]);
 
 it('asks for the reply in the buyer’s language', function (string $text, string $language) {
     [, $connection] = shopForClaude();
