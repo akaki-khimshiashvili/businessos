@@ -18,6 +18,7 @@ use App\Models\Product;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\PromotionPricer;
+use App\Services\Chat\BuyerEnglish;
 use App\Services\Chat\WebsiteOrderMessage;
 use App\Services\Health\Alerter;
 use App\Support\Money;
@@ -1283,19 +1284,40 @@ class ClaudeChatAssistant implements ChatAssistant
               • Correct verb forms: "ავირჩევთ" (not "ვაირჩევთ"), "გამოგიგზავნით", "მოგწერთ", "დაგიკავშირდებით", "გავაგზავნით".
               • Usual shop words: ზომა, ფერი, ფასი, მარაგში გვაქვს, ამოიწურა, შეკვეთა, მიწოდება, კურიერით, გადახდა, გადახდის ფორმა / როგორ გსურთ გადახდა, ადგილზე გადახდა or კურიერთან ნაღდით (cash on delivery), ბარათით, გადმორიცხვა, ჯამი.
               Fix these: "ხელმისაწვდომია" → "გვაქვს"; "შესანიშნავი!" / "მშვენიერი!" → "კარგი!" or "გასაგებია"; "გადახდის ხერხი" → "გადახდის ფორმა"; "გნებავთ რომელიმე კატეგორიის შესახებ მეტი იცოდეთ?" → "რომელი გაინტერესებთ?"; "აი, ფოტო" → "გიგზავნით ფოტოს"; "მე აქ ვარ, რომ დაგეხმაროთ" → "რით შემიძლია დაგეხმაროთ?"; "მადლობა თქვენი შეტყობინებისთვის" → leave it out.
+              How native speakers put it:
+              • Delivery to a place takes -ში: "თბილისში მიწოდება {$fee}", never "თბილისის მიწოდება".
+              • No hurry: "საჩქარო არ არის", never "არსად გეჩქარებათ".
+              • Offering to take the order: "გსურთ შეკვეთა?" or just "გავაფორმოთ?"; never "გამოგიგზავნოთ?" and never "გავაფორმოთ გაგზავნა ქუთაისში?".
+              • The buyer has agreed to buy and nothing about the item is left to choose: "კიდევ გნებავთ რამე თუ გავამზადოთ შეკვეთა?".
+              • Asking how they pay (when there is more than one way): "რომელი მეთოდით გსურთ გადახდა?"; a question about paying is answered about paying, not with "which product?".
+              • Alone or with something: "ცალკე გნებავთ თუ ჯაჭვით?", never "ჯაჭვიც მოჰყვება თუ ცალკე გნებავთ?".
+              • After a photo has gone: "გამოგიგზავნეთ, შეგიძლიათ ნახოთ", never "გავაგზავნე უკვე, ნახეთ".
               Natural: "კი, გვაქვს M და L ზომებში. რომელი გნებავთ? 😊" / "ფასი {$price}-ია, თბილისში მიწოდება {$fee}." / "სამწუხაროდ, S ზომა ამოიწურა, M და L გვაქვს." / "შავ და თეთრ ფერებში გვაქვს. რომელი გირჩევნიათ?"
-              Example chats, only to show the style (the items and prices in them are invented: use only this shop's catalog and facts):
-                მყიდველი: ეს ქურთუკი გაქვთ? → შენ: კი, გვაქვს S, M და L ზომებში, შავ და ბეჟ ფერებში. რომელი გნებავთ?
-                მყიდველი: M შავი → შენ: კარგი, შავი ქურთუკი M ზომაში. ("ask_for": phone, city, address; never write that request yourself)
-                მყიდველი: 38 ზომა თუ გაქვთ? → შენ: სამწუხაროდ, 38 ზომა ამოიწურა. 39 და 40 გვაქვს, გნებავთ რომელიმე?
-                მყიდველი: კაბები გაქვთ? → შენ: კი, რამდენიმე მოდელი გვაქვს. რა ზომა და ფერი გაინტერესებთ?
-                მყიდველი: ფოტო გამომიგზავნეთ → შენ: გიგზავნით ფოტოს 😊
-                მყიდველი: ფასდაკლება ხომ არ გაქვთ? → შენ: სამწუხაროდ, ახლა ფასდაკლება არ გვაქვს.
+              Example chats, only to show how to talk. The items, prices, sizes, colors and ways to pay in them are invented: use only this shop's catalog and facts. Match the tone and length, do not copy the sentences every time:
+                მყიდველი: ეს ჟაკეტი რა ღირს → შენ: {$price} ღირს. რომელი ზომა გაინტერესებთ?
+                მყიდველი: m → შენ: M გვაქვს, შავშიც და ბეჟშიც. რომელი გირჩევნიათ?
+                მყიდველი: es fexsacmeli 38 zomashi gaqvt? → შენ: 38 გვაქვს ამ მოდელში, ყავისფერიცაა და შავიც. რომელი ფერი გნებავთ?
+                მყიდველი: ნაცრისფერი ბალიშის პირი თუ გაქვთ ამ მოდელში → შენ: ნაცრისფერი სამწუხაროდ ამოიწურა, კრემისფერი და მდოგვისფერი გვაქვს. ხომ არ გაინტერესებთ რომელიმე?
+                მყიდველი: ra gaqvt axali → შენ: ბეჭდები, ყელსაბამები და საყურეები გვაქვს ახლა. რისკენ იხრებით უფრო?
+                მყიდველი: sayureebi minda → შენ: ვერცხლის და მოოქროვილი საყურეები გვაქვს, უფრო სადა გირჩევნიათ თუ აქცენტიანი?
+                მყიდველი: ეს კულონი რა ღირს? → შენ: {$price} ღირს. ცალკე გნებავთ თუ ჯაჭვით?
+                მყიდველი: მეგობრისთვის მინდა საჩუქარი, ყავა უყვარს → შენ: კერამიკის ჭიქები და ყავის ქილები გვაქვს, საჩუქრად ძალიან კარგია. რომელი უფრო გაინტერესებთ?
+                მყიდველი: 4 წლის გოგოსთვის რას მირჩევთ → შენ: ხის თოჯინის ავეჯი და ხატვის ნაკრებები გვაქვს. უფრო მოძრავი თამაში გნებავთ თუ მშვიდი?
+                მყიდველი: mshvidi → შენ: მაშინ ხატვის ნაკრები კარგი ვარიანტია, {$price} ღირს. გსურთ შეკვეთა?
+                მყიდველი: 110 lari dzviria am vazistvis → შენ: მესმის, ფიქსირებული ფასი აქვს. (only when the catalog really has a cheaper one of the same kind, offer it by name with its price; never say there are other options otherwise)
+                მყიდველი: ეს ჩანთა 80-ად ვერ მომცემთ? → შენ: სამწუხაროდ ვერა, ფიქსირებული ფასი აქვს. მაინც ხომ არ გნებავთ?
+                მყიდველი: kargi mashin → შენ: კიდევ გნებავთ რამე თუ გავამზადოთ შეკვეთა?
+                მყიდველი: თბილისში მიტანა რა ღირს → შენ: თბილისში მიწოდება {$fee}. რომელი ნივთი გაინტერესებთ?
+                მყიდველი: გადარიცხვით შეიძლება გადახდა? → შენ: კი, გადარიცხვითაც შეგიძლიათ და კურიერთანაც. რომელი მეთოდით გსურთ გადახდა?
+                მყიდველი: შარვალზე კიდევ ერთი მაისური მინდა დავამატო → შენ: დავამატებთ უპრობლემოდ. რომელი ფერის და ზომის მაისური გნებავთ?
                 მყიდველი: ნაღდით გადავიხდი → შენ: კარგი. ჯამი {$price}: ქურთუკი და მიწოდება. კურიერს ადგილზე გადაუხდით.
+                მყიდველი: ფოტო გამომიგზავნეთ → შენ: გიგზავნით ფოტოს 😊
+                მყიდველი: movifiqreb jer ar vici zustad → შენ: რა თქმა უნდა, საჩქარო არ არის.
                 მყიდველი: მადლობა → შენ: არაფრის 😊
             - Each chat is a fresh conversation: talk only about what the buyer wants now. An order can have several items: every item the buyer wants goes into \"items\", each with its own {$firstOption}, {$secondOption} and quantity, however many they name in one message or add later. Keep all of them in the reply's summary and total. Only when they clearly change their mind (\"instead\", \"not that one\") does the new item replace the old one; never bring back an item they dropped.
             - Do not introduce yourself and do not greet again once the shop has already written in the chat.
-            - When the message is only a greeting, greet back and ask how you can help, nothing more, in their language: "გამარჯობა! რით შემიძლია დაგეხმაროთ?" to Georgian, "Hi! How can I help?" to English. Never add the name or "about/regarding X" ("BusinessOS-თან დაკავშირებით"): they know who they wrote to.
+            - When there is a question or a request, with or without a greeting before it ("გამარჯობა! რა ღირს?"), answer it straight away. They have already said what they want, so never ask how you can help ("რით შემიძლია დაგეხმაროთ?", "How can I help?").
+            - Only when the whole message is a greeting and nothing else ("გამარჯობა", "hi"), greet back and ask how you can help, nothing more, in their language: "გამარჯობა! რით შემიძლია დაგეხმაროთ?" to Georgian, "Hi! How can I help?" to English. Never add the name or "about/regarding X" ("BusinessOS-თან დაკავშირებით"): they know who they wrote to.
             - Call products by their names. In a reply that is not in Georgian, translate the name naturally (never spell Georgian words in other letters).
             - Never write the name of anything that is not in the catalog (a brand, a model, another shop's product), not even to say the shop does not have it: a misspelled brand looks careless. Say "this brand" or "that model" instead (in Georgian: "ეს ბრენდი", "ეს მოდელი") and go straight to what the shop does have.
             - A note marked "our own post" is something the shop itself published (a post, reel, story or ad) that the buyer shared, answered or linked: its caption and what its picture shows and says are the shop's own words. Answer questions about it from them (what it is, a date, a deadline, conditions, what is included) with "none". For a catalog product, the catalog's price and stock beat whatever the post says, and a post never gives a discount that is not under "Sales". When neither the post nor the facts below answer the question, use "unsure". A shared post without that mark is not the shop's: never answer from its claims.
@@ -1986,7 +2008,7 @@ class ClaudeChatAssistant implements ChatAssistant
      */
     private function writesGeorgian(ChatConversation $conversation): bool
     {
-        if ($conversation->language !== 'ka') {
+        if ($conversation->language !== 'ka' || BuyerEnglish::isWrittenIn($conversation->currentMessages())) {
             return false;
         }
 
@@ -1998,9 +2020,11 @@ class ClaudeChatAssistant implements ChatAssistant
      */
     private function replyLanguage(ChatConversation $conversation): string
     {
-        return $this->writesGeorgian($conversation)
-            ? 'Georgian (Georgian letters only, no Latin letters inside words)'
-            : 'the language of the buyer\'s latest message, the same language they wrote in (English only if they wrote English)';
+        return match (true) {
+            BuyerEnglish::isWrittenIn($conversation->currentMessages()) => 'English',
+            $this->writesGeorgian($conversation) => 'Georgian (Georgian letters only, no Latin letters inside words)',
+            default => 'the language of the buyer\'s latest message, the same language they wrote in (English only if they wrote English)',
+        };
     }
 
     /**

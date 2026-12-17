@@ -26,6 +26,7 @@ use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\ChatHandoffNotification;
 use App\Notifications\LeadNotification;
+use App\Services\Assistant\AssistantMessage;
 use App\Services\Assistant\ChatAssistant;
 use App\Services\Assistant\GeorgianEditor;
 use App\Services\Assistant\OrderCheck;
@@ -198,6 +199,46 @@ it('asks for the reply in the buyer’s language', function (string $text, strin
     'armenian' => ['Սև զգեստը ինչ արժե՞', "the language of the buyer's latest message, the same language they wrote in (English only if they wrote English)"],
     'georgian in latin letters' => ['gamarjoba, shavi kaba ra girs?', 'Georgian (Georgian letters only, no Latin letters inside words)'],
 ]);
+
+it('answers in the language of the latest message, whatever the chat was in before', function (array $texts, string $language) {
+    [, $connection] = shopForClaude();
+    $requests = claudeAnswers(array_fill(0, 6, ['reply' => '…', 'handoff' => 'none']));
+
+    foreach ($texts as $text) {
+        buyerSends($connection, $text);
+    }
+
+    $last = claudeRequest($requests, count($requests) - 1);
+    $note = collect($last['messages'])->last();
+
+    expect($note['content'])->toStartWith("Write the reply in {$language}");
+})->with([
+    'english' => [['Do you deliver to Batumi?'], 'English.'],
+    'english after georgian' => [['გამარჯობა, შავი კაბა რა ღირს?', 'sorry, can you write in english?'], 'English.'],
+    'georgian after english' => [['how much is the black dress?', 'M ზომა გაქვთ?'], 'Georgian (Georgian letters only'],
+    'latin-letter georgian after english' => [['how much is the black dress?', 'M zoma gaqvt?'], 'Georgian (Georgian letters only'],
+    'english greeting before latin-letter georgian' => [['hello, shavi kaba ra girs?'], 'Georgian (Georgian letters only'],
+    'a bare size keeps english' => [['do you have the black dress?', 'M'], 'English.'],
+    'a bare size keeps georgian' => [['შავი კაბა გაქვთ?', 'M'], 'Georgian (Georgian letters only'],
+]);
+
+it('sends an English reply to an English message in a chat that started in Georgian, without asking again', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([
+        ['language' => 'Georgian', 'reply' => '120 ₾ ღირს.', 'handoff' => 'none', 'order' => null],
+        ['language' => 'English', 'reply' => 'Yes, we deliver to Batumi.', 'handoff' => 'none', 'order' => null],
+    ]);
+
+    buyerSends($connection, 'გამარჯობა, შავი კაბა რა ღირს?');
+    buyerSends($connection, 'Do you deliver to Batumi?');
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+
+    expect($requests)->toHaveCount(2)
+        ->and($chat->handoff_reason)->toBeNull()
+        ->and($chat->buyerLocale())->toBe('en')
+        ->and(collect(repliesSent())->last())->toContain('Yes, we deliver to Batumi.');
+});
 
 it('asks once more when a buyer writing in another alphabet gets a reply in English', function () {
     [, $connection] = shopForClaude();
@@ -1194,7 +1235,7 @@ it('never starts a line with an emoji and swaps 🙂 for 😊', function () {
     buyerSends($connection, 'გამარჯობა');
 
     expect(repliesSent()[0])->toEndWith("\n\nრით შემიძლია დაგეხმაროთ?")
-        ->and(AnswerChatAutomatically::tidyEmoji('კი, გვაქვს 🙂'))->toBe('კი, გვაქვს 😊');
+        ->and(AssistantMessage::tidyEmoji('კი, გვაქვს 🙂'))->toBe('კი, გვაქვს 😊');
 });
 
 it('corrects adjective endings and English calques in Georgian replies', function (string $draft, string $fixed) {

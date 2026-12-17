@@ -11,6 +11,7 @@ use App\Models\Concerns\BelongsToShop;
 use App\Models\Scopes\ShopScope;
 use App\Observers\ChatConversationObserver;
 use App\Services\Channels\MetaMessageId;
+use App\Services\Chat\BuyerEnglish;
 use App\Services\Orders\OrderConfirmationMessage;
 use Database\Factories\ChatConversationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -362,7 +363,7 @@ class ChatConversation extends Model
         $latest = collect($this->currentMessages())->reverse()->first(fn (array $message): bool => ! $message['fromShop'] && trim($message['text']) !== '');
         $text = $latest['text'] ?? '';
 
-        if (preg_match('/\p{Cyrillic}/u', $text) === 1) {
+        if (preg_match('/\p{Cyrillic}/u', $text) === 1 || BuyerEnglish::isWrittenIn($this->currentMessages())) {
             return 'en';
         }
 

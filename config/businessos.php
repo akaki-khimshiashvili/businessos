@@ -49,6 +49,9 @@ return [
         /* Seconds after the buyer's message the AI assistant waits before answering, so a burst of messages gets one reply. */
         'reply_delay' => (int) env('ASSISTANT_REPLY_DELAY', 3),
 
+        /* How many messages a day an owner can send their own assistant on the "Test your assistant" page, per shop. */
+        'test_messages_per_day' => 20,
+
         /* Claude answers buyers when ANTHROPIC_API_KEY is set; without it the rule-based assistant does. */
         'model' => env('ASSISTANT_MODEL', 'claude-haiku-5-5'),
 

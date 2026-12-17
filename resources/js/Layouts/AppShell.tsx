@@ -143,7 +143,7 @@ function useNavItems(): NavItem[] {
             label: t("AI assistant"),
             href: route("settings.ai"),
             icon: Bot,
-            active: is("settings.ai"),
+            active: is("settings.ai", "settings.ai.*"),
             desktopOnly: true,
             tone: "steel",
         },
@@ -161,7 +161,7 @@ function useNavItems(): NavItem[] {
             label: t("More"),
             href: route("more"),
             icon: Ellipsis,
-            active: is("more", "team.*", "settings.*", "account") && !is("settings.ai"),
+            active: is("more", "team.*", "settings.*", "account") && !is("settings.ai", "settings.ai.*"),
             activeOnPhone: is(
                 "more",
                 ...(isOwner ? ["customers.*"] : []),
@@ -242,7 +242,7 @@ function useNavItems(): NavItem[] {
         shared("help"),
         {
             ...shared("more"),
-            active: is("more", "settings.*", "account", "booking.*") && !is("settings.ai"),
+            active: is("more", "settings.*", "account", "booking.*") && !is("settings.ai", "settings.ai.*"),
             activeOnPhone: is(
                 "more",
                 "team.*",
@@ -293,7 +293,7 @@ function useNavItems(): NavItem[] {
         shared("help"),
         {
             ...shared("more"),
-            active: is("more", "settings.*", "account") && !is("settings.ai"),
+            active: is("more", "settings.*", "account") && !is("settings.ai", "settings.ai.*"),
             activeOnPhone: is(
                 "more",
                 "posts.*",

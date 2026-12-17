@@ -65,6 +65,7 @@ use App\Http\Controllers\StockRequestController;
 use App\Http\Controllers\StockRequestListController;
 use App\Http\Controllers\SupportRequestController;
 use App\Http\Controllers\TeamController;
+use App\Http\Controllers\TestBotController;
 use App\Http\Controllers\UnansweredTopicController;
 use App\Http\Controllers\WebsiteController;
 use App\Http\Middleware\UseConsoleLocale;
@@ -440,6 +441,9 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/settings/ai', [AiSettingsController::class, 'show'])->name('settings.ai');
             Route::put('/settings/ai/assistant', [AiSettingsController::class, 'assistant'])->name('settings.ai.assistant');
+            Route::get('/settings/ai/test', [TestBotController::class, 'show'])->name('settings.ai.test');
+            Route::post('/settings/ai/test', [TestBotController::class, 'store'])->middleware('throttle:20,1')->name('settings.ai.test.store');
+            Route::delete('/settings/ai/test', [TestBotController::class, 'destroy'])->name('settings.ai.test.destroy');
 
             Route::get('/settings/plan', [PlanController::class, 'show'])->name('settings.plan');
             Route::put('/settings/plan', [PlanController::class, 'update'])->middleware('throttle:10,1')->name('settings.plan.update');

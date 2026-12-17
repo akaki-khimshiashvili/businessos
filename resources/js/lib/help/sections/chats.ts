@@ -13,6 +13,14 @@ const section: HelpSection = {
             link: { route: 'settings.ai', label: 'AI assistant', can: 'manageShop' },
         },
         {
+            id: 'test-assistant',
+            q: { en: 'How do I test what the AI assistant will answer?', ka: 'როგორ გამოვცადო, რას უპასუხებს AI ასისტენტი?' },
+            a: {
+                en: 'Open “AI assistant” and press “Test your assistant”. Write as if you were a buyer: it is the same assistant that answers your real messages, using what you have filled in. Nothing is sent, and no order or booking is created. Under each answer you see whether it would have passed the chat to you. You get 20 test messages a day, and they do not use your plan’s AI replies. It works before you switch the assistant on. Only the owner sees this page.',
+                ka: 'გახსენით „AI ასისტენტი“ და დააჭირეთ „გამოცადეთ ასისტენტი“. მისწერეთ, თითქოს მყიდველი ხართ: ეს იგივე ასისტენტია, რომელიც ნამდვილ შეტყობინებებს პასუხობს, თქვენი შევსებული ინფორმაციით. არაფერი იგზავნება და არ იქმნება შეკვეთა ან ჩაწერა. ყოველი პასუხის ქვეშ ჩანს, გადმოგცემდათ თუ არა ჩატს. დღეში 20 სატესტო შეტყობინება გაქვთ და ისინი გეგმის AI პასუხებს არ ხარჯავს. მუშაობს ასისტენტის ჩართვამდეც. ამ გვერდს მხოლოდ მფლობელი ხედავს.',
+            },
+        },
+        {
             id: 'not-answering',
             q: { en: 'Why is the AI not answering a buyer?', ka: 'რატომ არ პასუხობს AI მყიდველს?' },
             a: { en: 'Go through these in order. One of them is nearly always the reason.', ka: 'გადაამოწმეთ თანმიმდევრობით. მიზეზი თითქმის ყოველთვის ერთ-ერთი მათგანია.' },

@@ -1,5 +1,5 @@
 import { router } from "@inertiajs/react";
-import { Bot, Building2, CircleHelp, CreditCard, Hand, MessageSquareText, MessagesSquare, Package, Plus, Truck, Undo2, BookOpen, Stethoscope } from "lucide-react";
+import { Bot, Building2, CircleHelp, CreditCard, Hand, MessageSquareText, MessagesSquare, Package, Plus, Truck, Undo2, BookOpen, FlaskConical, Stethoscope } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
@@ -45,6 +45,10 @@ export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp }
 
             <div className="flex flex-col gap-6">
                 <AssistantCard enabled={aiReplies} hasConnections={hasConnections} />
+
+                <Group>
+                    <Row icon={<FlaskConical />} label={t("Test your assistant")} detail={t("Write as a buyer and see what it answers")} href={route("settings.ai.test")} />
+                </Group>
 
                 <section className="flex flex-col gap-2.5" aria-labelledby="ai-limits">
                     <h2 id="ai-limits" className="px-5 text-footnote font-semibold text-fg-2">
