@@ -59,9 +59,6 @@ class ClaudeChatAssistant implements ChatAssistant
     /** Most product photos the assistant sends after one reply. */
     private const MAX_PHOTOS = 3;
 
-    /** How many of the latest messages the stronger reviewer reads (it only fixes the last answer). */
-    private const REVIEW_MESSAGES = 6;
-
     /** Longest message Claude reads; the rest is cut so one huge message cannot run up the cost of every reply. */
     private const MAX_MESSAGE_CHARS = 4000;
 
@@ -246,7 +243,7 @@ class ClaudeChatAssistant implements ChatAssistant
 
         if (self::wantsToGiveUp($draft)) {
             $draft = $this->thinkAgain($conversation, $draft, fn (): array|string|null => $this->ask(
-                model: (string) config('businessos.assistant.review_model'),
+                model: (string) config('businessos.assistant.model'),
                 effort: 'medium',
                 system: [['type' => 'text', 'text' => $this->instructions($shop)]],
                 messages: [...$messages, ['role' => 'system', 'content' => $note."\n".self::THINK_AGAIN]],
@@ -254,8 +251,8 @@ class ClaudeChatAssistant implements ChatAssistant
             ));
         }
 
-        // A finished order is checked before anyone sees it: in code first (free); only when that finds a problem does the
-        // stronger reviewer model fix it. What still is not right goes to a person instead of to the buyer.
+        // A finished order is checked before anyone sees it: in code first (free); only when that finds a problem is the
+        // model asked once more to fix it. What still is not right goes to a person instead of to the buyer.
         if ($draft['handoff'] === HandoffReason::OrderReady && $draft['order'] !== null) {
             $issues = $this->check->issues($draft['order'], $draft['unmatched'], $draft['reply'], $shop);
 
@@ -359,7 +356,7 @@ class ClaudeChatAssistant implements ChatAssistant
         return $corrected;
     }
 
-    /** What the stronger model is told when the quick one wanted to hand the chat over as unsure. */
+    /** What the model is told when its first answer wanted to hand the chat over as unsure. */
     private const THINK_AGAIN = 'A first quick look found no answer to the latest message and was about to hand this chat to a person. Before that happens, read all the facts above again and think it through: the answer may be worded differently, follow from several facts together, or need only one short question to them. If you can answer, answer and use "none". Only if a person really is needed, use "unsure" and leave "reply" empty.';
 
     /**
@@ -375,7 +372,7 @@ class ClaudeChatAssistant implements ChatAssistant
     }
 
     /**
-     * The stronger model's look at a chat the quick one gave up on. When it cannot be reached, the first answer stands.
+     * A second, more careful look at a chat the model gave up on. When it cannot be reached, the first answer stands.
      *
      * @template TDraft of array
      *
@@ -477,7 +474,7 @@ class ClaudeChatAssistant implements ChatAssistant
 
         if (self::wantsToGiveUp($draft) && ($draft['action']['type'] ?? 'none') === 'none') {
             $draft = $this->thinkAgain($conversation, $draft, fn (): array|string|null => $this->ask(
-                model: (string) config('businessos.assistant.review_model'),
+                model: (string) config('businessos.assistant.model'),
                 effort: 'medium',
                 system: [['type' => 'text', 'text' => $responder ? $this->responder->instructions($shop) : $this->clinic->instructions($shop, $canBook)]],
                 messages: [...$messages, ['role' => 'system', 'content' => $note."\n".self::THINK_AGAIN]],
@@ -746,35 +743,22 @@ class ClaudeChatAssistant implements ChatAssistant
      *
      * @param  string|list<array{type: string, text: string, cacheControl?: array{type: string}}>  $system
      * @param  list<array{role: string, content: string}>  $messages
-     * @param  list<string>|null  $betas  Set for the reviewer (beta endpoint with refusal fallbacks)
      * @param  array<string, mixed>|null  $schema  A clinic's answer has its own shape (see ClinicPrompt)
      * @return array{reply: string|null, handoff: HandoffReason|null, order: array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}>, delivery: string|null, payment: string|null}|null, unmatched: list<string>, photos: list<string>}|'refusal'|null
      *
      * @throws AnthropicException
      */
-    private function ask(string $model, string $effort, string|array $system, array $messages, ChatConversation $conversation, ?array $betas = null, bool $withLookup = false, ?array $schema = null): array|string|null
+    private function ask(string $model, string $effort, string|array $system, array $messages, ChatConversation $conversation, bool $withLookup = false, ?array $schema = null): array|string|null
     {
         $schema ??= $this->schema($withLookup);
-        $format = ['type' => 'json_schema', 'schema' => $schema];
-
-        $response = $betas === null
-            ? $this->client->messages->create(
-                // Room for a long order in Georgian letters: a cut-off answer is lost whole.
-                maxTokens: 4096,
-                messages: $messages,
-                model: $model,
-                system: $system,
-                outputConfig: OutputConfig::with(effort: $effort, format: JSONOutputFormat::with(schema: $schema)),
-            )
-            : $this->client->beta->messages->create(
-                maxTokens: 4096,
-                messages: $messages,
-                model: $model,
-                fallbacks: 'default',
-                outputConfig: ['effort' => $effort, 'format' => $format],
-                system: $system,
-                betas: $betas,
-            );
+        $response = $this->client->messages->create(
+            // Room for a long order in Georgian letters: a cut-off answer is lost whole.
+            maxTokens: 4096,
+            messages: $messages,
+            model: $model,
+            system: $system,
+            outputConfig: OutputConfig::with(effort: $effort, format: JSONOutputFormat::with(schema: $schema)),
+        );
 
         // What each call costs, to keep an eye on speed and spend (cached tokens are the instructions and catalog).
         Log::debug('Claude assistant call', [
@@ -860,28 +844,14 @@ class ClaudeChatAssistant implements ChatAssistant
 
         $note .= "\n\n".$brief;
 
-        // First the quick model again, now told exactly what is wrong (its instructions and catalog are cached: almost free).
-        $fixed = $this->attemptFix('quick model', $conversation, $shop, $issues, fn () => $this->ask(
+        // The same model again, now told exactly what is wrong (its instructions and catalog are cached: almost free).
+        return $this->attemptFix('quick model', $conversation, $shop, $issues, fn () => $this->ask(
             model: (string) config('businessos.assistant.model'),
             effort: 'medium',
             system: [['type' => 'text', 'text' => $this->instructions($shop), 'cacheControl' => ['type' => 'ephemeral']]],
             messages: [...$messages, ['role' => 'system', 'content' => $note]],
             conversation: $conversation,
             withLookup: $this->catalogIsIndexed(),
-        ));
-
-        if ($fixed !== null) {
-            return $fixed;
-        }
-
-        // Only then the stronger model, kept small: a short task prompt, the products that matter, the last few messages.
-        return $this->attemptFix('reviewer', $conversation, $shop, $issues, fn () => $this->ask(
-            model: (string) config('businessos.assistant.review_model'),
-            effort: 'low',
-            system: $this->reviewerInstructions($shop, $this->relevantProducts($conversation, $draft)),
-            messages: [...self::lastMessages($messages, self::REVIEW_MESSAGES), ['role' => 'system', 'content' => $note]],
-            conversation: $conversation,
-            betas: ['server-side-fallback-2026-07-01'],
         ));
     }
 
@@ -917,79 +887,6 @@ class ClaudeChatAssistant implements ChatAssistant
         Log::info("Order fixed by the {$who}", ['conversation' => $conversation->id, 'issues' => $issues]);
 
         return $fixed;
-    }
-
-    /**
-     * The reviewer's own short instructions: what to fix and the shop facts that decide it, without the chatting rules.
-     *
-     * @param  \Illuminate\Support\Collection<int, Product>  $products
-     */
-    private function reviewerInstructions(Shop $shop, \Illuminate\Support\Collection $products): string
-    {
-        [$firstOption, $secondOption] = $shop->optionLabels('en');
-        $deliveryFee = isset($shop->settings['delivery_fee']) ? Money::format((int) $shop->settings['delivery_fee'], 'en', $shop->currency()) : null;
-        $country = ShopMarket::country($shop);
-        $currency = ShopMarket::currency($shop);
-        $phoneRule = ShopMarket::phoneGuidance($shop);
-        $wayToPay = $this->onlyPayment($shop) === null ? ' and the way to pay are all known and possible' : ' are all known and possible (there is only one way to pay: never ask about it)';
-
-        return <<<PROMPT
-            You correct the last answer of the direct-message assistant of "{$shop->name}", a small online shop in {$country}. Reply with the corrected answer as JSON: "reply" (the message to the buyer), "handoff" and "order".
-            - "handoff": "order_ready" only when the item with its options, the phone, how they get it (the address for courier delivery){$wayToPay}; "none" when you still need something from the buyer or must tell them something is not possible.
-            - "order": items by their names exactly as in the catalog ("product"), their {$firstOption} ("size"), {$secondOption} ("color") and quantity; phone, city, address, "delivery" and "payment" as the buyer gave them.
-            - The total is the items at their catalog prices (sale prices where given) with the running sales below, plus the courier delivery fee unless a sale makes delivery free (none when collected in person). Never confirm the order (a person does), never invent anything.
-            - Reply in short, friendly plain text, in the language asked for; do not say a team member will follow up.
-
-            {$this->deliveryLines($shop, $deliveryFee)}
-
-            Payment ("payment" value in brackets):
-            {$this->paymentLines($shop)}
-
-            {$this->salesSection()}
-
-            Catalog (the products that matter here):
-            {$this->catalog($firstOption, $secondOption, $products)}
-            PROMPT;
-    }
-
-    /**
-     * The last few messages, starting with one from the buyer.
-     *
-     * @param  list<array{role: string, content: string}>  $messages
-     * @return list<array{role: string, content: string}>
-     */
-    private static function lastMessages(array $messages, int $count): array
-    {
-        $recent = array_slice($messages, -$count);
-
-        while ($recent !== [] && $recent[0]['role'] !== 'user') {
-            array_shift($recent);
-        }
-
-        return $recent;
-    }
-
-    /**
-     * The products the reviewer needs: those in the draft order, and those the buyer's latest words point to.
-     *
-     * @param  array{order: array{items: list<array{productId: int}>}|null, unmatched: list<string>}  $draft
-     * @return \Illuminate\Support\Collection<int, Product>
-     */
-    private function relevantProducts(ChatConversation $conversation, array $draft): \Illuminate\Support\Collection
-    {
-        // Look-alikes only for names that matched nothing (or, with no items at all, for what the buyer wrote): the
-        // fewer products, the cheaper the review.
-        $lookFor = $draft['unmatched'] !== [] ? implode(' ', $draft['unmatched'])
-            : (($draft['order']['items'] ?? []) === [] ? $this->latestBuyerText($conversation) : '');
-        $words = collect(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($lookFor)) ?: [])
-            ->filter(fn (string $word): bool => mb_strlen($word) >= 4)
-            ->map(fn (string $word): string => mb_substr($word, 0, 4));
-
-        return Product::query()->where('is_active', true)->with('variants')->get()
-            ->filter(fn (Product $product): bool => in_array($product->id, array_column($draft['order']['items'] ?? [], 'productId'), true)
-                || $words->contains(fn (string $stem): bool => str_contains(mb_strtolower($product->name), $stem)))
-            ->take(20)
-            ->values();
     }
 
     /**

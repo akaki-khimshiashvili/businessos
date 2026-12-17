@@ -446,6 +446,9 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/settings/plan/top-up', [PlanController::class, 'topUp'])->middleware('throttle:10,1')->name('settings.plan.top-up');
             Route::delete('/settings/plan/subscription', [PlanController::class, 'cancel'])->name('settings.plan.cancel');
             Route::post('/settings/plan/subscription/resume', [PlanController::class, 'resume'])->name('settings.plan.resume');
+            Route::post('/settings/plan/card', [PlanController::class, 'addCard'])->middleware('throttle:10,1')->name('settings.plan.card.store');
+            Route::delete('/settings/plan/card', [PlanController::class, 'removeCard'])->name('settings.plan.card.destroy');
+            Route::post('/settings/plan/refund', [PlanController::class, 'refund'])->middleware('throttle:6,1')->name('settings.plan.refund');
 
             Route::get('/settings/channels', [ChannelConnectionController::class, 'index'])->name('settings.channels');
             Route::middleware('business:shop')->group(function (): void {

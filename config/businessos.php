@@ -52,7 +52,7 @@ return [
         /* Claude answers buyers when ANTHROPIC_API_KEY is set; without it the rule-based assistant does. */
         'model' => env('ASSISTANT_MODEL', 'claude-haiku-5-5'),
 
-        /* Checks a finished order only when the free checks in code find a problem (wrong product, size, stock or total). */
+        /* Never writes to buyers (every reply is the model above). Only files questions the AI could not answer under a topic for the owner. */
         'review_model' => env('ASSISTANT_REVIEW_MODEL', 'claude-sonnet-5-5'),
 
         /* Looks at a buyer's photo or screenshot once, when its fingerprint matched no product photo: says what it shows
@@ -121,7 +121,7 @@ return [
     'plans' => [
         'start' => ['price' => ['GEL' => 19900, 'USD' => 7500, 'EUR' => 6900], 'regular' => ['GEL' => 29000, 'USD' => 11000, 'EUR' => 10000], 'ai_replies' => 6000, 'products' => 60, 'team' => 2, 'ai_advice' => 1],
         'business' => ['price' => ['GEL' => 29900, 'USD' => 11900, 'EUR' => 10900], 'regular' => ['GEL' => 43000, 'USD' => 17000, 'EUR' => 16000], 'ai_replies' => 12000, 'products' => 150, 'team' => 5, 'ai_advice' => 4],
-        'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => 72000, 'USD' => 29000, 'EUR' => 26000], 'ai_replies' => 30000, 'products' => 350, 'team' => null, 'ai_advice' => 8],
+        'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => 72000, 'USD' => 29000, 'EUR' => 26000], 'ai_replies' => 20000, 'products' => 350, 'team' => null, 'ai_advice' => 8],
 
         /* Clinics: priced by bookable (active) doctors ("doctors"). Doctor logins never use "team" seats. */
         'clinic_solo' => ['price' => ['GEL' => 7900, 'USD' => 2900, 'EUR' => 2700], 'regular' => null, 'ai_replies' => 4000, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0],
@@ -130,9 +130,9 @@ return [
         'clinic_center' => ['price' => ['GEL' => 59900, 'USD' => 22900, 'EUR' => 20900], 'regular' => null, 'ai_replies' => 70000, 'team' => null, 'doctors' => 25, 'ai_advice' => 0],
 
         /* AI responders: only answer questions in chats; priced by AI replies. No "products" or "doctors". */
-        'responder_start' => ['price' => ['GEL' => 9900, 'USD' => 3900, 'EUR' => 3500], 'regular' => null, 'ai_replies' => 6000, 'team' => 2, 'ai_advice' => 0],
-        'responder_standard' => ['price' => ['GEL' => 19900, 'USD' => 7900, 'EUR' => 6900], 'regular' => null, 'ai_replies' => 12000, 'team' => 4, 'ai_advice' => 0],
-        'responder_plus' => ['price' => ['GEL' => 29900, 'USD' => 11900, 'EUR' => 10900], 'regular' => null, 'ai_replies' => 20000, 'team' => null, 'ai_advice' => 0],
+        'responder_start' => ['price' => ['GEL' => 9900, 'USD' => 3900, 'EUR' => 3500], 'regular' => null, 'ai_replies' => 3000, 'team' => 2, 'ai_advice' => 0],
+        'responder_standard' => ['price' => ['GEL' => 19900, 'USD' => 7900, 'EUR' => 6900], 'regular' => null, 'ai_replies' => 6000, 'team' => 4, 'ai_advice' => 0],
+        'responder_plus' => ['price' => ['GEL' => 29900, 'USD' => 11900, 'EUR' => 10900], 'regular' => null, 'ai_replies' => 10000, 'team' => null, 'ai_advice' => 0],
     ],
 
     'billing' => [
@@ -143,13 +143,6 @@ return [
 
         /* A year paid at once costs this many months (two months free). */
         'yearly_months' => 10,
-
-        /* Shops that need more than the biggest plan: a custom plan from this price per month (minor units, per currency). */
-        'custom_from' => ['GEL' => 59000, 'USD' => 21900, 'EUR' => 19900],
-        /* The same for clinics with more doctors than the biggest clinic plan. */
-        'clinic_custom_from' => ['GEL' => 89900, 'USD' => 34900, 'EUR' => 31900],
-        /* The same for AI responders that need more than the biggest responder plan. */
-        'responder_custom_from' => ['GEL' => 39900, 'USD' => 15900, 'EUR' => 13900],
 
         /* The sale shown next to the crossed-out regular prices: its name and, optionally, its last day (Y-m-d). */
         'sale' => [
@@ -183,11 +176,17 @@ return [
 
         /* The saved card is charged this many hours before the paid period ends, so a declined card can be retried
            before the AI stops. */
-        'renew_hours_before' => 24,
+        'renew_hours_before' => 72,
 
         /* Failed renewals are retried daily. The AI stops when the paid period ends unpaid (the rest of the app keeps
            working); after this many failures retrying stops and the subscription expires. */
-        'renewal_attempts' => 3,
+        'renewal_attempts' => 4,
+
+        /* The owner can refund their last payment in full, by themselves, for this many hours after paying. */
+        'refund_hours' => 24,
+
+        /* Held on the card (minor units) while it is being saved; Flitt releases it by itself. */
+        'card_check_amount' => 100,
     ],
 
     /*
@@ -303,7 +302,7 @@ return [
      */
     'legal' => [
         /* Bump when a document changes in substance: new accounts record the version they accepted. */
-        'version' => '2026-12-04',
+        'version' => '2026-12-17',
 
         /* Who runs the service (the data processor, and the controller for account data). Fill in before launch. */
         'operator' => [

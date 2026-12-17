@@ -31,9 +31,12 @@ use Illuminate\Support\Carbon;
  * @property string|null $response_code
  * @property string|null $failure_reason
  * @property Carbon|null $paid_at
+ * @property Carbon|null $refund_requested_at
+ * @property Carbon|null $refunded_at
+ * @property array<string, mixed>|null $before What the shop had before this payment was applied.
  * @property Carbon $created_at
  */
-#[Fillable(['shop_id', 'user_id', 'order_id', 'kind', 'plan', 'period', 'ai_replies', 'amount', 'currency', 'status', 'flitt_payment_id', 'card_mask', 'response_code', 'failure_reason', 'paid_at'])]
+#[Fillable(['shop_id', 'user_id', 'order_id', 'kind', 'plan', 'period', 'ai_replies', 'amount', 'currency', 'status', 'flitt_payment_id', 'card_mask', 'response_code', 'failure_reason', 'paid_at', 'refund_requested_at', 'refunded_at', 'before'])]
 class Payment extends Model
 {
     /** @use HasFactory<PaymentFactory> */
@@ -51,6 +54,9 @@ class Payment extends Model
             'amount' => 'integer',
             'ai_replies' => 'integer',
             'paid_at' => 'datetime',
+            'refund_requested_at' => 'datetime',
+            'refunded_at' => 'datetime',
+            'before' => 'array',
         ];
     }
 

@@ -511,7 +511,7 @@ function finishedDressOrder(string $reply, string $size = 'M', string $handoff =
     ]];
 }
 
-it('sends a finished order that passes the free checks without asking the reviewer, adding the total when the reply leaves it out', function () {
+it('sends a finished order that passes the free checks without asking again, adding the total when the reply leaves it out', function () {
     [$shop, $connection] = shopForClaude();
     $requests = claudeAnswers([finishedDressOrder('შავი საღამოს კაბა, M, 1 ცალი.')]);
 
@@ -522,7 +522,7 @@ it('sends a finished order that passes the free checks without asking the review
         ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::OrderReady);
 });
 
-it('lets the quick model fix its own finished order first, told what is wrong, without calling the reviewer', function () {
+it('lets the model fix its own finished order, told what is wrong', function () {
     [$shop, $connection] = shopForClaude();
     $requests = claudeAnswers([
         finishedDressOrder('შავი საღამოს კაბა, M — სულ 120 ₾.'),
@@ -539,32 +539,22 @@ it('lets the quick model fix its own finished order first, told what is wrong, w
         ->and(repliesSent()[0])->toContain('= 125 ₾');
 });
 
-it('has the reviewer fix a finished order the quick model could not, with a short prompt and only the products that matter', function () {
+it('gives a finished order to a person when the fix still has a problem, without trying a stronger model', function () {
     [$shop, $connection] = shopForClaude();
-    inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'name' => 'ზამთრის ქურთუკი', 'sell_price' => 25000]));
     $requests = claudeAnswers([
         finishedDressOrder('შავი საღამოს კაბა, M — სულ 120 ₾.'),
         finishedDressOrder('შავი საღამოს კაბა, M — სულ 120 ₾, ჯამი.'),
-        finishedDressOrder('შავი საღამოს კაბა, M — 120 ₾ + მიტანა 5 ₾ = 125 ₾.'),
     ]);
 
     buyerSends($connection, 'შავი კაბა M, 592159966, თბილისი, ჭავჭავაძის 12, გადმორიცხვით');
 
-    $review = claudeRequest($requests, 2);
-    expect($requests)->toHaveCount(3)
-        ->and($review['model'])->toBe('claude-sonnet-5-5')
-        ->and($review['output_config']['effort'])->toBe('low')
-        ->and($review['system'])->toContain('You correct the last answer')->not->toContain('Stay on the shop')
-        ->and($review['fallbacks'])->toBe('default')
-        ->and($requests[2]['request']->getHeaderLine('anthropic-beta'))->toContain('server-side-fallback-2026-07-01')
-        ->and($review['system'])->toContain('შავი საღამოს კაბა')->not->toContain('ზამთრის ქურთუკი')
-        ->and(end($review['messages'])['content'])->toContain('Problems found')->toContain('come to 125 ₾');
-
-    expect(repliesSent()[0])->toContain('= 125 ₾')->not->toContain('სულ 120 ₾')
-        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::OrderReady);
+    expect($requests)->toHaveCount(2)
+        ->and(claudeRequest($requests, 1)['model'])->toBe('claude-haiku-5-5')
+        ->and(implode("\n", repliesSent()))->not->toContain('120 ₾')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Unsure);
 });
 
-it('lets the reviewer tell the buyer a size is sold out instead of handing over an order that cannot be filled', function () {
+it('lets the fix tell the buyer a size is sold out instead of handing over an order that cannot be filled', function () {
     [$shop, $connection] = shopForClaude();
     claudeAnswers([
         finishedDressOrder('შავი საღამოს კაბა, L — 125 ₾.', size: 'L'),
@@ -577,12 +567,14 @@ it('lets the reviewer tell the buyer a size is sold out instead of handing over 
         ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
 });
 
-it('gives a finished order with a problem to a person when the reviewer cannot be reached', function () {
+it('gives a finished order with a problem to a person when the fix cannot be reached', function () {
     [$shop, $connection] = shopForClaude();
+    $overloaded = fn (): Response => new Response(529, ['Content-Type' => 'application/json'], json_encode(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']]));
     claudeAnswers([
         finishedDressOrder('შავი საღამოს კაბა, M — სულ 120 ₾.'),
-        finishedDressOrder('შავი საღამოს კაბა, M — სულ 120 ₾.'),
-        new Response(529, ['Content-Type' => 'application/json'], json_encode(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']])),
+        $overloaded(),
+        $overloaded(),
+        $overloaded(),
     ]);
 
     buyerSends($connection, 'შავი კაბა M, 592159966, თბილისი, ჭავჭავაძის 12, გადმორიცხვით');
@@ -2110,7 +2102,7 @@ it('answers an AI responder’s customer from what its AI knows, without any cal
         ->and(array_keys($request['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff', 'lead']);
 });
 
-it('thinks again with the stronger model before handing over, and answers when the answer was there', function () {
+it('thinks again with the same model before handing over, and answers when the answer was there', function () {
     [$shop, $connection] = shopForClaude();
     $requests = claudeAnswers([
         ['reply' => '', 'handoff' => 'unsure'],
@@ -2120,7 +2112,7 @@ it('thinks again with the stronger model before handing over, and answers when t
     buyerSends($connection, 'კურიერი რამდენი დამიჯდება?');
 
     expect($requests)->toHaveCount(2)
-        ->and(claudeRequest($requests, 1)['model'])->toBe(config('businessos.assistant.review_model'))
+        ->and(claudeRequest($requests, 1)['model'])->toBe('claude-haiku-5-5')
         ->and(repliesSent()[0])->toContain('მიტანა 5 ₾ ღირს.')
         ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
 });

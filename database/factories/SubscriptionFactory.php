@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Plan;
+use App\Models\SavedCard;
 use App\Models\Shop;
 use App\Models\Subscription;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -24,10 +25,24 @@ class SubscriptionFactory extends Factory
             'period' => 'monthly',
             'status' => SubscriptionStatus::Active,
             'current_period_ends_at' => now()->addMonth(),
-            'card_token' => fake()->sha1(),
-            'card_mask' => '444455XXXXXX1111',
-            'card_type' => 'VISA',
         ];
+    }
+
+    /**
+     * A paying shop has the card it paid with saved; withoutCard() is one whose owner removed it.
+     */
+    public function configure(): static
+    {
+        return $this->afterCreating(function (Subscription $subscription): void {
+            SavedCard::query()->firstOrCreate(['shop_id' => $subscription->shop_id], SavedCard::factory()->raw(['shop_id' => $subscription->shop_id]));
+        });
+    }
+
+    public function withoutCard(): static
+    {
+        return $this->afterCreating(function (Subscription $subscription): void {
+            SavedCard::query()->where('shop_id', $subscription->shop_id)->delete();
+        });
     }
 
     /**

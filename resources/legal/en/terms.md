@@ -21,9 +21,12 @@ It is optional and answers from your products and settings. It can make mistakes
 - Each shop plan also limits how many products may be for sale at once, shown on the Plans page. Products added beyond it (for example by an import or a Shopify sync) are saved hidden; moving to a smaller plan hides nothing.
 - Plans are charged in Georgian lari (GEL), US dollars (USD) or euros (EUR), depending on the shop's country and the currency chosen. Prices are shown on the Plans page and paid in advance monthly or yearly.
 - Included AI replies reset each month; extra AI replies you buy do not expire.
-- You can change or cancel at any time. Upgrades start at once; cancellations and downgrades at the end of the paid period.
-- **Refunds:** a full refund if you ask within **1 hour** of paying; later only where the law requires or if we end the service without a reason from your side.
-- Unpaid after 14 days, a shop may be moved to the basic plan or paused. Price changes are announced **30 days** in advance.
+- You can cancel at any time, on the Plans page. You keep the plan until the end of the period you paid for, and you are not charged again.
+- **Automatic renewal:** a plan renews from the card you saved. We charge it for the next period **3 days before** the current one ends and, if the charge fails, try again daily. The next period starts when the current one ends. You can add, change or remove the card at any time; without a card nothing is charged automatically.
+- **Changing plans:** another plan can be bought in the last days of the current one, and then starts when it ends, or at once if your AI replies for the month have run out. Unused paid days are not lost.
+- **When a plan ends** (cancelled or unpaid) we notify you and the AI assistant stops. The rest of the app keeps working and your data stays. A plan bought again later starts on the day you pay for it.
+- **Refunds:** you can get a full refund of your last payment within **24 hours** of paying, on the Plans page or by writing to us. What that payment gave you (the plan period or the extra AI replies) is taken back, and the plan does not renew. After 24 hours we refund only where the law requires or if we end the service without a reason from your side.
+- Price changes are announced **30 days** in advance.
 
 ## 5. Your data
 

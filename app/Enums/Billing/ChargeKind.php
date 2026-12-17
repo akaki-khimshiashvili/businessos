@@ -15,4 +15,7 @@ enum ChargeKind: string
 
     /** A pack of extra AI replies. */
     case TopUp = 'top_up';
+
+    /** Saving a card for renewals: a small hold that Flitt releases by itself. Not a purchase. */
+    case Card = 'card';
 }

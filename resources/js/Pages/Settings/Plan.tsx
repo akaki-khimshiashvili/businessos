@@ -1,5 +1,5 @@
 import { Link, router } from "@inertiajs/react";
-import { Briefcase, Building2, CalendarClock, Check, ChevronRight, CircleAlert, CircleCheck, CreditCard, Crown, Flame, Gift, Lock, PauseCircle, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
+import { Briefcase, Building2, CalendarClock, Check, ChevronRight, CircleAlert, CircleCheck, CreditCard, Crown, Flame, Gift, Lock, PauseCircle, Plus, Receipt, Rocket, Sprout, Undo2 } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
@@ -78,7 +78,6 @@ interface Props {
     plans: PlanOffer[];
     usage: AiUsage;
     topUp: { aiReplies: number; price: number };
-    customFrom: number;
     /** The sale behind the crossed-out prices; null when there is none. */
     sale: { label: string; endsOn: string | null } | null;
     freeMonths: number;
@@ -87,9 +86,34 @@ interface Props {
     /** "flitt": pay at Flitt's checkout; "free": local machines switch for free; "off": coming soon. */
     billing: { mode: "flitt" | "free" | "off"; testMode: boolean };
     subscription: Subscription | null;
+    /** The card renewals are charged to; null when none is saved. */
+    card: SavedCard | null;
+    /** The last payment while it can still be refunded, or the refund already on its way. */
+    refund: Refund | null;
     /** The payment the owner just came back from. */
-    returnedPayment: { status: "pending" | "processing" | "approved" | "declined" | "expired" | "reversed"; kind: "subscription" | "renewal" | "top_up" } | null;
-    payments: { id: number; description: string; amount: number; currency: CurrencyCode; paidOn: string | null; card: string | null }[];
+    returnedPayment: { status: "pending" | "processing" | "approved" | "declined" | "expired" | "reversed"; kind: "subscription" | "renewal" | "top_up" | "card" } | null;
+    payments: { id: number; description: string; amount: number; currency: CurrencyCode; paidOn: string | null; card: string | null; refunded: boolean }[];
+}
+
+interface SavedCard {
+    brand: string | null;
+    lastFour: string | null;
+}
+
+interface Refund {
+    processing: boolean;
+    paymentId: number;
+    description: string;
+    kind: "subscription" | "renewal" | "top_up";
+    amount: number;
+    currency: CurrencyCode;
+    /** Date and time the offer ends, in the shop's timezone. */
+    until: string;
+}
+
+/** A saved card as it is named everywhere: "Visa •••• 1111". */
+function cardLabel(card: SavedCard): string {
+    return [card.brand, card.lastFour && `•••• ${card.lastFour}`].filter(Boolean).join(" ");
 }
 
 interface Subscription {
@@ -97,7 +121,11 @@ interface Subscription {
     plan: string;
     period: Period;
     endsOn: string;
-    /** When the card is charged for the next period (a day before endsOn). */
+    /** When this run of the plan began; null for plans bought before that was recorded. */
+    startedOn: string | null;
+    /** When pendingPlan takes over, if an early renewal has already paid for it. */
+    switchOn: string | null;
+    /** When the card is charged for the next period (3 days before endsOn). */
     renewsOn: string;
     /** False once the period ended unpaid: the AI assistant is off until a payment goes through. */
     aiActive: boolean;
@@ -107,7 +135,6 @@ interface Subscription {
     pendingPeriod: Period | null;
     /** The paid plan's name. */
     planName: string;
-    card: { mask: string; type: string | null } | null;
     /** Tetri the next renewal charges. */
     renewalAmount: number;
 }
@@ -133,7 +160,7 @@ export default function PlanSettings(props: Props) {
     );
 }
 
-function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sale, freeMonths, selfServe, billing, subscription, returnedPayment, payments, currency }: Props) {
+function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonths, selfServe, billing, subscription, card, refund, returnedPayment, payments, currency }: Props) {
     const t = useT();
     const locale = useLocale();
     const money = useMoney();
@@ -227,16 +254,18 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                             <ChevronRight className="size-4" aria-hidden="true" />
                         </Link>
                     )}
-                    {subscription && <SubscriptionStatus subscription={subscription} />}
+                    {subscription && <SubscriptionStatus subscription={subscription} card={card} />}
                 </section>
 
                 <aside className="flex flex-col gap-8">
+                    {viaFlitt && <PaymentCard card={card} />}
+                    {refund && <RefundOffer refund={refund} />}
+
                     <Group>
                         <Row
                             icon={<Building2 />}
                             iconTint="bg-[#8e8e93]"
-                            label={isClinic ? t("Bigger clinic?") : isResponder ? t("Bigger business?") : t("Bigger shop?")}
-                            detail={t("From :price a month. Write to us.", { price: money(customFrom, { whole: true }) })}
+                            label={t("For custom plans, contact us")}
                         />
                     </Group>
 
@@ -248,8 +277,8 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                                     icon={<Receipt />}
                                     iconTint="bg-[#34c759]"
                                     label={payment.description}
-                                    detail={[payment.paidOn, payment.card].filter(Boolean).join(" · ")}
-                                    value={<span className="tabular-nums">{formatMoney(payment.amount, locale, { currency: payment.currency })}</span>}
+                                    detail={[payment.paidOn, payment.card, payment.refunded && t("Refunded")].filter(Boolean).join(" · ")}
+                                    value={<span className={cn("tabular-nums", payment.refunded && "line-through")}>{formatMoney(payment.amount, locale, { currency: payment.currency })}</span>}
                                 />
                             ))}
                         </Group>
@@ -316,6 +345,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                         plan={confirming}
                         period={period}
                         subscription={subscription}
+                        card={card}
                         usage={usage}
                         topUp={topUp}
                         processing={processing === confirming.id}
@@ -343,7 +373,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, customFrom, sal
                     {selfServe && (
                         <p className="flex items-start gap-1.5 text-footnote text-fg-3">
                             <Undo2 className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                            {t("Payments are not refunded, except in the first hour after paying: write to us within that hour and we return the full amount.")}
+                            {t("You can get the full amount of your last payment back within 24 hours of paying, right here. After that, payments are not refunded.")}
                         </p>
                     )}
                     {billing.testMode && (
@@ -580,6 +610,7 @@ function ChangePlanSheet({
     plan,
     period,
     subscription,
+    card,
     usage,
     topUp,
     processing,
@@ -589,6 +620,7 @@ function ChangePlanSheet({
     plan: PlanOffer;
     period: Period;
     subscription: Subscription;
+    card: SavedCard | null;
     usage: AiUsage;
     topUp: { aiReplies: number; price: number };
     processing: boolean;
@@ -646,7 +678,7 @@ function ChangePlanSheet({
                             </li>
                             <li className="flex items-start gap-2.5">
                                 <CreditCard className="mt-1 size-4 shrink-0 text-fg-3" aria-hidden="true" />
-                                {t("Nothing to pay now: your card :card is charged :price that day.", { card: subscription.card?.mask ?? "", price })}
+                                {t("Nothing to pay now: your card :card is charged :price 3 days before that.", { card: card ? cardLabel(card) : "", price })}
                             </li>
                         </ul>
                         <Button size="lg" fullWidth loading={processing} onClick={onConfirm}>
@@ -710,13 +742,19 @@ function TrialStatus({ trial }: { trial: Trial }) {
 /**
  * Where the paid plan stands: renews on a date, ends on a date, waits for a card, or has ended; with the one action that fits.
  */
-function SubscriptionStatus({ subscription }: { subscription: Subscription }) {
+function SubscriptionStatus({ subscription, card }: { subscription: Subscription; card: SavedCard | null }) {
     const isClinic = useIsClinic();
     const isResponder = useIsResponder();
     const t = useT();
     const money = useMoney();
     const [processing, setProcessing] = useState(false);
-    const options = { preserveScroll: true, onStart: () => setProcessing(true), onFinish: () => setProcessing(false) };
+    const [confirming, setConfirming] = useState(false);
+    const options = {
+        preserveScroll: true,
+        onStart: () => setProcessing(true),
+        onFinish: () => setProcessing(false),
+        onSuccess: () => setConfirming(false),
+    };
 
     const cancel = () => router.delete(route("settings.plan.cancel"), options);
     const resume = () => router.post(route("settings.plan.resume"), {}, options);
@@ -724,45 +762,217 @@ function SubscriptionStatus({ subscription }: { subscription: Subscription }) {
     if (!subscription.aiActive) {
         return (
             <Notice tone="danger" icon={<CircleAlert />}>
-                {(isClinic || isResponder ? t("Your plan was not renewed, so the AI assistant is off. Chats and everything else still work. Choose a plan to turn the AI back on.") : t("Your plan was not renewed, so the AI assistant is off. Orders, chats and everything else still work. Choose a plan to turn the AI back on."))}
+                {isClinic || isResponder
+                    ? t("Your plan ended on :date, so the AI assistant is off. Chats and everything else still work. Choose a plan to turn the AI back on.", { date: subscription.endsOn })
+                    : t("Your plan ended on :date, so the AI assistant is off. Orders, chats and everything else still work. Choose a plan to turn the AI back on.", { date: subscription.endsOn })}
             </Notice>
         );
     }
 
-    if (subscription.status === "past_due") {
-        return (
-            <Notice tone="warning" icon={<CircleAlert />}>
-                {t("We could not charge your card. We will try again; if it is not paid by :date, the AI assistant stops. To pay now, choose your plan.", { date: subscription.endsOn })}
-            </Notice>
-        );
-    }
+    // No more charges are coming: the owner cancelled, or every renewal attempt failed.
+    const ending = subscription.cancelAtPeriodEnd || subscription.status === "expired";
 
     return (
         <div className="flex flex-col gap-3 border-t border-separator pt-4">
+            {!ending && !card ? (
+                <Notice tone="warning" icon={<CircleAlert />}>
+                    {t("There is no card to renew your plan from. Add one by :date, or the AI assistant stops that day.", { date: subscription.endsOn })}
+                </Notice>
+            ) : !ending && subscription.status === "past_due" ? (
+                <Notice tone="warning" icon={<CircleAlert />}>
+                    {t("We could not charge your card. We will try again; if it is not paid by :date, the AI assistant stops. You can change your card here.", { date: subscription.endsOn })}
+                </Notice>
+            ) : null}
             <div className="flex items-start gap-3">
-                <CreditCard className="mt-0.5 size-5 shrink-0 text-fg-3" aria-hidden="true" />
+                <CalendarClock className="mt-0.5 size-5 shrink-0 text-fg-3" aria-hidden="true" />
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-callout text-fg tabular-nums">
-                        {subscription.cancelAtPeriodEnd
-                            ? t("Ends on :date", { date: subscription.endsOn })
-                            : t("Renews on :date for :price", { date: subscription.renewsOn, price: money(subscription.renewalAmount) })}
+                        {ending
+                            ? t("Ends on :date. You keep everything until then.", { date: subscription.endsOn })
+                            : card && subscription.status === "active"
+                              ? t("Renews on :date for :price", { date: subscription.renewsOn, price: money(subscription.renewalAmount) })
+                              : t("Paid until :date", { date: subscription.endsOn })}
                     </span>
-                    {subscription.pendingPlan && !subscription.cancelAtPeriodEnd && (
-                        <span className="text-footnote text-fg-2">{t(":plan starts then.", { plan: subscription.pendingPlan })}</span>
-                    )}
-                    {subscription.card && <span className="text-footnote text-fg-3 tabular-nums">{[subscription.card.type, subscription.card.mask].filter(Boolean).join(" ")}</span>}
+                    {subscription.pendingPlan && subscription.switchOn ? (
+                        <span className="text-footnote text-fg-2">{t(":plan is paid for and starts on :date.", { plan: subscription.pendingPlan, date: subscription.switchOn })}</span>
+                    ) : subscription.pendingPlan && !ending ? (
+                        <span className="text-footnote text-fg-2">{t(":plan starts on :date.", { plan: subscription.pendingPlan, date: subscription.endsOn })}</span>
+                    ) : null}
+                    {subscription.startedOn && <span className="text-footnote text-fg-3">{t("Started on :date", { date: subscription.startedOn })}</span>}
                 </div>
             </div>
-            {subscription.cancelAtPeriodEnd ? (
+            {subscription.status === "expired" ? null : subscription.cancelAtPeriodEnd ? (
                 <Button variant="secondary" size="sm" loading={processing} onClick={resume} className="self-start">
                     {t("Keep my plan")}
                 </Button>
             ) : (
-                <button type="button" onClick={cancel} disabled={processing} className="self-start text-footnote font-semibold text-fg-3 transition-colors duration-100 hover:text-danger disabled:opacity-50">
-                    {t("Cancel renewal")}
+                <button type="button" onClick={() => setConfirming(true)} disabled={processing} className="hit-area self-start text-footnote font-semibold text-fg-3 transition-colors duration-100 hover:text-danger disabled:opacity-50">
+                    {t("Cancel plan")}
                 </button>
             )}
+
+            <Sheet open={confirming} onOpenChange={setConfirming} title={t("Cancel your plan?")}>
+                <div className="flex flex-col gap-5">
+                    <ul className="flex flex-col gap-3 text-callout leading-relaxed text-fg-2">
+                        <li className="flex items-start gap-2.5">
+                            <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                            {t("You keep your plan and the AI assistant until :date.", { date: subscription.endsOn })}
+                        </li>
+                        <li className="flex items-start gap-2.5">
+                            <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                            {t("Your card will not be charged again.")}
+                        </li>
+                        <li className="flex items-start gap-2.5">
+                            <PauseCircle className="mt-1 size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                            {t("After that only the AI assistant stops. Everything else keeps working.")}
+                        </li>
+                    </ul>
+                    <div className="flex flex-col gap-2.5">
+                        <Button variant="danger-soft" size="lg" fullWidth loading={processing} onClick={cancel}>
+                            {t("Cancel plan")}
+                        </Button>
+                        <Button variant="secondary" size="lg" fullWidth onClick={() => setConfirming(false)}>
+                            {t("Keep my plan")}
+                        </Button>
+                    </div>
+                </div>
+            </Sheet>
         </div>
+    );
+}
+
+/**
+ * The card renewals are charged to: add one, change it for another, or remove it. Adding and changing happen on Flitt's
+ * page, so the card number never touches the app.
+ */
+function PaymentCard({ card }: { card: SavedCard | null }) {
+    const t = useT();
+    const [processing, setProcessing] = useState<"save" | "remove" | null>(null);
+    const [removing, setRemoving] = useState(false);
+
+    const save = () => router.post(route("settings.plan.card.store"), {}, { preserveScroll: true, onStart: () => setProcessing("save"), onFinish: () => setProcessing(null) });
+    const remove = () =>
+        router.delete(route("settings.plan.card.destroy"), {
+            preserveScroll: true,
+            onStart: () => setProcessing("remove"),
+            onFinish: () => setProcessing(null),
+            onSuccess: () => setRemoving(false),
+        });
+
+    return (
+        <Group title={t("Payment card")} footer={t("Your plan renews from this card. Adding a card holds a small amount for a moment and releases it.")}>
+            {card ? (
+                <div className="flex flex-col gap-4 p-5">
+                    <div className="flex items-center gap-3.5">
+                        <span className="flex h-10 w-14 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]" aria-hidden="true">
+                            <CreditCard className="size-6" />
+                        </span>
+                        <div className="flex min-w-0 flex-col">
+                            <span className="text-callout font-semibold text-fg">{card.brand ?? t("Card")}</span>
+                            {card.lastFour && (
+                                <span className="text-footnote tracking-wider text-fg-2 tabular-nums" aria-label={t("Card ending in :digits", { digits: card.lastFour })}>
+                                    •••• {card.lastFour}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2.5">
+                        <Button variant="secondary" size="sm" loading={processing === "save"} onClick={save}>
+                            {t("Change card")}
+                        </Button>
+                        <Button variant="danger-soft" size="sm" onClick={() => setRemoving(true)}>
+                            {t("Remove")}
+                        </Button>
+                    </div>
+                </div>
+            ) : (
+                <Row icon={processing === "save" ? <Spinner /> : <Plus />} label={t("Add a card")} detail={t("No card saved")} onClick={processing ? undefined : save} />
+            )}
+
+            {card && (
+                <Sheet open={removing} onOpenChange={setRemoving} title={t("Remove this card?")}>
+                    <div className="flex flex-col gap-5">
+                        <p className="text-callout leading-relaxed text-pretty text-fg-2">
+                            {t(":card will not be charged any more. Your plan keeps working until the paid date, and to renew it you will need to add a card.", { card: cardLabel(card) })}
+                        </p>
+                        <div className="flex flex-col gap-2.5">
+                            <Button variant="danger-soft" size="lg" fullWidth loading={processing === "remove"} onClick={remove}>
+                                {t("Remove card")}
+                            </Button>
+                            <Button variant="secondary" size="lg" fullWidth onClick={() => setRemoving(false)}>
+                                {t("Keep the card")}
+                            </Button>
+                        </div>
+                    </div>
+                </Sheet>
+            )}
+        </Group>
+    );
+}
+
+/**
+ * The refund of the last payment, while it is offered: what comes back, what is taken away, and until when.
+ */
+function RefundOffer({ refund }: { refund: Refund }) {
+    const t = useT();
+    const locale = useLocale();
+    const [confirming, setConfirming] = useState(false);
+    const [processing, setProcessing] = useState(false);
+    const amount = formatMoney(refund.amount, locale, { currency: refund.currency });
+
+    const send = () =>
+        router.post(
+            route("settings.plan.refund"),
+            { payment: refund.paymentId },
+            {
+                preserveScroll: true,
+                onStart: () => setProcessing(true),
+                onFinish: () => {
+                    setProcessing(false);
+                    setConfirming(false);
+                },
+            },
+        );
+
+    if (refund.processing) {
+        return (
+            <Group title={t("Refund")}>
+                <Row icon={<Spinner />} label={t("Your refund is being processed")} detail={`${refund.description} · ${amount}`} />
+            </Group>
+        );
+    }
+
+    return (
+        <Group title={t("Refund")} footer={t("Available until :date.", { date: refund.until })}>
+            <Row icon={<Undo2 />} label={t("Get a full refund")} detail={`${refund.description} · ${amount}`} onClick={() => setConfirming(true)} />
+
+            <Sheet open={confirming} onOpenChange={setConfirming} title={t("Refund :amount?", { amount })}>
+                <div className="flex flex-col gap-5">
+                    <ul className="flex flex-col gap-3 text-callout leading-relaxed text-fg-2">
+                        <li className="flex items-start gap-2.5">
+                            <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                            {t("The full :amount goes back to the card you paid with. Banks usually show it within a few days.", { amount })}
+                        </li>
+                        <li className="flex items-start gap-2.5">
+                            <PauseCircle className="mt-1 size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                            {refund.kind === "top_up"
+                                ? t("The extra AI replies from this payment are removed.")
+                                : refund.kind === "renewal"
+                                  ? t("The period this payment added is taken off. You keep what you had paid for before, and your plan will not renew.")
+                                  : t("What this payment gave you ends now. If you had paid time or a free trial before it, you get that back. Your plan will not renew.")}
+                        </li>
+                    </ul>
+                    <div className="flex flex-col gap-2.5">
+                        <Button variant="danger-soft" size="lg" fullWidth loading={processing} onClick={send} className="tabular-nums">
+                            {t("Refund :amount", { amount })}
+                        </Button>
+                        <Button variant="secondary" size="lg" fullWidth onClick={() => setConfirming(false)}>
+                            {t("Close")}
+                        </Button>
+                    </div>
+                </div>
+            </Sheet>
+        </Group>
     );
 }
 
@@ -785,7 +995,7 @@ function ReturnedPayment({ payment }: { payment: NonNullable<Props["returnedPaym
 
         const timer = window.setTimeout(() => {
             checks.current += 1;
-            router.reload({ only: ["returnedPayment", "subscription", "current", "usage", "payments", "plans"] });
+            router.reload({ only: ["returnedPayment", "subscription", "card", "refund", "current", "usage", "payments", "plans"] });
         }, 2500);
 
         return () => window.clearTimeout(timer);
@@ -799,13 +1009,20 @@ function ReturnedPayment({ payment }: { payment: NonNullable<Props["returnedPaym
         window.history.replaceState(window.history.state, "", url.toString());
     };
 
-    const title = approved ? t("Payment received") : waiting ? t("Checking your payment") : t("Payment did not go through");
-    const message = approved
-        ? payment.kind === "top_up"
-            ? t("Your extra AI replies are added.")
-            : t("Your plan is active.")
+    const isCard = payment.kind === "card";
+    const title = approved
+        ? isCard ? t("Card saved") : t("Payment received")
         : waiting
-          ? t("Waiting for the bank to confirm your payment…")
+          ? isCard ? t("Checking your card") : t("Checking your payment")
+          : isCard ? t("The card was not added") : t("Payment did not go through");
+    const message = approved
+        ? isCard
+            ? t("Your plan will renew from this card.")
+            : payment.kind === "top_up"
+              ? t("Your extra AI replies are added.")
+              : t("Your plan is active.")
+        : waiting
+          ? isCard ? t("Waiting for the bank to confirm your card…") : t("Waiting for the bank to confirm your payment…")
           : t("Nothing was charged. Try again or use another card.");
 
     return (

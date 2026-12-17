@@ -198,9 +198,15 @@ class NotificationPresenter
     {
         $date = Carbon::parse((string) $data['endsAt'])->locale(app()->getLocale())->translatedFormat('j F');
 
-        return ($data['stage'] ?? '') === 'lapsed'
-            ? [__('The AI assistant is off'), __('Your plan was not renewed. Everything else still works. Choose a plan to turn the AI back on.'), route('settings.plan')]
-            : [__('We could not charge your card'), __('Pay by :date to keep the AI assistant working.', ['date' => $date]), route('settings.plan')];
+        [$title, $body] = match ($data['stage'] ?? '') {
+            'ended' => [__('Your plan has ended'), __('It ended on :date and the AI assistant is off. Everything else still works.', ['date' => $date])],
+            'lapsed' => [__('Your plan has ended'), __('It was not paid by :date, so the AI assistant is off. Everything else still works.', ['date' => $date])],
+            'no_card' => [__('Add a card to keep your plan'), __('Your plan ends on :date and there is no card to renew it from.', ['date' => $date])],
+            'refunded' => [__('Your payment was refunded'), __('The full amount is on its way back to your card.')],
+            default => [__('We could not charge your card'), __('Pay by :date to keep the AI assistant working.', ['date' => $date])],
+        };
+
+        return [$title, $body, route('settings.plan')];
     }
 
     /**

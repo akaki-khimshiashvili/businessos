@@ -103,7 +103,8 @@ it('starts the plan when Flitt calls back with an approved payment', function ()
     expect($payment->refresh()->status)->toBe(ChargeStatus::Approved)
         ->and($subscription->plan)->toBe(Plan::Business)
         ->and($subscription->status)->toBe(SubscriptionStatus::Active)
-        ->and($subscription->card_token)->toBe('tok_123')
+        ->and($shop->savedCard()->sole()->token)->toBe('tok_123')
+        ->and($shop->savedCard()->sole()->label())->toBe('Visa •••• 1111')
         ->and($subscription->current_period_ends_at->isSameDay(now()->addMonthNoOverflow()))->toBeTrue()
         ->and($shop->refresh()->plan())->toBe(Plan::Business)
         ->and($shop->aiRepliesPerMonth())->toBe(12000);
@@ -174,12 +175,27 @@ it('queues the next plan in the last days of the paid one: it starts when that e
         ->and($subscription->plan)->toBe(Plan::Business)
         ->and($shop->fresh()->plan())->not->toBe(Plan::Pro);
 
-    // At renewal Pro starts, and its AI replies count from then.
+    // Pro is paid for in the last 3 days, but Business keeps going until its own end date.
+    $endsAt = $subscription->current_period_ends_at->copy();
+    $this->travelTo($endsAt->copy()->subDays(2));
     $payment = Payment::factory()->for($shop)->create(['kind' => ChargeKind::Renewal, 'plan' => Plan::Pro, 'amount' => Plan::Pro->monthlyPrice()]);
     $this->postJson('/webhooks/flitt', approvedFields($payment))->assertOk();
 
-    expect($shop->fresh()->plan())->toBe(Plan::Pro)
+    expect($subscription->refresh()->plan)->toBe(Plan::Business)
+        ->and($subscription->switch_at->equalTo($endsAt))->toBeTrue()
+        ->and($subscription->current_period_ends_at->equalTo($endsAt->copy()->addMonthNoOverflow()))->toBeTrue()
+        ->and($shop->fresh()->plan())->not->toBe(Plan::Pro);
+
+    // Its day comes: Pro starts, and its AI replies count from then.
+    $this->travelTo($endsAt->copy()->addMinutes(5));
+    $this->artisan('billing:renew');
+
+    expect($subscription->refresh()->plan)->toBe(Plan::Pro)
+        ->and($subscription->switch_at)->toBeNull()
+        ->and($subscription->pending_plan)->toBeNull()
+        ->and($shop->fresh()->plan())->toBe(Plan::Pro)
         ->and($shop->fresh()->settings['ai_usage_from'] ?? null)->not->toBeNull();
+    Http::assertNothingSent();
 });
 
 it('starts a new plan right away with fresh AI replies once the month’s replies are used up', function () {
@@ -214,28 +230,28 @@ function fakeRenewals(string $orderStatus): void
     ])]));
 }
 
-it('does not charge earlier than a day before the period ends', function () {
+it('does not charge before the period enters its last 3 days', function () {
     fakeRenewals('approved');
     [, $shop] = ownerWithShop();
-    Subscription::factory()->for($shop)->create(['current_period_ends_at' => now()->addHours(25)]);
+    Subscription::factory()->for($shop)->create(['current_period_ends_at' => now()->addHours(73)]);
 
     $this->artisan('billing:renew');
 
     Http::assertNothingSent();
 });
 
-it('renews from the saved card a day before the period ends, without losing that day', function () {
+it('renews from the saved card once the period enters its last 3 days, without losing those days', function () {
     fakeRenewals('approved');
     [, $shop] = ownerWithShop();
-    $subscription = Subscription::factory()->for($shop)->create(['current_period_ends_at' => now()->addHours(23), 'pending_plan' => Plan::Business, 'pending_period' => 'monthly']);
+    $subscription = Subscription::factory()->for($shop)->create(['current_period_ends_at' => now()->addHours(71)]);
     $endedAt = $subscription->current_period_ends_at;
+    $token = $shop->savedCard()->sole()->token;
 
     $this->artisan('billing:renew')->assertSuccessful();
 
-    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/recurring') && $request['request']['rectoken'] === $subscription->card_token && $request['request']['amount'] === Plan::Business->monthlyPrice());
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/api/recurring') && $request['request']['rectoken'] === $token && $request['request']['amount'] === Plan::Start->monthlyPrice());
     $subscription->refresh();
-    expect($subscription->plan)->toBe(Plan::Business)
-        ->and($subscription->pending_plan)->toBeNull()
+    expect($subscription->plan)->toBe(Plan::Start)
         ->and($subscription->current_period_ends_at->isSameDay($endedAt->copy()->addMonthNoOverflow()))->toBeTrue()
         ->and(Payment::query()->sole()->kind)->toBe(ChargeKind::Renewal);
 });
@@ -265,13 +281,24 @@ it('keeps the AI until the period ends after a declined renewal, then stops only
     $this->actingAs($owner)->get('/inbox')->assertOk();
     $this->actingAs($owner)->get('/settings/plan')->assertInertia(fn ($page) => $page->where('subscription.aiActive', false));
 
-    foreach ([1, 2] as $day) {
+    foreach ([1, 2, 3] as $day) {
         $this->travel(25)->hours();
         $this->artisan('billing:renew');
     }
 
     expect($subscription->refresh()->status)->toBe(SubscriptionStatus::Expired)
-        ->and(Payment::query()->count())->toBe(3);
+        ->and(Payment::query()->count())->toBe(4);
+});
+
+it('keeps the AI to the last paid day even when every renewal attempt has already failed', function () {
+    [, $shop] = ownerWithShop();
+    $shop->update(['settings' => ['ai_replies' => true]]);
+    Subscription::factory()->for($shop)->create(['status' => SubscriptionStatus::Expired, 'current_period_ends_at' => now()->addHours(5)]);
+
+    expect($shop->refresh()->aiRepliesEnabled())->toBeTrue();
+
+    $this->travel(6)->hours();
+    expect($shop->refresh()->aiRepliesEnabled())->toBeFalse();
 });
 
 it('turns the AI back on when a retry goes through', function () {

@@ -38,7 +38,7 @@ export interface PaymentRow {
     id: number;
     orderId: string;
     shop: { id: number; name: string } | null;
-    kind: "subscription" | "renewal" | "top_up";
+    kind: "subscription" | "renewal" | "top_up" | "card";
     plan: string | null;
     period: string | null;
     aiReplies: number | null;
@@ -152,6 +152,10 @@ export function HealthPill({ status }: { status: HealthStatus }) {
 export function describePayment(payment: PaymentRow): string {
     if (payment.kind === "top_up") {
         return `+${(payment.aiReplies ?? 0).toLocaleString("en")} AI replies`;
+    }
+
+    if (payment.kind === "card") {
+        return "Card saved";
     }
 
     return `${payment.plan ?? "Plan"} · ${payment.period ?? "monthly"}${payment.kind === "renewal" ? " · renewal" : ""}`;

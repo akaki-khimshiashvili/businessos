@@ -88,6 +88,16 @@ class Shop extends Model
     }
 
     /**
+     * The card renewals are charged to; null when none is saved.
+     *
+     * @return HasOne<SavedCard, $this>
+     */
+    public function savedCard(): HasOne
+    {
+        return $this->hasOne(SavedCard::class);
+    }
+
+    /**
      * The paid plan at Flitt; null for a shop that never paid.
      *
      * @return HasOne<Subscription, $this>

@@ -34,14 +34,13 @@ it('shows the owner the plans with prices, AI replies and the current plan', fun
         ->where('plans.1.popular', true)
         ->where('plans.2.id', 'pro')
         ->where('plans.2.monthly', 49900)
-        ->where('plans.2.aiReplies', 30000)
+        ->where('plans.2.aiReplies', 20000)
         ->where('plans.2.teamSeats', null)
         ->where('plans.2.aiAdvice', 8)
         ->where('plans.2.productLimit', 350)
         ->where('usage.used', 0)
         ->where('usage.allowance', 6000)
         ->where('topUp', ['aiReplies' => 2000, 'price' => 2500])
-        ->where('customFrom', 59000)
         ->where('sale', ['endsOn' => null, 'label' => 'Launch price'])
         ->where('freeMonths', 2)
         ->where('selfServe', true));
@@ -65,14 +64,14 @@ it('switches the plan, and the AI replies follow it', function () {
         ->and($shop->aiRepliesPerMonth())->toBe(12000);
 });
 
-it('keeps the AI assistant on Pro, with its 30000 AI replies', function () {
+it('keeps the AI assistant on Pro, with its 20000 AI replies', function () {
     [$owner, $shop] = ownerWithShop();
     $shop->update(['settings' => ['ai_replies' => true]]);
 
     $this->actingAs($owner)->put('/settings/plan', ['plan' => 'pro', 'period' => 'monthly'])->assertSessionHasNoErrors();
 
     expect($shop->fresh()->aiRepliesEnabled())->toBeTrue()
-        ->and($shop->fresh()->aiRepliesPerMonth())->toBe(30000);
+        ->and($shop->fresh()->aiRepliesPerMonth())->toBe(20000);
 });
 
 it('stops the assistant and AI suggestions when the paid plan lapses, and turns them back on with a new plan', function () {

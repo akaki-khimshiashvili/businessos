@@ -17,7 +17,7 @@
 | **Shop:** shop details, products, stock, orders, finances, team | To run the shop's tools | Contract with the shop |
 | **Buyers:** names or usernames, messages, photos, voice messages and comments from Instagram, Facebook and WhatsApp; name, phone and address for an order | To answer buyers and record orders for the shop | Contract with the shop (we follow its instructions) |
 | **Ads and posts:** statistics of the shop's ads and posts from Meta | To show results and give advice | Contract with the shop |
-| **Billing:** plan, payments, invoices (no card numbers) | To bill and keep accounting records | Contract; legal obligation |
+| **Billing:** plan, payments, invoices, refunds, and for a saved card the payment provider's token, the card brand and masked number (never the full card number) | To bill and keep accounting records | Contract; legal obligation |
 
 We use **no advertising or analytics trackers**.
 
@@ -33,7 +33,7 @@ When a shop turns them on, we send the latest messages of a chat (at most 12), t
 | Meta Platforms | Instagram, Facebook and WhatsApp messages, posts and ad statistics | EU and United States |
 | Our hosting provider | App, database and files | {{hosting}} |
 | Our email provider | Login codes and notifications | EU or United States |
-| Flitt | Card payments for plans (we never see card numbers) | Georgia and EU |
+| Flitt | Card payments for plans, saved cards for renewals and refunds (we never see full card numbers) | Georgia and EU |
 
 For transfers outside Georgia and the EU we rely on contractual safeguards (such as standard data protection clauses), as Georgian law and the GDPR require. We disclose data to authorities only when the law obliges us.
 

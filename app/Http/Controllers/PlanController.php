@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Billing\ChargeKind;
+use App\Enums\Billing\ChargeStatus;
 use App\Enums\Billing\SubscriptionStatus;
-use App\Enums\BusinessType;
 use App\Enums\Currency;
 use App\Enums\Plan;
 use App\Http\Requests\Settings\UpdatePlanRequest;
@@ -14,6 +14,7 @@ use App\Models\Subscription;
 use App\Services\Assistant\AssistantAllowance;
 use App\Services\Billing\FlittClient;
 use App\Services\Billing\FlittException;
+use App\Services\Billing\PaymentRefunds;
 use App\Services\Billing\SubscriptionBilling;
 use App\Services\Health\Alerter;
 use App\Support\Tenancy\CurrentShop;
@@ -35,13 +36,13 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
  */
 class PlanController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop, private SubscriptionBilling $billing) {}
+    public function __construct(private CurrentShop $currentShop, private SubscriptionBilling $billing, private PaymentRefunds $refunds) {}
 
     public function show(Request $request, AssistantAllowance $allowance, FlittClient $flitt): Response
     {
         $shop = $this->currentShop->get();
         Gate::authorize('update', $shop);
-        $shop->loadMissing('subscription');
+        $shop->loadMissing(['subscription', 'savedCard']);
 
         $current = $shop->plan();
         $topUp = config('businessos.billing.top_up');
@@ -81,11 +82,6 @@ class PlanController extends Controller
             // The free trial: running (days and replies left), or ended without a plan. Null once a plan is bought.
             'trial' => $this->trialProps($shop),
             'topUp' => ['aiReplies' => (int) $topUp['ai_replies'], 'price' => Plan::amountIn($topUp['price'], $currency) ?? 0],
-            'customFrom' => Plan::amountIn(config(match ($shop->business_type) {
-                BusinessType::Clinic => 'businessos.billing.clinic_custom_from',
-                BusinessType::Responder => 'businessos.billing.responder_custom_from',
-                BusinessType::Shop => 'businessos.billing.custom_from',
-            }), $currency) ?? 0,
             'sale' => $sale,
             'freeMonths' => 12 - (int) config('businessos.billing.yearly_months'),
             'selfServe' => $this->billing->isEnabled() || (bool) config('businessos.billing.self_serve'),
@@ -95,6 +91,9 @@ class PlanController extends Controller
                 'testMode' => $this->billing->isEnabled() && $flitt->isTestMode(),
             ],
             'subscription' => $this->subscriptionProps($shop->subscription),
+            // The card renewals are charged to: its name and last 4 digits only.
+            'card' => $shop->savedCard !== null ? ['brand' => $shop->savedCard->brand(), 'lastFour' => $shop->savedCard->lastFour()] : null,
+            'refund' => $this->refundProps($shop),
             // The payment the owner just came back from (Flitt's return sends ?payment=…).
             'returnedPayment' => $this->returnedPayment($shop, $request->query('payment')),
             'payments' => Payment::query()->where('shop_id', $shop->id)->whereNotNull('paid_at')->latest('paid_at')->limit(6)->get()
@@ -104,7 +103,8 @@ class PlanController extends Controller
                     'amount' => $payment->amount,
                     'currency' => $payment->currency,
                     'paidOn' => $payment->paid_at?->locale(app()->getLocale())->translatedFormat('j M Y'),
-                    'card' => $payment->card_mask,
+                    'card' => $payment->card_mask !== null && preg_match('/(\d{4})$/', $payment->card_mask, $digits) === 1 ? '•••• '.$digits[1] : null,
+                    'refunded' => $payment->status === ChargeStatus::Reversed,
                 ])->all(),
         ]);
     }
@@ -193,6 +193,14 @@ class PlanController extends Controller
     public function resume(): RedirectResponse
     {
         $subscription = $this->ownSubscription();
+
+        // Resuming only undoes a cancellation. Once the period is over, coming back is a new purchase at checkout.
+        if (! $subscription->givesAi()) {
+            Inertia::flash('error', __('Your plan has already ended. Choose a plan to start again.'));
+
+            return back();
+        }
+
         $this->billing->resume($subscription);
         Log::info('Owner turned plan renewal back on', ['shop_id' => $subscription->shop_id]);
 
@@ -201,10 +209,53 @@ class PlanController extends Controller
         return back();
     }
 
+    /**
+     * Sends the owner to Flitt to save a card (or a different one): renewals are charged to it.
+     */
+    public function addCard(Request $request): HttpResponse
+    {
+        $shop = $this->currentShop->get();
+        Gate::authorize('update', $shop);
+        abort_unless($this->billing->isEnabled(), 403, __('Online payment is coming soon.'));
+
+        return $this->toCheckout(fn (): string => $this->billing->checkoutForCard($shop, $request->user()));
+    }
+
+    public function removeCard(): RedirectResponse
+    {
+        $shop = $this->currentShop->get();
+        Gate::authorize('update', $shop);
+        $this->billing->removeCard($shop);
+
+        Inertia::flash('success', __('Your card was removed. Nothing will be charged to it.'));
+
+        return back();
+    }
+
+    /**
+     * Returns the owner's last payment in full, while it is fresh enough.
+     */
+    public function refund(Request $request): RedirectResponse
+    {
+        $shop = $this->currentShop->get();
+        Gate::authorize('update', $shop);
+        $validated = $request->validate(['payment' => ['required', 'integer']]);
+        abort_unless($this->billing->isEnabled(), 403);
+
+        match ($this->refunds->refund($shop, (int) $validated['payment'])) {
+            PaymentRefunds::DONE => Inertia::flash('success', __('Refunded. The full amount is on its way back to your card.')),
+            PaymentRefunds::PROCESSING => Inertia::flash('success', __('Your refund is being processed. We will tell you when it is done.')),
+            PaymentRefunds::FAILED => Inertia::flash('error', __('The refund did not go through. We have been told and will look at it; you can also write to us.')),
+            PaymentRefunds::NOT_ALLOWED => Inertia::flash('error', __('This payment can no longer be refunded here.')),
+        };
+
+        return back();
+    }
+
     private function changeThroughFlitt(Shop $shop, Request $request, Plan $plan, string $period): HttpResponse
     {
         $subscription = $shop->subscription;
-        $isCurrent = $subscription !== null && $subscription->status === SubscriptionStatus::Active && $plan === $subscription->plan && $period === $subscription->period;
+        $isCurrent = $subscription !== null && $subscription->status === SubscriptionStatus::Active && $subscription->givesAi() && $plan === $subscription->plan && $period === $subscription->period;
 
         // Going back to the plan already paid for drops a planned change: nothing to pay.
         if ($isCurrent) {
@@ -271,7 +322,10 @@ class PlanController extends Controller
             'plan' => $subscription->plan->value,
             'period' => $subscription->period,
             'endsOn' => $this->date($subscription->current_period_ends_at),
-            // The card is charged a day before the period ends.
+            'startedOn' => $subscription->started_at !== null ? $this->date($subscription->started_at) : null,
+            // When a plan already paid for by an early renewal takes over.
+            'switchOn' => $subscription->switch_at !== null ? $this->date($subscription->switch_at) : null,
+            // The card is charged when the period enters its last 3 days.
             'renewsOn' => $this->date($subscription->renewsAt()),
             // False once the period ended unpaid: the AI is off until a payment goes through.
             'aiActive' => $subscription->givesAi(),
@@ -280,9 +334,37 @@ class PlanController extends Controller
             'pendingPlanId' => $subscription->pending_plan?->value,
             'planName' => __($subscription->plan->label()),
             'pendingPeriod' => $subscription->pending_period,
-            'card' => $subscription->card_mask !== null ? ['mask' => $subscription->card_mask, 'type' => $subscription->card_type] : null,
             'renewalAmount' => Subscription::priceOf($subscription->renewalPlan(), $subscription->renewalPeriod(), $subscription->billingCurrency()),
             'currency' => $subscription->billingCurrency()->value,
+        ];
+    }
+
+    /**
+     * The refund the owner can ask for now, or the one already on its way.
+     *
+     * @return array{processing: bool, paymentId: int, description: string, kind: string, amount: int, currency: string, until: string}|null
+     */
+    private function refundProps(Shop $shop): ?array
+    {
+        if (! $this->billing->isEnabled()) {
+            return null;
+        }
+
+        $inProgress = $this->refunds->inProgress($shop);
+        $payment = $inProgress ?? $this->refunds->refundable($shop);
+
+        if ($payment === null || $payment->paid_at === null) {
+            return null;
+        }
+
+        return [
+            'processing' => $inProgress !== null,
+            'paymentId' => $payment->id,
+            'description' => $this->describe($payment),
+            'kind' => $payment->kind->value,
+            'amount' => $payment->amount,
+            'currency' => $payment->currency,
+            'until' => $payment->paid_at->copy()->addHours($this->refunds->hours())->setTimezone($shop->timezone())->locale(app()->getLocale())->translatedFormat('j F, H:i'),
         ];
     }
 

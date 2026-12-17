@@ -70,7 +70,6 @@ it('shows a clinic only the clinic plans', function () {
         ->where('plans.3.id', 'clinic_center')
         ->where('plans.3.doctorSeats', 25)
         ->where('plans.3.teamSeats', null)
-        ->where('customFrom', 89900)
         ->where('sale', null));
 });
 

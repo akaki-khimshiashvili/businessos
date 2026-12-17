@@ -129,7 +129,7 @@ it('lists only the responder plans on the plan page', function () {
         ->and(Plan::defaultFor(BusinessType::Responder))->toBe(Plan::ResponderStandard)
         ->and(Plan::ResponderStart->next())->toBe(Plan::ResponderStandard)
         ->and(Plan::ResponderPlus->next())->toBeNull()
-        ->and(Plan::ResponderStandard->aiReplies())->toBe(12000);
+        ->and(Plan::ResponderStandard->aiReplies())->toBe(6000);
 });
 
 it('writes the responder prompt from what the AI knows, without orders or bookings', function () {

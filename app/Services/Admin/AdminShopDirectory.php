@@ -69,7 +69,7 @@ class AdminShopDirectory
             'paidUntilIso' => $subscription?->current_period_ends_at->toIso8601String(),
             'cancelAtPeriodEnd' => $subscription !== null && $subscription->cancel_at_period_end,
             'pendingPlan' => $subscription?->pending_plan?->label(),
-            'card' => $subscription?->card_mask,
+            'card' => $shop->loadMissing('savedCard')->savedCard?->label(),
             'failedAttempts' => $subscription !== null ? $subscription->failed_attempts : 0,
             'mrr' => $subscription !== null && $subscription->status->isUsable() ? $subscription->monthlyValue() : 0,
             'currency' => $subscription?->billingCurrency()->value ?? $shop->currency()->value,

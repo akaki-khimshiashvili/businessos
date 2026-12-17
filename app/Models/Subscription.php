@@ -7,7 +7,6 @@ use App\Enums\Currency;
 use App\Enums\Plan;
 use Database\Factories\SubscriptionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,19 +22,17 @@ use Illuminate\Support\Carbon;
  * @property string $currency GEL, USD or EUR: what every charge of this subscription is made in.
  * @property SubscriptionStatus $status
  * @property Carbon $current_period_ends_at
+ * @property Carbon|null $started_at When this run of the plan began: a purchase, or a renewal after the plan had ended.
+ * @property Carbon|null $switch_at When pending_plan takes over, once an early renewal has already paid for it.
  * @property Plan|null $pending_plan
  * @property string|null $pending_period
  * @property bool $cancel_at_period_end
- * @property string|null $card_token
- * @property string|null $card_mask
- * @property string|null $card_type
  * @property int $failed_attempts
  * @property Carbon|null $next_attempt_at
  * @property Carbon|null $lapse_announced_for The paid period end whose lapse the owner was already told about.
  * @property Carbon $created_at
  */
-#[Fillable(['shop_id', 'plan', 'period', 'currency', 'status', 'current_period_ends_at', 'pending_plan', 'pending_period', 'cancel_at_period_end', 'card_token', 'card_mask', 'card_type', 'failed_attempts', 'next_attempt_at'])]
-#[Hidden(['card_token'])]
+#[Fillable(['shop_id', 'plan', 'period', 'currency', 'status', 'current_period_ends_at', 'pending_plan', 'pending_period', 'cancel_at_period_end', 'failed_attempts', 'next_attempt_at', 'started_at', 'switch_at'])]
 class Subscription extends Model
 {
     /** @use HasFactory<SubscriptionFactory> */
@@ -59,10 +56,11 @@ class Subscription extends Model
             'pending_plan' => Plan::class,
             'status' => SubscriptionStatus::class,
             'current_period_ends_at' => 'datetime',
+            'started_at' => 'datetime',
+            'switch_at' => 'datetime',
             'next_attempt_at' => 'datetime',
             'lapse_announced_for' => 'datetime',
             'cancel_at_period_end' => 'boolean',
-            'card_token' => 'encrypted',
             'failed_attempts' => 'integer',
         ];
     }
@@ -76,16 +74,16 @@ class Subscription extends Model
     }
 
     /**
-     * Whether the AI assistant works: only while the paid period lasts. A renewal that has not gone through by the end
-     * of the period turns the AI off (orders, chats and everything else keep working) until a payment succeeds.
+     * Whether the AI assistant works: exactly while the paid period lasts, whatever happened to the renewal (cancelled,
+     * declined, no card). Once the period is over the AI is off (everything else keeps working) until a payment succeeds.
      */
     public function givesAi(): bool
     {
-        return $this->status !== SubscriptionStatus::Expired && $this->current_period_ends_at->isFuture();
+        return $this->current_period_ends_at->isFuture();
     }
 
     /**
-     * When the saved card is charged for the next period: a day before the paid period ends.
+     * When the saved card is charged for the next period: when the paid period enters its last 3 days.
      */
     public function renewsAt(): Carbon
     {

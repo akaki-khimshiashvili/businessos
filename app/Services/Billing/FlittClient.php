@@ -64,6 +64,31 @@ class FlittClient
     }
 
     /**
+     * Refunds an approved order. reverse_id makes a repeated request the same refund, never a second one. The answer's
+     * reverse_status is "approved", "declined", or "created"/"processing" while the bank works on it.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws FlittException
+     */
+    public function reverse(string $orderId, int $amount, string $currency): array
+    {
+        $response = $this->post('/api/reverse/order_id', [
+            'order_id' => $orderId,
+            'amount' => $amount,
+            'currency' => $currency,
+            'reverse_id' => $orderId.'_refund',
+            'comment' => 'Refund requested in BusinessOS',
+        ]);
+
+        if (! $this->hasValidSignature($response)) {
+            throw new FlittException('Flitt answered the refund with an invalid signature.');
+        }
+
+        return $response;
+    }
+
+    /**
      * The order's current state at Flitt (order_status, amount, masked_card…).
      *
      * @return array<string, mixed>

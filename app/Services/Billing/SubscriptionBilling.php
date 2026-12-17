@@ -9,12 +9,14 @@ use App\Enums\Currency;
 use App\Enums\Plan;
 use App\Enums\ShopRole;
 use App\Models\Payment;
+use App\Models\SavedCard;
 use App\Models\Shop;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\BillingNotification;
 use App\Services\Assistant\AssistantAllowance;
 use App\Services\Health\Alerter;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -27,12 +29,18 @@ use Illuminate\Support\Str;
  *   card (rectoken). Days left on a previous plan are not lost: their value is added to the new period.
  * - While a paid plan runs, another plan is bought by the rule in changeRule(): it starts when the current one ends
  *   (from a few days before), or right away once the month's AI replies run out. A new plan starts with all its AI replies.
- * - A day before a period ends the saved card is charged for the next one (billing:renew). A declined charge is
- *   retried daily. If the period ends unpaid the AI assistant stops (the rest of the app keeps working) until a
- *   payment succeeds; after config('businessos.billing.renewal_attempts') failures retrying stops (Expired).
+ * - When a period enters its last 3 days (billing.renew_hours_before) the saved card is charged for the next one
+ *   (billing:renew). The next period still begins where this one ends, and so does a different plan chosen for it. A
+ *   declined charge is retried daily; after billing.renewal_attempts failures retrying stops (Expired). Whatever
+ *   happens to the renewal, the AI works until the paid period ends and stops then (the rest of the app keeps working).
+ * - A plan bought, or renewed, after the last one had ended starts on the day it is paid.
  * - Extra AI replies are a one-off checkout.
+ * - The owner can save, change or remove the card at any time (checkoutForCard, removeCard).
+ * - A refunded payment takes back what it gave (applyReversal); asking for one is in PaymentRefunds.
  *
- * Flitt tells us the outcome twice (server callback and the owner's return to the app); applying it is idempotent.
+ * Flitt tells us the outcome twice (server callback and the owner's return to the app); applying it is idempotent. When
+ * neither arrives, or the answer to a renewal is lost, billing:renew asks Flitt (reconcile). A card is never charged
+ * again while an earlier charge has no known outcome.
  */
 class SubscriptionBilling
 {
@@ -88,7 +96,7 @@ class SubscriptionBilling
 
         if (now()->greaterThanOrEqualTo($opensOn)) {
             // Without a saved card the renewal could not charge for it: pay now instead (unused days still carry over).
-            return $subscription->card_token !== null ? ['mode' => 'queue', 'opensOn' => null] : $now;
+            return $shop->savedCard !== null ? ['mode' => 'queue', 'opensOn' => null] : $now;
         }
 
         return ['mode' => 'locked', 'opensOn' => $opensOn];
@@ -99,6 +107,13 @@ class SubscriptionBilling
      */
     public function scheduleChange(Subscription $subscription, Plan $plan, string $period): void
     {
+        // A plan an early renewal already paid for is not replaced or dropped here.
+        if ($subscription->switch_at !== null) {
+            $subscription->update(['cancel_at_period_end' => false]);
+
+            return;
+        }
+
         $isCurrent = $plan === $subscription->plan && $period === $subscription->period;
 
         $subscription->update([
@@ -137,6 +152,30 @@ class SubscriptionBilling
     }
 
     /**
+     * Opens Flitt's page for saving a card without buying anything: a small amount is held and released by Flitt. The
+     * card it saves replaces the one on file.
+     *
+     * @throws FlittException
+     */
+    public function checkoutForCard(Shop $shop, User $user): string
+    {
+        $payment = $this->newPayment($shop, $user, ChargeKind::Card, (int) config('businessos.billing.card_check_amount'), [], self::currencyFor($shop));
+
+        return $this->checkout($payment, $user, sprintf('BusinessOS card — %s', $shop->name), saveCard: true, extra: ['verification' => 'Y']);
+    }
+
+    /**
+     * Forgets the shop's card: nothing is charged automatically until another is added. Flitt has no call to revoke a
+     * token, so deleting our copy is what removes it.
+     */
+    public function removeCard(Shop $shop): void
+    {
+        SavedCard::query()->where('shop_id', $shop->id)->delete();
+        $shop->unsetRelation('savedCard');
+        Log::info('Saved card removed', ['shop_id' => $shop->id]);
+    }
+
+    /**
      * Applies what Flitt says about a payment (callback, the owner's return, or a renewal answer). Fields must be
      * signed by Flitt. Returns the payment, or null when the order is not ours.
      *
@@ -157,8 +196,19 @@ class SubscriptionBilling
 
             $status = ChargeStatus::fromFlitt((string) ($fields['order_status'] ?? ''));
 
-            // Already settled: Flitt repeats itself. Only a refund of an approved payment changes it later.
-            if ($payment->status->isFinal() && ! ($payment->status === ChargeStatus::Approved && $status === ChargeStatus::Reversed)) {
+            if ($payment->kind === ChargeKind::Card) {
+                return $this->applyCardResult($payment, $status, $fields);
+            }
+
+            if ($payment->status === ChargeStatus::Approved && $status === ChargeStatus::Reversed) {
+                return $this->applyReversal($payment);
+            }
+
+            // Already settled: Flitt repeats itself. The exception is an approval after a decline or an expiry: the money
+            // was taken after all (another try on the same checkout page), so it has to give what was paid for.
+            $approvedAfterAll = $status === ChargeStatus::Approved && in_array($payment->status, [ChargeStatus::Declined, ChargeStatus::Expired], true);
+
+            if ($payment->status->isFinal() && ! $approvedAfterAll) {
                 return $payment;
             }
 
@@ -184,6 +234,101 @@ class SubscriptionBilling
                 $this->grant($payment, $payment->shop, $fields);
             }
 
+            // Counted here, so a decline counts the same whether Flitt says it at once, by callback or when asked.
+            if ($payment->kind === ChargeKind::Renewal && in_array($status, [ChargeStatus::Declined, ChargeStatus::Expired], true)) {
+                $subscription = Subscription::query()->where('shop_id', $payment->shop_id)->lockForUpdate()->first();
+
+                if ($subscription !== null) {
+                    $this->registerFailure($subscription);
+                }
+            }
+
+            return $payment;
+        });
+    }
+
+    /**
+     * Asks Flitt about payments we never heard the outcome of: a callback that did not arrive, a renewal whose answer
+     * was lost, or one the bank is still working on. A checkout is given half an hour first, and asked about for 3 days.
+     */
+    public function reconcile(): void
+    {
+        Payment::query()
+            ->whereIn('kind', [ChargeKind::Subscription, ChargeKind::TopUp, ChargeKind::Renewal])
+            ->whereIn('status', [ChargeStatus::Pending, ChargeStatus::Processing])
+            ->where('created_at', '<=', now()->subMinutes(30))
+            ->where(fn ($query) => $query->where('kind', ChargeKind::Renewal)->orWhere('created_at', '>', now()->subDays(3)))
+            ->each(fn (Payment $payment) => $this->reconcilePayment($payment));
+    }
+
+    private function reconcilePayment(Payment $payment): void
+    {
+        try {
+            $order = $this->flitt->status($payment->order_id);
+        } catch (FlittException $exception) {
+            // 1018: Flitt has no such order, so the renewal request never reached it and nothing was charged.
+            if ($exception->errorCode === '1018' && $payment->kind === ChargeKind::Renewal) {
+                $payment->update(['status' => ChargeStatus::Expired, 'failure_reason' => 'The charge never reached Flitt.']);
+            } elseif ($exception->errorCode !== '1018') {
+                Log::warning('Could not check a payment at Flitt', ['order_id' => $payment->order_id, 'error' => $exception->getMessage()]);
+            }
+
+            return;
+        }
+
+        if (! $this->flitt->hasValidSignature($order) || (string) ($order['order_id'] ?? '') !== $payment->order_id) {
+            Log::warning('Flitt answered a payment check with something we cannot trust', ['order_id' => $payment->order_id]);
+
+            return;
+        }
+
+        $status = ChargeStatus::fromFlitt((string) ($order['order_status'] ?? ''));
+
+        if ($status->isFinal()) {
+            $this->applyResult($order);
+        } elseif ($payment->kind === ChargeKind::Renewal && $payment->created_at->lessThan(now()->subDay())) {
+            app(Alerter::class)->raise("billing.renewal_stuck.{$payment->order_id}", 'error', 'A renewal charge has had no outcome for a day',
+                'The card is not charged again until this order is settled. Check it in the Flitt dashboard.',
+                ['order_id' => $payment->order_id], $payment->shop_id, remindAfterMinutes: 60 * 24);
+        }
+    }
+
+    /**
+     * A payment was refunded in full (by the owner in the app, by us in Flitt's dashboard, or by the bank): it is marked
+     * so and what it gave is taken back. Extra replies are removed; a plan goes back to what the shop had before the
+     * payment, with renewal off so the card is not charged again. Safe to call twice.
+     */
+    public function applyReversal(Payment $payment): Payment
+    {
+        return DB::transaction(function () use ($payment): Payment {
+            $payment = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+
+            if ($payment->status !== ChargeStatus::Approved) {
+                return $payment;
+            }
+
+            $payment->update(['status' => ChargeStatus::Reversed, 'refunded_at' => now(), 'failure_reason' => null]);
+            $shop = $payment->shop_id === null ? null : Shop::query()->whereKey($payment->shop_id)->lockForUpdate()->first();
+
+            if ($shop === null) {
+                return $payment;
+            }
+
+            if ($payment->kind === ChargeKind::TopUp) {
+                $shop->update(['settings' => [...($shop->settings ?? []), 'ai_reply_credits' => max(0, $shop->aiReplyCredits() - (int) $payment->ai_replies)]]);
+            } elseif ($this->hasLaterPlanPayment($payment)) {
+                app(Alerter::class)->raise("billing.old_refund.{$payment->order_id}", 'warning', "An older payment of {$shop->name} was refunded",
+                    'A newer plan payment exists, so the plan was left as it is. Check what the shop should have.', ['order_id' => $payment->order_id], $shop->id);
+            } else {
+                $this->restoreBefore($payment, $shop);
+            }
+
+            Log::info('Payment refunded', ['shop_id' => $shop->id, 'order_id' => $payment->order_id, 'kind' => $payment->kind->value, 'amount' => $payment->amount]);
+
+            foreach ($shop->recipients(ShopRole::Owner) as $owner) {
+                $owner->notify(new BillingNotification($shop->id, 'refunded', now()->toIso8601String()));
+            }
+
             return $payment;
         });
     }
@@ -204,15 +349,22 @@ class SubscriptionBilling
 
         $shop = $subscription->shop;
 
-        if ($subscription->card_token === null) {
-            $this->registerFailure($subscription);
+        // While a refund is on its way nothing new is charged.
+        if (Payment::query()->where('shop_id', $shop->id)->where('status', ChargeStatus::Approved)->whereNotNull('refund_requested_at')->exists()) {
+            return null;
+        }
+
+        $card = $shop->savedCard()->first();
+
+        if ($card === null) {
+            $this->registerMissingCard($subscription);
 
             return null;
         }
 
-        // A charge still waiting at Flitt must not be repeated.
+        // A charge whose outcome is not known yet must not be repeated, however long it takes (see reconcile).
         $waiting = Payment::query()->where('shop_id', $shop->id)->where('kind', ChargeKind::Renewal)
-            ->whereIn('status', [ChargeStatus::Pending, ChargeStatus::Processing])->where('created_at', '>', now()->subDay())->exists();
+            ->whereIn('status', [ChargeStatus::Pending, ChargeStatus::Processing])->exists();
 
         if ($waiting) {
             return null;
@@ -229,17 +381,21 @@ class SubscriptionBilling
                 'order_desc' => sprintf('BusinessOS %s (%s) — %s', $plan->label(), $period, $shop->name),
                 'amount' => $payment->amount,
                 'currency' => $payment->currency,
-                'rectoken' => (string) $subscription->card_token,
+                'rectoken' => $card->token,
                 'server_callback_url' => $this->publicUrl('webhooks.flitt'),
             ]);
             $payment = $this->applyResult($result) ?? $payment;
         } catch (FlittException $exception) {
-            $payment->update(['status' => ChargeStatus::Declined, 'failure_reason' => Str::limit($exception->getMessage(), 250)]);
             app(Alerter::class)->raise('billing.renewal_api', 'error', 'Renewals could not be charged at Flitt', $exception->getMessage(),
                 ['flitt_error_code' => $exception->errorCode, 'hint' => 'Is recurring enabled on the merchant? Are the keys right?'], remindAfterMinutes: 360);
-        }
 
-        if (in_array($payment->status, [ChargeStatus::Declined, ChargeStatus::Expired], true)) {
+            // No error code: the answer was lost or unreadable and the card may have been charged. It stays open until
+            // reconcile has asked Flitt.
+            if ($exception->errorCode === '') {
+                return $payment;
+            }
+
+            $payment->update(['status' => ChargeStatus::Declined, 'failure_reason' => Str::limit($exception->getMessage(), 250)]);
             $this->registerFailure($subscription->refresh());
         }
 
@@ -251,7 +407,30 @@ class SubscriptionBilling
      */
     public function cancel(Subscription $subscription): void
     {
-        $subscription->update(['cancel_at_period_end' => true, 'pending_plan' => null, 'pending_period' => null]);
+        // A plan an early renewal already paid for still takes over on its day.
+        $subscription->update(['cancel_at_period_end' => true, ...($subscription->switch_at === null ? ['pending_plan' => null, 'pending_period' => null] : [])]);
+    }
+
+    /**
+     * The paid-ahead plan's day has come: it takes over, with all its AI replies.
+     */
+    public function activateSwitch(Subscription $subscription): void
+    {
+        DB::transaction(function () use ($subscription): void {
+            $subscription = Subscription::query()->whereKey($subscription->id)->lockForUpdate()->first();
+
+            if ($subscription === null || $subscription->switch_at === null || $subscription->switch_at->isFuture()) {
+                return;
+            }
+
+            $plan = $subscription->renewalPlan();
+            $period = $subscription->renewalPeriod();
+            $subscription->update(['plan' => $plan, 'period' => $period, 'pending_plan' => null, 'pending_period' => null, 'switch_at' => null]);
+
+            $shop = Shop::query()->whereKey($subscription->shop_id)->lockForUpdate()->firstOrFail();
+            $shop->update(['settings' => [...($shop->settings ?? []), 'plan' => $plan->value, 'billing_period' => $period, 'ai_usage_from' => now()->toIso8601String()]]);
+            Log::info('Paid-ahead plan started', ['shop_id' => $shop->id, 'plan' => $plan->value, 'period' => $period]);
+        });
     }
 
     public function resume(Subscription $subscription): void
@@ -292,13 +471,36 @@ class SubscriptionBilling
         $plan = $payment->plan ?? $shop->plan();
         $period = (string) ($payment->period ?? 'monthly');
         $subscription = Subscription::query()->where('shop_id', $shop->id)->lockForUpdate()->first();
+        $payment->update(['before' => $this->snapshot($subscription, $shop)]);
 
-        $endsAt = $payment->kind === ChargeKind::Renewal && $subscription !== null
-            // Renewals continue from where the period ended, so paydays do not drift; after a long failed spell, from now.
-            ? $this->addPeriod($subscription->current_period_ends_at->greaterThan(now()->subDays(2)) ? $subscription->current_period_ends_at : now(), $period)
-            : $this->addPeriod(now(), $period)->addSeconds($this->leftoverSeconds($subscription, $plan, $period, Currency::tryFrom($payment->currency) ?? Currency::Gel));
+        // An early renewal continues where the running period ends. Once a period is over, what is paid starts today.
+        $continues = $payment->kind === ChargeKind::Renewal && $subscription !== null && $subscription->current_period_ends_at->isFuture();
 
-        $card = $this->string($fields['rectoken'] ?? null);
+        $endsAt = $continues
+            ? $this->addPeriod($subscription->current_period_ends_at, $period)
+            : $this->addPeriod(now(), $period)->addSeconds($payment->kind === ChargeKind::Renewal ? 0 : $this->leftoverSeconds($subscription, $plan, $period, Currency::tryFrom($payment->currency) ?? Currency::Gel));
+
+        // The checkout saves the card that paid. A renewal never brings back a card the owner has removed meanwhile.
+        if ($payment->kind === ChargeKind::Subscription) {
+            $this->storeCard($shop, $fields);
+        }
+
+        // A different plan paid for early waits for the running period to end (activateSwitch).
+        if ($continues && ($plan !== $subscription->plan || $period !== $subscription->period)) {
+            $subscription->update([
+                'status' => SubscriptionStatus::Active,
+                'switch_at' => $subscription->current_period_ends_at,
+                'current_period_ends_at' => $endsAt,
+                'pending_plan' => $plan,
+                'pending_period' => $period,
+                'failed_attempts' => 0,
+                'next_attempt_at' => null,
+            ]);
+            $this->resolveAlerts($shop);
+            Log::info('Plan renewed early, next plan paid for', ['shop_id' => $shop->id, 'plan' => $plan->value, 'period' => $period, 'amount' => $payment->amount, 'paid_until' => $endsAt->toDateTimeString()]);
+
+            return;
+        }
 
         Subscription::query()->updateOrCreate(['shop_id' => $shop->id], [
             'plan' => $plan,
@@ -306,16 +508,14 @@ class SubscriptionBilling
             'currency' => $payment->currency,
             'status' => SubscriptionStatus::Active,
             'current_period_ends_at' => $endsAt,
+            'started_at' => $continues ? $subscription->started_at : now(),
+            'switch_at' => null,
             'pending_plan' => null,
             'pending_period' => null,
-            'cancel_at_period_end' => false,
+            // A renewal that was on its way when the owner cancelled does not switch renewing back on.
+            'cancel_at_period_end' => $payment->kind === ChargeKind::Renewal && (bool) $subscription?->cancel_at_period_end,
             'failed_attempts' => 0,
             'next_attempt_at' => null,
-            ...($card !== null ? [
-                'card_token' => $card,
-                'card_mask' => $this->string($fields['masked_card'] ?? null),
-                'card_type' => $this->string($fields['card_type'] ?? null),
-            ] : []),
         ]);
 
         // A new plan (bought now, or a queued one starting at renewal) starts with all its AI replies.
@@ -329,11 +529,161 @@ class SubscriptionBilling
             ...($isNewPlan ? ['ai_usage_from' => now()->toIso8601String()] : []),
         ]]);
 
-        // Paid again: any decline or lapse alert for this shop is settled.
+        $this->resolveAlerts($shop);
+        Log::info($payment->kind === ChargeKind::Renewal ? 'Plan renewed' : 'Plan bought', ['shop_id' => $shop->id, 'plan' => $plan->value, 'period' => $period, 'amount' => $payment->amount, 'paid_until' => $endsAt->toDateTimeString()]);
+    }
+
+    /**
+     * Paid again: any decline or lapse alert for this shop is settled.
+     */
+    private function resolveAlerts(Shop $shop): void
+    {
         $alerter = app(Alerter::class);
         $alerter->resolve("billing.declined.{$shop->id}");
         $alerter->resolve("billing.lapsed.{$shop->id}");
-        Log::info($payment->kind === ChargeKind::Renewal ? 'Plan renewed' : 'Plan bought', ['shop_id' => $shop->id, 'plan' => $plan->value, 'period' => $period, 'amount' => $payment->amount, 'paid_until' => $endsAt->toDateTimeString()]);
+    }
+
+    /**
+     * A card-saving order. Flitt approves it and then releases the hold, so both "approved" and "reversed" carry a
+     * good card. It is applied once: a repeated callback must not bring back a card the owner has since removed.
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    private function applyCardResult(Payment $payment, ChargeStatus $status, array $fields): Payment
+    {
+        if ($payment->status->isFinal() || $payment->shop === null) {
+            return $payment;
+        }
+
+        if (in_array($status, [ChargeStatus::Approved, ChargeStatus::Reversed], true)) {
+            if ($this->storeCard($payment->shop, $fields)) {
+                $payment->update(['status' => ChargeStatus::Approved, 'card_mask' => $this->string($fields['masked_card'] ?? null)]);
+            }
+
+            return $payment;
+        }
+
+        $payment->update([
+            'status' => $status,
+            'failure_reason' => in_array($status, [ChargeStatus::Declined, ChargeStatus::Expired], true) ? Str::limit((string) ($this->string($fields['response_description'] ?? null) ?? $status->value), 250) : null,
+        ]);
+
+        return $payment;
+    }
+
+    /**
+     * Saves the card in Flitt's answer as the shop's card, and lets a renewal that was waiting for one go ahead at the
+     * next run. A plan that has already ended is not charged by itself: the owner chooses a plan again.
+     *
+     * @param  array<string, mixed>  $fields
+     */
+    private function storeCard(Shop $shop, array $fields): bool
+    {
+        $token = $this->string($fields['rectoken'] ?? null);
+
+        if ($token === null) {
+            return false;
+        }
+
+        SavedCard::query()->updateOrCreate(['shop_id' => $shop->id], [
+            'token' => $token,
+            'mask' => $this->string($fields['masked_card'] ?? null),
+            'type' => $this->string($fields['card_type'] ?? null),
+        ]);
+        $shop->unsetRelation('savedCard');
+
+        $subscription = Subscription::query()->where('shop_id', $shop->id)->lockForUpdate()->first();
+
+        if ($subscription !== null && $subscription->status !== SubscriptionStatus::Active) {
+            $subscription->update([
+                'status' => $subscription->current_period_ends_at->isFuture() ? SubscriptionStatus::Active : SubscriptionStatus::Expired,
+                'failed_attempts' => 0,
+                'next_attempt_at' => null,
+            ]);
+        }
+
+        return true;
+    }
+
+    /**
+     * What the shop has right before a plan payment is applied, for a refund to put back.
+     *
+     * @return array{subscription: array<string, mixed>|null, settings: array<string, mixed>}
+     */
+    private function snapshot(?Subscription $subscription, Shop $shop): array
+    {
+        return [
+            'subscription' => $subscription === null ? null : [
+                'plan' => $subscription->plan->value,
+                'period' => $subscription->period,
+                'currency' => $subscription->currency,
+                'current_period_ends_at' => $subscription->current_period_ends_at->toIso8601String(),
+                'started_at' => $subscription->started_at?->toIso8601String(),
+                'switch_at' => $subscription->switch_at?->toIso8601String(),
+                'pending_plan' => $subscription->pending_plan?->value,
+                'pending_period' => $subscription->pending_period,
+            ],
+            'settings' => Arr::only($shop->settings ?? [], ['plan', 'billing_period', 'ai_usage_from', 'trial']),
+        ];
+    }
+
+    private function hasLaterPlanPayment(Payment $payment): bool
+    {
+        return Payment::query()->where('shop_id', $payment->shop_id)->where('status', ChargeStatus::Approved)
+            ->whereIn('kind', [ChargeKind::Subscription, ChargeKind::Renewal])
+            ->where('paid_at', '>', $payment->paid_at)->exists();
+    }
+
+    /**
+     * Puts the plan back to what it was before the refunded payment. A shop that had nothing goes back to its trial, or
+     * to an ended plan; one that had paid time left keeps that time.
+     */
+    private function restoreBefore(Payment $payment, Shop $shop): void
+    {
+        $before = $payment->before ?? [];
+        $previous = $before['subscription'] ?? null;
+        $settings = Arr::except($shop->settings ?? [], ['ai_usage_from']);
+
+        if (isset($before['settings'])) {
+            $settings = [...Arr::except($settings, ['plan', 'billing_period', 'trial']), ...$before['settings']];
+        }
+
+        $shop->update(['settings' => $settings]);
+
+        $subscription = Subscription::query()->where('shop_id', $shop->id)->lockForUpdate()->first();
+
+        if ($subscription === null) {
+            return;
+        }
+
+        if ($previous === null && isset($before['settings']['trial'])) {
+            $subscription->delete();
+            $shop->unsetRelation('subscription');
+
+            return;
+        }
+
+        $endsAt = $previous !== null ? Carbon::parse($previous['current_period_ends_at']) : now();
+
+        $subscription->forceFill([
+            ...($previous !== null ? [
+                'plan' => $previous['plan'],
+                'period' => $previous['period'],
+                'currency' => $previous['currency'],
+                'started_at' => isset($previous['started_at']) ? Carbon::parse($previous['started_at']) : null,
+            ] : []),
+            'current_period_ends_at' => $endsAt,
+            'switch_at' => isset($previous['switch_at']) ? Carbon::parse($previous['switch_at']) : null,
+            'pending_plan' => $previous['pending_plan'] ?? null,
+            'pending_period' => $previous['pending_period'] ?? null,
+            'status' => $endsAt->isFuture() ? SubscriptionStatus::Active : SubscriptionStatus::Expired,
+            'cancel_at_period_end' => true,
+            'failed_attempts' => 0,
+            'next_attempt_at' => null,
+            // Already over: the owner is told about the refund, not that the plan ended.
+            'lapse_announced_for' => $endsAt->isFuture() ? null : $endsAt,
+        ])->save();
+        $shop->unsetRelation('subscription');
     }
 
     /**
@@ -341,7 +691,7 @@ class SubscriptionBilling
      */
     private function leftoverSeconds(?Subscription $subscription, Plan $plan, string $period, Currency $currency): int
     {
-        if ($subscription === null || ! $subscription->status->isUsable() || ! $subscription->current_period_ends_at->isFuture()) {
+        if ($subscription === null || ! $subscription->current_period_ends_at->isFuture()) {
             return 0;
         }
 
@@ -350,11 +700,35 @@ class SubscriptionBilling
             return 0;
         }
 
-        $oldLength = $this->periodSeconds($subscription->period);
-        $leftValue = now()->diffInSeconds($subscription->current_period_ends_at) / $oldLength * Subscription::priceOf($subscription->plan, $subscription->period, $currency);
+        // With a paid-ahead plan, the time left is part this plan and part the next one, each worth its own price.
+        $switchAt = $subscription->switch_at !== null && $subscription->switch_at->isFuture() ? $subscription->switch_at : $subscription->current_period_ends_at;
+        $leftValue = now()->diffInSeconds($switchAt) / $this->periodSeconds($subscription->period) * Subscription::priceOf($subscription->plan, $subscription->period, $currency)
+            + $switchAt->diffInSeconds($subscription->current_period_ends_at) / $this->periodSeconds($subscription->renewalPeriod()) * Subscription::priceOf($subscription->renewalPlan(), $subscription->renewalPeriod(), $currency);
         $newPrice = Subscription::priceOf($plan, $period, $currency);
 
         return $newPrice > 0 ? (int) floor($leftValue / $newPrice * $this->periodSeconds($period)) : 0;
+    }
+
+    /**
+     * The renewal is due and there is no card to charge. Nothing failed, so no attempt is used up: the owner is told
+     * once, and adding a card lets the renewal go ahead. A period that is already over just ends.
+     */
+    private function registerMissingCard(Subscription $subscription): void
+    {
+        if (! $subscription->current_period_ends_at->isFuture()) {
+            $subscription->update(['status' => SubscriptionStatus::Expired, 'next_attempt_at' => null]);
+
+            return;
+        }
+
+        $isFirst = $subscription->status === SubscriptionStatus::Active;
+        $subscription->update(['status' => SubscriptionStatus::PastDue, 'next_attempt_at' => now()->addDay()->min($subscription->current_period_ends_at)]);
+
+        if ($isFirst) {
+            foreach ($subscription->shop->recipients(ShopRole::Owner) as $owner) {
+                $owner->notify(new BillingNotification($subscription->shop_id, 'no_card', $subscription->current_period_ends_at->toIso8601String()));
+            }
+        }
     }
 
     private function registerFailure(Subscription $subscription): void
@@ -365,7 +739,7 @@ class SubscriptionBilling
         $subscription->update([
             'failed_attempts' => $attempts,
             'status' => $expired ? SubscriptionStatus::Expired : SubscriptionStatus::PastDue,
-            // The first retry lands at the end of the paid period (a day after the early attempt), then daily.
+            // Retried daily through the last days of the paid period.
             'next_attempt_at' => $expired ? null : now()->addDay(),
         ]);
 
@@ -385,7 +759,8 @@ class SubscriptionBilling
     }
 
     /**
-     * The paid period ended without a payment: the AI is now off. Tells the owner once per period, and the operators.
+     * The paid period is over (cancelled, or not paid): the AI is now off. Tells the owner once per period, and the
+     * operators when it was not the owner's choice.
      */
     public function announceLapse(Subscription $subscription): void
     {
@@ -404,7 +779,7 @@ class SubscriptionBilling
         }
 
         foreach ($shop->recipients(ShopRole::Owner) as $owner) {
-            $owner->notify(new BillingNotification($shop->id, 'lapsed', $subscription->current_period_ends_at->toIso8601String()));
+            $owner->notify(new BillingNotification($shop->id, $subscription->cancel_at_period_end ? 'ended' : 'lapsed', $subscription->current_period_ends_at->toIso8601String()));
         }
     }
 
@@ -426,9 +801,11 @@ class SubscriptionBilling
     }
 
     /**
+     * @param  array<string, string>  $extra
+     *
      * @throws FlittException
      */
-    private function checkout(Payment $payment, User $user, string $description, bool $saveCard): string
+    private function checkout(Payment $payment, User $user, string $description, bool $saveCard, array $extra = []): string
     {
         try {
             $checkout = $this->flitt->checkoutUrl(array_filter([
@@ -443,6 +820,7 @@ class SubscriptionBilling
                 'required_rectoken' => $saveCard ? 'Y' : null,
                 // An unfinished checkout page stops working after an hour.
                 'lifetime' => 3600,
+                ...$extra,
             ], fn (mixed $value): bool => $value !== null));
         } catch (FlittException $exception) {
             $payment->update(['status' => ChargeStatus::Declined, 'failure_reason' => Str::limit($exception->getMessage(), 250)]);

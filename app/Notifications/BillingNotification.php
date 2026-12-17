@@ -39,11 +39,16 @@ class BillingNotification extends ShopNotification
         $locale = $notifiable instanceof User ? $notifiable->locale : app()->getLocale();
         $date = Carbon::parse($this->endsAt)->locale($locale)->translatedFormat('j F');
 
-        return $this->withLocale($locale, fn (): MailMessage => (new MailMessage)
-            ->subject($this->stage === 'lapsed' ? __('Your plan was not renewed: the AI assistant is off') : __('We could not charge your card'))
-            ->line($this->stage === 'lapsed'
-                ? __('Your plan was not renewed, so the AI assistant is off. Orders, chats and everything else still work. Choose a plan to turn the AI back on.')
-                : __('We could not charge your card. We will try again; if it is not paid by :date, the AI assistant stops. To pay now, choose your plan.', ['date' => $date]))
-            ->action(__('Open your plan'), route('settings.plan')));
+        return $this->withLocale($locale, function () use ($date): MailMessage {
+            [$subject, $line] = match ($this->stage) {
+                'ended' => [__('Your plan has ended'), __('Your plan ended on :date, so the AI assistant is off. Everything else still works. Choose a plan any time to turn the AI back on.', ['date' => $date])],
+                'lapsed' => [__('Your plan has ended: the AI assistant is off'), __('Your plan ended on :date without a payment, so the AI assistant is off. Everything else still works. Choose a plan to turn the AI back on.', ['date' => $date])],
+                'no_card' => [__('Add a card to keep your plan'), __('Your plan ends on :date and there is no card to renew it from. Add a card by then to keep the AI assistant working.', ['date' => $date])],
+                'refunded' => [__('Your payment was refunded'), __('We sent the full amount back to the card you paid with. Banks usually show it within a few days.')],
+                default => [__('We could not charge your card'), __('We could not charge your card. We will try again; if it is not paid by :date, the AI assistant stops. To pay now, choose your plan.', ['date' => $date])],
+            };
+
+            return (new MailMessage)->subject($subject)->line($line)->action(__('Open your plan'), route('settings.plan'));
+        });
     }
 }

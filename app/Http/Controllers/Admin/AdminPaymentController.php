@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\Billing\ChargeKind;
 use App\Enums\Billing\ChargeStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
@@ -38,9 +39,9 @@ class AdminPaymentController extends Controller
             'payments' => $payments,
             'filters' => ['status' => $filters['status'] ?? null, 'q' => $filters['q'] ?? null],
             'totals' => [
-                'approved' => self::sumByCurrency(Payment::query()->where('status', ChargeStatus::Approved)),
-                'approvedCount' => Payment::query()->where('status', ChargeStatus::Approved)->count(),
-                'failedCount' => Payment::query()->whereIn('status', [ChargeStatus::Declined, ChargeStatus::Expired])->count(),
+                'approved' => self::sumByCurrency(Payment::query()->where('status', ChargeStatus::Approved)->whereNotNull('paid_at')),
+                'approvedCount' => Payment::query()->where('status', ChargeStatus::Approved)->whereNotNull('paid_at')->count(),
+                'failedCount' => Payment::query()->whereIn('status', [ChargeStatus::Declined, ChargeStatus::Expired])->where('kind', '!=', ChargeKind::Card)->count(),
             ],
         ]);
     }
