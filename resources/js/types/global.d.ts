@@ -59,6 +59,8 @@ export interface SharedProps {
     app: { name: string; locale: Locale; locales: Locale[] };
     auth: { user: AuthUser | null };
     shop: { id: number; name: string; businessType: BusinessType; role: ShopRole; country: string; isGeorgian: boolean; currency: CurrencyCode; timezone: string; doctorId: number | null } | null;
+    /** Switches from config/features.php: what is off is hidden. */
+    features: { deliveryServices: boolean };
     /** Whether the in-app assistant can be asked. */
     assistant: boolean;
     /** Signed in to the admin console (its own sign-in); only on /admin pages. */
@@ -78,6 +80,8 @@ export interface SharedProps {
         money: boolean;
         delete: boolean;
         website: boolean;
+        /** Reception may change doctors' profiles, services and hours (clinics). */
+        manage_doctors: boolean;
     };
     /** What the shop sells and what a product's two options are called there. Null outside a shop. */
     catalog: { type: ShopType; options: [string, string]; quickValues: string[] } | null;

@@ -21,7 +21,7 @@ class InviteDoctorRequest extends FormRequest
     {
         $doctor = $this->route('doctor');
 
-        return $doctor instanceof Doctor && ($this->user()?->can('update', $doctor) ?? false);
+        return $doctor instanceof Doctor && ($this->user()?->can('manageLogin', $doctor) ?? false);
     }
 
     protected function prepareForValidation(): void

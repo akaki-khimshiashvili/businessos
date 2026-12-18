@@ -2,6 +2,8 @@
 
 namespace App\Enums;
 
+use App\Models\Shop;
+
 /**
  * What the owner lets one staff member do, switch by switch (Team → a person). Owners can always do everything; shop
  * details, connected accounts, the team and the plan stay the owner's alone.
@@ -21,6 +23,7 @@ enum StaffPermission: string
     case Money = 'money';
     case Delete = 'delete';
     case Website = 'website';
+    case ManageDoctors = 'manage_doctors';
 
     /**
      * Where it applies: in the shop app, or on the shop's public website.
@@ -32,7 +35,7 @@ enum StaffPermission: string
 
     public function isOnByDefault(): bool
     {
-        return in_array($this, [self::Orders, self::Chats, self::Products, self::Customers, self::Posts], true);
+        return $this !== self::ManageDoctors && in_array($this, [self::Orders, self::Chats, self::Products, self::Customers, self::Posts], true);
     }
 
     /**
@@ -40,7 +43,15 @@ enum StaffPermission: string
      */
     public function appliesToClinic(): bool
     {
-        return in_array($this, [self::Chats, self::Delete], true);
+        return in_array($this, [self::Chats, self::Delete, self::ManageDoctors], true);
+    }
+
+    /**
+     * Whether the switch exists for this business: Doctors and services is a clinic's alone.
+     */
+    public function existsFor(Shop $shop): bool
+    {
+        return $this !== self::ManageDoctors || $shop->isClinic();
     }
 
     /**
@@ -59,6 +70,7 @@ enum StaffPermission: string
             self::Money => 'Money and profit',
             self::Delete => 'Deleting',
             self::Website => 'Website',
+            self::ManageDoctors => 'Doctors and services',
         };
     }
 
@@ -74,6 +86,7 @@ enum StaffPermission: string
             [BusinessType::Responder, self::Delete] => 'Delete chats, posts and customers.',
             [BusinessType::Clinic, self::Chats] => 'Read and answer patients’ Instagram, Facebook and WhatsApp chats.',
             [BusinessType::Clinic, self::Delete] => 'Delete chats.',
+            [BusinessType::Clinic, self::ManageDoctors] => 'Change doctors’ profiles, services, prices and working hours. Without it reception can look but not change.',
             default => null,
         };
 
@@ -88,6 +101,7 @@ enum StaffPermission: string
             self::Money => 'See and change cost prices, and see margins, profit, expenses and money reports, and download them.',
             self::Delete => 'Delete orders, products, customers, chats and posts they can work with.',
             self::Website => 'Change the website’s design, texts, photos and address, and publish it.',
+            self::ManageDoctors => 'Change doctors’ profiles, services and working hours.',
         };
     }
 

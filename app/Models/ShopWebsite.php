@@ -117,12 +117,12 @@ class ShopWebsite extends Model
 
     public function tagline(): ?string
     {
-        return self::text($this->settings['tagline'] ?? null);
+        return self::text($this->settings['words']['tagline'] ?? $this->settings['tagline'] ?? null);
     }
 
     public function about(): ?string
     {
-        return self::text($this->settings['about'] ?? null);
+        return self::text($this->settings['words']['about'] ?? $this->settings['about'] ?? null);
     }
 
     public function showsSoldOut(): bool

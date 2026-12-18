@@ -50,6 +50,8 @@ class HandleInertiaRequests extends Middleware
                 'locale' => app()->getLocale(),
                 'locales' => Locale::values(),
             ],
+            // Switches from config/features.php, so the pages can hide what is off.
+            'features' => ['deliveryServices' => (bool) config('features.delivery_services')],
             'auth' => [
                 'user' => $user === null ? null : [
                     'id' => $user->id,
@@ -100,7 +102,7 @@ class HandleInertiaRequests extends Middleware
                 // sections, so for them nobody "may": every screen and link that asks hides itself (a responder keeps Posts and Customers).
                 'viewFinancials' => $shop !== null && $shop->isShop() && $currentShop->allows(StaffPermission::Money),
                 ...collect(StaffPermission::cases())->mapWithKeys(fn (StaffPermission $permission): array => [
-                    $permission->value => $shop !== null && ($shop->isShop() || $permission->appliesToClinic() || ($shop->isResponder() && in_array($permission, [StaffPermission::Posts, StaffPermission::Customers], true))) && $currentShop->allows($permission),
+                    $permission->value => $shop !== null && $permission->existsFor($shop) && ($shop->isShop() || $permission->appliesToClinic() || ($shop->isResponder() && in_array($permission, [StaffPermission::Posts, StaffPermission::Customers], true))) && $currentShop->allows($permission),
                 ])->all(),
             ],
             // Buyer chats still waiting to be handled: a badge on the Chats shortcut, so they are never out of sight on phones.

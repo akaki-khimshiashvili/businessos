@@ -29,6 +29,8 @@ use Illuminate\Support\Facades\Schema;
  * @property string|null $phone
  * @property string|null $address
  * @property string|null $city
+ * @property string|null $booking_slug The clinic's public booking page: /book/{slug}
+ * @property bool $booking_page_enabled
  * @property array<string, mixed>|null $settings
  * @property int $order_seq
  * @property string $country ISO 3166 alpha-2, e.g. "GE"
@@ -37,7 +39,7 @@ use Illuminate\Support\Facades\Schema;
  * @property BusinessType $business_type
  * @property Carbon|null $created_at
  */
-#[Fillable(['name', 'phone', 'address', 'city', 'settings', 'country', 'currency', 'timezone', 'business_type'])]
+#[Fillable(['name', 'phone', 'address', 'city', 'settings', 'country', 'currency', 'timezone', 'business_type', 'booking_slug', 'booking_page_enabled'])]
 class Shop extends Model
 {
     /** @use HasFactory<ShopFactory> */
@@ -53,6 +55,7 @@ class Shop extends Model
         'currency' => 'GEL',
         'timezone' => 'Asia/Tbilisi',
         'business_type' => 'shop',
+        'booking_page_enabled' => false,
     ];
 
     /**
@@ -63,6 +66,7 @@ class Shop extends Model
         return [
             'settings' => 'array',
             'order_seq' => 'integer',
+            'booking_page_enabled' => 'boolean',
             'business_type' => BusinessType::class,
         ];
     }

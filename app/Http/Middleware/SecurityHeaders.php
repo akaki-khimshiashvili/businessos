@@ -20,19 +20,23 @@ class SecurityHeaders
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         // The website preview is shown inside the Website page (same site); nothing else may be framed.
-        $framable = $request->routeIs('website.preview');
+        $framable = $request->routeIs('website.preview', 'clinic-website.preview');
         $response->headers->set('X-Frame-Options', $framable ? 'SAMEORIGIN' : 'DENY');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
 
         // The Vite dev server injects scripts from another origin, so the strict policy only applies outside local dev.
         if (! app()->isLocal()) {
+            // Only the clinic Studio and its preview load the web fonts a clinic site may choose (the published site is not ours).
+            $clinicFonts = $request->routeIs('clinic-website.studio', 'clinic-website.preview');
+
             $response->headers->set('Content-Security-Policy', implode('; ', [
                 "default-src 'self'",
-                "script-src 'self' 'nonce-{$nonce}'",
-                "style-src 'self' 'unsafe-inline'",
+                // The clinic site preview is a finished page with its own inline script and styles.
+                $request->routeIs('clinic-website.preview') ? "script-src 'self' 'unsafe-inline'" : "script-src 'self' 'nonce-{$nonce}'",
+                $clinicFonts ? "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com" : "style-src 'self' 'unsafe-inline'",
                 "img-src 'self' data: blob:",
-                "font-src 'self'",
+                $clinicFonts ? "font-src 'self' https://fonts.gstatic.com" : "font-src 'self'",
                 "connect-src 'self'",
                 $framable ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
                 "base-uri 'self'",

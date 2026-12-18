@@ -30,7 +30,7 @@ class AppointmentService
     /**
      * Books a visit. Without a doctor, one is chosen by the clinic's assignment rule.
      *
-     * @param  array{doctor_id?: int|null, service_id?: int|null, starts_at: CarbonImmutable, duration_minutes?: int|null, patient_name: string, patient_phone?: string|null, customer_id?: int|null, note?: string|null, chat_conversation_id?: int|null}  $data
+     * @param  array{doctor_id?: int|null, service_id?: int|null, starts_at: CarbonImmutable, duration_minutes?: int|null, patient_name: string, patient_phone?: string|null, customer_id?: int|null, note?: string|null, chat_conversation_id?: int|null, patient_email?: string|null, patient_locale?: string|null, public_token_hash?: string|null, idempotency_key?: string|null}  $data
      *
      * @throws BookingRefused
      */
@@ -56,6 +56,11 @@ class AppointmentService
             $this->lockDoctors($doctorId !== null ? [$doctorId] : null);
             $date = ClinicTime::date($shop, $start);
             $schedule = ClinicSchedule::load($shop, $date, $date);
+
+            // The booking page only ever offers (and assigns) the doctors it shows.
+            if ($source === AppointmentSource::Online) {
+                $schedule = $schedule->onlyDoctors(fn (Doctor $one): bool => $one->isPublic());
+            }
 
             $doctor = match (true) {
                 $doctorId !== null => $schedule->doctor($doctorId),
@@ -90,14 +95,24 @@ class AppointmentService
                 throw new BookingRefused('too_many');
             }
 
+            // A clinic that confirms by hand is not flooded: one visit waiting for an answer per patient.
+            if ($source === AppointmentSource::Online && $schedule->rules->confirmation === 'manual'
+                && ($this->patientQuery($customer?->id, $phone)?->where('starts_at', '>', now())->where('status', AppointmentStatus::Pending)->exists() ?? false)) {
+                throw new BookingRefused('pending_exists');
+            }
+
             return Appointment::create([
                 'doctor_id' => $doctor->id,
                 'service_id' => $service?->id,
                 'service_name' => $service?->name,
-                'price' => $service?->price,
+                'price' => $service !== null ? $doctor->priceFor($service) : null,
                 'customer_id' => $customer?->id,
                 'patient_name' => $data['patient_name'],
                 'patient_phone' => $phone,
+                'patient_email' => $data['patient_email'] ?? null,
+                'patient_locale' => $data['patient_locale'] ?? null,
+                'public_token_hash' => $data['public_token_hash'] ?? null,
+                'idempotency_key' => $data['idempotency_key'] ?? null,
                 'starts_at' => $start,
                 'ends_at' => $end,
                 'status' => $audience === BookingAudience::Patient && $schedule->rules->confirmation === 'manual' ? AppointmentStatus::Pending : AppointmentStatus::Confirmed,
@@ -160,6 +175,15 @@ class AppointmentService
                 $problem = $this->slots->problem($schedule, $doctor, $service, $start, $minutes, $audience, $appointment->id);
                 $this->refuseUnless($problem, $force);
 
+                // Patients, like when booking, are only given offered times (its own old time counts as free).
+                if ($audience === BookingAudience::Patient && $service !== null && ($doctorChanged || $serviceChanged || ! $start->equalTo($appointment->starts_at))) {
+                    $schedule->forget($appointment->id);
+
+                    if (! collect($this->slots->slots($schedule, $service, $doctor, $date, $audience))->contains(fn (Slot $slot): bool => $slot->start->equalTo($start))) {
+                        throw new BookingRefused('not_a_slot');
+                    }
+                }
+
                 if (! $force && $this->patientIsBusy($appointment->customer_id, $appointment->patient_phone, $start, $end, $appointment->id)) {
                     throw new BookingRefused('patient_busy');
                 }
@@ -177,13 +201,17 @@ class AppointmentService
             }
 
             if ($serviceChanged) {
-                $appointment->fill(['service_id' => $service?->id, 'service_name' => $service?->name, 'price' => $service?->price]);
+                $appointment->fill(['service_id' => $service?->id, 'service_name' => $service?->name, 'price' => $service !== null ? $doctor->priceFor($service) : null]);
             }
 
             $appointment->fill(array_intersect_key($changes, array_flip(['patient_name', 'patient_phone', 'note'])))->save();
         });
 
         $this->notifier->moved($appointment, $oldDoctorId, $oldStart, $actor);
+
+        if ($audience === BookingAudience::Staff && ($oldDoctorId !== $appointment->doctor_id || ! $oldStart->equalTo($appointment->starts_at))) {
+            $this->notifier->patientTold($appointment, 'moved');
+        }
 
         return $appointment;
     }
@@ -201,8 +229,14 @@ class AppointmentService
             $this->assertNotTooLate($appointment, BookingRules::for($this->shop()));
         }
 
+        $was = $appointment->status;
         $appointment->update(['status' => AppointmentStatus::Cancelled, 'cancel_reason' => $reason, 'attention' => null]);
         $this->notifier->cancelled($appointment, $actor);
+
+        // The patient hears it when the clinic cancels or declines; not when they did it themselves.
+        if ($audience === BookingAudience::Staff) {
+            $this->notifier->patientTold($appointment, $was === AppointmentStatus::Pending ? 'declined' : 'cancelled');
+        }
 
         return $appointment;
     }
@@ -222,7 +256,8 @@ class AppointmentService
             throw new BookingRefused('bad_status');
         }
 
-        $restored = $appointment->status === AppointmentStatus::Cancelled;
+        $was = $appointment->status;
+        $restored = $was === AppointmentStatus::Cancelled;
 
         DB::transaction(function () use ($appointment, $status, $restored, $force): void {
             if ($restored && ! $force) {
@@ -248,6 +283,8 @@ class AppointmentService
 
         if ($restored) {
             $this->notifier->booked($appointment, $actor);
+        } elseif ($status === AppointmentStatus::Confirmed && $was === AppointmentStatus::Pending) {
+            $this->notifier->patientTold($appointment, 'confirmed');
         }
 
         return $appointment;

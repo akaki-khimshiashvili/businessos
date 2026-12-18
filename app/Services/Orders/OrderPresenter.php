@@ -54,6 +54,7 @@ class OrderPresenter
             'awaitingPayment' => $order->payment_type !== PaymentType::Cod && $order->payment_status === PaymentStatus::Unpaid && $order->status->isOpen(),
             'courier' => $order->courier?->value,
             'trackingNumber' => $order->tracking_number,
+            'courierStatus' => $order->courier_status,
             'createdAt' => $order->created_at->locale($locale)->diffForHumans(),
             'date' => $order->created_at->locale($locale)->translatedFormat('j M, H:i'),
         ];
@@ -142,6 +143,8 @@ class OrderPresenter
                 isset($payload['tracking']) ? __('Tracking number :number', ['number' => $payload['tracking']]) : (isset($payload['note']) ? __((string) $payload['note']) : null),
                 $payload['to'] ?? null,
             ],
+            'sent_to_onway' => [__('Sent with Onway.ge'), isset($payload['tracking']) ? __('Tracking number :number', ['number' => $payload['tracking']]) : null, null],
+            'onway_cancelled' => [__('Onway.ge delivery cancelled'), isset($payload['tracking']) ? __('Tracking number :number', ['number' => $payload['tracking']]) : null, null],
             'payment_changed' => [__('Payment: :status', ['status' => $paymentLabel($payload['to'] ?? '')]), null, null],
             'tracking_changed' => [
                 ($payload['tracking'] ?? null) !== null ? __('Tracking number added') : __('Tracking number removed'),

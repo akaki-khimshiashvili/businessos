@@ -11,6 +11,7 @@ import { SegmentedControl } from '@/Components/ui/SegmentedControl';
 import { Sheet } from '@/Components/ui/Sheet';
 import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
+import type { DoctorProfile } from '@/Components/clinic/DoctorProfile';
 import { longDate, type Range, type TimeOffReason, type WeekRange } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
@@ -27,7 +28,8 @@ export interface Doctor {
     acceptsBookings: boolean;
     dailyLimit: number | null;
     isMe: boolean;
-    services: { id: number; duration: number | null }[];
+    profile: DoctorProfile;
+    services: { id: number; duration: number | null; price: number | null; note: string | null }[];
     hours: WeekRange[];
     dateHours: { date: string; label: string; ranges: Range[] }[];
     timeOff: { id: number; label: string; reason: TimeOffReason; reasonLabel: string; note: string | null }[];
@@ -42,6 +44,8 @@ export interface ClinicService {
     name: string;
     category: string | null;
     duration: number;
+    price: number | null;
+    priceFrom: boolean;
     isActive: boolean;
 }
 
@@ -201,14 +205,14 @@ function DoctorForm({ doctor, services, colors, nextColor, onClose }: { doctor: 
 
 export type ScheduleTab = 'week' | 'dates' | 'off';
 
-export function ScheduleSheet({ doctor, clinicHours, today, tab, onTab, onClose }: { doctor: Doctor | null; clinicHours: WeekRange[]; today: string; tab: ScheduleTab; onTab: (tab: ScheduleTab) => void; onClose: () => void }) {
+export function ScheduleSheet({ doctor, clinicHours, today, tab, onTab, onClose, timeOffOnly = false }: { doctor: Doctor | null; clinicHours: WeekRange[]; today: string; tab: ScheduleTab; onTab: (tab: ScheduleTab) => void; onClose: () => void; timeOffOnly?: boolean }) {
     const t = useT();
 
     return (
         <Sheet wide open={doctor !== null} onOpenChange={(open) => !open && onClose()} title={doctor?.name ?? ''} description={t('When they work.')}>
             {doctor && (
                 <div className="flex flex-col gap-4">
-                    <SegmentedControl<ScheduleTab>
+                    {!timeOffOnly && <SegmentedControl<ScheduleTab>
                         label={t('Schedule')}
                         value={tab}
                         onChange={onTab}
@@ -217,7 +221,7 @@ export function ScheduleSheet({ doctor, clinicHours, today, tab, onTab, onClose 
                             { value: 'dates', label: t('Single dates') },
                             { value: 'off', label: t('Time off') },
                         ]}
-                    />
+                    />}
                     {tab === 'week' && <WeekTab key={doctor.id} doctor={doctor} clinicHours={clinicHours} />}
                     {tab === 'dates' && <DatesTab key={doctor.id} doctor={doctor} today={today} />}
                     {tab === 'off' && <OffTab key={doctor.id} doctor={doctor} today={today} />}
@@ -233,18 +237,25 @@ function WeekTab({ doctor, clinicHours }: { doctor: Doctor; clinicHours: WeekRan
     const [hours, setHours] = useState<WeekRange[]>(doctor.hours.length > 0 ? doctor.hours : clinicHours);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string>();
+    const [affected, setAffected] = useState<string>();
 
-    const save = () => {
+    const save = (confirm = false) => {
         router.put(
             route('doctors.hours', doctor.id),
-            { hours: own ? hours : [] },
+            { hours: own ? hours : [], confirm },
             {
                 preserveScroll: true,
                 preserveState: true,
                 onStart: () => setSaving(true),
                 onFinish: () => setSaving(false),
-                onSuccess: () => setError(undefined),
-                onError: (errors) => setError(Object.values(errors)[0]),
+                onSuccess: () => {
+                    setError(undefined);
+                    setAffected(undefined);
+                },
+                onError: (errors) => {
+                    setAffected(errors.affected);
+                    setError(errors.affected ? undefined : Object.values(errors)[0]);
+                },
             },
         );
     };
@@ -259,7 +270,18 @@ function WeekTab({ doctor, clinicHours }: { doctor: Doctor; clinicHours: WeekRan
             />
             {own && <HoursEditor hours={hours} onChange={setHours} />}
             {error && <Notice tone="danger">{error}</Notice>}
-            <Button size="lg" fullWidth loading={saving} onClick={save}>
+            {affected && (
+                <Notice
+                    action={
+                        <Button variant="secondary" size="sm" loading={saving} onClick={() => save(true)}>
+                            {t('Save anyway')}
+                        </Button>
+                    }
+                >
+                    {affected} {t('They stay booked and are marked for the clinic to sort out.')}
+                </Notice>
+            )}
+            <Button size="lg" fullWidth loading={saving} onClick={() => save()}>
                 {t('Save')}
             </Button>
         </div>
@@ -274,17 +296,25 @@ function DatesTab({ doctor, today }: { doctor: Doctor; today: string }) {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string>();
 
-    const store = (on: string, next: Range[]) => {
+    const [affected, setAffected] = useState<string>();
+
+    const store = (on: string, next: Range[], confirm = false) => {
         router.post(
             route('doctors.dates.store', doctor.id),
-            { date: on, ranges: next },
+            { date: on, ranges: next, confirm },
             {
                 preserveScroll: true,
                 preserveState: true,
                 onStart: () => setSaving(true),
                 onFinish: () => setSaving(false),
-                onSuccess: () => setError(undefined),
-                onError: (errors) => setError(Object.values(errors)[0]),
+                onSuccess: () => {
+                    setError(undefined);
+                    setAffected(undefined);
+                },
+                onError: (errors) => {
+                    setAffected(errors.affected);
+                    setError(errors.affected ? undefined : Object.values(errors)[0]);
+                },
             },
         );
     };
@@ -311,6 +341,17 @@ function DatesTab({ doctor, today }: { doctor: Doctor; today: string }) {
                 <TextField label={t('Date')} type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} hint={date ? longDate(date, locale) : undefined} />
                 <RangeRows ranges={ranges} onChange={setRanges} label={t('Hours')} />
                 {error && <Notice tone="danger">{error}</Notice>}
+                {affected && (
+                    <Notice
+                        action={
+                            <Button variant="secondary" size="sm" loading={saving} onClick={() => store(date, ranges, true)}>
+                                {t('Save anyway')}
+                            </Button>
+                        }
+                    >
+                        {affected} {t('They stay booked and are marked for the clinic to sort out.')}
+                    </Notice>
+                )}
                 <Button loading={saving} disabled={date === '' || ranges.length === 0} onClick={() => store(date, ranges)}>
                     {t('Save these hours')}
                 </Button>

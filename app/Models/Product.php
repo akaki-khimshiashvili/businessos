@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $shopify_id Shopify's global id, set by the Shopify import
  * @property string|null $shopify_handle The end of the product's Shopify page address (/products/{handle})
  * @property int $cost_price Tetri
+ * @property string|null $weight_kg What one piece weighs, in kilograms (3 decimals)
  * @property int $sell_price Tetri
  * @property string|null $image_path
  * @property string|null $image_hash Fingerprint of the photo (see ImageFingerprint)
@@ -36,7 +37,7 @@ use Illuminate\Support\Carbon;
  * @property-read int|null $variants_sum_stock_qty
  */
 #[ObservedBy(ProductObserver::class)]
-#[Fillable(['shop_id', 'name', 'name_en', 'description', 'ai_notes', 'category', 'sku', 'cost_price', 'sell_price', 'image_path', 'is_active', 'shopify_id', 'shopify_handle', 'shopify_image_path'])]
+#[Fillable(['shop_id', 'name', 'name_en', 'description', 'ai_notes', 'category', 'sku', 'weight_kg', 'cost_price', 'sell_price', 'image_path', 'is_active', 'shopify_id', 'shopify_handle', 'shopify_image_path'])]
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
@@ -49,6 +50,7 @@ class Product extends Model
     {
         return [
             'cost_price' => 'integer',
+            'weight_kg' => 'decimal:3',
             'sell_price' => 'integer',
             'is_active' => 'boolean',
             'hidden_by_limit' => 'boolean',

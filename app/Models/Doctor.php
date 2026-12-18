@@ -19,14 +19,24 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $user_id Their login, if they have one
  * @property string $name
  * @property string|null $specialty
+ * @property string|null $bio What patients and the AI assistant may be told
+ * @property list<string>|null $languages Language codes (ka, en, ...)
+ * @property int|null $experience_years
+ * @property string|null $photo_path On the private disk
+ * @property bool $show_on_booking_page
  * @property string|null $phone
  * @property string $color One of COLORS
  * @property bool $is_active
  * @property bool $accepts_bookings Off: the team may still book, the AI assistant may not
  * @property int|null $daily_limit
+ * @property int|null $slot_step_minutes Their own booking interval; null: the clinic's
+ * @property int|null $buffer_minutes Rest between visits; null: the clinic's
+ * @property int|null $min_notice_minutes null: the clinic's
+ * @property int|null $days_ahead How far ahead patients can book (never beyond the clinic's); null: the clinic's
+ * @property bool $uses_clinic_hours True: follows the clinic's opening hours unless they have weekly rows of their own; false: their own hours only (none: closed)
  * @property int $position
  */
-#[Fillable(['shop_id', 'user_id', 'name', 'specialty', 'phone', 'color', 'is_active', 'accepts_bookings', 'daily_limit', 'position'])]
+#[Fillable(['shop_id', 'user_id', 'name', 'specialty', 'bio', 'languages', 'experience_years', 'photo_path', 'show_on_booking_page', 'phone', 'color', 'is_active', 'accepts_bookings', 'daily_limit', 'slot_step_minutes', 'buffer_minutes', 'min_notice_minutes', 'days_ahead', 'uses_clinic_hours', 'position'])]
 class Doctor extends Model
 {
     /** @use HasFactory<DoctorFactory> */
@@ -42,6 +52,8 @@ class Doctor extends Model
         'color' => 'blue',
         'is_active' => true,
         'accepts_bookings' => true,
+        'uses_clinic_hours' => true,
+        'show_on_booking_page' => true,
         'position' => 0,
     ];
 
@@ -55,6 +67,14 @@ class Doctor extends Model
             'is_active' => 'boolean',
             'accepts_bookings' => 'boolean',
             'daily_limit' => 'integer',
+            'slot_step_minutes' => 'integer',
+            'buffer_minutes' => 'integer',
+            'min_notice_minutes' => 'integer',
+            'days_ahead' => 'integer',
+            'uses_clinic_hours' => 'boolean',
+            'languages' => 'array',
+            'experience_years' => 'integer',
+            'show_on_booking_page' => 'boolean',
             'position' => 'integer',
         ];
     }
@@ -72,7 +92,7 @@ class Doctor extends Model
      */
     public function services(): BelongsToMany
     {
-        return $this->belongsToMany(Service::class, 'doctor_service')->withPivot('duration_minutes');
+        return $this->belongsToMany(Service::class, 'doctor_service')->withPivot('duration_minutes', 'price', 'note');
     }
 
     /**
@@ -113,6 +133,50 @@ class Doctor extends Model
     public function offers(Service $service): bool
     {
         return $this->services->contains('id', $service->id);
+    }
+
+    /**
+     * Whether patients can see and book the doctor on the clinic's booking page.
+     */
+    public function isPublic(): bool
+    {
+        return $this->is_active && $this->accepts_bookings && $this->show_on_booking_page;
+    }
+
+    /**
+     * The profile as the team's pages show it.
+     *
+     * @return array{bio: string|null, languages: list<string>, experienceYears: int|null, showOnBookingPage: bool, photoUrl: string|null}
+     */
+    public function profileForPage(): array
+    {
+        return [
+            'bio' => $this->bio,
+            'languages' => array_values($this->languages ?? []),
+            'experienceYears' => $this->experience_years,
+            'showOnBookingPage' => $this->show_on_booking_page,
+            'photoUrl' => $this->photo_path !== null ? route('doctors.photo', $this).'?v='.md5($this->photo_path) : null,
+        ];
+    }
+
+    /**
+     * What the service costs with this doctor: their own price if they set one, else the service's (null: on request).
+     */
+    public function priceFor(Service $service): ?int
+    {
+        $own = $this->services->firstWhere('id', $service->id)?->pivot->price;
+
+        return $own !== null ? (int) $own : $service->price;
+    }
+
+    /**
+     * The doctor's own note on the service ("includes X-ray"), if any.
+     */
+    public function noteFor(Service $service): ?string
+    {
+        $note = $this->services->firstWhere('id', $service->id)?->pivot->note;
+
+        return is_string($note) && trim($note) !== '' ? trim($note) : null;
     }
 
     /**

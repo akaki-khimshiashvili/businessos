@@ -39,7 +39,7 @@ class SaveWebsiteRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'template' => ['required', Rule::enum(WebsiteTemplate::class)],
+            'template' => ['required', Rule::in(WebsiteTemplate::values())],
             'tagline' => ['nullable', 'string', 'max:120'],
             'about' => ['nullable', 'string', 'max:600'],
             'show_sold_out' => ['boolean'],

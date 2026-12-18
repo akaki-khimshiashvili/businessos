@@ -12,7 +12,9 @@ use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /*
@@ -165,4 +167,69 @@ function doctorUser(Doctor $doctor): User
     inShop(Shop::findOrFail($doctor->shop_id), fn () => $doctor->update(['user_id' => $user->id]));
 
     return $user;
+}
+
+/**
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function onwayCreatePayload(array $overrides = []): array
+{
+    return array_replace([
+        'customer_id' => null,
+        'customer' => ['name' => 'ნინო ბერიძე', 'phone' => '555 12 34 56', 'instagram_handle' => ''],
+        'channel' => 'instagram',
+        'items' => [['variant_id' => null, 'name' => 'სათვალე', 'qty' => 1, 'unit_price' => '30']],
+        'delivery_fee' => '6',
+        'discount' => '',
+        'payment_type' => 'cod',
+        'paid' => false,
+        'courier' => 'onway',
+        'city' => 'ბათუმი',
+        'delivery_address' => 'ჭავჭავაძის 5',
+        'note' => '',
+        'confirm' => false,
+        'delivery' => ['onway' => ['city_id' => 2, 'weight' => '2,5', 'brittle' => true]],
+    ], $overrides);
+}
+
+/**
+ * A clinic whose public booking page is on, with one service and one doctor who does it (Monday 14 Dec 2026, 08:00 in
+ * Tbilisi, open Mon-Sat 10:00-18:00, see bookingClinic).
+ *
+ * @param  array<string, mixed>  $rules
+ * @return array{0: Shop, 1: Service, 2: Doctor}
+ */
+function publicClinic(array $rules = [], array $service = [], array $doctor = []): array
+{
+    [, $shop] = bookingClinic($rules);
+    $shop->update(['name' => 'Smile Clinic', 'phone' => '+995322000000', 'address' => 'Rustaveli 1', 'booking_slug' => 'smile', 'booking_page_enabled' => true]);
+    $offered = clinicService($shop, 30, ['name' => 'Check-up', 'price' => 5000, ...$service]);
+
+    return [$shop->refresh(), $offered, clinicDoctor($shop, [$offered], ['name' => 'Dr Giorgi', ...$doctor])];
+}
+
+/**
+ * What the booking form sends.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function bookingPayload(Service $service, array $overrides = []): array
+{
+    return [
+        'service_id' => $service->id,
+        'doctor_id' => null,
+        'date' => '2026-12-15',
+        'time' => '10:00',
+        'name' => 'Nino Beridze',
+        'phone' => '555 12 34 56',
+        'email' => null,
+        'note' => null,
+        'consent' => true,
+        'website' => '',
+        'form_token' => Crypt::encryptString((string) now()->subMinute()->timestamp),
+        'idempotency_key' => Str::random(24),
+        ...$overrides,
+    ];
 }

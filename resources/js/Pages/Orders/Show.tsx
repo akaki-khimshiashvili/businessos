@@ -1,5 +1,5 @@
 import { SegmentedControl } from '@/Components/ui/SegmentedControl';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import {
     AtSign,
     Check,
@@ -31,9 +31,11 @@ import {
     type PaymentStatus,
 } from '@/Components/orders/shared';
 import { OrderProgress } from '@/Components/orders/OrderProgress';
+import { OnwayRestrictions, OnwayValueWarning } from '@/Components/orders/OnwayRestrictions';
+import { WeightBrackets } from '@/Components/orders/WeightBrackets';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
-import { Button, LinkButton } from '@/Components/ui/Button';
+import { Button, LinkButton, buttonClasses } from '@/Components/ui/Button';
 import { GLOSS } from '@/Components/ui/Glass';
 import { Group, Row } from '@/Components/ui/Group';
 import { cn } from '@/lib/cn';
@@ -88,10 +90,12 @@ interface Props {
     canDelete: boolean;
     hasPaymentDetails: boolean;
     canEditShop: boolean;
+    onway: { connected: boolean; parcelWeight: number | null; unweightedItems: string[] };
 }
 
 
-export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails, canEditShop }: Props) {
+export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails, canEditShop, onway }: Props) {
+    const { features } = usePage().props;
     const t = useT();
 
     const destroy = () => {
@@ -156,6 +160,8 @@ export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails
                     <BuyerCard order={order} />
                     <PaymentCard order={order} />
                     <DeliveryCard order={order} />
+                    {/* Delivery services are switched off for now (config/features.php). */}
+                    {features.deliveryServices && <OnwayCard order={order} onway={onway} />}
 
                     <div className="order-last flex flex-wrap gap-2 lg:order-0">
                         {order.chatId && (
@@ -479,6 +485,89 @@ function DeliveryCard({ order }: { order: OrderDetail }) {
             )}
             {order.note && <Row icon={<StickyNote />} iconTint="bg-fg-3" label={<span className="whitespace-pre-line">{order.note}</span>} />}
         </Group>
+    );
+}
+
+/** Sending the order with Onway.ge, once the shop connected its account (Settings → Delivery), and calling it back. */
+function OnwayCard({ order, onway }: { order: OrderDetail; onway: { connected: boolean; parcelWeight: number | null; unweightedItems: string[] } }) {
+    const connected = onway.connected;
+    const t = useT();
+    const locale = useLocale();
+    const [busy, setBusy] = useState(false);
+    // Known from the products' weights, or picked here when a product has none (never guessed).
+    const [weight, setWeight] = useState('');
+    const errors = usePage().props.errors as Record<string, string | undefined>;
+    const withOnway = order.courier === 'onway' && order.trackingNumber !== null && order.courierStatus !== 'cancelled';
+    const canSend =
+        connected &&
+        !withOnway &&
+        !order.isPickup &&
+        !order.fulfilledElsewhere &&
+        ['new', 'confirmed', 'packed'].includes(order.status) &&
+        (order.trackingNumber === null || order.courierStatus === 'cancelled');
+    const collects = order.paymentType === 'cod' && order.paymentStatus !== 'paid' && order.paymentStatus !== 'cod_received' ? order.total : 0;
+
+    if (!withOnway && !canSend) {
+        return null;
+    }
+
+    const options = { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) };
+
+    const send = () => {
+        const question =
+            collects > 0
+                ? t('Send order #:number with Onway.ge? The courier collects :amount from the buyer.', { number: order.number, amount: formatMoney(collects, locale) })
+                : t('Send order #:number with Onway.ge? It is already paid, so the courier collects nothing.', { number: order.number });
+
+        if (window.confirm(question)) {
+            router.post(route('orders.onway.send', order.id), onway.parcelWeight === null ? { weight } : {}, options);
+        }
+    };
+
+    const cancel = () => {
+        if (window.confirm(t('Cancel the Onway.ge delivery of order #:number?', { number: order.number }))) {
+            router.delete(route('orders.onway.cancel', order.id), options);
+        }
+    };
+
+    return (
+        <Card title="Onway.ge" className="order-6 lg:order-0">
+            {withOnway ? (
+                <>
+                    <p className="text-callout text-fg">{t('Tracking number :number', { number: order.trackingNumber ?? '' })}</p>
+                    <div className="flex flex-wrap gap-2">
+                        <a href="https://onway.ge" target="_blank" rel="noreferrer" className={buttonClasses('secondary', 'sm')}>
+                            <ExternalLink className="size-4" aria-hidden="true" />
+                            {t('Track on onway.ge')}
+                        </a>
+                        <Button variant="danger-soft" size="sm" loading={busy} onClick={cancel}>
+                            {t('Cancel Onway delivery')}
+                        </Button>
+                    </div>
+                </>
+            ) : (
+                <>
+                    {onway.parcelWeight === null ? (
+                        <>
+                            <p role="note" className="text-footnote text-fg-2">
+                                {onway.unweightedItems.length > 0
+                                    ? t('Add a weight to :names, or pick the parcel weight yourself.', { names: onway.unweightedItems.join(', ') })
+                                    : t('Pick the parcel weight.')}
+                            </p>
+                            <WeightBrackets value={weight} onChange={setWeight} allowOther error={errors.weight} />
+                        </>
+                    ) : (
+                        <p className="text-footnote text-fg-2">{t('Parcel weight: up to :kg kg', { kg: String(onway.parcelWeight) })}</p>
+                    )}
+                    <OnwayValueWarning total={order.total} />
+                    <p className="text-footnote text-fg-3">{t('Onway’s fee is billed to you, not to the buyer.')}</p>
+                    <OnwayRestrictions />
+                    <Button loading={busy} onClick={send} disabled={onway.parcelWeight === null && weight === ''} icon={<Truck className="size-4.5" />}>
+                        {t('Send with Onway')}
+                    </Button>
+                </>
+            )}
+        </Card>
     );
 }
 

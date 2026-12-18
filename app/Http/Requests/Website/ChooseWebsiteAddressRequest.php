@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Website;
 
+use App\Http\Requests\Clinic\SaveClinicTemplateRequest;
 use App\Models\ShopWebsite;
 use App\Services\Website\WebsiteAddresses;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -48,6 +49,8 @@ class ChooseWebsiteAddressRequest extends FormRequest
                 Rule::unique('shop_websites', 'subdomain')->ignore($current),
             ],
             'follow_name' => ['sometimes', 'boolean'],
+            // A clinic's first deploy carries the design it picked (one of the clinic designs).
+            'template' => ['sometimes', 'nullable', 'string', Rule::in(SaveClinicTemplateRequest::values())],
         ];
     }
 

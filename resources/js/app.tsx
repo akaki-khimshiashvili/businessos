@@ -14,6 +14,7 @@ import AppShell from '@/Layouts/AppShell';
 import AuthLayout from '@/Layouts/AuthLayout';
 import FocusLayout from '@/Layouts/FocusLayout';
 import LegalLayout from '@/Layouts/LegalLayout';
+import PublicBookingLayout from '@/Layouts/PublicBookingLayout';
 import { authorizeChannel } from '@/lib/realtime';
 import { watchSystemTheme } from '@/lib/theme';
 
@@ -35,7 +36,7 @@ createInertiaApp({
     pages: './Pages',
     title: (title) => (title ? `${title} · BusinessOS` : 'BusinessOS'),
     // Persistent layouts: the tab bar / sidebar stay mounted between screens.
-    layout: (name) => (name === 'Website/Studio' ? FocusLayout : name.startsWith('Admin/Login') ? AdminAuthLayout : name.startsWith('Admin/') ? AdminLayout : name.startsWith('Legal/') ? LegalLayout : AUTH_PAGES.some((prefix) => name.startsWith(prefix)) ? AuthLayout : AppShell),
+    layout: (name) => ((name === 'Website/Studio' || name === 'Website/ClinicStudio') ? FocusLayout : name.startsWith('Admin/Login') ? AdminAuthLayout : name.startsWith('Admin/') ? AdminLayout : name.startsWith('Legal/') ? LegalLayout : name.startsWith('Book/') ? PublicBookingLayout : AUTH_PAGES.some((prefix) => name.startsWith(prefix)) ? AuthLayout : AppShell),
     // The toaster lives outside the layouts so a toast survives a switch from auth screens to the app.
     withApp: (app) => (
         <>
@@ -81,7 +82,7 @@ router.on('success', (event) => followLocale(event.detail.page.props));
 // A clinic account has its own colours (see app.css). The server marks <html> on a full load; this keeps the mark
 // right after signing in or out. The signup page sets it itself, from the choice being made.
 const followBusiness = (page: { component: string; props: unknown }) => {
-    if (page.component === 'Auth/Register') {
+    if (page.component === 'Auth/Register' || page.component.startsWith('Book/')) {
         return;
     }
 

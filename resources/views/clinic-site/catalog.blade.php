@@ -1,0 +1,103 @@
+{{--
+    A clinic website's services and doctors. The same markup goes into the published page (ClinicSiteBundle) and is served
+    on its own (/storefront/{name}/clinic.html), which the page loads to show today's prices without publishing again.
+    The data-search / data-doctors attributes feed the page's search box; data-count-* feed its trust strip.
+    Expects: $bookUrl, $services (category => list of services), $doctors, $locale, and optionally $sections (services, doctors:
+    bool; a section switched off is left out, or in a preview kept and marked data-off) and $preview.
+--}}
+@php
+    $sections = $sections ?? [];
+    $preview = $preview ?? false;
+    $showServices = $sections['services'] ?? true;
+    $showDoctors = $sections['doctors'] ?? true;
+@endphp
+<div class="catalog" data-count-services="{{ collect($services)->flatten(1)->count() }}" data-count-doctors="{{ count($doctors) }}" data-count-languages="{{ collect($doctors)->pluck('languages')->filter()->flatMap(fn (string $languages): array => explode(' · ', $languages))->unique()->count() }}">
+    @if (count($services) > 0 && ($preview || $showServices))
+        <section class="section" id="services" aria-labelledby="services-title" data-group-section data-section="services"@if (! $showServices) data-off @endif>
+            <div class="wrap">
+                <h2 class="section-title reveal" id="services-title">{{ __('Services') }}</h2>
+                @foreach ($services as $category => $items)
+                    <div class="group" data-group>
+                        @if ($category !== '')
+                            <h3 class="group-title reveal">{{ $category }}</h3>
+                        @endif
+                        <ul class="list reveal">
+                            @foreach ($items as $service)
+                                <li data-item data-search="{{ mb_strtolower(trim($service['name'].' '.$service['description'].' '.$category)) }}" data-doctors="{{ mb_strtolower((string) $service['doctors']) }}">
+                                    <a class="row" data-book data-service="{{ $service['id'] }}" href="{{ $bookUrl }}">
+                                        <span class="row-main">
+                                            <span class="row-title">{{ $service['name'] }}</span>
+                                            @if ($service['description'])
+                                                <span class="row-text">{{ $service['description'] }}</span>
+                                            @endif
+                                            @if ($service['duration'] || $service['doctors'])
+                                                <span class="row-meta">
+                                                    @if ($service['duration'])
+                                                        <span>{{ $service['duration'] }}</span>
+                                                    @endif
+                                                    @if ($service['doctors'])
+                                                        <span>{{ $service['doctors'] }}</span>
+                                                    @endif
+                                                </span>
+                                            @endif
+                                        </span>
+                                        <span class="row-side">
+                                            @if ($service['price'])
+                                                <span class="row-price">{{ $service['price'] }}</span>
+                                            @endif
+                                            <svg class="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                        </span>
+                                        <span class="sr-only">{{ __('Book') }}</span>
+                                    </a>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    @if (count($doctors) > 0 && ($preview || $showDoctors))
+        <section class="section" id="doctors" aria-labelledby="doctors-title" data-group-section data-section="doctors"@if (! $showDoctors) data-off @endif>
+            <div class="wrap">
+                <h2 class="section-title reveal" id="doctors-title">{{ __('Our doctors') }}</h2>
+            </div>
+            <div class="wrap wrap-rail">
+                <ul class="doctors">
+                    @foreach ($doctors as $doctor)
+                        <li class="doctor reveal" data-item data-name="{{ mb_strtolower($doctor['name']) }}" data-search="{{ mb_strtolower(trim($doctor['name'].' '.$doctor['specialty'].' '.$doctor['languages'])) }}">
+                            <div class="portrait">
+                                @if ($doctor['photoUrl'])
+                                    <img src="{{ $doctor['photoUrl'] }}" alt="{{ $doctor['name'] }}" width="400" height="500" loading="lazy">
+                                @else
+                                    <span class="initial" aria-hidden="true">{{ mb_strtoupper(mb_substr($doctor['name'], 0, 1)) }}</span>
+                                @endif
+                            </div>
+                            <div class="doctor-body">
+                                <h3 class="doctor-name">{{ $doctor['name'] }}</h3>
+                                @if ($doctor['specialty'])
+                                    <p class="doctor-specialty">{{ $doctor['specialty'] }}</p>
+                                @endif
+                                @if ($doctor['experience'] || $doctor['languages'])
+                                    <p class="row-meta">
+                                        @if ($doctor['experience'])
+                                            <span>{{ $doctor['experience'] }}</span>
+                                        @endif
+                                        @if ($doctor['languages'])
+                                            <span>{{ $doctor['languages'] }}</span>
+                                        @endif
+                                    </p>
+                                @endif
+                                @if ($doctor['bio'])
+                                    <p class="doctor-bio">{{ $doctor['bio'] }}</p>
+                                @endif
+                                <a class="text-link" data-book data-doctor="{{ $doctor['id'] }}" href="{{ $bookUrl }}">{{ __('Book with :name', ['name' => collect(preg_split('/\s+/u', trim($doctor['name'])))->reject(fn (string $word): bool => in_array(mb_strtolower($word), ['dr', 'dr.', 'doctor', 'ექიმი'], true))->first() ?? $doctor['name']]) }}</a>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        </section>
+    @endif
+</div>

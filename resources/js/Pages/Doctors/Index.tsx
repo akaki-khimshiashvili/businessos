@@ -2,17 +2,20 @@ import { router, usePage } from '@inertiajs/react';
 import { CalendarClock, KeyRound, Pencil, Plus, Stethoscope, Trash2, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { AddMeSheet, DoctorFormSheet, LoginSheet, ScheduleSheet, type ClinicService, type Doctor, type ScheduleTab } from '@/Components/clinic/DoctorSheets';
+import { DoctorProfileSection } from '@/Components/clinic/DoctorProfile';
 import { PlanLimit } from '@/Components/clinic/PlanLimit';
 import { ReassignmentSheet, type ReassignmentScope } from '@/Components/clinic/ReassignmentSheet';
 import { DoctorAvatar, Notice } from '@/Components/clinic/shared';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Badge } from '@/Components/ui/Badge';
+import { Sheet } from '@/Components/ui/Sheet';
 import { Button, LinkButton } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { useClinicNow, WEEKDAYS, type WeekRange } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
+import { formatMoney } from '@/lib/money';
 
 interface Props {
     doctors: Doctor[];
@@ -21,9 +24,11 @@ interface Props {
     clinicHours: WeekRange[];
     seats: { limit: number | null; active: number };
     canAddSelf: boolean;
+    canChange: boolean;
+    canManageDoctors: boolean;
 }
 
-export default function DoctorsIndex({ doctors, services, colors, clinicHours, seats, canAddSelf }: Props) {
+export default function DoctorsIndex({ doctors, services, colors, clinicHours, seats, canAddSelf, canChange, canManageDoctors }: Props) {
     const t = useT();
     const { shop } = usePage().props;
     const today = useClinicNow(shop?.timezone ?? 'Asia/Tbilisi').date;
@@ -31,6 +36,7 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
     const [schedule, setSchedule] = useState<number | null>(null);
     const [tab, setTab] = useState<ScheduleTab>('week');
     const [login, setLogin] = useState<number | null>(null);
+    const [profile, setProfile] = useState<number | null>(null);
     const [addingMe, setAddingMe] = useState(false);
     const [reassign, setReassign] = useState<ReassignmentScope | null>(null);
     const [planError, setPlanError] = useState<string>();
@@ -78,7 +84,7 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                 subtitle={seats.limit === null ? t('Who patients can be booked with.') : t(':active of :limit doctors on your plan.', { active: seats.active, limit: seats.limit })}
                 back={{ href: route('more'), label: t('More'), mobileOnly: true }}
                 actions={
-                    <>
+                    !canManageDoctors ? undefined : <>
                         {canAddSelf && doctors.length > 0 && (
                             <Button variant="secondary" onClick={() => setAddingMe(true)} icon={<UserRound className="size-4.5" />}>
                                 {t('I am a doctor too')}
@@ -108,7 +114,7 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                         title={t('No doctors yet')}
                         description={t('Add who sees patients. Then choose their services and working hours.')}
                         action={
-                            <div className="flex flex-wrap justify-center gap-2.5">
+                            !canManageDoctors ? undefined : <div className="flex flex-wrap justify-center gap-2.5">
                                 <Button onClick={() => setForm({ doctor: null })} icon={<Plus className="size-4.5" />}>
                                     {t('Add a doctor')}
                                 </Button>
@@ -127,6 +133,8 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                                 <DoctorCard
                                     doctor={doctor}
                                     services={services}
+                                    canChange={canChange}
+                                    canManageDoctors={canManageDoctors}
                                     onEdit={() => setForm({ doctor: doctor.id })}
                                     onSchedule={() => {
                                         setTab('week');
@@ -136,6 +144,7 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                                         setTab('off');
                                         setSchedule(doctor.id);
                                     }}
+                                    onProfile={() => setProfile(doctor.id)}
                                     onLogin={() => setLogin(doctor.id)}
                                     onActive={(active) => setActive(doctor, active)}
                                     onDelete={() => remove(doctor)}
@@ -148,7 +157,22 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
             </div>
 
             <DoctorFormSheet open={form !== null} doctor={find(form?.doctor ?? null)} services={services} colors={colors} nextColor={nextColor} onClose={() => setForm(null)} />
-            <ScheduleSheet doctor={find(schedule)} clinicHours={clinicHours} today={today} tab={tab} onTab={setTab} onClose={() => setSchedule(null)} />
+            <ScheduleSheet timeOffOnly={!canChange} doctor={find(schedule)} clinicHours={clinicHours} today={today} tab={tab} onTab={setTab} onClose={() => setSchedule(null)} />
+            <Sheet wide open={profile !== null} onOpenChange={(open) => !open && setProfile(null)} title={find(profile)?.name ?? ''} description={t('What patients and the assistant are told about this doctor.')}>
+                {find(profile) && (
+                    <DoctorProfileSection
+                        key={profile}
+                        doctor={find(profile)!}
+                        services={services
+                            .filter((service) => find(profile)!.services.some((one) => one.id === service.id))
+                            .map((service) => {
+                                const own = find(profile)!.services.find((one) => one.id === service.id)!;
+
+                                return { id: service.id, name: service.name, duration: own.duration ?? service.duration, price: own.price ?? service.price, priceFrom: service.priceFrom, note: own.note };
+                            })}
+                    />
+                )}
+            </Sheet>
             <LoginSheet doctor={find(login)} onClose={() => setLogin(null)} />
             <AddMeSheet open={addingMe} unlinked={doctors.filter((doctor) => doctor.login.status === 'none')} onClose={() => setAddingMe(false)} />
             <ReassignmentSheet scope={reassign} onClose={() => setReassign(null)} />
@@ -183,12 +207,22 @@ function useHoursSummary(hours: WeekRange[]): string {
     return groups.map((group) => `${short(group.from)}${group.to > group.from ? `–${short(group.to)}` : ''} ${group.text}`).join(' · ');
 }
 
+/** The service's name, and the doctor's own price when it differs from the clinic's. */
+function priceLabel(service: ClinicService, doctor: Doctor): string {
+    const own = doctor.services.find((one) => one.id === service.id)?.price;
+
+    return own != null ? `${service.name} (${formatMoney(own)})` : service.name;
+}
+
 function DoctorCard({
     doctor,
     services,
+    canChange,
+    canManageDoctors,
     onEdit,
     onSchedule,
     onTimeOff,
+    onProfile,
     onLogin,
     onActive,
     onDelete,
@@ -196,9 +230,12 @@ function DoctorCard({
 }: {
     doctor: Doctor;
     services: ClinicService[];
+    canChange: boolean;
+    canManageDoctors: boolean;
     onEdit: () => void;
     onSchedule: () => void;
     onTimeOff: () => void;
+    onProfile: () => void;
     onLogin: () => void;
     onActive: (active: boolean) => void;
     onDelete: () => void;
@@ -225,15 +262,15 @@ function DoctorCard({
                         {doctor.dailyLimit !== null && <Badge>{t('Up to :count a day', { count: doctor.dailyLimit })}</Badge>}
                     </div>
                 </div>
-                <button type="button" onClick={onEdit} aria-label={t('Edit :name', { name: doctor.name })} className="pressable flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-2 hover:text-fg">
+                {canChange && <button type="button" onClick={onEdit} aria-label={t('Edit :name', { name: doctor.name })} className="pressable flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-fg-2 hover:text-fg">
                     <Pencil className="size-4.5" />
-                </button>
+                </button>}
             </div>
 
             <dl className="grid gap-x-6 gap-y-2 text-footnote sm:grid-cols-[8rem_minmax(0,1fr)]">
                 <dt className="text-fg-3">{t('Services')}</dt>
                 <dd className="text-fg max-sm:mb-1">
-                    {own.length === 0 ? <span className="text-warning">{t('None chosen yet')}</span> : own.slice(0, 4).map((service) => service.name).join(', ') + (own.length > 4 ? ` +${own.length - 4}` : '')}
+                    {own.length === 0 ? <span className="text-warning">{t('None chosen yet')}</span> : own.slice(0, 4).map((service) => priceLabel(service, doctor)).join(', ') + (own.length > 4 ? ` +${own.length - 4}` : '')}
                 </dd>
                 <dt className="text-fg-3">{t('Working hours')}</dt>
                 <dd className="text-fg tabular-nums max-sm:mb-1">{hours || t('Same as the clinic’s hours')}</dd>
@@ -259,27 +296,38 @@ function DoctorCard({
             <div className="flex flex-wrap gap-2 border-t border-separator pt-4">
                 {doctor.isActive ? (
                     <>
-                        <Button size="sm" variant="secondary" onClick={onSchedule} icon={<CalendarClock className="size-4" />}>
-                            {t('Hours')}
-                        </Button>
+                        {canChange && (
+                            <>
+                                <Button size="sm" variant="secondary" onClick={onSchedule} icon={<CalendarClock className="size-4" />}>
+                                    {t('Hours')}
+                                </Button>
+                                <Button size="sm" variant="secondary" onClick={onProfile}>
+                                    {t('Profile')}
+                                </Button>
+                            </>
+                        )}
                         <Button size="sm" variant="secondary" onClick={onTimeOff}>
                             {t('Time off')}
                         </Button>
-                        {!doctor.isMe && (
+                        {canManageDoctors && !doctor.isMe && (
                             <Button size="sm" variant="secondary" onClick={onLogin} icon={<KeyRound className="size-4" />}>
                                 {doctor.login.status === 'none' ? t('Give login') : t('Login')}
                             </Button>
                         )}
-                        <Button size="sm" variant="ghost" className="ml-auto text-fg-2" onClick={() => onActive(false)}>
-                            {t('Deactivate')}
-                        </Button>
+                        {canChange && (
+                            <Button size="sm" variant="ghost" className="ml-auto text-fg-2" onClick={() => onActive(false)}>
+                                {t('Deactivate')}
+                            </Button>
+                        )}
                     </>
                 ) : (
-                    <Button size="sm" variant="secondary" onClick={() => onActive(true)}>
-                        {t('Switch on again')}
-                    </Button>
+                    canChange && (
+                        <Button size="sm" variant="secondary" onClick={() => onActive(true)}>
+                            {t('Switch on again')}
+                        </Button>
+                    )
                 )}
-                {doctor.canDelete && <Button size="sm" variant="danger-soft" onClick={onDelete} aria-label={t('Delete :name', { name: doctor.name })} icon={<Trash2 className="size-4" />} />}
+                {canManageDoctors && doctor.canDelete && <Button size="sm" variant="danger-soft" onClick={onDelete} aria-label={t('Delete :name', { name: doctor.name })} icon={<Trash2 className="size-4" />} />}
             </div>
         </article>
     );

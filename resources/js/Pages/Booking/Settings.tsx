@@ -1,6 +1,7 @@
 import { router, useForm } from '@inertiajs/react';
-import { Plus, Trash2 } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { Check, Copy, ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { ClinicWebsiteCard, type ClinicWebsitePanel } from '@/Components/clinic/WebsiteCard';
 import { HoursEditor } from '@/Components/clinic/HoursEditor';
 import { Notice } from '@/Components/clinic/shared';
 import { TimeOffSheet } from '@/Components/clinic/TimeOffSheet';
@@ -8,6 +9,7 @@ import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/Button';
 import { MenuSelect } from '@/Components/ui/MenuSelect';
+import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
 import type { TimeOffReason, WeekRange } from '@/lib/clinic';
 import { useT } from '@/lib/i18n';
@@ -24,10 +26,15 @@ type Rules = {
     cancel_notice_hours: number;
     sick_policy: 'ask' | 'auto_same_time';
     hours: WeekRange[];
+    doctors_set_prices: boolean;
 };
+
+type PageSettings = { enabled: boolean; slug: string | null; suggestion: string; url: string | null; base: string };
 
 interface Props {
     rules: Rules;
+    page: PageSettings;
+    clinicWebsite: ClinicWebsitePanel;
     today: string;
     holidays: { id: number; fromDate: string; toDate: string; label: string; reason: TimeOffReason; reasonLabel: string; note: string | null }[];
     options: { slotSteps: number[]; confirmations: string[]; assignments: string[]; sickPolicies: string[]; maxDaysAhead: number };
@@ -58,10 +65,10 @@ function useDuration() {
     };
 }
 
-export default function BookingSettings({ rules, today, holidays }: Props) {
+export default function BookingSettings({ rules, page, clinicWebsite, today, holidays }: Props) {
     const t = useT();
     const duration = useDuration();
-    const form = useForm<Rules>(rules);
+    const form = useForm<Rules & { booking_slug: string; booking_page_enabled: boolean }>({ ...rules, booking_slug: page.slug ?? '', booking_page_enabled: page.enabled });
     const [addingHoliday, setAddingHoliday] = useState(false);
     const data = form.data;
     const errors = Object.values(form.errors as Record<string, string>);
@@ -94,6 +101,10 @@ export default function BookingSettings({ rules, today, holidays }: Props) {
         <Page>
             <PageHeader title={t('Booking settings')} subtitle={t('How visits are booked and when the clinic is open.')} back={{ href: route('more'), label: t('More'), mobileOnly: true }} />
 
+            <div className="mb-8">
+                <ClinicWebsiteCard panel={clinicWebsite} only="clinicWebsite" />
+            </div>
+
             <div className="grid items-start gap-8 xl:grid-cols-2">
                 <form onSubmit={submit} className="contents" noValidate>
                     <div className="flex min-w-0 flex-col gap-6">
@@ -120,6 +131,12 @@ export default function BookingSettings({ rules, today, holidays }: Props) {
                                 ])}
                                 </div>
                             </div>
+                        </Card>
+
+                        <PageCard page={page} slug={data.booking_slug} enabled={data.booking_page_enabled} bookingOpen={data.enabled} error={(form.errors as Record<string, string>).booking_slug} onSlug={(value) => form.setData('booking_slug', value)} onEnabled={(value) => form.setData('booking_page_enabled', value)} />
+
+                        <Card title={t('Doctors and prices')}>
+                            <Toggle checked={data.doctors_set_prices} onChange={(on) => form.setData('doctors_set_prices', on)} label={t('Doctors set their own prices')} description={t('Off: only you set prices, a doctor chooses their services, time and note. On: a doctor may also set their own price for each service.')} />
                         </Card>
 
                         <Card title={t('Times in the calendar')}>
@@ -198,5 +215,82 @@ function Card({ title, description, children }: { title: string; description?: s
             </div>
             {children}
         </section>
+    );
+}
+
+/**
+ * The public booking page: its address, a switch, and the link to share. The address is checked as it is typed.
+ */
+function PageCard({ page, slug, enabled, bookingOpen, error, onSlug, onEnabled }: { page: PageSettings; slug: string; enabled: boolean; bookingOpen: boolean; error?: string; onSlug: (value: string) => void; onEnabled: (value: boolean) => void }) {
+    const t = useT();
+    const [problem, setProblem] = useState<string | null>(null);
+    const [copied, setCopied] = useState(false);
+    const shown = slug || page.suggestion;
+    const link = `${page.base}${shown}`;
+    const saved = page.slug !== null && page.slug === slug;
+
+    useEffect(() => {
+        if (!slug || slug === page.slug) {
+            setProblem(null);
+
+            return;
+        }
+
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => {
+            fetch(`${route('booking.slug')}?slug=${encodeURIComponent(slug)}`, { headers: { Accept: 'application/json' }, signal: controller.signal })
+                .then((response) => response.json())
+                .then((data: { problem: string | null }) => setProblem(data.problem))
+                .catch(() => undefined);
+        }, 350);
+
+        return () => {
+            window.clearTimeout(timer);
+            controller.abort();
+        };
+    }, [slug, page.slug]);
+
+    const copy = async () => {
+        await navigator.clipboard?.writeText(link).catch(() => undefined);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1800);
+    };
+
+    return (
+        <Card title={t('Online booking page')} description={t('A page where patients see your services and doctors and pick a free time. Share its link or put it on your website.')}>
+            {!page.enabled && (
+                <Button type="button" onClick={() => router.post(route('booking.publish'), {}, { preserveScroll: true })}>
+                    {t('Create my booking page')}
+                </Button>
+            )}
+            <Toggle checked={enabled} onChange={onEnabled} label={t('Page is on')} description={enabled ? t('Anyone with the link can book.') : t('Off: the link shows nothing.')} />
+            {!bookingOpen && enabled && <Notice>{t('Patient bookings are off above, so the page will say that booking is closed.')}</Notice>}
+            <TextField
+                label={t('Address')}
+                value={slug}
+                placeholder={page.suggestion}
+                onChange={(event) => onSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                prefix={<span className="text-footnote">{page.base.replace(/^https?:\/\//, '')}</span>}
+                error={error ?? problem ?? undefined}
+                hint={slug === '' ? t('Made from your clinic’s name when you turn the page on.') : undefined}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                maxLength={40}
+            />
+            {saved && page.url && enabled && (
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-footnote text-fg-2" dir="ltr">{page.url}</span>
+                    <Button type="button" variant="secondary" size="sm" onClick={copy} icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}>
+                        {copied ? t('Copied') : t('Copy')}
+                    </Button>
+                    <a href={page.url} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface-2 px-3.5 text-footnote font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3">
+                        <ExternalLink className="size-4" />
+                        {t('Open')}
+                    </a>
+                </div>
+            )}
+            <p className="text-footnote text-pretty text-fg-3">{t('Save changes below to apply the address and the switch.')}</p>
+        </Card>
     );
 }

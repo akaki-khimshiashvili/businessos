@@ -11,7 +11,7 @@ import { formatMoney } from '@/lib/money';
 export type OrderStatus = 'new' | 'confirmed' | 'packed' | 'sent' | 'delivered' | 'returned' | 'cancelled';
 export type PaymentType = 'cod' | 'prepaid_link' | 'bank_transfer' | 'cash';
 export type PaymentStatus = 'unpaid' | 'paid' | 'cod_collected_by_courier' | 'cod_received';
-export type Courier = 'trackings' | 'manual' | 'other';
+export type Courier = 'trackings' | 'onway' | 'manual' | 'other';
 export type OrderChannel = 'instagram' | 'facebook' | 'whatsapp' | 'viber' | 'phone' | 'shopify' | 'other';
 
 /** A row in the list or a card on the board. */
@@ -39,6 +39,7 @@ export interface OrderCardData {
     awaitingPayment: boolean;
     courier: Courier | null;
     trackingNumber: string | null;
+    courierStatus?: string | null;
     createdAt: string;
     date: string;
 }
@@ -84,6 +85,7 @@ export const PAYMENT_STATUSES: Record<PaymentStatus, { label: string; tone: 'neu
 
 export const COURIERS: Record<Courier, string> = {
     trackings: 'Trackings.ge',
+    onway: 'Onway.ge',
     manual: 'Own delivery',
     other: 'Other courier',
 };

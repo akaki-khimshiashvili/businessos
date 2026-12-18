@@ -7,6 +7,7 @@ use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * Create or change a service. The price arrives as typed text and is stored in minor units; empty means "on request".
@@ -35,6 +36,19 @@ class SaveServiceRequest extends FormRequest
         if (is_string($price)) {
             $this->merge(['price' => trim($price) === '' ? null : (Money::parse($price) ?? $price)]);
         }
+
+        // Each doctor's own price arrives as typed text, like the service's.
+        $doctors = $this->input('doctors');
+
+        if (is_array($doctors)) {
+            $this->merge(['doctors' => array_values(array_map(function (mixed $row): mixed {
+                if (is_array($row) && is_string($row['price'] ?? null)) {
+                    $row['price'] = trim($row['price']) === '' ? null : (Money::parse($row['price']) ?? $row['price']);
+                }
+
+                return $row;
+            }, $doctors))]);
+        }
     }
 
     /**
@@ -50,6 +64,12 @@ class SaveServiceRequest extends FormRequest
             'price_from' => ['boolean'],
             'duration_minutes' => [$this->isResponder() ? 'nullable' : 'required', 'integer', 'min:5', 'max:720'],
             'is_active' => ['boolean'],
+            // Who does the service, with their own time, price and note. Left out: the doctors stay as they are.
+            'doctors' => ['sometimes', 'array', 'max:100'],
+            'doctors.*.id' => ['required', 'integer', 'distinct', Rule::exists('doctors', 'id')->where('shop_id', app(CurrentShop::class)->id())->where('is_active', true)],
+            'doctors.*.duration_minutes' => ['nullable', 'integer', 'min:5', 'max:480', 'multiple_of:5'],
+            'doctors.*.price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'doctors.*.note' => ['nullable', 'string', 'max:200'],
         ];
     }
 
@@ -72,7 +92,32 @@ class SaveServiceRequest extends FormRequest
             'duration_minutes.required' => __('Enter the duration in minutes, from 5 to 720.'),
             'duration_minutes.min' => __('Enter the duration in minutes, from 5 to 720.'),
             'duration_minutes.max' => __('Enter the duration in minutes, from 5 to 720.'),
+            'doctors.*.duration_minutes.min' => __('A visit takes 5 to 480 minutes, in steps of 5.'),
+            'doctors.*.duration_minutes.max' => __('A visit takes 5 to 480 minutes, in steps of 5.'),
+            'doctors.*.duration_minutes.multiple_of' => __('A visit takes 5 to 480 minutes, in steps of 5.'),
+            'doctors.*.duration_minutes.integer' => __('A visit takes 5 to 480 minutes, in steps of 5.'),
+            'doctors.*.price.integer' => __('Enter a price like 25 or 25.50.'),
+            'doctors.*.price.min' => __('A price cannot be negative.'),
         ];
+    }
+
+    /**
+     * The doctors who do the service, for the pivot; null when the request did not carry the list. A doctor's own time,
+     * price and note stay empty (the service's apply) unless filled in.
+     *
+     * @return array<int, array{duration_minutes: int|null, price: int|null, note: string|null}>|null
+     */
+    public function doctorLinks(): ?array
+    {
+        if ($this->isResponder() || ! $this->has('doctors')) {
+            return null;
+        }
+
+        return collect((array) $this->validated('doctors', []))->mapWithKeys(fn (array $row): array => [(int) $row['id'] => [
+            'duration_minutes' => isset($row['duration_minutes']) ? (int) $row['duration_minutes'] : null,
+            'price' => isset($row['price']) ? (int) $row['price'] : null,
+            'note' => isset($row['note']) && trim((string) $row['note']) !== '' ? trim((string) $row['note']) : null,
+        ]])->all();
     }
 
     /**

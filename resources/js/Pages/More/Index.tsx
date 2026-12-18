@@ -1,6 +1,7 @@
 import { usePage } from "@inertiajs/react";
 import {
     BookOpen,
+    CalendarClock,
     Bot,
     CalendarCog,
     CircleHelp,
@@ -16,6 +17,8 @@ import {
     ShieldCheck,
     Sparkles,
     Store,
+    Globe,
+    Truck,
     UserRound,
     Users,
     Wallet,
@@ -28,7 +31,7 @@ import { useT } from "@/lib/i18n";
 
 export default function MoreIndex() {
     const t = useT();
-    const { auth, shop, can } = usePage().props;
+    const { auth, shop, can, features } = usePage().props;
     const isClinic = shop?.businessType === "clinic";
     const isResponder = shop?.businessType === "responder";
     // A clinic's doctor opens only their calendar, their account and the help.
@@ -62,10 +65,22 @@ export default function MoreIndex() {
                 </div>
 
                 <div className="contents lg:flex lg:flex-col lg:gap-8">
+                {/* A doctor's own calendar settings (also for an owner who treats). */}
+                {isClinic && (isDoctor || shop?.doctorId != null) && (
+                <Group className={isDoctor ? undefined : "lg:hidden"}>
+                    <Row
+                        icon={<CalendarClock />}
+                        iconTint="bg-[#0ea5a4]"
+                        label={t("My schedule")}
+                        detail={t("Working days, hours and how patients book you")}
+                        href={route("my-schedule")}
+                    />
+                </Group>
+                )}
                 {/* The sections that are in the desktop sidebar but not in the phone tab bar. */}
                 {isClinic && !isDoctor && (
                 <Group className="lg:hidden">
-                    {can.manageShop && (
+                    {(
                         <Row
                             icon={<UserRound />}
                             label={t("Doctors")}
@@ -152,6 +167,15 @@ export default function MoreIndex() {
                                 href={route("booking.settings")}
                             />
                         )}
+                        {can.manageShop && isClinic && (
+                            <Row
+                                icon={<Globe />}
+                                iconTint="bg-[#0a84ff]"
+                                label={t("Website")}
+                                detail={t("Your clinic’s own page with a Book button")}
+                                href={route("clinic-website.index")}
+                            />
+                        )}
                         {can.manageShop && (
                             <Row
                                 icon={<Bot />}
@@ -177,6 +201,16 @@ export default function MoreIndex() {
                                     "Instagram and Facebook messages arrive by themselves",
                                 )}
                                 href={route("settings.channels")}
+                            />
+                        )}
+                        {/* Delivery services are switched off for now (config/features.php); the row comes back with the flag. */}
+                        {features.deliveryServices && can.manageShop && !isClinic && !isResponder && (
+                            <Row
+                                icon={<Truck />}
+                                iconTint="bg-[#0ea5a4]"
+                                label={t("Delivery")}
+                                detail={t("Couriers and how orders reach your buyers")}
+                                href={route("settings.delivery")}
                             />
                         )}
                         {can.manageShop && (

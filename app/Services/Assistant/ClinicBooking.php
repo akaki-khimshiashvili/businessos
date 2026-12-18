@@ -19,18 +19,23 @@ use App\Services\Booking\ClinicTime;
 use App\Services\Booking\Slot;
 use App\Services\Booking\SlotFinder;
 use App\Support\BookingRules;
+use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * What the assistant does in a clinic's calendar: it offers free times, books, moves and cancels. Claude only says what
  * the patient wants (the "action" of its answer); everything is checked and done here, and the confirmation is written
  * here, never by the model. A chat only ever sees and changes the visits booked from that same chat.
  *
- * @phpstan-type Outcome array{reply: string, handoff: HandoffReason|null, feedback: string|null, times: list<string>}
+ * @phpstan-type Outcome array{reply: string, handoff: HandoffReason|null, feedback: string|null, times: list<string>, options?: list<array{date: string, time: string, doctor: int|null, name: string}>}
  */
 class ClinicBooking
 {
+    /** Most doctors whose working hours are spelled out for Claude. */
+    private const MAX_HOURS_DOCTORS = 15;
+
     /** Most free times Claude is given to choose from. */
     private const MAX_TIMES = 8;
 
@@ -42,7 +47,7 @@ class ClinicBooking
         .'|\b(?:you(?:’|\'| a)re (?:now )?(?:booked|all set|confirmed)|(?:i|we)(?:’ve|\'ve| have)? (?:booked|cancell?ed|moved|rescheduled)|(?:appointment|visit|booking) (?:is|has been) (?:now )?(?:booked|confirmed|cancell?ed|moved|rescheduled))\b'
         .'|записал[аи]? вас|вас записал|вы записаны|забронировал|запись подтвержден|отменили|перенесли/iu';
 
-    public function __construct(private SlotFinder $slots, private AppointmentService $appointments) {}
+    public function __construct(private SlotFinder $slots, private AppointmentService $appointments, private PatientChoice $choices) {}
 
     /**
      * Whether patients can book here at all: booking is on and someone takes bookings for some service.
@@ -52,14 +57,122 @@ class ClinicBooking
         return BookingRules::for($shop)->enabled && $this->bookableDoctors()->isNotEmpty();
     }
 
+    /** Language codes the assistant is told in words. */
+    private const LANGUAGES = ['ka' => 'Georgian', 'en' => 'English', 'ru' => 'Russian', 'tr' => 'Turkish', 'uk' => 'Ukrainian', 'de' => 'German', 'fr' => 'French', 'az' => 'Azerbaijani', 'hy' => 'Armenian', 'ar' => 'Arabic'];
+
+    /** The most of a doctor's bio the assistant is given. */
+    private const BIO_LENGTH = 300;
+
+    /** How many days with free times are named for each doctor. */
+    private const NEXT_FREE_DAYS = 3;
+
     /**
-     * Who does what, for the (cached) instructions.
+     * Who the doctors are and what they do, for the (cached) instructions: specialty, languages, experience, a short bio and
+     * every service with that doctor's own price, time and note. Only doctors who take bookings; the assistant answers
+     * questions about a doctor from this and nothing else.
      */
-    public function doctorLines(): string
+    public function doctorLines(Shop $shop): string
     {
-        return $this->bookableDoctors()->map(fn (Doctor $doctor): string => '- '.$doctor->name
-            .(filled($doctor->specialty) ? " ({$doctor->specialty})" : '')
-            .': '.$doctor->services->where('is_active', true)->pluck('name')->implode(', '))->implode("\n");
+        return $this->bookableDoctors()->map(function (Doctor $doctor) use ($shop): string {
+            $facts = array_filter([
+                filled($doctor->specialty) ? "specialty: {$doctor->specialty}" : null,
+                $this->languagesOf($doctor) !== '' ? 'speaks: '.$this->languagesOf($doctor) : null,
+                $doctor->experience_years !== null ? "{$doctor->experience_years} years of experience" : null,
+                filled($doctor->bio) ? 'about: '.mb_strimwidth(trim((string) preg_replace('/\s+/u', ' ', (string) $doctor->bio)), 0, self::BIO_LENGTH, '…') : null,
+            ]);
+            $services = $doctor->services->where('is_active', true)->map(function (Service $service) use ($doctor, $shop): string {
+                $price = $doctor->priceFor($service);
+                $text = $price === null
+                    ? 'price on request'
+                    : ($service->price_from ? 'from ' : '').Money::format($price, 'en', $shop->currency());
+
+                return "{$service->name} ({$text}, {$doctor->durationFor($service)} min".($doctor->noteFor($service) !== null ? '; '.$doctor->noteFor($service) : '').')';
+            })->implode(', ');
+
+            return '- '.$doctor->name.($facts === [] ? '' : ' ('.implode('; ', $facts).')').': '.$services;
+        })->implode("\n");
+    }
+
+    private function languagesOf(Doctor $doctor): string
+    {
+        return collect($doctor->languages ?? [])->map(fn (string $code): string => self::LANGUAGES[$code] ?? $code)->implode(', ');
+    }
+
+    /**
+     * Each bookable doctor's next days with a free time for patients (with their shortest service): said with the message,
+     * since it changes all day.
+     */
+    public function nextFreeDays(Shop $shop): string
+    {
+        $doctors = $this->bookableDoctors();
+
+        if ($doctors->isEmpty() || ! BookingRules::for($shop)->enabled) {
+            return '';
+        }
+
+        $today = ClinicTime::today($shop);
+        $last = ClinicTime::addDays($today, min(BookingRules::for($shop)->daysAhead, 27));
+        $schedule = ClinicSchedule::load($shop, $today, $last);
+        $dates = ClinicTime::dates($today, $last);
+
+        $lines = $doctors->map(function (Doctor $doctor) use ($schedule, $dates): string {
+            $own = $schedule->doctor($doctor->id);
+            $service = $doctor->services->where('is_active', true)->sortBy(fn (Service $one): int => $doctor->durationFor($one))->first();
+            $free = [];
+
+            foreach ($dates as $date) {
+                if ($service !== null && $own !== null && $this->slots->slots($schedule, $service, $own, $date, BookingAudience::Patient) !== []) {
+                    $free[] = $date;
+                }
+
+                if (count($free) >= self::NEXT_FREE_DAYS) {
+                    break;
+                }
+            }
+
+            return "- {$doctor->name}: ".($free === [] ? 'no free days soon' : implode(', ', $free));
+        });
+
+        return "Next days with free times, by doctor:\n".$lines->implode("\n")."\n";
+    }
+
+    /**
+     * When each doctor works over the next week, with days off and time away: the hours, not the free times, so a
+     * patient asking "does he work on Saturdays?" gets a true answer.
+     */
+    public function workingHours(Shop $shop): string
+    {
+        $doctors = $this->bookableDoctors()->take(self::MAX_HOURS_DOCTORS);
+
+        if ($doctors->isEmpty() || ! BookingRules::for($shop)->enabled) {
+            return '';
+        }
+
+        $today = ClinicTime::today($shop);
+        $dates = ClinicTime::dates($today, ClinicTime::addDays($today, 6));
+        $schedule = ClinicSchedule::load($shop, $today, end($dates));
+
+        $lines = $doctors->map(function (Doctor $doctor) use ($schedule, $dates, $shop): string {
+            $own = $schedule->doctor($doctor->id);
+
+            $days = collect($dates)->map(function (string $date) use ($schedule, $own, $shop): string {
+                $label = substr($this->day($date, 'en'), 0, 3).' '.substr($date, 8);
+                $shifts = $own === null ? [] : $schedule->shifts($own, $date);
+
+                if ($shifts === []) {
+                    return "{$label} off";
+                }
+
+                $hours = collect($shifts)->map(fn (array $shift): string => ClinicTime::local($shop, $shift[0])->format('H:i').'-'.ClinicTime::local($shop, $shift[1])->format('H:i'))->implode(', ');
+                $away = $schedule->clinicClosed($shifts[0][0], $shifts[0][1]) || $schedule->doctorAway($own->id, $shifts[0][0], $shifts[0][1]);
+
+                return $away ? "{$label} away" : "{$label} {$hours}";
+            });
+
+            return "- {$doctor->name}: ".$days->implode('; ');
+        });
+
+        return "Working hours by doctor for the next 7 days (these are the hours, not free times; ask for free times with \"find_times\"):\n".$lines->implode("\n")."\n";
     }
 
     /**
@@ -80,6 +193,8 @@ class ClinicBooking
         });
 
         return "Patients can book up to {$last}. Dates: {$calendar}.\n"
+            .$this->workingHours($shop)
+            .$this->nextFreeDays($shop)
             .$this->namedDays($latest, $today)
             .($visits->isEmpty() ? 'Visits booked from this chat: none. There is nothing here to cancel or move: if they mean a visit booked some other way, hand off with "requested" at once (do not ask them its date); if they are only giving up on booking now, say that is fine.' : "Visits booked from this chat (already done):\n".$visits->implode("\n"));
     }
@@ -156,11 +271,18 @@ class ClinicBooking
             return $this->offer($shop, $service, null, $date, $time, $visit, $locale, "No doctor called \"{$wanted}\" takes bookings for this service; say so and offer these times with the doctors who do.");
         }
 
-        return match ($type) {
+        $outcome = match ($type) {
             'book' => $this->book($action, $conversation, $shop, $service, $doctor, $date, $time, $locale),
-            'move' => $this->move($visit, $shop, $service, $doctor, $date, $time, $locale),
+            'move' => $this->move($visit, $conversation, $shop, $service, $doctor, $date, $time, $locale),
             default => $this->offer($shop, $service, $doctor, $date, $time, $visit, $locale),
         };
+
+        // What was just offered is what a later "yes" or "the second one" refers to.
+        if (isset($outcome['options'])) {
+            Cache::put($this->offerKey($conversation), ['service' => $service->id, 'options' => $outcome['options']], now()->addDay());
+        }
+
+        return $outcome;
     }
 
     /**
@@ -203,6 +325,12 @@ class ClinicBooking
     {
         if ($date === null || $time === null) {
             return $this->offer($shop, $service, $doctor, $date, $time, null, $locale);
+        }
+
+        [$doctor, $refusal] = $this->chosen($conversation, $shop, $service, $doctor, $date, $time, null, $locale);
+
+        if ($refusal !== null) {
+            return $refusal;
         }
 
         $name = mb_substr($this->field($action, 'name'), 0, 120);
@@ -262,10 +390,16 @@ class ClinicBooking
     /**
      * @return Outcome
      */
-    private function move(Appointment $visit, Shop $shop, Service $service, ?Doctor $doctor, ?string $date, ?string $time, string $locale): array
+    private function move(Appointment $visit, ChatConversation $conversation, Shop $shop, Service $service, ?Doctor $doctor, ?string $date, ?string $time, string $locale): array
     {
         if ($date === null || $time === null) {
             return $this->offer($shop, $service, $doctor, $date, $time, $visit, $locale);
+        }
+
+        [$doctor, $refusal] = $this->chosen($conversation, $shop, $service, $doctor, $date, $time, $visit, $locale);
+
+        if ($refusal !== null) {
+            return $refusal;
         }
 
         $start = ClinicTime::at($shop, $date, $time);
@@ -316,6 +450,79 @@ class ClinicBooking
         }
 
         return $this->done($this->confirmation('cancelled', $visit, $shop, $locale));
+    }
+
+    private function offerKey(ChatConversation $conversation): string
+    {
+        return 'clinic-offer:'.$conversation->id;
+    }
+
+    /**
+     * Whether the patient's own words chose this exact visit, and with which doctor it goes ahead. When they did not (a
+     * "yes" or a bare name and number after several offered times), or the service is not the one the times were for,
+     * nothing is booked: Claude is told and the free times are offered again.
+     *
+     * @return array{0: Doctor|null, 1: Outcome|null}
+     */
+    private function chosen(ChatConversation $conversation, Shop $shop, Service $service, ?Doctor $doctor, string $date, string $time, ?Appointment $visit, string $locale): array
+    {
+        $record = Cache::get($this->offerKey($conversation));
+        $record = is_array($record) ? $record : null;
+
+        if ($record !== null && ($record['service'] ?? null) !== $service->id) {
+            $offered = Service::query()->find($record['service'])?->name;
+
+            return [$doctor, $this->retry("Nothing was booked or changed: the free times in this chat were for \"{$offered}\", but this action says \"{$service->name}\". Keep the service the patient asked for. If they really want another service, look up its times first (find_times); otherwise use \"{$offered}\".", $this->say('which_service', $locale))];
+        }
+
+        $messages = $conversation->currentMessages();
+        $offerAt = null;
+
+        foreach (array_reverse(array_keys($messages)) as $index) {
+            if (($messages[$index]['fromShop'] ?? false) && preg_match('/(?<!\d)(?:[01]?\d|2[0-3]):[0-5]\d(?!\d)/', (string) $messages[$index]['text']) === 1) {
+                $offerAt = $index;
+
+                break;
+            }
+        }
+
+        $from = $offerAt ?? 0;
+
+        // The patient's words that asked for the offer count too.
+        while ($from > 0 && ! ($messages[$from - 1]['fromShop'] ?? false)) {
+            $from--;
+        }
+
+        $patient = collect(array_slice($messages, $from))->reject(fn (array $message): bool => (bool) ($message['fromShop'] ?? false))->pluck('text')->implode("\n");
+        $offeredTimes = [];
+
+        if ($offerAt !== null) {
+            preg_match_all('/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/', (string) $messages[$offerAt]['text'], $found, PREG_SET_ORDER);
+            $offeredTimes = array_values(array_unique(array_map(fn (array $match): string => sprintf('%02d:%s', $match[1], $match[2]), $found)));
+        }
+
+        $options = is_array($record['options'] ?? null) ? $record['options'] : null;
+
+        // Only what the patient was actually told counts as offered, not everything the app had found.
+        if ($options !== null && $offeredTimes !== []) {
+            $options = array_values(array_filter($options, fn (array $option): bool => in_array($option['time'], $offeredTimes, true)));
+            $options = $options === [] ? null : $options;
+        }
+
+        $same = collect($options ?? [])->filter(fn (array $option): bool => $option['date'] === $date && $option['time'] === $time)->values();
+
+        // The doctor the patient was shown at that time is the one they get, whatever the clinic's own rule would pick.
+        if ($doctor === null && $same->count() === 1) {
+            $doctor = $this->bookableDoctors()->first(fn (Doctor $one): bool => $one->id === $same->first()['doctor']);
+        }
+
+        $chose = $this->choices->chose($patient, ['date' => $date, 'time' => $time, 'doctor' => $doctor?->id, 'name' => $doctor?->name ?? ''], ClinicTime::today($shop), $options, $offeredTimes);
+
+        if ($chose) {
+            return [$doctor, null];
+        }
+
+        return [$doctor, $this->offer($shop, $service, $doctor, $date, $time, $visit, $locale, "Nothing was booked or changed for {$date} {$time}: the patient has not chosen that exact time themselves (a \"yes\", or only their name and number, does not choose one of several times). Offer these times, ask which one they want, and keep the name and number they gave.")];
     }
 
     /**
@@ -383,12 +590,14 @@ class ClinicBooking
         $lines = [];
         $plain = [];
         $free = [];
+        $options = [];
 
         foreach ($days as $day => $slots) {
             foreach ($this->pick($slots, $shop, $time, $limit) as $slot) {
                 $at = ClinicTime::local($shop, $slot->start)->format('H:i');
                 $name = $doctors[$slot->doctorId]->name;
                 $free[] = $at;
+                $options[] = ['date' => $day, 'time' => $at, 'doctor' => $slot->doctorId, 'name' => $name];
                 $lines[] = "- {$day} ({$this->day($day, $locale)}) {$at}, {$name}";
 
                 if (count($plain) < 3) {
@@ -415,7 +624,7 @@ class ClinicBooking
             .'. Nothing is booked yet: never say it is.';
 
         // The time the patient named may be repeated back to them ("12:00 is taken").
-        return ['reply' => $this->say('free', $locale, ['times' => implode('; ', $plain)]), 'handoff' => null, 'feedback' => $feedback, 'times' => array_values(array_unique($time !== null ? [...$free, $time] : $free))];
+        return ['reply' => $this->say('free', $locale, ['times' => implode('; ', $plain)]), 'handoff' => null, 'feedback' => $feedback, 'times' => array_values(array_unique($time !== null ? [...$free, $time] : $free)), 'options' => $options];
     }
 
     /**

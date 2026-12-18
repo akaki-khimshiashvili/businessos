@@ -12,6 +12,7 @@ use App\Enums\PaymentType;
 use App\Http\Requests\Orders\SaveOrderRequest;
 use App\Models\ChatConversation;
 use App\Models\Customer;
+use App\Models\OnwayAccount;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -19,6 +20,10 @@ use App\Models\ProductVariant;
 use App\Services\Account\SetupGuide;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\PromotionPricer;
+use App\Services\Delivery\DeliveryException;
+use App\Services\Delivery\DeliveryService;
+use App\Services\Delivery\DeliveryServices;
+use App\Services\Onway\OnwayShipper;
 use App\Services\Orders\OrderConfirmationMessage;
 use App\Services\Orders\OrderListFilters;
 use App\Services\Orders\OrderPresenter;
@@ -30,6 +35,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -148,9 +155,17 @@ class OrderController extends Controller
     {
         $chat = $request->filled('chat_conversation_id') ? ChatConversation::query()->find($request->integer('chat_conversation_id')) : null;
 
+        $input = $request->orderInput();
+        $service = $request->deliveryService();
+
+        // A failed send must never leave an order that claims the service: the courier is set once the service accepts it.
+        if ($service !== null) {
+            $input['courier'] = null;
+        }
+
         $order = $orders->create(
             $this->currentShop->get() ?? abort(404),
-            $request->orderInput(),
+            $input,
             $request->user(),
             $request->boolean('confirm'),
             $chat,
@@ -158,11 +173,46 @@ class OrderController extends Controller
 
         $told = $order->status === OrderStatus::Confirmed ? $confirmation->send($order) : null;
 
+        if ($service !== null) {
+            return $this->sendWithDeliveryService($service, $order, $request, $told);
+        }
+
         Inertia::flash('success', match (true) {
             $told === true => __('Order #:number confirmed. The buyer got the details in their chat.', ['number' => $order->number]),
             $order->status === OrderStatus::Confirmed => __('Order #:number saved and confirmed.', ['number' => $order->number]),
             default => __('Order #:number saved.', ['number' => $order->number]),
         });
+
+        if ($told === false) {
+            Inertia::flash('error', __('The buyer could not be messaged automatically. Please tell them yourself.'));
+        }
+
+        return redirect()->route('orders.show', $order);
+    }
+
+    /**
+     * Hands a just-saved order to the delivery service chosen on the form. The order is kept either way; a refusal only
+     * says why, and that it can be sent again from the order page.
+     */
+    private function sendWithDeliveryService(DeliveryService $service, Order $order, SaveOrderRequest $request, ?bool $told): RedirectResponse
+    {
+        $label = __($service->courier()->label());
+
+        try {
+            $order = $service->send($order, $request->user(), $request->deliveryInput());
+        } catch (DeliveryException|ValidationException $exception) {
+            $reason = $exception instanceof ValidationException ? (string) collect($exception->errors())->flatten()->first() : $exception->getMessage();
+
+            if ($exception instanceof DeliveryException) {
+                Log::warning('Delivery service failed', ['service' => $service->courier()->value, 'shop' => $order->shop_id, 'order' => $order->id, 'error' => $reason]);
+            }
+
+            Inertia::flash('error', __('Order #:number was saved, but :service did not take it: :reason You can send it again from the order page.', ['number' => $order->number, 'service' => $label, 'reason' => $reason]));
+
+            return redirect()->route('orders.show', $order);
+        }
+
+        Inertia::flash('success', __('Order #:number was saved and sent with :service. Tracking number :tracking.', ['number' => $order->number, 'service' => $label, 'tracking' => $order->tracking_number]));
 
         if ($told === false) {
             Inertia::flash('error', __('The buyer could not be messaged automatically. Please tell them yourself.'));
@@ -184,6 +234,12 @@ class OrderController extends Controller
             'canDelete' => $request->user()?->can('delete', $order) ?? false,
             'hasPaymentDetails' => trim((string) ($shop->settings['payment_details'] ?? '')) !== '',
             'canEditShop' => $request->user()?->can('update', $shop) ?? false,
+            'onway' => [
+                ...$this->onwayOptions(),
+                // The known parcel weight (kg, as Onway bills it); null when a product has no weight, then the owner picks it.
+                'parcelWeight' => OnwayShipper::parcelWeightFor($order),
+                'unweightedItems' => OnwayShipper::unweightedItems($order),
+            ],
         ]);
     }
 
@@ -260,13 +316,15 @@ class OrderController extends Controller
                 ->with('variants:id,product_id,size,color,stock_qty')
                 ->orderBy('name')
                 ->limit(1000)
-                ->get(['id', 'name', 'name_en', 'sku', 'sell_price'])
+                ->get(['id', 'name', 'name_en', 'sku', 'weight_kg', 'sell_price'])
                 ->map(fn (Product $product): array => [
                     'id' => $product->id,
                     'name' => $product->name,
                     // Found by the name the owner typed too, when the shop renamed it into Georgian.
                     'nameEn' => $product->name_en,
                     'sku' => $product->sku,
+                    // Kilograms per piece ("0.3"), for the Onway.ge parcel weight.
+                    'weightKg' => $product->weight_kg === null ? null : rtrim(rtrim($product->weight_kg, '0'), '.'),
                     // The price now: a running sale lowers it (multi-buy deals are worked out on orders from chats).
                     'price' => $this->pricer->unitPrice($product),
                     'regularPrice' => $product->sell_price,
@@ -277,10 +335,25 @@ class OrderController extends Controller
                         'stock' => $variant->stock_qty,
                     ])->all(),
                 ])->all(),
+            'deliveryServices' => array_map(fn (DeliveryService $service): array => [
+                'courier' => $service->courier()->value,
+                'label' => $service->courier()->label(),
+                'connected' => true,
+                'sendsOnCreate' => $service->sendsOnCreate(),
+                'options' => $service->formOptions(),
+            ], app(DeliveryServices::class)->available()),
             'defaultDeliveryFee' => Money::toInput($shop?->defaultDeliveryFee()),
             // Prices by city or district: the form sets the fee when the city matches one.
             'deliveryZones' => array_map(fn (array $zone): array => ['name' => $zone['name'], 'fee' => Money::toInput($zone['fee'])], $shop?->deliveryZones() ?? []),
         ];
+    }
+
+    /**
+     * @return array{connected: bool}
+     */
+    private function onwayOptions(): array
+    {
+        return ['connected' => OnwayAccount::query()->where('status', OnwayAccount::STATUS_ACTIVE)->exists()];
     }
 
     /**
@@ -298,7 +371,11 @@ class OrderController extends Controller
             'discount' => '',
             'paymentType' => PaymentType::Cod->value,
             'paid' => false,
-            'courier' => ($shop?->isGeorgian() ?? true) ? Courier::Trackings->value : Courier::Manual->value,
+            'courier' => match (true) {
+                ! DeliveryServices::enabled() => null,
+                app(DeliveryServices::class)->for(Courier::Onway)?->isAvailable() === true => Courier::Onway->value,
+                default => Courier::Manual->value,
+            },
             'city' => $customer->city ?? '',
             'address' => $customer->address ?? '',
             'note' => '',

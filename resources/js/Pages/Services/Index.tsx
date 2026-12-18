@@ -28,10 +28,22 @@ interface Service {
     isActive: boolean;
     /** How many active doctors do it. */
     doctorsCount: number;
+    /** The active doctors who do it, with their own time, price and note. */
+    doctors: { id: number; duration: number | null; priceInput: string | null; note: string | null }[];
 }
+
+interface ClinicDoctor {
+    id: number;
+    name: string;
+    color: string;
+}
+
+/** What one doctor does differently for a service; empty means the service's own time and price. */
+type DoctorLink = { duration: string; price: string; note: string };
 
 interface Props {
     services: Service[];
+    doctors: ClinicDoctor[];
     canManage: boolean;
     profileDraft?: { status: string } | null;
 }
@@ -47,6 +59,8 @@ type Editing = {
     /** A length that is none of the quick ones, typed by hand. */
     customDuration: boolean;
     isActive: boolean;
+    /** Who does it, by doctor id. */
+    doctors: Record<number, DoctorLink>;
 };
 
 const DURATIONS = [15, 30, 45, 60, 90];
@@ -66,7 +80,7 @@ const RESPONDER_EXAMPLES: { name: string; duration: number }[] = [
     { name: 'Premium package', duration: 30 },
 ];
 
-const blank: Editing = { id: null, name: '', category: '', description: '', price: '', priceFrom: false, duration: '30', customDuration: false, isActive: true };
+const blank: Editing = { id: null, name: '', category: '', description: '', price: '', priceFrom: false, duration: '30', customDuration: false, isActive: true, doctors: {} };
 
 const toEditing = (service: Service): Editing => ({
     id: service.id,
@@ -78,6 +92,7 @@ const toEditing = (service: Service): Editing => ({
     duration: String(service.duration),
     customDuration: !DURATIONS.includes(service.duration),
     isActive: service.isActive,
+    doctors: Object.fromEntries(service.doctors.map((one) => [one.id, { duration: one.duration === null ? '' : String(one.duration), price: one.priceInput ?? '', note: one.note ?? '' }])),
 });
 
 const chipClasses = (selected: boolean) =>
@@ -86,7 +101,7 @@ const chipClasses = (selected: boolean) =>
         selected ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-2 hover:text-fg',
     );
 
-export default function ServicesIndex({ services, canManage, profileDraft }: Props) {
+export default function ServicesIndex({ services, doctors, canManage, profileDraft }: Props) {
     const t = useT();
     const isResponder = useIsResponder();
     const { url } = usePage();
@@ -190,7 +205,7 @@ export default function ServicesIndex({ services, canManage, profileDraft }: Pro
                 </div>
             )}
 
-            <ServiceSheet editing={editing} onChange={setEditing} categories={[...new Set(services.flatMap((service) => (service.category ? [service.category] : [])))]} />
+            <ServiceSheet editing={editing} onChange={setEditing} doctors={doctors} categories={[...new Set(services.flatMap((service) => (service.category ? [service.category] : [])))]} />
         </Page>
     );
 }
@@ -252,7 +267,7 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
     );
 }
 
-function ServiceSheet({ editing, onChange, categories }: { editing: Editing | null; onChange: (editing: Editing | null) => void; categories: string[] }) {
+function ServiceSheet({ editing, onChange, categories, doctors }: { editing: Editing | null; onChange: (editing: Editing | null) => void; categories: string[]; doctors: ClinicDoctor[] }) {
     const t = useT();
     const isResponder = useIsResponder();
     const adornment = useMoneyAdornment();
@@ -279,6 +294,10 @@ function ServiceSheet({ editing, onChange, categories }: { editing: Editing | nu
             price_from: editing.priceFrom,
             duration_minutes: editing.duration,
             is_active: editing.isActive,
+            // Who does it: only sent where doctors exist, so a service without the list keeps its doctors.
+            ...(doctors.length > 0
+                ? { doctors: Object.entries(editing.doctors).map(([id, link]) => ({ id: Number(id), duration_minutes: link.duration, price: link.price, note: link.note })) }
+                : {}),
         };
         const options = {
             preserveScroll: true,
@@ -392,6 +411,7 @@ function ServiceSheet({ editing, onChange, categories }: { editing: Editing | nu
                     </div>
                     </>
                     )}
+                    {!isResponder && doctors.length > 0 && <DoctorsPicker editing={editing} onChange={onChange} doctors={doctors} errors={errors} />}
                     <TextArea
                         label={isResponder ? t('Information') : t('Description (optional)')}
                         placeholder={isResponder ? t('What it is, what is included, the price, how long it takes…') : undefined}
@@ -416,5 +436,68 @@ function ServiceSheet({ editing, onChange, categories }: { editing: Editing | nu
                 </form>
             )}
         </Sheet>
+    );
+}
+
+/** "Who does this service": the doctors, each with an optional time, price and note of their own. */
+function DoctorsPicker({ editing, onChange, doctors, errors }: { editing: Editing; onChange: (editing: Editing) => void; doctors: ClinicDoctor[]; errors: Record<string, string> }) {
+    const t = useT();
+    const adornment = useMoneyAdornment();
+    const chosen = doctors.filter((doctor) => editing.doctors[doctor.id] !== undefined);
+
+    const toggle = (id: number) => {
+        const next = { ...editing.doctors };
+
+        if (next[id] === undefined) {
+            next[id] = { duration: '', price: '', note: '' };
+        } else {
+            delete next[id];
+        }
+
+        onChange({ ...editing, doctors: next });
+    };
+    const change = (id: number, part: Partial<DoctorLink>) => onChange({ ...editing, doctors: { ...editing.doctors, [id]: { ...editing.doctors[id], ...part } } });
+    // Errors come keyed by the position in the list that was sent.
+    const errorFor = (id: number, field: string) => errors[`doctors.${chosen.findIndex((doctor) => doctor.id === id)}.${field}`];
+
+    return (
+        <fieldset className="flex flex-col gap-3">
+            <legend className="px-1 text-footnote font-medium text-fg-2">{t('Who does this service')}</legend>
+            <div className="flex flex-wrap gap-2">
+                {doctors.map((doctor) => (
+                    <button key={doctor.id} type="button" aria-pressed={editing.doctors[doctor.id] !== undefined} onClick={() => toggle(doctor.id)} className={chipClasses(editing.doctors[doctor.id] !== undefined)}>
+                        {doctor.name}
+                    </button>
+                ))}
+            </div>
+            {editing.isActive && chosen.length === 0 && <p className="rounded-xl bg-warning-soft px-3.5 py-2.5 text-footnote text-fg">{t('No doctor does this: patients cannot book it.')}</p>}
+            {chosen.map((doctor) => (
+                <div key={doctor.id} className="flex flex-col gap-3 rounded-xl bg-surface-2/60 p-3.5">
+                    <p className="text-callout font-semibold text-fg">{doctor.name}</p>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <TextField
+                            label={t('Minutes with this doctor')}
+                            inputMode="numeric"
+                            value={editing.doctors[doctor.id].duration}
+                            onChange={(event) => change(doctor.id, { duration: event.target.value.replace(/\D/g, '').slice(0, 3) })}
+                            placeholder={editing.duration}
+                            hint={t('Empty: the service’s time. 5 to 480, in steps of 5.')}
+                            error={errorFor(doctor.id, 'duration_minutes')}
+                        />
+                        <TextField
+                            label={t('Price with this doctor')}
+                            inputMode="decimal"
+                            value={editing.doctors[doctor.id].price}
+                            onChange={(event) => change(doctor.id, { price: event.target.value })}
+                            placeholder={editing.price}
+                            hint={t('Empty: the service’s price.')}
+                            error={errorFor(doctor.id, 'price')}
+                            {...adornment}
+                        />
+                    </div>
+                    <TextField label={t('Note (optional)')} value={editing.doctors[doctor.id].note} onChange={(event) => change(doctor.id, { note: event.target.value })} maxLength={200} error={errorFor(doctor.id, 'note')} />
+                </div>
+            ))}
+        </fieldset>
     );
 }

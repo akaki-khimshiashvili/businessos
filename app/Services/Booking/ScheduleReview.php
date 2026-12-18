@@ -54,6 +54,30 @@ class ScheduleReview
         return $flagged;
     }
 
+    /**
+     * How many of the doctor's coming appointments do not fit now but were fine before (not flagged yet): what a change
+     * just made would flag. Read-only; run it inside the transaction of the change, then roll back if it is not wanted.
+     */
+    public function newlyAffected(int $doctorId): int
+    {
+        $shop = $this->currentShop->get()->refresh();
+        $appointments = Appointment::query()
+            ->where('doctor_id', $doctorId)
+            ->whereIn('status', AppointmentStatus::upcoming())
+            ->where('starts_at', '>=', now())
+            ->whereNull('attention')
+            ->orderBy('starts_at')
+            ->get();
+
+        if ($appointments->isEmpty()) {
+            return 0;
+        }
+
+        $schedule = ClinicSchedule::load($shop, ClinicTime::date($shop, $appointments->first()->starts_at), ClinicTime::date($shop, $appointments->last()->starts_at));
+
+        return $appointments->filter(fn (Appointment $appointment): bool => $this->reasonFor($schedule, $appointment) !== null)->count();
+    }
+
     private function reasonFor(ClinicSchedule $schedule, Appointment $appointment): ?AttentionReason
     {
         $doctor = $schedule->doctor($appointment->doctor_id);

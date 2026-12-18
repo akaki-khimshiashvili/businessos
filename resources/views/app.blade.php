@@ -3,6 +3,7 @@
     $themePreference = in_array($themePreference, ['system', 'light', 'dark'], true) ? $themePreference : 'system';
     // Clinic accounts (and signing one up) have their own colours: marked before first paint, so nothing flashes.
     $isClinic = app(\App\Support\Tenancy\CurrentShop::class)->get()?->isClinic() === true
+        || request()->routeIs('book.*')
         || (request()->routeIs('register') && request()->query('type') === 'clinic');
 @endphp
 <!DOCTYPE html>

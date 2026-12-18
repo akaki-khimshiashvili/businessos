@@ -40,6 +40,9 @@ class SaveProductRequest extends FormRequest
             }
         }
 
+        $weight = $this->input('weight_kg');
+        $merge['weight_kg'] = is_string($weight) ? (trim($weight) === '' ? null : str_replace(',', '.', trim($weight))) : $weight;
+
         $sku = $this->input('sku');
         $merge['sku'] = is_string($sku) && trim($sku) !== '' ? trim($sku) : null;
 
@@ -77,6 +80,7 @@ class SaveProductRequest extends FormRequest
             ],
             'sell_price' => ['required', 'integer', 'min:0', 'max:100000000'],
             'cost_price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'weight_kg' => ['nullable', 'numeric', 'min:0.001', 'max:1000'],
             'is_active' => ['boolean'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
             'remove_image' => ['boolean'],
@@ -100,6 +104,9 @@ class SaveProductRequest extends FormRequest
         return [
             'sell_price.integer' => __('Enter a price like 25 or 25.50.'),
             'cost_price.integer' => __('Enter a price like 25 or 25.50.'),
+            'weight_kg.numeric' => __('Enter the weight in kg, like 0.5 or 2.'),
+            'weight_kg.min' => __('The weight must be more than 0 kg.'),
+            'weight_kg.max' => __('The weight can be at most 1000 kg.'),
             'variants.*.stock_qty.integer' => __('Enter a whole number.'),
             'variants.*.stock_qty.required' => __('Enter a whole number.'),
             'photos.max' => __('A product can have up to :count more photos.', ['count' => ProductPhoto::MAX]),
@@ -147,7 +154,7 @@ class SaveProductRequest extends FormRequest
     }
 
     /**
-     * @return array{name: string, name_en: string|null, description: string|null, ai_notes: string|null, category: string|null, sku: string|null, sell_price: int, is_active: bool, cost_price?: int}
+     * @return array{name: string, name_en: string|null, description: string|null, ai_notes: string|null, category: string|null, sku: string|null, sell_price: int, is_active: bool, weight_kg: string|null, cost_price?: int}
      */
     public function productAttributes(bool $canSetCost): array
     {
@@ -159,6 +166,7 @@ class SaveProductRequest extends FormRequest
             'category' => self::blankToNull($this->input('category')),
             'sku' => $this->input('sku'),
             'sell_price' => (int) $this->input('sell_price'),
+            'weight_kg' => $this->input('weight_kg') === null ? null : number_format((float) $this->input('weight_kg'), 3, '.', ''),
             'is_active' => $this->boolean('is_active', true),
         ];
 

@@ -5,6 +5,8 @@ namespace App\Services\Website;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
+use App\Models\User;
+use App\Services\Booking\BookingPagePublisher;
 use App\Services\Website\Hosts\SiteHost;
 use App\Services\Website\Hosts\SiteHostException;
 use App\Support\Tenancy\CurrentShop;
@@ -16,7 +18,14 @@ use Throwable;
  */
 class WebsitePublisher
 {
-    public function __construct(private SiteHost $host, private StorefrontBundle $bundle, private CurrentShop $currentShop, private ProductPhotos $photos) {}
+    public function __construct(
+        private SiteHost $host,
+        private StorefrontBundle $bundle,
+        private CurrentShop $currentShop,
+        private ProductPhotos $photos,
+        private ClinicSiteBundle $clinicSite,
+        private BookingPagePublisher $bookingPages,
+    ) {}
 
     public function host(): SiteHost
     {
@@ -58,21 +67,33 @@ class WebsitePublisher
         $shop = Shop::query()->findOrFail($website->shop_id);
 
         try {
-            $this->currentShop->runAs($shop, function () use ($website, $userId): void {
+            $this->currentShop->runAs($shop, function () use ($website, $userId, $shop): void {
                 // A site moving from one host to another (a token was added) needs the name on the new host first.
                 if ($website->host !== $this->host->key()) {
                     $website->host_site_id = $this->host->reserve($website, $website->subdomain);
                     $website->host = $this->host->key();
                 }
 
-                // Every photo in the sizes pages ask for, ready before buyers arrive.
-                Product::query()->where('is_active', true)->whereNotNull('image_path')->pluck('image_path')
-                    ->each(fn (string $path) => $this->photos->prepare($path));
+                $isClinic = $website->template->isClinic();
+
+                if ($isClinic) {
+                    // The site's Book buttons lead to the booking page, so it has to be on.
+                    $this->bookingPages->publish($shop, $userId !== null ? User::query()->find($userId) : null);
+                } else {
+                    // Every photo in the sizes pages ask for, ready before buyers arrive.
+                    Product::query()->where('is_active', true)->whereNotNull('image_path')->pluck('image_path')
+                        ->each(fn (string $path) => $this->photos->prepare($path));
+                }
 
                 $website->url = $this->host->addressFor($website->subdomain);
-                $files = $this->host->needsFiles() ? $this->bundle->files($website) : [];
+                $files = match (true) {
+                    ! $this->host->needsFiles() => [],
+                    $isClinic => $this->clinicSite->files($website),
+                    default => $this->bundle->files($website),
+                };
 
                 $website->fill([
+                    'settings' => $isClinic ? [...($website->settings ?? []), 'published_template' => $website->template->value] : $website->settings,
                     'url' => $this->host->deploy($website, $files),
                     'status' => ShopWebsite::LIVE,
                     'error' => null,

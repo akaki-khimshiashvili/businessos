@@ -16,6 +16,7 @@ class EnsureShopMember
      */
     private const DOCTOR_ROUTES = [
         'home', 'calendar.index', 'appointments.show', 'appointments.status', 'appointments.note', 'time-off.store', 'time-off.destroy',
+        'my-schedule', 'doctors.hours', 'doctors.dates.store', 'doctors.schedule', 'doctors.profile', 'doctors.photo', 'doctors.exceptions.store', 'doctors.services', 'doctors.bookings',
         'notifications.*', 'more', 'account', 'help.*',
     ];
 

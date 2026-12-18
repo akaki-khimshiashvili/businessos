@@ -14,12 +14,15 @@ enum BusinessType: string
     case Responder = 'responder';
 
     /**
-     * The kinds a new owner can pick when signing up.
+     * The kinds a new owner can pick when signing up. Clinics are offered outside production only, while that
+     * vertical is still being built.
      *
      * @return list<self>
      */
     public static function signupChoices(): array
     {
-        return [self::Shop, self::Responder];
+        return app()->isProduction()
+            ? [self::Shop, self::Responder]
+            : [self::Shop, self::Clinic, self::Responder];
     }
 }

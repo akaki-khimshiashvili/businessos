@@ -17,6 +17,12 @@ enum WebsiteTemplate: string
     case Nest = 'nest';
     case Market = 'market';
 
+    /** A clinic's site (a static page of services and doctors) comes in four designs; none is a choice a shop has. */
+    case Clinic = 'clinic';
+    case ClinicEditorial = 'clinic-editorial';
+    case ClinicSoft = 'clinic-soft';
+    case ClinicBold = 'clinic-bold';
+
     public static function forShopType(ShopType $type): self
     {
         return match ($type) {
@@ -32,10 +38,61 @@ enum WebsiteTemplate: string
     }
 
     /**
+     * The templates an online shop can choose from (a clinic's is not one of them).
+     *
      * @return list<string>
      */
     public static function values(): array
     {
-        return array_map(fn (self $template): string => $template->value, self::cases());
+        return array_values(array_map(
+            fn (self $template): string => $template->value,
+            array_filter(self::cases(), fn (self $template): bool => ! $template->isClinic()),
+        ));
+    }
+
+    /**
+     * Whether this is one of a clinic's designs.
+     */
+    public function isClinic(): bool
+    {
+        return in_array($this, self::clinicOptions(), true);
+    }
+
+    /**
+     * The designs a clinic's owner picks from, in the order shown.
+     *
+     * @return list<self>
+     */
+    public static function clinicOptions(): array
+    {
+        return [self::Clinic, self::ClinicEditorial, self::ClinicSoft, self::ClinicBold];
+    }
+
+    /**
+     * The design's name in English (translate with __() where it is shown).
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Clinic => 'Calm',
+            self::ClinicEditorial => 'Editorial',
+            self::ClinicSoft => 'Soft',
+            self::ClinicBold => 'Bold',
+            default => ucfirst($this->value),
+        };
+    }
+
+    /**
+     * One line about a clinic design's look (English; translate with __() where it is shown).
+     */
+    public function description(): string
+    {
+        return match ($this) {
+            self::Clinic => 'Soft teal, rounded and friendly.',
+            self::ClinicEditorial => 'Warm paper, serif headlines, a numbered price list.',
+            self::ClinicSoft => 'Pastel colors and very rounded cards.',
+            self::ClinicBold => 'High contrast, huge type, a strong grid.',
+            default => '',
+        };
     }
 }

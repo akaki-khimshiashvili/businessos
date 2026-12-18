@@ -36,11 +36,16 @@ use Illuminate\Support\Carbon;
  * @property int|null $original_doctor_id Who it was booked with before it moved
  * @property string|null $cancel_reason
  * @property int|null $created_by
+ * @property string|null $public_token_hash SHA-256 of the patient's link token
+ * @property string|null $idempotency_key
+ * @property string|null $patient_email
+ * @property string|null $patient_locale
  * @property Carbon $created_at
  */
 #[Fillable([
     'shop_id', 'doctor_id', 'service_id', 'service_name', 'price', 'customer_id', 'patient_name', 'patient_phone', 'starts_at', 'ends_at',
     'status', 'source', 'chat_conversation_id', 'note', 'attention', 'is_forced', 'original_doctor_id', 'cancel_reason', 'created_by',
+    'public_token_hash', 'idempotency_key', 'patient_email', 'patient_locale',
 ])]
 class Appointment extends Model
 {

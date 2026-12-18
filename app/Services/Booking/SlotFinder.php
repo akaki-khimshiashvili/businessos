@@ -44,14 +44,14 @@ class SlotFinder
         }
 
         $minutes = $doctor->durationFor($service);
-        $buffer = $schedule->rules->buffer;
+        $buffer = $schedule->buffer($doctor);
         $visits = $schedule->visits($doctor->id, $date);
         $slots = [];
 
         foreach ($schedule->shifts($doctor, $date) as [$opens, $closes]) {
             $starts = [];
 
-            for ($start = $opens; $start->addMinutes($minutes)->lte($closes); $start = $start->addMinutes($schedule->rules->slotStep)) {
+            for ($start = $opens; $start->addMinutes($minutes)->lte($closes); $start = $start->addMinutes($schedule->slotStep($doctor))) {
                 $starts[$start->getTimestamp()] = $start;
             }
 
@@ -117,11 +117,11 @@ class SlotFinder
                 return 'service_inactive';
             }
 
-            if ($date > ClinicTime::addDays($today, $rules->daysAhead)) {
+            if ($date > ClinicTime::addDays($today, $schedule->daysAhead($doctor))) {
                 return 'too_far';
             }
 
-            if ($start->lt(now()->addMinutes($rules->minNoticeMinutes))) {
+            if ($start->lt(now()->addMinutes($schedule->minNotice($doctor)))) {
                 return 'too_soon';
             }
         } else {
@@ -146,11 +146,12 @@ class SlotFinder
             return 'outside_hours';
         }
 
+        $buffer = $schedule->buffer($doctor);
         $visits = $schedule->visits($doctor->id, $date);
         unset($visits[$ignoreId ?? 0]);
 
         foreach ($visits as $visit) {
-            if ($start->lt($visit['end']->addMinutes($rules->buffer)) && $visit['start']->lt($end->addMinutes($rules->buffer))) {
+            if ($start->lt($visit['end']->addMinutes($buffer)) && $visit['start']->lt($end->addMinutes($buffer))) {
                 return 'taken';
             }
         }

@@ -20,13 +20,14 @@ function ownerWithClinic(): array
     return [User::factory()->owner($shop)->create(), $shop];
 }
 
-it('does not offer clinics at sign-up for now', function () {
+it('does not offer clinics at sign-up in production', function () {
     Mail::fake();
+    $this->app->detectEnvironment(fn () => 'production');
 
     $this->get('/register?type=clinic')->assertInertia(fn (Assert $page) => $page->component('Auth/Register')->where('businessType', 'shop'));
 
-    $this->post('/register', [
-        'business_type' => 'clinic', 'name' => 'Nino Beridze', 'shop_name' => 'Smile Clinic', 'country' => 'GE', 'email' => 'nino@example.com',
+    $this->withSession(['_token' => 'csrf'])->post('/register', [
+        '_token' => 'csrf', 'business_type' => 'clinic', 'name' => 'Nino Beridze', 'shop_name' => 'Smile Clinic', 'country' => 'GE', 'email' => 'nino@example.com',
         'password' => 'Tbilisi-Shop-2026', 'password_confirmation' => 'Tbilisi-Shop-2026', 'terms' => '1',
     ])->assertSessionHasErrors('business_type');
 

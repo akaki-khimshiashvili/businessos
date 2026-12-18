@@ -60,6 +60,6 @@ class Service extends Model
      */
     public function doctors(): BelongsToMany
     {
-        return $this->belongsToMany(Doctor::class, 'doctor_service')->withPivot('duration_minutes');
+        return $this->belongsToMany(Doctor::class, 'doctor_service')->withPivot('duration_minutes', 'price', 'note');
     }
 }

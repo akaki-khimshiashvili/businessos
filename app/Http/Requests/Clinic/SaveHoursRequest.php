@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Clinic;
 
 use App\Models\Doctor;
-use App\Rules\WorkingHours;
+use App\Rules\ScheduleIntervals;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -16,7 +16,7 @@ class SaveHoursRequest extends FormRequest
     {
         $doctor = $this->route('doctor');
 
-        return $doctor instanceof Doctor && ($this->user()?->can('update', $doctor) ?? false);
+        return $doctor instanceof Doctor && ($this->user()?->can('manageSchedule', $doctor) ?? false);
     }
 
     /**
@@ -25,7 +25,7 @@ class SaveHoursRequest extends FormRequest
     public function rules(): array
     {
         return $this->routeIs('doctors.dates.store')
-            ? ['date' => ['required', 'date_format:Y-m-d', 'after_or_equal:yesterday'], 'ranges' => ['present', 'array', 'max:6', new WorkingHours(withWeekday: false)]]
-            : ['hours' => ['present', 'array', 'max:42', new WorkingHours]];
+            ? ['date' => ['required', 'date_format:Y-m-d'], 'ranges' => ['present', 'array', 'max:'.ScheduleIntervals::MAX_PER_DAY, new ScheduleIntervals(withWeekday: false)], 'confirm' => ['boolean']]
+            : ['hours' => ['present', 'array', 'max:'.(7 * ScheduleIntervals::MAX_PER_DAY), new ScheduleIntervals], 'confirm' => ['boolean']];
     }
 }

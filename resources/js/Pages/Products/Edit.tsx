@@ -34,6 +34,8 @@ interface EditableProduct {
     aiNotes: string | null;
     category: string | null;
     sku: string | null;
+    /** What one piece weighs in kg ("0.3"), for courier deliveries. */
+    weightKg: string | null;
     sellPrice: string;
     costPrice: string | null;
     isActive: boolean;
@@ -74,6 +76,7 @@ type FormData = {
     ai_notes: string;
     category: string;
     sku: string;
+    weight_kg: string;
     sell_price: string;
     cost_price: string;
     is_active: boolean;
@@ -85,6 +88,9 @@ type FormData = {
 };
 
 
+
+/** One-tap parcel weights, in kg. */
+const WEIGHT_CHIPS = ["0.1", "0.25", "0.5", "1", "2", "5"];
 
 let keySeed = 0;
 const newKey = () => `new-${++keySeed}`;
@@ -112,6 +118,7 @@ export default function ProductEdit({
         ai_notes: product?.aiNotes ?? "",
         category: product?.category ?? "",
         sku: product?.sku ?? "",
+        weight_kg: product?.weightKg ?? "",
         sell_price: product?.sellPrice ?? "",
         cost_price: product?.costPrice ?? "",
         is_active: product?.isActive ?? true,
@@ -530,6 +537,39 @@ export default function ProductEdit({
                                 })}
                             </p>
                         )}
+                    </Card>
+
+                    <Card title={t("Weight")} className="order-2">
+                        <TextField
+                            label={t("Weight (kg)")}
+                            inputMode="decimal"
+                            value={form.data.weight_kg}
+                            onChange={(e) => form.setData("weight_kg", e.target.value)}
+                            error={errors.weight_kg}
+                            placeholder="0.5"
+                            trailing={<span className="pr-4 text-body text-fg-3 select-none">{t("kg")}</span>}
+                            hint={t("Used for courier deliveries (Onway.ge) so you don't type the weight on each order.")}
+                        />
+                        <div className="flex flex-wrap gap-2" role="group" aria-label={t("Usual weights")}>
+                            {WEIGHT_CHIPS.map((chip) => {
+                                const active = form.data.weight_kg.replace(",", ".") === chip;
+
+                                return (
+                                    <button
+                                        key={chip}
+                                        type="button"
+                                        onClick={() => form.setData("weight_kg", chip)}
+                                        aria-pressed={active}
+                                        className={cn(
+                                            "h-9 rounded-full px-3.5 text-footnote font-semibold tabular-nums transition-colors duration-150",
+                                            active ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2 hover:bg-surface-3",
+                                        )}
+                                    >
+                                        {chip} {t("kg")}
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </Card>
 
                     <Card className="order-4">

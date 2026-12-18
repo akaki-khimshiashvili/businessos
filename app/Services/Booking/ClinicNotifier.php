@@ -3,13 +3,16 @@
 namespace App\Services\Booking;
 
 use App\Enums\AppointmentSource;
+use App\Enums\AppointmentStatus;
 use App\Enums\ShopRole;
+use App\Mail\PatientAppointmentMail;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\User;
 use App\Notifications\AppointmentNotification;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 
 /**
@@ -24,8 +27,56 @@ class ClinicNotifier
     {
         $this->toDoctor($appointment->doctor_id, $appointment, 'new', $actor);
 
-        if ($appointment->source !== AppointmentSource::Staff) {
-            $this->toTeam($this->notification($appointment, 'ai_booking'), $actor);
+        match ($appointment->source) {
+            AppointmentSource::Assistant => $this->toTeam($this->notification($appointment, 'ai_booking'), $actor),
+            AppointmentSource::Online => $this->toTeam($this->notification($appointment, $appointment->status === AppointmentStatus::Pending ? 'online_pending' : 'online_booking'), $actor),
+            default => null,
+        };
+
+        $this->patientTold($appointment, $appointment->status === AppointmentStatus::Pending ? 'received' : 'confirmed');
+    }
+
+    /**
+     * The owner and reception hear that a patient changed their own visit on the booking page.
+     *
+     * @param  string  $event  patient_cancelled|patient_moved
+     */
+    public function patientChanged(Appointment $appointment, string $event): void
+    {
+        $this->toDoctor($appointment->doctor_id, $appointment, $event === 'patient_cancelled' ? 'cancelled' : 'moved', null);
+        $this->toTeam($this->notification($appointment, $event), null);
+    }
+
+    /**
+     * An email to a patient who booked online and gave one. Never fails the booking: a mail problem is only logged.
+     *
+     * @param  string  $kind  One of PatientAppointmentMail::KINDS
+     */
+    public function patientTold(Appointment $appointment, string $kind): void
+    {
+        if ($appointment->source !== AppointmentSource::Online || $appointment->patient_email === null) {
+            return;
+        }
+
+        $shop = $this->currentShop->get();
+        $link = $shop->booking_page_enabled && $shop->booking_slug !== null && $appointment->idempotency_key !== null
+            ? route('book.visit', [$shop->booking_slug, PublicBooking::tokenFor($shop->id, $appointment->idempotency_key)])
+            : null;
+
+        try {
+            Mail::to($appointment->patient_email)->locale($appointment->patient_locale ?? config('app.locale'))->queue(new PatientAppointmentMail(
+                $kind,
+                $shop->name,
+                $shop->phone,
+                $shop->address,
+                $appointment->patient_name,
+                $appointment->service_name,
+                Doctor::query()->find($appointment->doctor_id)?->name,
+                ClinicTime::local($shop, $appointment->starts_at)->toIso8601String(),
+                $link,
+            ));
+        } catch (\Throwable $exception) {
+            report($exception);
         }
     }
 

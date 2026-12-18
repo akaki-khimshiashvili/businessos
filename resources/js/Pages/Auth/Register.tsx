@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from "@inertiajs/react";
-import { Bot, Check, ShoppingBag, type LucideIcon } from "lucide-react";
+import { Bot, Check, ShoppingBag, Stethoscope, type LucideIcon } from "lucide-react";
 import { useMemo, type FormEvent } from "react";
 import { TermsConsent } from "@/Components/legal/TermsConsent";
 import { Button } from "@/Components/ui/Button";
@@ -29,9 +29,11 @@ interface Props {
     countries: CountryOption[];
     /** Preselected by ?type=clinic or ?type=responder. */
     businessType: BusinessType;
+    /** The kinds this server offers at sign-up (clinics only outside production). */
+    signupTypes: BusinessType[];
 }
 
-/** The kinds of business the owner picks from, in the order they are listed. Clinics are not offered at sign-up for now. */
+/** The kinds of business the owner picks from, in the order they are listed. Which of them are shown comes from the server (`signupTypes`). */
 const KINDS: { value: BusinessType; icon: LucideIcon; title: string; description: string; points: string[] }[] = [
     {
         value: "shop",
@@ -43,6 +45,18 @@ const KINDS: { value: BusinessType; icon: LucideIcon; title: string; description
             "AI answers buyers and takes orders in chats",
             "Customers, finances and sales",
             "Posts and your own website",
+        ],
+    },
+    {
+        value: "clinic",
+        icon: Stethoscope,
+        title: "Clinic",
+        description: "Book patients from your chats.",
+        points: [
+            "Services, doctors and their calendars",
+            "AI books, moves and cancels appointments in chats",
+            "A booking page for your patients",
+            "Every doctor signs in to their own calendar",
         ],
     },
     {
@@ -59,7 +73,7 @@ const KINDS: { value: BusinessType; icon: LucideIcon; title: string; description
     },
 ];
 
-export default function Register({ trial, countries, businessType }: Props) {
+export default function Register({ trial, countries, businessType, signupTypes }: Props) {
     const t = useT();
     const form = useForm({
         business_type: businessType,
@@ -76,7 +90,7 @@ export default function Register({ trial, countries, businessType }: Props) {
 
     const country = useMemo(() => countries.find((option) => option.code === form.data.country) ?? countries[0], [countries, form.data.country]);
     const isGeorgia = country.code === "GE";
-    const isClinic = false;
+    const isClinic = form.data.business_type === "clinic";
     const isResponder = form.data.business_type === "responder";
     const trialPlans: Record<BusinessType, string> = { shop: trial.plan, clinic: trial.clinicPlan, responder: trial.responderPlan };
 
@@ -113,7 +127,7 @@ export default function Register({ trial, countries, businessType }: Props) {
                 <div className="flex flex-col gap-1.5">
                     <span className="px-1 text-footnote font-medium text-fg-2">{t("What do you run?")}</span>
                     <div role="radiogroup" aria-label={t("What do you run?")} className="grid gap-3">
-                        {KINDS.map((kind) => {
+                        {KINDS.filter((kind) => signupTypes.includes(kind.value)).map((kind) => {
                             const selected = form.data.business_type === kind.value;
 
                             return (

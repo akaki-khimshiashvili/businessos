@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Clinic;
 use App\Enums\AppointmentStatus;
 use App\Enums\AuthEventType;
 use App\Enums\ShopRole;
+use App\Enums\StaffPermission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Clinic\InviteDoctorRequest;
+use App\Http\Requests\Clinic\SaveDoctorProfileRequest;
 use App\Http\Requests\Clinic\SaveDoctorRequest;
 use App\Http\Requests\Clinic\SaveHoursRequest;
 use App\Models\Doctor;
@@ -18,6 +20,8 @@ use App\Services\Auth\AuthEventLogger;
 use App\Services\Auth\InviteService;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Booking\ClinicTime;
+use App\Services\Booking\DoctorPhotos;
+use App\Services\Booking\DoctorScheduleSaver;
 use App\Services\Booking\ScheduleReview;
 use App\Support\BookingRules;
 use App\Support\Tenancy\CurrentShop;
@@ -25,10 +29,13 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DoctorController extends Controller
 {
@@ -39,6 +46,7 @@ class DoctorController extends Controller
         Gate::authorize('viewAny', Doctor::class);
 
         $shop = $this->currentShop->get();
+        $isOwner = $this->currentShop->isOwner();
         $invites = Invite::query()->pending()->whereNotNull('doctor_id')->latest('id')->get()->unique('doctor_id')->keyBy('doctor_id');
         $doctors = Doctor::query()
             ->with([
@@ -66,8 +74,9 @@ class DoctorController extends Controller
                 'isActive' => $doctor->is_active,
                 'acceptsBookings' => $doctor->accepts_bookings,
                 'dailyLimit' => $doctor->daily_limit,
+                'profile' => $doctor->profileForPage(),
                 'isMe' => $doctor->user_id === $request->user()->id,
-                'services' => $doctor->services->map(fn (Service $service): array => ['id' => $service->id, 'duration' => $service->pivot->duration_minutes])->values()->all(),
+                'services' => $doctor->services->map(fn (Service $service): array => ['id' => $service->id, 'duration' => $service->pivot->duration_minutes, 'price' => $service->pivot->price, 'note' => $service->pivot->note])->values()->all(),
                 'hours' => $doctor->hours->map(fn ($row): array => ['weekday' => $row->weekday, 'start' => $row->starts_at, 'end' => $row->ends_at])->values()->all(),
                 'dateHours' => $doctor->dateHours->groupBy(fn ($row): string => $row->date->toDateString())->map(fn ($rows, string $date): array => [
                     'date' => $date,
@@ -88,6 +97,7 @@ class DoctorController extends Controller
                     ];
                 })->values()->all(),
                 'login' => match (true) {
+                    ! $isOwner => ['status' => $doctor->user !== null ? 'linked' : 'none', 'contact' => null],
                     $doctor->user !== null => ['status' => 'linked', 'contact' => $doctor->user->email ?? PhoneNormalizer::format($doctor->user->phone)],
                     $invites->has($doctor->id) => ['status' => 'invited', 'contact' => $invites[$doctor->id]->email ?? PhoneNormalizer::format($invites[$doctor->id]->phone)],
                     default => ['status' => 'none', 'contact' => null],
@@ -101,12 +111,17 @@ class DoctorController extends Controller
                 'name' => $service->name,
                 'category' => $service->category,
                 'duration' => $service->duration_minutes,
+                'price' => $service->price,
+                'priceFrom' => $service->price_from,
                 'isActive' => $service->is_active,
             ]),
             'colors' => Doctor::COLORS,
             'clinicHours' => BookingRules::for($shop)->hours,
             'seats' => ['limit' => $this->seatLimit(), 'active' => $doctors->where('is_active', true)->count()],
-            'canAddSelf' => ! $doctors->contains('user_id', $request->user()->id),
+            'canAddSelf' => $isOwner && ! $doctors->contains('user_id', $request->user()->id),
+            // Reception sees everything; changing it is the owner's, or reception's with "Doctors and services" on.
+            'canChange' => $isOwner || $this->currentShop->allows(StaffPermission::ManageDoctors),
+            'canManageDoctors' => $isOwner,
         ]);
     }
 
@@ -156,6 +171,15 @@ class DoctorController extends Controller
         $doctor->update(['is_active' => $active]);
         $this->review->run($request->user());
 
+        // Switching off the last doctor of an offered service leaves patients unable to book it.
+        if (! $active) {
+            $orphans = $doctor->services()->where('services.is_active', true)->whereDoesntHave('doctors', fn ($query) => $query->where('doctors.is_active', true))->pluck('name');
+
+            if ($orphans->isNotEmpty()) {
+                Inertia::flash('error', __('No doctor does this now, so patients cannot book it: :services.', ['services' => $orphans->implode(', ')]));
+            }
+        }
+
         return back();
     }
 
@@ -177,38 +201,65 @@ class DoctorController extends Controller
         return back();
     }
 
-    public function hours(SaveHoursRequest $request, Doctor $doctor): RedirectResponse
+    /**
+     * The doctor's whole week (empty: follow the clinic's hours). Visits that no longer fit need `confirm`.
+     */
+    public function hours(SaveHoursRequest $request, Doctor $doctor, DoctorScheduleSaver $saver): RedirectResponse
     {
-        DB::transaction(function () use ($request, $doctor): void {
-            $doctor->hours()->delete();
-            $doctor->hours()->createMany(array_map(
-                fn (array $row): array => ['weekday' => (int) $row['weekday'], 'starts_at' => $row['start'], 'ends_at' => $row['end']],
-                $request->validated('hours'),
-            ));
-        });
+        $hours = array_values((array) $request->validated('hours'));
 
-        $this->review->run($request->user());
+        $saver->saveWeek($doctor, $hours === [], $hours, [], $request->user(), $request->boolean('confirm'));
         Inertia::flash('success', __('Working hours saved.'));
 
         return back();
     }
 
-    public function storeDateHours(SaveHoursRequest $request, Doctor $doctor): RedirectResponse
+    public function storeDateHours(SaveHoursRequest $request, Doctor $doctor, DoctorScheduleSaver $saver): RedirectResponse
     {
-        $date = $request->validated('date');
-
-        DB::transaction(function () use ($request, $doctor, $date): void {
-            $doctor->dateHours()->where('date', $date)->delete();
-            $doctor->dateHours()->createMany(array_map(
-                fn (array $row): array => ['date' => $date, 'starts_at' => $row['start'], 'ends_at' => $row['end']],
-                $request->validated('ranges'),
-            ));
-        });
-
-        $this->review->run($request->user());
+        $saver->saveDate($doctor, $request->validated('date'), array_values((array) $request->validated('ranges')), $request->user(), $request->boolean('confirm'));
         Inertia::flash('success', __('Working hours saved.'));
 
         return back();
+    }
+
+    /**
+     * What patients may be told about the doctor. The photo is replaced (the old file deleted) or removed.
+     */
+    public function profile(SaveDoctorProfileRequest $request, Doctor $doctor, DoctorPhotos $photos): RedirectResponse
+    {
+        $path = $doctor->photo_path;
+
+        if ($request->hasFile('photo')) {
+            try {
+                $path = $photos->store((int) $doctor->shop_id, (string) $request->file('photo')?->get());
+            } catch (RuntimeException) {
+                throw ValidationException::withMessages(['photo' => __('This file is not a photo. Try a JPG or PNG.')]);
+            }
+        } elseif ($request->boolean('remove_photo')) {
+            $path = null;
+        }
+
+        $old = $doctor->photo_path;
+        $doctor->update([...$request->profileAttributes(), 'photo_path' => $path]);
+
+        if ($old !== null && $old !== $path) {
+            $photos->forget($old);
+        }
+
+        Inertia::flash('success', __('Profile saved.'));
+
+        return back();
+    }
+
+    /**
+     * The doctor's photo for the team's own pages.
+     */
+    public function photo(Doctor $doctor): StreamedResponse
+    {
+        Gate::authorize('viewPhoto', $doctor);
+        abort_if($doctor->photo_path === null || ! Storage::disk(config('filesystems.default'))->exists($doctor->photo_path), 404);
+
+        return Storage::disk(config('filesystems.default'))->response($doctor->photo_path, 'doctor.jpg', ['Cache-Control' => 'private, max-age=3600']);
     }
 
     /**
@@ -265,7 +316,7 @@ class DoctorController extends Controller
 
     public function unlink(Request $request, Doctor $doctor, AuthEventLogger $events): RedirectResponse
     {
-        Gate::authorize('update', $doctor);
+        Gate::authorize('manageLogin', $doctor);
 
         $userId = $doctor->user_id;
         DB::transaction(fn () => $this->removeLogin($doctor));

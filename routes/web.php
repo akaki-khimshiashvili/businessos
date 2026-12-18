@@ -29,7 +29,9 @@ use App\Http\Controllers\ChatPhotoController;
 use App\Http\Controllers\Clinic\AppointmentController;
 use App\Http\Controllers\Clinic\BookingSettingsController;
 use App\Http\Controllers\Clinic\CalendarController;
+use App\Http\Controllers\Clinic\ClinicWebsiteController;
 use App\Http\Controllers\Clinic\DoctorController;
+use App\Http\Controllers\Clinic\MyScheduleController;
 use App\Http\Controllers\Clinic\ReassignmentController;
 use App\Http\Controllers\Clinic\TimeOffController;
 use App\Http\Controllers\CustomerController;
@@ -42,7 +44,9 @@ use App\Http\Controllers\LegalController;
 use App\Http\Controllers\MarketingAdvisorController;
 use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OnwaySettingsController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderOnwayController;
 use App\Http\Controllers\OrderStatusController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\PostController;
@@ -55,6 +59,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductImportController;
 use App\Http\Controllers\ProfileImportController;
 use App\Http\Controllers\PromotionController;
+use App\Http\Controllers\PublicBookingController;
 use App\Http\Controllers\SavedReplyController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\SetupGuideController;
@@ -68,6 +73,8 @@ use App\Http\Controllers\TeamController;
 use App\Http\Controllers\TestBotController;
 use App\Http\Controllers\UnansweredTopicController;
 use App\Http\Controllers\WebsiteController;
+use App\Http\Middleware\EnsureDeliveryServicesEnabled;
+use App\Http\Middleware\PrivatePublicPage;
 use App\Http\Middleware\UseConsoleLocale;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\Request;
@@ -106,6 +113,23 @@ Route::get('/privacy', [LegalController::class, 'privacy'])->name('legal.privacy
 Route::get('/terms', [LegalController::class, 'terms'])->name('legal.terms');
 Route::get('/dpa', [LegalController::class, 'dpa'])->name('legal.dpa');
 Route::get('/data-deletion', [LegalController::class, 'dataDeletion'])->middleware('throttle:30,1')->name('legal.data-deletion');
+
+/* A clinic's public booking page: no sign-in; the clinic is found by its address. */
+Route::prefix('book/{slug}')->where(['slug' => '[a-z0-9-]+', 'token' => '[A-Za-z0-9]{40}', 'doctor' => '[0-9]+'])->name('book.')->controller(PublicBookingController::class)->group(function (): void {
+    Route::get('/', 'show')->middleware('throttle:120,1,book-page')->name('show');
+    Route::get('/availability', 'availability')->middleware('throttle:60,1,book-times')->name('availability');
+    Route::get('/next-free', 'nextFree')->middleware('throttle:60,1,book-next')->name('next-free');
+    Route::post('/appointments', 'store')->middleware('throttle:6,60,book-store')->name('store');
+    Route::get('/doctors/{doctor}/photo', 'photo')->middleware('throttle:120,1,book-photo')->name('photo');
+
+    Route::prefix('visit/{token}')->middleware(['throttle:60,1,book-visit', PrivatePublicPage::class])->name('visit')->group(function (): void {
+        Route::get('/', 'visit');
+        Route::get('/availability', 'visitAvailability')->middleware('throttle:60,1,book-visit-times')->name('.availability');
+        Route::post('/cancel', 'cancel')->middleware('throttle:20,1,book-visit-change')->name('.cancel');
+        Route::post('/reschedule', 'reschedule')->middleware('throttle:20,1,book-visit-change')->name('.reschedule');
+        Route::get('/calendar.ics', 'ics')->name('.ics');
+    });
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -186,6 +210,11 @@ Route::middleware('auth')->group(function (): void {
                 Route::patch('/orders/{order}/status', [OrderStatusController::class, 'update'])->name('orders.status');
                 Route::patch('/orders/{order}/payment', [OrderStatusController::class, 'payment'])->name('orders.payment');
                 Route::patch('/orders/{order}/tracking', [OrderStatusController::class, 'tracking'])->name('orders.tracking');
+                // Delivery services are switched off with config/features.php; these answer 404 until they are on.
+                Route::middleware(EnsureDeliveryServicesEnabled::class)->group(function (): void {
+                    Route::post('/orders/{order}/onway', [OrderOnwayController::class, 'send'])->middleware('throttle:20,1')->name('orders.onway.send');
+                    Route::delete('/orders/{order}/onway', [OrderOnwayController::class, 'cancel'])->middleware('throttle:20,1')->name('orders.onway.cancel');
+                });
             });
 
             Route::get('/inbox', [ChatInboxController::class, 'index'])->name('inbox.index');
@@ -244,14 +273,36 @@ Route::middleware('auth')->group(function (): void {
                     Route::put('/{doctor}', 'update')->whereNumber('doctor')->name('update');
                     Route::patch('/{doctor}/active', 'active')->whereNumber('doctor')->name('active');
                     Route::delete('/{doctor}', 'destroy')->whereNumber('doctor')->name('destroy');
+                    Route::put('/{doctor}/schedule', [MyScheduleController::class, 'update'])->whereNumber('doctor')->name('schedule');
+                    Route::post('/{doctor}/profile', 'profile')->whereNumber('doctor')->middleware('throttle:20,1')->name('profile');
+                    Route::get('/{doctor}/photo', 'photo')->whereNumber('doctor')->name('photo');
+                    Route::put('/{doctor}/services', [MyScheduleController::class, 'services'])->whereNumber('doctor')->name('services');
+                    Route::patch('/{doctor}/bookings', [MyScheduleController::class, 'bookings'])->whereNumber('doctor')->name('bookings');
+                    Route::post('/{doctor}/exceptions', [MyScheduleController::class, 'storeException'])->whereNumber('doctor')->name('exceptions.store');
                     Route::put('/{doctor}/hours', 'hours')->whereNumber('doctor')->name('hours');
                     Route::post('/{doctor}/dates', 'storeDateHours')->whereNumber('doctor')->name('dates.store');
                     Route::post('/{doctor}/login', 'invite')->whereNumber('doctor')->middleware('throttle:20,1')->name('login.invite');
                     Route::delete('/{doctor}/login', 'unlink')->whereNumber('doctor')->name('login.unlink');
                 });
 
+                Route::get('/my-schedule', [MyScheduleController::class, 'edit'])->name('my-schedule');
+
                 Route::get('/booking/settings', [BookingSettingsController::class, 'edit'])->name('booking.settings');
                 Route::put('/booking/settings', [BookingSettingsController::class, 'update'])->name('booking.settings.update');
+                Route::post('/booking/publish', [BookingSettingsController::class, 'publish'])->name('booking.publish');
+                Route::get('/booking/slug', [BookingSettingsController::class, 'slug'])->middleware('throttle:60,1')->name('booking.slug');
+
+                Route::get('/clinic-website', [ClinicWebsiteController::class, 'index'])->name('clinic-website.index');
+                Route::put('/clinic-website', [ClinicWebsiteController::class, 'update'])->name('clinic-website.update');
+                Route::post('/clinic-website/publish', [ClinicWebsiteController::class, 'publish'])->middleware('throttle:10,1')->name('clinic-website.publish');
+                Route::put('/clinic-website/template', [ClinicWebsiteController::class, 'saveTemplate'])->name('clinic-website.template');
+                Route::get('/clinic-website/studio', [ClinicWebsiteController::class, 'studio'])->name('clinic-website.studio');
+                Route::put('/clinic-website/studio', [ClinicWebsiteController::class, 'saveStudio'])->name('clinic-website.studio.save');
+                Route::post('/clinic-website/draft', [ClinicWebsiteController::class, 'saveDraft'])->name('clinic-website.draft.save');
+                Route::delete('/clinic-website/draft', [ClinicWebsiteController::class, 'discardDraft'])->name('clinic-website.draft.discard');
+                Route::get('/clinic-website/preview/{template?}', [ClinicWebsiteController::class, 'preview'])->name('clinic-website.preview');
+                Route::post('/clinic-website/offline', [ClinicWebsiteController::class, 'takeOffline'])->name('clinic-website.offline');
+                Route::get('/clinic-website/address/check', [ClinicWebsiteController::class, 'checkAddress'])->middleware('throttle:120,1')->name('clinic-website.address.check');
             });
 
             // Clinics and AI responders: what their AI assistant should know.
@@ -462,6 +513,12 @@ Route::middleware('auth')->group(function (): void {
                 Route::post('/settings/channels/shopify/import', [ShopifyStoreController::class, 'import'])->middleware('throttle:6,1')->name('settings.shopify.import');
                 Route::post('/settings/channels/shopify/push-all', [ShopifyStoreController::class, 'pushAll'])->middleware('throttle:6,1')->name('settings.shopify.push-all');
                 Route::delete('/settings/channels/shopify', [ShopifyStoreController::class, 'destroy'])->name('settings.shopify.destroy');
+            });
+            Route::middleware(['business:shop', EnsureDeliveryServicesEnabled::class])->group(function (): void {
+                Route::get('/settings/delivery', [OnwaySettingsController::class, 'edit'])->name('settings.delivery');
+                Route::put('/settings/delivery', [OnwaySettingsController::class, 'update'])->middleware('throttle:20,1')->name('settings.delivery.update');
+                Route::post('/settings/delivery/test', [OnwaySettingsController::class, 'test'])->middleware('throttle:10,1')->name('settings.delivery.test');
+                Route::delete('/settings/delivery', [OnwaySettingsController::class, 'destroy'])->name('settings.delivery.destroy');
             });
             Route::post('/settings/channels/{provider}/connect', [ChannelConnectionController::class, 'connect'])->name('settings.channels.connect');
             Route::get('/settings/channels/{provider}/callback', [ChannelConnectionController::class, 'callback'])->name('settings.channels.callback');

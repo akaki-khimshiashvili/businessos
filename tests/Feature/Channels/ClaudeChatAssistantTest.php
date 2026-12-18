@@ -1861,6 +1861,81 @@ it('offers free times and books the one the patient agrees to, writing the confi
         ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
 });
 
+it('never books one of several offered times the patient did not choose', function () {
+    [$shop, $connection] = clinicThatBooks();
+    $requests = claudeAnswers([
+        clinicAnswer('find_times', ['date' => '2026-12-15']),
+        ['language' => 'Georgian', 'reply' => 'სამშაბათს თავისუფალია 10:00, 11:00 ან 12:00. რომელი გირჩევნიათ?', 'handoff' => 'none'],
+        bookAt('2026-12-15', '10:00'),
+        ['language' => 'Georgian', 'reply' => 'რომელი დრო გირჩევნიათ: 10:00, 11:00 თუ 12:00?', 'handoff' => 'none'],
+        bookAt('2026-12-15', '11:00'),
+    ]);
+
+    buyerSends($connection, 'ხვალ კონსულტაციაზე მინდა ჩაწერა');
+    buyerSends($connection, 'ანა, 555123456');
+
+    // Only a name and a number came back: the model picked the first time for them, so nothing is booked.
+    expect(visitsOf($shop))->toHaveCount(0)
+        ->and(collect(claudeRequest($requests, 3)['messages'])->last()['content'])->toContain('Nothing was booked')->toContain('has not chosen that exact time')
+        ->and(repliesSent()[1])->not->toContain('ჩაგწერეთ');
+
+    buyerSends($connection, '11:00');
+
+    expect(visitsOf($shop)->sole()->starts_at->setTimezone('Asia/Tbilisi')->format('H:i'))->toBe('11:00');
+});
+
+it('books after one offered time and a plain yes', function () {
+    [$shop, $connection] = clinicThatBooks();
+    claudeAnswers([
+        clinicAnswer('find_times', ['date' => '2026-12-15', 'time' => '10:00']),
+        ['language' => 'Georgian', 'reply' => 'სამშაბათს 10:00 თავისუფალია. გაწყობთ?', 'handoff' => 'none'],
+        bookAt('2026-12-15', '10:00'),
+    ]);
+
+    buyerSends($connection, 'სამშაბათს 10:00-ზე შეიძლება?');
+    buyerSends($connection, 'კი, ანა 555123456');
+
+    expect(visitsOf($shop)->sole()->starts_at->setTimezone('Asia/Tbilisi')->format('H:i'))->toBe('10:00');
+});
+
+it('never books another service than the one the times were for', function () {
+    [$shop, $connection, , $doctor] = clinicThatBooks();
+    $other = clinicService($shop, 30, ['name' => 'წმენდა']);
+    inShop($shop, fn () => $doctor->services()->attach($other->id));
+    $requests = claudeAnswers([
+        clinicAnswer('find_times', ['date' => '2026-12-15']),
+        ['language' => 'Georgian', 'reply' => 'სამშაბათს თავისუფალია 10:00. გაწყობთ?', 'handoff' => 'none'],
+        bookAt('2026-12-15', '10:00', ['service' => 'წმენდა']),
+        ['language' => 'Georgian', 'reply' => 'რომელ სერვისზე გსურთ ჩაწერა?', 'handoff' => 'none'],
+    ]);
+
+    buyerSends($connection, 'ხვალ კონსულტაციაზე მინდა ჩაწერა');
+    buyerSends($connection, '10:00, ანა 555123456');
+
+    expect(visitsOf($shop))->toHaveCount(0)
+        ->and(collect(claudeRequest($requests, 3)['messages'])->last()['content'])->toContain('were for "კონსულტაცია"');
+});
+
+it('books the doctor the patient was shown, not the one the clinic’s rule would pick', function () {
+    [$shop, $connection, $service, $first] = clinicThatBooks(['assignment' => 'least_busy']);
+    $second = clinicDoctor($shop, [$service], ['name' => 'გიორგი მაისურაძე']);
+    clinicVisit($first, '2026-12-15 15:00');
+    claudeAnswers([
+        clinicAnswer('find_times', ['date' => '2026-12-15', 'time' => '10:00']),
+        ['language' => 'Georgian', 'reply' => 'სამშაბათს 10:00 თავისუფალია. გაწყობთ?', 'handoff' => 'none'],
+        bookAt('2026-12-15', '10:00'),
+    ]);
+
+    buyerSends($connection, 'სამშაბათს 10:00-ზე შეიძლება?');
+    buyerSends($connection, 'კი, ანა 555123456');
+
+    $booked = visitsOf($shop)->first(fn (Appointment $visit): bool => $visit->patient_phone === '+995555123456');
+
+    // Both are free at 10:00; the app offered the first, and the less busy second one is not who the patient gets.
+    expect($booked->doctor_id)->toBe($first->id)
+        ->and($second->id)->not->toBe($first->id);
+});
+
 it('does not book the same visit twice', function () {
     [$shop, $connection] = clinicThatBooks();
     claudeAnswers([bookAt('2026-12-15', '10:00'), bookAt('2026-12-15', '10:00')]);
@@ -1881,7 +1956,7 @@ it('offers other times when the chosen one is taken or too far ahead', function 
         ['language' => 'Georgian', 'reply' => 'ჩაგწერეთ!', 'handoff' => 'none'],
     ]);
 
-    buyerSends($connection, 'ჩამწერეთ, ანა 555123456');
+    buyerSends($connection, 'ხვალ 10:00-ზე ჩამწერეთ, ანა 555123456');
 
     // The second answer claimed a booking: the app's own list of times is sent instead.
     expect(visitsOf($shop))->toHaveCount(1)
@@ -1912,7 +1987,7 @@ it('moves and cancels this chat’s own visit', function () {
         clinicAnswer('cancel', ['visit' => 1, 'date' => '2026-12-17', 'time' => '11:00']),
     ]);
 
-    buyerSends($connection, 'ჩამწერეთ, ანა 555123456');
+    buyerSends($connection, '10:00-ზე ჩამწერეთ, ანა 555123456');
     buyerSends($connection, 'გადამიტანეთ ხუთშაბათს 11:00-ზე');
 
     expect(visitsOf($shop)->sole()->starts_at->setTimezone('Asia/Tbilisi')->format('Y-m-d H:i'))->toBe('2026-12-17 11:00');
@@ -1927,7 +2002,7 @@ it('hands a late cancellation to the team', function () {
     [$shop, $connection] = clinicThatBooks();
     claudeAnswers([bookAt('2026-12-14', '15:00'), clinicAnswer('cancel', ['visit' => 1])]);
 
-    buyerSends($connection, 'ჩამწერეთ დღეს, ანა 555123456');
+    buyerSends($connection, 'ჩამწერეთ დღეს 15:00-ზე, ანა 555123456');
     buyerSends($connection, 'გააუქმეთ');
 
     expect(visitsOf($shop)->sole()->status)->toBe(AppointmentStatus::Confirmed)
@@ -1938,7 +2013,7 @@ it('does not allow more visits from one chat with another phone number', functio
     [$shop, $connection] = clinicThatBooks(['max_upcoming_per_patient' => 1]);
     claudeAnswers([bookAt('2026-12-15', '10:00'), bookAt('2026-12-16', '10:00', ['phone' => '599 00 00 00'])]);
 
-    buyerSends($connection, 'ჩამწერეთ, ანა 555123456');
+    buyerSends($connection, 'ხვალ 10:00-ზე ჩამწერეთ, ანა 555123456');
     buyerSends($connection, 'კიდევ, 599000000');
 
     expect(visitsOf($shop))->toHaveCount(1)
@@ -1949,7 +2024,7 @@ it('asks for the phone number before booking', function () {
     [$shop, $connection] = clinicThatBooks();
     claudeAnswers([bookAt('2026-12-15', '10:00', ['phone' => '123'])]);
 
-    buyerSends($connection, 'ჩამწერეთ, ანა 123');
+    buyerSends($connection, 'ხვალ 10:00-ზე ჩამწერეთ, ანა 123');
 
     expect(visitsOf($shop))->toHaveCount(0)->and(repliesSent()[0])->toContain('მობილურის ნომერი');
 });
@@ -1958,7 +2033,7 @@ it('books as waiting for confirmation when the clinic confirms by hand', functio
     [$shop, $connection] = clinicThatBooks(['confirmation' => 'manual']);
     claudeAnswers([bookAt('2026-12-15', '10:00')]);
 
-    buyerSends($connection, 'ჩამწერეთ, ანა 555123456');
+    buyerSends($connection, 'ხვალ 10:00-ზე ჩამწერეთ, ანა 555123456');
 
     expect(visitsOf($shop)->sole()->status)->toBe(AppointmentStatus::Pending)
         ->and(repliesSent()[0])->toContain('დაგიდასტურებთ')->not->toContain('ჩაგწერეთ');
@@ -2016,7 +2091,7 @@ it('shows a clinic’s chat the visits booked from it', function () {
     [$shop, $connection] = clinicThatBooks();
     claudeAnswers([bookAt('2026-12-15', '10:00')]);
 
-    buyerSends($connection, 'ჩამწერეთ, ანა 555123456');
+    buyerSends($connection, 'ხვალ 10:00-ზე ჩამწერეთ, ანა 555123456');
 
     $conversation = inShop($shop, fn () => ChatConversation::sole());
     $this->actingAs(staffOf($shop))->get(route('inbox.show', $conversation))
@@ -2385,3 +2460,106 @@ it('corrects the wishes the model gets wrong inside a longer answer', function (
     ['სასიამოვნო დღე გისურვებთ!', 'სასიამოვნო დღეს გისურვებთ!'],
     ['კარგ დღეს გისურვებთ', 'კარგ დღეს გისურვებთ'],
 ]);
+
+// --- What the assistant knows about each doctor ---
+
+it('tells Claude each doctor’s specialty, languages, experience, short bio and their own price, time and note', function () {
+    [$shop, $connection, $service, $doctor] = clinicThatBooks();
+    inShop($shop, function () use ($doctor, $service): void {
+        $doctor->update([
+            'specialty' => 'ორთოდონტი',
+            'languages' => ['ka', 'en'],
+            'experience_years' => 7,
+            'bio' => 'ბიოს დასაწყისი. '.str_repeat('გრძელი ტექსტი ', 60).'ბოლო_სიტყვა',
+        ]);
+        $doctor->services()->updateExistingPivot($service->id, ['price' => 8000, 'duration_minutes' => 45, 'note' => 'რენტგენი შედის']);
+        $service->update(['price' => 5000]);
+    });
+    $requests = claudeAnswers([clinicAnswer('none', reply: 'კი.')]);
+
+    buyerSends($connection, 'მომიყევით ნინო ბერიძეზე');
+
+    $system = claudeRequest($requests)['system'][0]['text'];
+    expect($system)->toContain('ნინო ბერიძე (specialty: ორთოდონტი; speaks: Georgian, English; 7 years of experience; about: ბიოს დასაწყისი.')
+        ->toContain('კონსულტაცია (80 ₾, 45 min; რენტგენი შედის)')
+        ->not->toContain('ბოლო_სიტყვა')
+        ->toContain('only from the doctors listed');
+});
+
+it('gives each doctor’s own price when two doctors charge differently, and the service’s when none is set', function () {
+    [$shop, $connection, $service, $first] = clinicThatBooks();
+    $second = clinicDoctor($shop, [$service], ['name' => 'გიორგი ახალაძე']);
+    inShop($shop, function () use ($first, $service): void {
+        $service->update(['price' => 5000]);
+        $first->services()->updateExistingPivot($service->id, ['price' => 9000]);
+    });
+    $requests = claudeAnswers([clinicAnswer('none', reply: 'კი.')]);
+
+    buyerSends($connection, 'რა ღირს კონსულტაცია დოქტორ გიორგისთან?');
+
+    $system = claudeRequest($requests)['system'][0]['text'];
+    expect($system)->toContain('ნინო ბერიძე (specialty: სტომატოლოგი): კონსულტაცია (90 ₾, 30 min)')->toContain('გიორგი ახალაძე (specialty: სტომატოლოგი): კონსულტაცია (50 ₾, 30 min)');
+});
+
+it('does not describe a doctor who takes no bookings, or is switched off, and says nobody does a service nobody does', function () {
+    [$shop, $connection, $service] = clinicThatBooks();
+    clinicDoctor($shop, [$service], ['name' => 'ფარული ექიმი', 'accepts_bookings' => false, 'bio' => 'საიდუმლო ბიო', 'languages' => ['ru']]);
+    clinicDoctor($shop, [$service], ['name' => 'გათიშული ექიმი', 'is_active' => false]);
+    inShop($shop, fn () => Service::query()->create(['name' => 'ნაყარი სერვისი', 'duration_minutes' => 30]));
+    $requests = claudeAnswers([clinicAnswer('none', reply: 'ვერ ვიცი.')]);
+
+    buyerSends($connection, 'ვინ არის ფარული ექიმი?');
+
+    $system = claudeRequest($requests)['system'][0]['text'];
+    expect($system)->not->toContain('ფარული ექიმი')->not->toContain('საიდუმლო ბიო')->not->toContain('გათიშული ექიმი')
+        ->toContain('A doctor not listed below is unknown to you')
+        ->toContain('A service nobody below does cannot be booked here')
+        // The service is still listed with its price; only the doctors' list decides who does it.
+        ->toContain('ნაყარი სერვისი');
+});
+
+it('lets patients ask who speaks a language by listing the languages of each doctor', function () {
+    [$shop, $connection, $service, $doctor] = clinicThatBooks();
+    clinicDoctor($shop, [$service], ['name' => 'ანა კვარაცხელია', 'languages' => ['ru', 'en']]);
+    inShop($shop, fn () => $doctor->update(['languages' => ['ka']]));
+    $requests = claudeAnswers([clinicAnswer('none', reply: 'კი.')]);
+
+    buyerSends($connection, 'ვინ ლაპარაკობს ინგლისურად?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])->toContain('ნინო ბერიძე (specialty: სტომატოლოგი; speaks: Georgian)')->toContain('ანა კვარაცხელია (specialty: სტომატოლოგი; speaks: Russian, English)')->toContain('Who speaks a language: name only the doctors listed with it');
+});
+
+it('names each doctor’s next days with a free time with every message', function () {
+    [$shop, $connection, $service, $doctor] = clinicThatBooks();
+    clinicVisit($doctor, '2026-12-14 10:00', 480);
+    $requests = claudeAnswers([clinicAnswer('none', reply: 'კი.')]);
+
+    buyerSends($connection, 'როდის არის თავისუფალი ნინო?');
+
+    $message = collect(claudeRequest($requests)['messages'])->last()['content'];
+    // Monday the 14th is full for the day; the next three days are named.
+    expect($message)->toContain('Next days with free times, by doctor:')->toContain('ნინო ბერიძე: 2026-12-15, 2026-12-16, 2026-12-17')->not->toContain('2026-12-14,');
+});
+
+it('still lists the doctors for questions when booking in the chat is switched off', function () {
+    [$shop, $connection, , $doctor] = clinicThatBooks(['enabled' => false]);
+    inShop($shop, fn () => $doctor->update(['specialty' => 'თერაპევტი']));
+    $requests = claudeAnswers([clinicAnswer('none', reply: 'კი.')]);
+
+    buyerSends($connection, 'ვინ არის ნინო?');
+
+    expect(claudeRequest($requests)['system'][0]['text'])->toContain('ნინო ბერიძე (specialty: თერაპევტი)');
+});
+
+it('books at the doctor’s own price when the assistant books', function () {
+    [$shop, $connection, $service, $doctor] = clinicThatBooks();
+    inShop($shop, function () use ($doctor, $service): void {
+        $service->update(['price' => 5000]);
+        $doctor->services()->updateExistingPivot($service->id, ['price' => 9000]);
+    });
+    claudeAnswers([bookAt('2026-12-15', '10:00')]);
+
+    buyerSends($connection, 'ხვალ 10:00-ზე ჩამწერეთ, ანა 555 12 34 56');
+
+    expect(visitsOf($shop)->sole()->price)->toBe(9000);
+});

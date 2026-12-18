@@ -28,9 +28,9 @@ it('flags appointments a change spoils, and unflags them when it is undone', fun
     $this->delete(route('time-off.destroy', inShop($shop, fn () => TimeOff::sole())));
     expect($flag())->toBeNull();
 
-    $this->put(route('doctors.hours', $doctor), ['hours' => [['weekday' => 2, 'start' => '12:00', 'end' => '18:00']]]);
+    $this->put(route('doctors.hours', $doctor), ['hours' => [['weekday' => 2, 'start' => '12:00', 'end' => '18:00']], 'confirm' => true]);
     expect($flag())->toBe(AttentionReason::OutsideHours);
-    $this->post(route('doctors.dates.store', $doctor), ['date' => '2026-12-15', 'ranges' => [['start' => '10:00', 'end' => '18:00']]]);
+    $this->post(route('doctors.dates.store', $doctor), ['date' => '2026-12-15', 'ranges' => [['start' => '10:00', 'end' => '18:00']], 'confirm' => true]);
     expect($flag())->toBeNull();
 
     $this->put(route('doctors.update', $doctor), ['name' => $doctor->name, 'color' => 'blue', 'services' => []]);
@@ -120,7 +120,7 @@ it('keeps booking rules and doctors to the owner', function () {
     $this->actingAs(staffOf($shop));
     $this->get(route('booking.settings'))->assertForbidden();
     $this->put(route('booking.settings.update'), ['days_ahead' => 3])->assertForbidden();
-    $this->get(route('doctors.index'))->assertForbidden();
+    $this->get(route('doctors.index'))->assertOk();
     $this->put(route('doctors.hours', $doctor), ['hours' => []])->assertForbidden();
     $this->post(route('time-off.store'), [...awayTuesday($doctor->id), 'doctor_id' => null])->assertForbidden();
     $this->post(route('time-off.store'), awayTuesday($doctor->id))->assertSessionHasNoErrors();

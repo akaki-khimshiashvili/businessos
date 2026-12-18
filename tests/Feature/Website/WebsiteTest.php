@@ -232,7 +232,7 @@ it('opens the website editor in its own page for the owner, with everything the 
             ->where('website.subdomain', 'ninos-butiki')
             ->where('website.template', 'atelier')
             ->where('recommendedTemplate', 'atelier')
-            ->has('templates', count(WebsiteTemplate::cases()))
+            ->has('templates', count(WebsiteTemplate::values()))
             ->has('fonts')
             ->has('channels'));
 });

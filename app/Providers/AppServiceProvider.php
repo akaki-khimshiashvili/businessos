@@ -11,6 +11,9 @@ use App\Services\Assistant\ClaudeChatAssistant;
 use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\SimulatedChatAnalyzer;
+use App\Services\Delivery\DeliveryServices;
+use App\Services\Delivery\OnwayDelivery;
+use App\Services\Delivery\OwnDelivery;
 use App\Services\Health\Alerter;
 use App\Services\Health\ErrorRecorder;
 use App\Services\Website\Hosts\LocalSiteHost;
@@ -66,6 +69,11 @@ class AppServiceProvider extends ServiceProvider
 
         // One recorder per process: it guards against recording its own failures.
         $this->app->singleton(ErrorRecorder::class);
+        // The delivery services an order can ship with; a new one is added here (see DeliveryService).
+        $this->app->singleton(DeliveryServices::class, fn (Application $app): DeliveryServices => new DeliveryServices([
+            $app->make(OwnDelivery::class),
+            $app->make(OnwayDelivery::class),
+        ]));
 
         // Stored notifications remember which shop they belong to.
         $this->app->bind(DatabaseChannel::class, ShopDatabaseChannel::class);

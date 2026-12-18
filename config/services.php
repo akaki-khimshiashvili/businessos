@@ -102,4 +102,8 @@ return [
         ],
     ],
 
+    'onway' => [
+        'base_url' => env('ONWAY_API_URL', 'https://onway.ge/index.php'),
+    ],
+
 ];

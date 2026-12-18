@@ -38,6 +38,7 @@ final readonly class BookingRules
         public int $cancelNoticeHours = 24,
         public string $sickPolicy = 'ask',
         public array $hours = [],
+        public bool $doctorsSetPrices = false,
     ) {}
 
     public static function for(Shop $shop): self
@@ -70,6 +71,7 @@ final readonly class BookingRules
                 fn (array $row): array => ['weekday' => (int) $row['weekday'], 'start' => (string) $row['start'], 'end' => (string) $row['end']],
                 (array) ($stored['hours'] ?? []),
             )),
+            doctorsSetPrices: (bool) ($stored['doctors_set_prices'] ?? $defaults->doctorsSetPrices),
         );
     }
 
@@ -87,7 +89,7 @@ final readonly class BookingRules
     }
 
     /**
-     * @return array{enabled: bool, days_ahead: int, min_notice_minutes: int, slot_step_minutes: int, buffer_minutes: int, confirmation: string, assignment: string, max_upcoming_per_patient: int, cancel_notice_hours: int, sick_policy: string, hours: list<array{weekday: int, start: string, end: string}>}
+     * @return array{enabled: bool, days_ahead: int, min_notice_minutes: int, slot_step_minutes: int, buffer_minutes: int, confirmation: string, assignment: string, max_upcoming_per_patient: int, cancel_notice_hours: int, sick_policy: string, hours: list<array{weekday: int, start: string, end: string}>, doctors_set_prices: bool}
      */
     public function toArray(): array
     {
@@ -103,6 +105,7 @@ final readonly class BookingRules
             'cancel_notice_hours' => $this->cancelNoticeHours,
             'sick_policy' => $this->sickPolicy,
             'hours' => $this->hours,
+            'doctors_set_prices' => $this->doctorsSetPrices,
         ];
     }
 

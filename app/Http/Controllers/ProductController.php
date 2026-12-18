@@ -179,6 +179,7 @@ class ProductController extends Controller
                 'aiNotes' => $product->ai_notes,
                 'category' => $product->category,
                 'sku' => $product->sku,
+                'weightKg' => $product->weight_kg === null ? null : rtrim(rtrim($product->weight_kg, '0'), '.'),
                 'sellPrice' => Money::toInput($product->sell_price),
                 'costPrice' => $showCost ? Money::toInput($product->cost_price) : null,
                 'isActive' => $product->is_active,

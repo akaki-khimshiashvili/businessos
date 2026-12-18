@@ -3,6 +3,7 @@ import { Ban, Check, MessageSquareText, PackagePlus, PenLine, Plus, Search, Spar
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ImportChatSheet } from '@/Components/inbox/ImportChatSheet';
 import { CHANNELS, COURIERS, PAYMENT_TYPES, type Courier, type OrderChannel, type OrderStatus, type PaymentType } from '@/Components/orders/shared';
+import { deliveryFields } from '@/Components/orders/delivery/registry';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/Button';
@@ -25,8 +26,15 @@ interface CatalogProduct {
     /** The English name, so a product renamed into Georgian is still found by what the owner typed. */
     nameEn: string | null;
     sku: string | null;
+    /** Kilograms per piece ("0.3"); null when the shop has not set it. */
+    weightKg: string | null;
     price: number;
-    variants: { id: number; size: string | null; color: string | null; stock: number }[];
+    variants: {
+        id: number;
+        size: string | null;
+        color: string | null;
+        stock: number;
+    }[];
 }
 
 interface DraftCustomer {
@@ -72,6 +80,14 @@ interface Props {
     defaultDeliveryFee: string;
     /** Delivery prices by city or district: typing a matching city sets the fee. */
     deliveryZones?: { name: string; fee: string }[];
+    /** The delivery services the shop can use now, each with what its own fields need (see DeliveryService.php). */
+    deliveryServices: {
+        courier: Courier;
+        label: string;
+        connected: boolean;
+        sendsOnCreate: boolean;
+        options: Record<string, any>;
+    }[]; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 interface ItemRow extends DraftItem {
@@ -93,6 +109,8 @@ type FormData = {
     note: string;
     confirm: boolean;
     chat_conversation_id: number | null;
+    /** Each delivery service's own values, by courier (sent as delivery.<courier>.*). */
+    delivery: Record<string, Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 };
 
 interface Suggestion {
@@ -132,7 +150,7 @@ function zoneFee(zones: { name: string; fee: string }[], city: string): string |
     return zone?.fee ?? null;
 }
 
-export default function OrderEdit({ order, draft, fromChat, products: productList, defaultDeliveryFee, deliveryZones = [] }: Props) {
+export default function OrderEdit({ order, draft, fromChat, products: productList, defaultDeliveryFee, deliveryZones = [], deliveryServices }: Props) {
     const t = useT();
     const moneyField = useMoneyAdornment();
     const isGeorgian = useIsGeorgian();
@@ -146,7 +164,11 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
 
     const form = useForm<FormData>({
         customer_id: draft.customer?.id ?? null,
-        customer: { name: draft.customer?.name ?? '', phone: draft.customer?.phone ?? '', instagram_handle: draft.customer?.instagram ?? '' },
+        customer: {
+            name: draft.customer?.name ?? '',
+            phone: draft.customer?.phone ?? '',
+            instagram_handle: draft.customer?.instagram ?? '',
+        },
         channel: draft.channel,
         items: draft.items.map((item) => ({ ...item, key: newKey() })),
         delivery_fee: draft.deliveryFee,
@@ -159,9 +181,37 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
         note: draft.note,
         confirm: false,
         chat_conversation_id: fromChat?.id ?? null,
+        delivery: {},
     });
 
     const errors = form.errors as Record<string, string | undefined>;
+    // A new order is created the chosen delivery service's own way: its fields, and what it needs from the order.
+    const courier = form.data.courier;
+    const deliveryEntry = isNew && courier !== '' ? deliveryFields[courier] : undefined;
+    const deliveryService = deliveryServices.find((service) => service.courier === courier);
+    const needsAddress = deliveryEntry?.requiresAddress === true;
+
+    // A service that takes the order on save (Onway) needs it confirmed, so "Confirm now" is switched on for it until
+    // the owner touches the toggle; it goes back to its earlier value when a service that does not send is picked.
+    const sendsOnCreate = isNew && deliveryService?.sendsOnCreate === true;
+    const confirmTouched = useRef(false);
+    const confirmBeforeService = useRef<boolean | null>(null);
+    const confirmAutoOn = sendsOnCreate && !confirmTouched.current;
+
+    useEffect(() => {
+        if (confirmTouched.current) {
+            return;
+        }
+
+        if (sendsOnCreate) {
+            confirmBeforeService.current ??= form.data.confirm;
+            form.setData('confirm', true);
+        } else if (confirmBeforeService.current !== null) {
+            form.setData('confirm', confirmBeforeService.current);
+            confirmBeforeService.current = null;
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sendsOnCreate]);
 
     // "From a chat" on the empty orders screen links here with ?import=1.
     useEffect(() => {
@@ -175,7 +225,6 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
     const discount = Math.min(parseMoney(form.data.discount) ?? 0, subtotal);
     const deliveryFee = parseMoney(form.data.delivery_fee) ?? 0;
     const total = subtotal - discount + deliveryFee;
-
     // Items that need more than is on the shelf: fine for a new order, but confirming will stop on them.
     const shortages = form.data.items.filter((item) => {
         const variant = item.productId !== null ? products.get(item.productId)?.variants.find((entry) => entry.id === item.variantId) : undefined;
@@ -184,8 +233,16 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
     });
     const unchosen = form.data.items.some((item) => item.productId !== null && item.variantId === null);
 
-    const setItem = (key: string, patch: Partial<ItemRow>) => form.setData('items', form.data.items.map((item) => (item.key === key ? { ...item, ...patch } : item)));
-    const removeItem = (key: string) => form.setData('items', form.data.items.filter((item) => item.key !== key));
+    const setItem = (key: string, patch: Partial<ItemRow>) =>
+        form.setData(
+            'items',
+            form.data.items.map((item) => (item.key === key ? { ...item, ...patch } : item)),
+        );
+    const removeItem = (key: string) =>
+        form.setData(
+            'items',
+            form.data.items.filter((item) => item.key !== key),
+        );
 
     const addProduct = (product: CatalogProduct) => {
         form.setData('items', [
@@ -203,16 +260,39 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
     };
 
     const addCustom = (name: string) => {
-        form.setData('items', [...form.data.items, { key: newKey(), productId: null, variantId: null, name, qty: 1, unitPrice: '' }]);
+        form.setData('items', [
+            ...form.data.items,
+            {
+                key: newKey(),
+                productId: null,
+                variantId: null,
+                name,
+                qty: 1,
+                unitPrice: '',
+            },
+        ]);
         setPickerOpen(false);
     };
 
     const chooseCustomer = (customer: Suggestion) => {
-        setSelectedCustomer({ id: customer.id, name: customer.name, phone: customer.phone, instagram: customer.instagram, isRisky: customer.isRisky, refusedCount: customer.refusedCount, isBlacklisted: customer.isBlacklisted, blacklistReason: customer.blacklistReason });
+        setSelectedCustomer({
+            id: customer.id,
+            name: customer.name,
+            phone: customer.phone,
+            instagram: customer.instagram,
+            isRisky: customer.isRisky,
+            refusedCount: customer.refusedCount,
+            isBlacklisted: customer.isBlacklisted,
+            blacklistReason: customer.blacklistReason,
+        });
         form.setData((data) => ({
             ...data,
             customer_id: customer.id,
-            customer: { name: customer.name, phone: customer.phone, instagram_handle: customer.instagram },
+            customer: {
+                name: customer.name,
+                phone: customer.phone,
+                instagram_handle: customer.instagram,
+            },
             city: data.city || customer.city,
             delivery_address: data.delivery_address || customer.address,
         }));
@@ -220,8 +300,33 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
 
     const clearCustomer = () => {
         setSelectedCustomer(null);
-        form.setData((data) => ({ ...data, customer_id: null, customer: { name: '', phone: '', instagram_handle: '' } }));
+        form.setData((data) => ({
+            ...data,
+            customer_id: null,
+            customer: { name: '', phone: '', instagram_handle: '' },
+        }));
     };
+
+    // A zone price follows the city while the fee is still one the app set (never the owner's own number).
+    const changeCity = (city: string) => {
+        const automatic = [defaultDeliveryFee, ...deliveryZones.map((zone) => zone.fee)].includes(form.data.delivery_fee);
+        const fee = deliveryZones.length > 0 && automatic ? (zoneFee(deliveryZones, city) ?? defaultDeliveryFee) : form.data.delivery_fee;
+        form.setData((data) => ({ ...data, city, delivery_fee: fee }));
+    };
+
+    // What the chosen service's fields get: the order lines with their weights, and its own server errors ("delivery.onway.weight").
+    const deliveryLines = form.data.items.map((item) => ({
+        key: item.key,
+        name: item.name,
+        productId: item.productId,
+        qty: item.qty,
+        weightKg: item.productId !== null ? (products.get(item.productId)?.weightKg ?? null) : null,
+    }));
+    const deliveryErrors = Object.fromEntries(
+        Object.entries(errors)
+            .filter(([key]) => key.startsWith(`delivery.${courier}.`))
+            .map(([key, message]) => [key.slice(`delivery.${courier}.`.length), message]),
+    );
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -229,20 +334,43 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
         form.transform((data) => ({
             ...data,
             courier: data.courier || null,
-            items: data.items.map((item) => ({ variant_id: item.variantId, name: item.productId === null ? item.name : null, qty: item.qty, unit_price: item.unitPrice })),
+            // Only the chosen service's own values are sent.
+            delivery:
+                deliveryEntry && data.courier !== ''
+                    ? {
+                          [data.courier]: data.delivery[data.courier] ?? deliveryEntry.defaults,
+                      }
+                    : undefined,
+            items: data.items.map((item) => ({
+                variant_id: item.variantId,
+                name: item.productId === null ? item.name : null,
+                qty: item.qty,
+                unit_price: item.unitPrice,
+            })),
         }));
 
         if (isNew) {
             form.post(route('orders.store'), { preserveScroll: true });
         } else {
-            form.put(route('orders.update', order.id), { preserveScroll: true });
+            form.put(route('orders.update', order.id), {
+                preserveScroll: true,
+            });
         }
     };
 
     return (
         <Page>
             <PageHeader
-                back={isNew ? { href: route('orders.index'), label: t('Orders') } : { href: route('orders.show', order.id), label: t('Order #:number', { number: order.number }) }}
+                back={
+                    isNew
+                        ? { href: route('orders.index'), label: t('Orders') }
+                        : {
+                              href: route('orders.show', order.id),
+                              label: t('Order #:number', {
+                                  number: order.number,
+                              }),
+                          }
+                }
                 title={isNew ? t('New order') : t('Edit order #:number', { number: order.number })}
                 subtitle={isNew && !fromChat ? t('Pick a chat from Instagram or Facebook, or fill it in yourself.') : undefined}
             />
@@ -250,11 +378,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
             <form onSubmit={submit} noValidate className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
                 <div className="flex flex-col gap-5">
                     {isNew && !fromChat && (
-                        <button
-                            type="button"
-                            onClick={() => setImportOpen(true)}
-                            className="glass pressable group flex items-center gap-4 rounded-xl p-5 text-left"
-                        >
+                        <button type="button" onClick={() => setImportOpen(true)} className="glass pressable group flex items-center gap-4 rounded-xl p-5 text-left">
                             <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg">
                                 <MessageSquareText className="size-6" aria-hidden="true" />
                             </span>
@@ -270,7 +394,9 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                         <div className="flex items-start gap-3 rounded-xl bg-accent-soft p-4">
                             <Sparkles className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden="true" />
                             <p className="text-footnote text-fg-2">
-                                {t('Filled in from :name’s chat. Check everything before saving.', { name: fromChat.buyerName ?? t('the buyer') })}{' '}
+                                {t('Filled in from :name’s chat. Check everything before saving.', {
+                                    name: fromChat.buyerName ?? t('the buyer'),
+                                })}{' '}
                                 <Link prefetch href={route('inbox.show', fromChat.id)} className="font-semibold text-accent underline-offset-2 hover:underline">
                                     {t('Open the chat')}
                                 </Link>
@@ -290,7 +416,12 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                     <span className="flex min-w-0 flex-1 flex-col">
                                         <span className="truncate text-callout font-semibold text-fg">{selectedCustomer.name}</span>
                                         <span className="truncate text-footnote text-fg-3 tabular-nums">
-                                            {[selectedCustomer.phone ? `${isGeorgian ? '+995 ' : ''}${selectedCustomer.phone}` : null, selectedCustomer.instagram ? `@${selectedCustomer.instagram}` : null].filter(Boolean).join(' · ') || t('Saved customer')}
+                                            {[
+                                                selectedCustomer.phone ? `${isGeorgian ? '+995 ' : ''}${selectedCustomer.phone}` : null,
+                                                selectedCustomer.instagram ? `@${selectedCustomer.instagram}` : null,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ') || t('Saved customer')}
                                         </span>
                                     </span>
                                     <Button variant="ghost" size="sm" onClick={clearCustomer}>
@@ -309,19 +440,30 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                 {selectedCustomer.isRisky && (
                                     <p className="flex items-start gap-2 rounded-xl bg-warning-soft p-3.5 text-footnote text-warning">
                                         <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
-                                        {t('Refused :count deliveries. Consider asking for prepayment.', { count: selectedCustomer.refusedCount })}
+                                        {t('Refused :count deliveries. Consider asking for prepayment.', {
+                                            count: selectedCustomer.refusedCount,
+                                        })}
                                     </p>
                                 )}
                             </div>
                         ) : (
-                            <BuyerFields form={form} onChoose={chooseCustomer} errors={errors} />
+                            <BuyerFields form={form} onChoose={chooseCustomer} errors={errors} phoneRequired={needsAddress} />
                         )}
 
                         <MenuSelect<OrderChannel>
                             label={t('Where did they write?')}
                             value={form.data.channel}
                             onChange={(channel) => form.setData('channel', channel)}
-                            groups={[{ options: (Object.keys(CHANNELS) as OrderChannel[]).filter((channel) => channel !== 'shopify' || form.data.channel === 'shopify').map((channel) => ({ value: channel, label: t(CHANNELS[channel]) })) }]}
+                            groups={[
+                                {
+                                    options: (Object.keys(CHANNELS) as OrderChannel[])
+                                        .filter((channel) => channel !== 'shopify' || form.data.channel === 'shopify')
+                                        .map((channel) => ({
+                                            value: channel,
+                                            label: t(CHANNELS[channel]),
+                                        })),
+                                },
+                            ]}
                         />
                     </Section>
 
@@ -369,24 +511,39 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
 
                     <Section title={t('Delivery')}>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <TextField label={t('City')} autoComplete="address-level2" value={form.data.city} onChange={(event) => {
-                                    const city = event.target.value;
-                                    // A zone price follows the city while the fee is still one the app set (never the owner's own number).
-                                    const automatic = [defaultDeliveryFee, ...deliveryZones.map((zone) => zone.fee)].includes(form.data.delivery_fee);
-                                    const fee = deliveryZones.length > 0 && automatic ? (zoneFee(deliveryZones, city) ?? defaultDeliveryFee) : form.data.delivery_fee;
-                                    form.setData((data) => ({ ...data, city, delivery_fee: fee }));
-                                }} error={errors.city} />
-                            <MenuSelect<Courier | ''>
-                                label={t('Courier')}
-                                value={form.data.courier}
-                                onChange={(courier) => form.setData('courier', courier)}
-                                groups={[
-                                    { options: (Object.keys(COURIERS) as Courier[]).filter((courier) => courier !== 'trackings' || isGeorgian || form.data.courier === 'trackings').map((courier) => ({ value: courier, label: t(COURIERS[courier]) })) },
-                                    { options: [{ value: '', label: t('Not chosen yet') }] },
-                                ]}
-                            />
                             <TextField
-                                label={t('Address')}
+                                label={needsAddress ? `${t('City')} *` : t('City')}
+                                autoComplete="address-level2"
+                                value={form.data.city}
+                                onChange={(event) => changeCity(event.target.value)}
+                                error={errors.city}
+                            />
+                            {/* No courier choice while delivery services are switched off: deliveryServices is empty then. */}
+                            {deliveryServices.length > 0 && (
+                                <MenuSelect<Courier | ''>
+                                    label={t('Courier')}
+                                    value={form.data.courier}
+                                    onChange={(courier) => form.setData('courier', courier)}
+                                    groups={[
+                                        {
+                                            options: [...new Set<Courier>([...deliveryServices.map((service) => service.courier), ...(courier !== '' ? [courier] : [])])].map((option) => ({
+                                                value: option,
+                                                label: t(COURIERS[option]),
+                                            })),
+                                        },
+                                        {
+                                            options: [
+                                                {
+                                                    value: '',
+                                                    label: t('Not chosen yet'),
+                                                },
+                                            ],
+                                        },
+                                    ]}
+                                />
+                            )}
+                            <TextField
+                                label={needsAddress ? `${t('Address')} *` : t('Address')}
                                 autoComplete="street-address"
                                 value={form.data.delivery_address}
                                 onChange={(event) => form.setData('delivery_address', event.target.value)}
@@ -403,8 +560,37 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                 placeholder="0"
                             />
                         </div>
-                        <TextArea label={t('Note')} rows={2} value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} error={errors.note} placeholder={t('Gift wrap, call before delivery…')} />
+                        <TextArea
+                            label={t('Note')}
+                            rows={2}
+                            value={form.data.note}
+                            onChange={(event) => form.setData('note', event.target.value)}
+                            error={errors.note}
+                            placeholder={t('Gift wrap, call before delivery…')}
+                        />
                     </Section>
+
+                    {deliveryEntry && deliveryService && courier !== '' && (
+                        <Section title={t(deliveryEntry.title)}>
+                            <deliveryEntry.Fields
+                                value={form.data.delivery[courier] ?? deliveryEntry.defaults}
+                                onChange={(value) =>
+                                    form.setData('delivery', {
+                                        ...form.data.delivery,
+                                        [courier]: value,
+                                    })
+                                }
+                                errors={deliveryErrors}
+                                options={deliveryService.options}
+                                lines={deliveryLines}
+                                total={total}
+                                paymentType={form.data.payment_type}
+                                city={form.data.city}
+                                setCity={changeCity}
+                            />
+                            {errors.courier && <ErrorNote>{errors.courier}</ErrorNote>}
+                        </Section>
+                    )}
 
                     <Section title={t('Payment')}>
                         {/* Two per row: four in a row squeezed "cash on delivery" onto three lines while the others took one. */}
@@ -468,16 +654,25 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                     {isNew && (
                         <Toggle
                             checked={form.data.confirm}
-                            onChange={(confirm) => form.setData('confirm', confirm)}
+                            onChange={(confirm) => {
+                                confirmTouched.current = true;
+                                form.setData('confirm', confirm);
+                            }}
                             label={t('Confirm now')}
-                            description={t('Takes the items from stock.')}
+                            description={confirmAutoOn ? t('Onway needs a confirmed order, so the items are taken from stock now.') : t('Takes the items from stock.')}
                         />
                     )}
 
                     <Button type="submit" size="lg" fullWidth loading={form.processing} disabled={form.data.items.length === 0} icon={<Check className="size-5" />}>
                         {isNew ? t('Save order') : t('Save changes')}
                     </Button>
-                    {unchosen && <p className="-mt-2 text-center text-footnote text-fg-3">{t('Choose the :options for every item.', { options: options.both.toLocaleLowerCase() })}</p>}
+                    {unchosen && (
+                        <p className="-mt-2 text-center text-footnote text-fg-3">
+                            {t('Choose the :options for every item.', {
+                                options: options.both.toLocaleLowerCase(),
+                            })}
+                        </p>
+                    )}
                 </aside>
             </form>
 
@@ -521,7 +716,17 @@ function ErrorNote({ children }: { children: ReactNode }) {
  * Name, phone and Instagram of a buyer. Typing a name or phone suggests saved customers, so a returning buyer
  * is picked in one tap instead of being saved twice.
  */
-function BuyerFields({ form, onChoose, errors }: { form: ReturnType<typeof useForm<FormData>>; onChoose: (customer: Suggestion) => void; errors: Record<string, string | undefined> }) {
+function BuyerFields({
+    form,
+    onChoose,
+    errors,
+    phoneRequired = false,
+}: {
+    form: ReturnType<typeof useForm<FormData>>;
+    onChoose: (customer: Suggestion) => void;
+    errors: Record<string, string | undefined>;
+    phoneRequired?: boolean;
+}) {
     const t = useT();
     const phoneField = phoneFieldProps(useIsGeorgian());
     const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -541,7 +746,10 @@ function BuyerFields({ form, onChoose, errors }: { form: ReturnType<typeof useFo
 
         timer.current = window.setTimeout(async () => {
             try {
-                const response = await fetch(route('customers.lookup', { q: query }), { headers: { Accept: 'application/json' }, signal: controller.signal });
+                const response = await fetch(route('customers.lookup', { q: query }), {
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                });
 
                 if (response.ok) {
                     setSuggestions(((await response.json()) as { customers: Suggestion[] }).customers);
@@ -577,7 +785,7 @@ function BuyerFields({ form, onChoose, errors }: { form: ReturnType<typeof useFo
                     placeholder={t('Nino Beridze')}
                 />
                 <TextField
-                    label={t('Phone')}
+                    label={phoneRequired ? `${t('Phone')} *` : t('Phone')}
                     type="tel"
                     inputMode="tel"
                     autoComplete="off"
@@ -703,7 +911,14 @@ function ItemEditor({
                             );
                         })}
                     </div>
-                    {(errors.variant || item.variantId === null) && <p className={cn('px-1 text-footnote', errors.variant ? 'text-danger' : 'text-fg-3')}>{errors.variant ?? t('Choose the :options.', { options: options.both.toLocaleLowerCase() })}</p>}
+                    {(errors.variant || item.variantId === null) && (
+                        <p className={cn('px-1 text-footnote', errors.variant ? 'text-danger' : 'text-fg-3')}>
+                            {errors.variant ??
+                                t('Choose the :options.', {
+                                    options: options.both.toLocaleLowerCase(),
+                                })}
+                        </p>
+                    )}
                     {variant && variant.stock < item.qty && <p className="px-1 text-footnote text-warning">{t('Only :count left', { count: variant.stock })}</p>}
                 </div>
             )}
@@ -782,11 +997,17 @@ function ProductPicker({
                     className="pressable flex min-h-12 items-center gap-3 rounded-lg px-3 text-left text-callout font-semibold text-accent hover:bg-accent-soft"
                 >
                     <PenLine className="size-5 shrink-0" aria-hidden="true" />
-                    {search.trim() ? t('Add “:name” (not in the catalog)', { name: search.trim() }) : t('Item not in the catalog')}
+                    {search.trim()
+                        ? t('Add “:name” (not in the catalog)', {
+                              name: search.trim(),
+                          })
+                        : t('Item not in the catalog')}
                 </button>
 
                 {matches.length === 0 ? (
-                    <p className="px-3 py-6 text-center text-footnote text-fg-3">{catalog.length === 0 ? t('No products yet. Add one by typing its name above.') : t('No products match “:q”.', { q: search })}</p>
+                    <p className="px-3 py-6 text-center text-footnote text-fg-3">
+                        {catalog.length === 0 ? t('No products yet. Add one by typing its name above.') : t('No products match “:q”.', { q: search })}
+                    </p>
                 ) : (
                     <ul className="flex flex-col [&>*+*]:border-t [&>*+*]:border-separator">
                         {matches.slice(0, 60).map((product) => {
@@ -794,13 +1015,29 @@ function ProductPicker({
 
                             return (
                                 <li key={product.id}>
-                                    <button type="button" onClick={() => onPick(product)} className="flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-surface-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => onPick(product)}
+                                        className="flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-surface-2"
+                                    >
                                         <span className="flex min-w-0 flex-1 flex-col">
                                             <span className="truncate text-callout font-medium text-fg">{product.name}</span>
                                             <span className={cn('truncate text-footnote tabular-nums', stock === 0 ? 'text-danger' : 'text-fg-3')}>
                                                 {stock === 0
                                                     ? t('Out of stock')
-                                                    : [product.variants.length > 1 ? product.variants.map((variant) => variant.size ?? variant.color).filter(Boolean).join(', ') : null, t(':count in stock', { count: stock })].filter(Boolean).join(' · ')}
+                                                    : [
+                                                          product.variants.length > 1
+                                                              ? product.variants
+                                                                    .map((variant) => variant.size ?? variant.color)
+                                                                    .filter(Boolean)
+                                                                    .join(', ')
+                                                              : null,
+                                                          t(':count in stock', {
+                                                              count: stock,
+                                                          }),
+                                                      ]
+                                                          .filter(Boolean)
+                                                          .join(' · ')}
                                             </span>
                                         </span>
                                         <span className="shrink-0 text-callout font-semibold text-fg tabular-nums">{formatMoney(product.price, locale)}</span>

@@ -183,7 +183,7 @@
     --gloss-shadow: 0 0 0 1px rgb(26 79 160 / 0.09), 0 14px 32px -18px rgb(27 99 217 / 0.3);
     --dots: rgb(27 99 217 / 0.11);
     /* Soft blue light falling from the top of the page. */
-    --ambient: radial-gradient(70rem 36rem at 85% -12%, rgb(64 156 255 / 0.22), transparent 70%), radial-gradient(56rem 32rem at -8% 0%, rgb(27 99 217 / 0.14), transparent 70%), linear-gradient(180deg, #e2eefe 0%, transparent 55%);
+    --ambient: none;
 
     --scrollbar-thumb: rgb(27 99 217 / 0.24);
     --scrollbar-thumb-hover: rgb(27 99 217 / 0.4);
@@ -227,7 +227,7 @@
     --gloss-fill: linear-gradient(180deg, #10282c 0%, #0b1f22 100%);
     --gloss-shadow: inset 0 0 0 1px rgb(125 232 220 / 0.11), 0 16px 32px -20px rgb(0 0 0 / 0.8);
     --dots: rgb(125 232 220 / 0.08);
-    --ambient: radial-gradient(70rem 36rem at 85% -12%, rgb(45 212 191 / 0.17), transparent 70%), radial-gradient(56rem 32rem at -8% 0%, rgb(14 116 144 / 0.2), transparent 70%);
+    --ambient: none;
 
     --scrollbar-thumb: rgb(125 232 220 / 0.18);
     --scrollbar-thumb-hover: rgb(125 232 220 / 0.32);
@@ -559,12 +559,6 @@
     padding-block: 0.2em;
     margin-block: -0.2em;
 
-    @supports (-webkit-background-clip: text) or (background-clip: text) {
-        background-image: var(--title-ink);
-        -webkit-background-clip: text;
-        background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
 }
 
 /* Primary fills: a light sheen from the top and a lit upper edge, so solid buttons read as a material. */

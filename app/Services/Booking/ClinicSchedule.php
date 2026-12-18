@@ -75,14 +75,28 @@ class ClinicSchedule
         return $this->doctors;
     }
 
+    /**
+     * The same schedule (taken times included) for only the doctors the callback keeps.
+     *
+     * @param  callable(Doctor): bool  $keep
+     */
+    public function onlyDoctors(callable $keep): self
+    {
+        $copy = new self($this->shop, $this->rules, $this->doctors->filter($keep), $this->timeOff);
+        $copy->visits = $this->visits;
+        $copy->planned = $this->planned;
+
+        return $copy;
+    }
+
     public function doctor(int $id): ?Doctor
     {
         return $this->doctors->get($id);
     }
 
     /**
-     * When the doctor works on the date: that date's own hours if any, else their weekly hours, else (a doctor without
-     * weekly hours of their own) the clinic's.
+     * When the doctor works on the date: that date's own hours if any, else their weekly hours, else (a doctor who follows
+     * the clinic and has no weekly hours of their own) the clinic's.
      *
      * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
      */
@@ -93,7 +107,8 @@ class ClinicSchedule
 
         $rows = match (true) {
             $oneOff->isNotEmpty() => $oneOff->map(fn ($row): array => [$row->starts_at, $row->ends_at])->values()->all(),
-            $doctor->hours->isNotEmpty() => $doctor->hours->where('weekday', $weekday)->map(fn ($row): array => [$row->starts_at, $row->ends_at])->values()->all(),
+            // Their own week (an empty one is a doctor who works no days), unless they follow the clinic and have none.
+            $doctor->hours->isNotEmpty() || ! $doctor->uses_clinic_hours => $doctor->hours->where('weekday', $weekday)->map(fn ($row): array => [$row->starts_at, $row->ends_at])->values()->all(),
             default => array_values(array_map(
                 fn (array $row): array => [$row['start'], $row['end']],
                 array_filter($this->rules->hours, fn (array $row): bool => $row['weekday'] === $weekday),
@@ -103,6 +118,37 @@ class ClinicSchedule
         usort($rows, fn (array $a, array $b): int => $a[0] <=> $b[0]);
 
         return array_map(fn (array $row): array => [ClinicTime::at($this->shop, $date, $row[0]), ClinicTime::at($this->shop, $date, $row[1])], $rows);
+    }
+
+    /**
+     * The interval patients can start a visit at with this doctor: their own, else the clinic's.
+     */
+    public function slotStep(Doctor $doctor): int
+    {
+        $own = $doctor->slot_step_minutes;
+
+        return $own !== null && in_array($own, BookingRules::SLOT_STEPS, true) ? $own : $this->rules->slotStep;
+    }
+
+    /**
+     * Rest after a visit with this doctor.
+     */
+    public function buffer(Doctor $doctor): int
+    {
+        return $doctor->buffer_minutes ?? $this->rules->buffer;
+    }
+
+    public function minNotice(Doctor $doctor): int
+    {
+        return $doctor->min_notice_minutes ?? $this->rules->minNoticeMinutes;
+    }
+
+    /**
+     * How many days ahead patients can book this doctor: their own, never further than the clinic allows.
+     */
+    public function daysAhead(Doctor $doctor): int
+    {
+        return $doctor->days_ahead === null ? $this->rules->daysAhead : min($doctor->days_ahead, $this->rules->daysAhead);
     }
 
     /**

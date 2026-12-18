@@ -139,6 +139,10 @@ class NotificationPresenter
             'moved_away' => [__('An appointment was moved to another doctor'), $who, route('calendar.index')],
             'cancelled' => [__('Appointment cancelled'), $who, $url],
             'ai_booking' => [__('The AI assistant booked a visit'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
+            'online_booking' => [__('New online booking'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
+            'online_pending' => [__('An online booking waits for your confirmation'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
+            'patient_cancelled' => [__('A patient cancelled their visit online'), $who, $url],
+            'patient_moved' => [__('A patient moved their visit online'), $who, $url],
             'doctor_sick' => [__(':doctor is sick', ['doctor' => (string) ($data['doctorName'] ?? '')]), __('From :date', ['date' => (string) $at?->translatedFormat('j F')]), route('calendar.index', ['date' => $at?->toDateString()])],
             default => [
                 trans_choice('{1} 1 appointment needs attention|[2,*] :count appointments need attention', $count, ['count' => $count]),

@@ -8,6 +8,7 @@ use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
 use App\Services\Catalog\CategoryPhotos;
+use App\Services\Website\ClinicSiteBundle;
 use App\Services\Website\HeroPhotos;
 use App\Services\Website\ProductPhotos;
 use App\Services\Website\ShopLogo;
@@ -50,6 +51,25 @@ class StorefrontController extends Controller
 
         // A minute of caching in browsers and on the way: prices and stock still feel live, and a busy day stays cheap.
         return response()->json($catalog->build($website), 200, [...self::CORS, 'Cache-Control' => 'public, max-age=60'], JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * A clinic website's services and doctors as HTML: the page swaps it in when it opens, so price changes show without
+     * publishing again.
+     */
+    public function clinic(string $subdomain, ClinicSiteBundle $site): Response
+    {
+        $website = ShopWebsite::findPublic($subdomain);
+
+        if ($website === null || ! $website->template->isClinic()) {
+            return response('', 404, self::CORS);
+        }
+
+        if (! $website->isPublic()) {
+            return response('', 410, self::CORS);
+        }
+
+        return response($site->catalogHtml($website), 200, [...self::CORS, 'Cache-Control' => 'public, max-age=60', 'Content-Type' => 'text/html; charset=utf-8']);
     }
 
     /**
@@ -188,10 +208,16 @@ class StorefrontController extends Controller
     /**
      * The website served by this app (when no outside host is set up).
      */
-    public function local(string $subdomain, StorefrontCatalog $catalog): Response
+    public function local(string $subdomain, StorefrontCatalog $catalog, ClinicSiteBundle $clinicSite): Response
     {
         $website = ShopWebsite::findPublic($subdomain);
         abort_if($website === null || $website->host !== 'local' || $website->published_at === null, 404);
+
+        if ($website->template->isClinic()) {
+            abort_unless($website->isPublic(), 404);
+
+            return response($clinicSite->page($website));
+        }
 
         $data = $catalog->build($website);
 
