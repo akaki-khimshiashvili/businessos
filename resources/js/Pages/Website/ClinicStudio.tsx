@@ -15,7 +15,7 @@ type StepId = 'design' | 'colors' | 'type' | 'words' | 'sections' | 'publish';
 
 const STEPS: { id: StepId; title: string; lead: string }[] = [
     { id: 'design', title: 'Design', lead: 'Pick the design closest to your clinic. Every later step changes it further.' },
-    { id: 'colors', title: 'Colors', lead: 'Colors for the buttons, the page, the text and the closing band.' },
+    { id: 'colors', title: 'Colors', lead: 'A background, a text color and one accent.' },
     { id: 'type', title: 'Type and shape', lead: 'The fonts, their size, the corners and whether the page opens light or dark.' },
     { id: 'words', title: 'Words', lead: 'The headline, the line under it, a few words about the clinic and the button.' },
     { id: 'sections', title: 'Sections', lead: 'Choose which parts of the page are shown.' },

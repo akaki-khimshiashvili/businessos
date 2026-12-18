@@ -94,7 +94,7 @@ export default function HomeIndex({ overview, setup }: { overview: Overview; set
                 subtitle={
                     <>
                         {greeting}
-                        {firstName ? `, ${firstName}` : ""} 👋
+                        {firstName ? `, ${firstName}` : ""}
                         <span className="block text-footnote text-fg-3">{overview.date}</span>
                     </>
                 }

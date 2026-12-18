@@ -91,8 +91,7 @@ export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp }
                         <Row icon={<Stethoscope />} label={t("Services")} detail={t("Prices and durations")} href={route("services.index")} />
                         <Row icon={<BookOpen />} label={t("AI knowledge")} detail={t("What you want patients to be told")} href={route("knowledge.index")} />
                         <Row icon={<Building2 />} label={t("Clinic details")} detail={t("Name, address and phone")} href={route("settings.shop")} />
-                        <Row icon={<CircleHelp />} label={t("Questions patients often ask")} href={`${route("settings.shop")}#answers`} />
-                        <Row icon={<MessageSquareText />} label={t("First message to buyers")} href={`${route("settings.shop")}#first-message`} />
+                        <Row icon={<MessageSquareText />} label={t("First message to patients")} href={`${route("settings.shop")}#first-message`} />
                     </Group>
                 ) : (
                     <Group title={t("What the assistant answers from")} footer={t("Change these and the assistant’s answers change with them.")}>

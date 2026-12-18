@@ -703,13 +703,20 @@ class Shop extends Model
     }
 
     /**
-     * The business's own website, as the owner saved it (a checked public address); null when none.
+     * The business's own website: the address the owner saved (a checked public address), else the website generated
+     * here once it is online; null when none.
      */
     public function websiteUrl(): ?string
     {
         $url = trim((string) ($this->settings['website_url'] ?? ''));
 
-        return $url !== '' ? $url : null;
+        if ($url !== '') {
+            return $url;
+        }
+
+        $generated = ShopWebsite::query()->withoutGlobalScope(ShopScope::class)->where('shop_id', $this->id)->first();
+
+        return $generated !== null && $generated->isPublic() && filled($generated->url) ? $generated->url : null;
     }
 
     /**

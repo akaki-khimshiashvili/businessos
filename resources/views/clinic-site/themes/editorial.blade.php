@@ -36,7 +36,7 @@ body { font-size: 1.0625rem; }
 .brand { font-weight: 400; font-size: 1.375rem; letter-spacing: -.02em; }
 .nav-links { letter-spacing: .02em; }
 .btn { font-weight: 500; letter-spacing: .02em; border-color: var(--btn-bg); }
-.btn-quiet { background: var(--quiet-bg, transparent); color: var(--quiet-ink, var(--ink)); border-color: var(--quiet-ink, var(--ink)); }
+.btn-quiet { background: var(--quiet-bg, transparent); color: var(--quiet-ink, var(--ink)); border-color: var(--quiet-ink, var(--ink)); box-shadow: none; }
 .nav .btn { min-height: 44px; }
 .theme-btn { border-color: var(--ink); }
 .text-link { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }

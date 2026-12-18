@@ -376,7 +376,7 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
                                 className="flex max-w-64 origin-bottom-right items-start gap-1 rounded-xl rounded-br-sm bg-surface py-1.5 pr-1.5 pl-4 shadow-[0_0_0_1px_var(--line),0_14px_34px_-12px_rgb(0_0_0/0.35)]"
                             >
                                 <button type="button" onClick={openChat} className="py-1.5 text-left text-callout text-pretty text-fg">
-                                    {t('Hi! 👋 If you need any help, I’m always here.')}
+                                    {t('Hi! If you need any help, I’m always here.')}
                                 </button>
                                 <button type="button" onClick={dismissGreeting} aria-label={t('Close')} className="pressable flex size-7 shrink-0 items-center justify-center rounded-full text-fg-3 hover:text-fg">
                                     <X className="size-4" aria-hidden="true" />

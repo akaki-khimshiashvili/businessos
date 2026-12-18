@@ -28,7 +28,7 @@ import { sectionRoutes } from "@/Components/SectionTabs";
 import { NotificationBell } from "@/Components/notifications/NotificationBell";
 import { useChatSounds } from "@/Components/notifications/useChatSounds";
 import { useLiveNotifications } from "@/Components/notifications/useLiveNotifications";
-import { GlossIcon, type GlossTone } from "@/Components/ui/Glass";
+import type { GlossTone } from "@/Components/ui/Glass";
 import { TrialBanner } from "@/Components/plan/TrialBanner";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
@@ -357,21 +357,14 @@ function useNavItems(): NavItem[] {
     return items.filter((item) => allowed[item.key] ?? true);
 }
 
-/** Sidebar text: hidden on the rail, fades in a beat after the rail starts widening, leaves at once. */
-const reveal =
-    "opacity-0 -translate-x-1 transition-[opacity,translate] duration-150 ease-out group-hover/rail:translate-x-0 group-hover/rail:opacity-100 group-hover/rail:delay-150 group-hover/rail:duration-300 group-has-focus-visible/rail:translate-x-0 group-has-focus-visible/rail:opacity-100 motion-reduce:transition-none";
-
-/** The rail-only counterpart of `reveal`: shown while collapsed, gone once the labels are back. */
-const conceal =
-    "transition-opacity duration-150 group-hover/rail:opacity-0 group-has-focus-visible/rail:opacity-0 motion-reduce:transition-none";
-
 /**
  * App frame: bottom tab bar on phones, sidebar on desktop. Tab switches are not animated —
  * they happen dozens of times a day and must feel instant.
  */
 export default function AppShell({ children }: { children: ReactNode }) {
     const items = useNavItems();
-    const { shop, auth, assistant } = usePage().props;
+    const { props, component } = usePage();
+    const { shop, auth, assistant } = props;
     // Before the page renders: every formatMoney() on it shows the shop's currency.
     setMoneyCurrency(shop?.currency);
     const t = useT();
@@ -379,135 +372,89 @@ export default function AppShell({ children }: { children: ReactNode }) {
     useChatSounds();
 
     return (
-        <div className="min-h-dvh lg:flex">
-            {/*
-             * Desktop sidebar: a slim glass rail of icons that widens over the page on hover
-             * (or keyboard focus). The content inside keeps its full width and is only clipped,
-             * so nothing reflows while the rail grows; labels fade in just behind the edge.
-             */}
-            <aside className="sticky top-0 z-30 hidden h-dvh w-23 shrink-0 lg:block">
-                <div className="glass scroll-area group/rail absolute inset-y-5 left-5 flex w-18 flex-col overflow-x-hidden overflow-y-auto rounded-xl p-3 transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:w-71 hover:delay-75 has-focus-visible:w-71 motion-reduce:transition-none">
-                    <div className="flex w-full flex-1 flex-col gap-4">
-                        <div className="glass-well flex items-center gap-3 overflow-hidden rounded-xl p-1.5">
-                            <LogoMark className="size-9 shrink-0" />
-                            <div className={cn("w-47 shrink-0", reveal)}>
-                                <p className="truncate text-callout font-semibold text-fg">
-                                    {shop?.name}
-                                </p>
-                                <p className="text-footnote text-fg-3">
-                                    {shop?.role === "owner"
-                                        ? t("Owner")
-                                        : shop?.role === "doctor"
-                                          ? t("Doctor")
-                                          : t("Staff")}
-                                </p>
-                            </div>
-                        </div>
-                        {items
-                            .filter((item) => item.primary)
-                            .map((item) => (
-                                <Link
-                                    key={item.key}
-                                    href={item.href}
-                                    prefetch="hover"
-                                    aria-label={item.actionLabel}
-                                    className="pressable sheen flex h-12 shrink-0 items-center gap-2 overflow-hidden rounded-xl bg-accent pl-3.5 text-callout font-semibold text-accent-fg hover:bg-accent-hover"
-                                >
-                                    <item.icon
-                                        className="size-5 shrink-0"
-                                        strokeWidth={2.4}
-                                    />
-                                    <span
-                                        className={cn(
-                                            "whitespace-nowrap",
-                                            reveal,
-                                        )}
-                                    >
-                                        {item.actionLabel}
-                                    </span>
-                                </Link>
-                            ))}
-                        <nav
-                            className="flex flex-col gap-1.5"
-                            aria-label={t("Main")}
+        <div className="min-h-dvh lg:flex lg:bg-frame">
+            {/* Desktop sidebar: a plain column on the frame. Shop card, the main action, then the sections. */}
+            <aside className="sticky top-0 z-30 hidden h-dvh w-64 shrink-0 flex-col gap-3 p-3 lg:flex">
+                <div className="flex items-center gap-3 rounded-xl bg-surface p-2 shadow-card">
+                    <LogoMark className="size-10 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                        <p className="text-caption text-fg-3">
+                            {shop?.role === "owner"
+                                ? t("Owner")
+                                : shop?.role === "doctor"
+                                  ? t("Doctor")
+                                  : t("Staff")}
+                        </p>
+                        <p className="truncate text-callout font-semibold text-fg">
+                            {shop?.name}
+                        </p>
+                    </div>
+                </div>
+                {items
+                    .filter((item) => item.primary)
+                    .map((item) => (
+                        <Link
+                            key={item.key}
+                            href={item.href}
+                            prefetch="hover"
+                            className="pressable flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-accent text-callout font-semibold text-accent-fg hover:bg-accent-hover"
                         >
-                            {items
-                                .filter((item) => !item.primary)
-                                .map((item) => (
-                                    <Link
-                                        key={item.key}
-                                        href={item.href}
-                                        prefetch={["mount", "hover"]}
-                                        aria-current={
-                                            item.active ? "page" : undefined
-                                        }
-                                        className={cn(
-                                            "group flex h-11 items-center gap-3 overflow-hidden rounded-xl px-2.5 text-callout transition-[background-color,color,box-shadow] duration-150",
-                                            item.active
-                                                ? "bg-surface/85 font-semibold text-fg shadow-[0_1px_2px_rgb(0_0_0/0.05),inset_0_0_0_1px_var(--glass-well-edge)] dark:bg-white/7"
-                                                : "font-medium text-fg-2 hover:bg-fg/4.5 hover:text-fg",
-                                        )}
-                                    >
-                                        <span className="relative shrink-0">
-                                            <GlossIcon
-                                                tone={item.tone ?? "slate"}
-                                                size="sm"
-                                                active={item.active}
-                                                interactive
-                                            >
-                                                <item.icon
-                                                    strokeWidth={
-                                                        item.active ? 2.2 : 1.8
-                                                    }
-                                                />
-                                            </GlossIcon>
-                                            {/* Collapsed: the count rides on the icon's corner. */}
-                                            <ChatCountBadge
-                                                count={item.badge ?? 0}
-                                                className={cn(
-                                                    "absolute -top-1.5 -right-2 shadow-[0_0_0_2px_var(--surface)]",
-                                                    conceal,
-                                                )}
-                                            />
-                                        </span>
-                                        <span
-                                            className={cn(
-                                                "whitespace-nowrap",
-                                                reveal,
-                                            )}
-                                        >
-                                            {item.label}
-                                        </span>
-                                        <ChatCountBadge
-                                            count={item.badge ?? 0}
-                                            className={cn(
-                                                "ml-auto shrink-0",
-                                                reveal,
-                                            )}
-                                        />
-                                    </Link>
-                                ))}
-                        </nav>
-                        <div className="mt-auto flex items-center gap-2 overflow-hidden pl-1">
-                            <NotificationBell />
-                            <span
+                            <item.icon className="size-4.5" strokeWidth={2.2} />
+                            {item.actionLabel}
+                        </Link>
+                    ))}
+                <nav
+                    className="scroll-area -mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1"
+                    aria-label={t("Main")}
+                >
+                    {items
+                        .filter((item) => !item.primary)
+                        .map((item) => (
+                            <Link
+                                key={item.key}
+                                href={item.href}
+                                prefetch={["mount", "hover", "click"]}
+                                aria-current={item.active ? "page" : undefined}
                                 className={cn(
-                                    "w-47 shrink-0 truncate text-footnote text-fg-3",
-                                    reveal,
+                                    "flex h-10 shrink-0 items-center gap-3 rounded-lg border px-3 text-callout transition-colors duration-150",
+                                    item.active
+                                        ? "border-transparent bg-surface font-medium text-fg shadow-card"
+                                        : "border-transparent text-fg-2 hover:bg-fg/5 hover:text-fg",
                                 )}
                             >
-                                {auth.user?.email}
-                            </span>
-                        </div>
-                    </div>
+                                <item.icon
+                                    className="size-4.5 shrink-0"
+                                    strokeWidth={1.7}
+                                    aria-hidden="true"
+                                />
+                                <span className="min-w-0 flex-1 truncate">
+                                    {item.label}
+                                </span>
+                                <ChatCountBadge
+                                    count={item.badge ?? 0}
+                                    className="shrink-0"
+                                />
+                            </Link>
+                        ))}
+                </nav>
+                <div className="flex items-center gap-2 border-t border-line pt-3">
+                    <NotificationBell />
+                    <span className="min-w-0 flex-1 truncate text-footnote text-fg-3">
+                        {auth.user?.email}
+                    </span>
                 </div>
             </aside>
 
-            <main className="min-w-0 flex-1 pb-[calc(var(--tabbar-height)+var(--safe-bottom)+2.75rem)] lg:pb-14">
-                {/* The trial banner follows a narrow page, so both end on the same edge. */}
-                <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10 [&:has([data-narrow])>[data-banner]]:max-w-3xl">
-                    <TrialBanner />
-                    {children}
+            <main className="min-w-0 flex-1 pb-[calc(var(--tabbar-height)+var(--safe-bottom)+2.75rem)] lg:py-3 lg:pr-3 lg:pb-3">
+                <div className="min-h-dvh lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-2xl lg:border lg:border-line lg:bg-canvas lg:shadow-[0_1px_2px_rgb(16_20_28/0.06),0_12px_32px_-18px_rgb(16_20_28/0.25)]">
+                    {/* The trial banner follows a narrow page, so both end on the same edge. */}
+                    <div className="mx-auto w-full max-w-7xl px-4 pb-14 sm:px-6 lg:px-10 [&:has([data-narrow])>[data-banner]]:max-w-3xl">
+                        <TrialBanner />
+                        {/* A short fade-and-rise when the page changes (not when the same page reloads its data). */}
+                        <div key={component} className="page-enter">
+                            {children}
+                        </div>
+                    </div>
                 </div>
             </main>
 
@@ -549,7 +496,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                 ) : (
                                     <Link
                                         href={item.href}
-                                        prefetch={["mount", "hover"]}
+                                        prefetch={["mount", "hover", "click"]}
                                         aria-current={
                                             (item.activeOnPhone ?? item.active)
                                                 ? "page"

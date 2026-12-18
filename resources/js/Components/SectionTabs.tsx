@@ -1,4 +1,5 @@
 import { Link, usePage } from "@inertiajs/react";
+import { BarChart3, Globe, Hourglass, Newspaper, Package, Percent, Tags, Users, type LucideIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -12,6 +13,7 @@ export type Section = "products" | "customers" | "marketing";
 
 interface Tab {
     label: string;
+    icon: LucideIcon;
     /** Route the tab opens. */
     route: string;
     /** Route names (wildcards allowed) that belong to the tab, so it stays selected on the tab's inner pages. */
@@ -28,16 +30,19 @@ const SECTIONS: Record<Section, Tab[]> = {
     products: [
         {
             label: "All products",
+            icon: Package,
             route: "products.index",
             matches: ["products.index"],
         },
         {
             label: "Categories",
+            icon: Tags,
             route: "products.categories.index",
             matches: ["products.categories.*"],
         },
         {
             label: "Analytics",
+            icon: BarChart3,
             route: "products.analytics",
             matches: ["products.analytics"],
         },
@@ -45,16 +50,19 @@ const SECTIONS: Record<Section, Tab[]> = {
     customers: [
         {
             label: "All customers",
+            icon: Users,
             route: "customers.index",
             matches: ["customers.index"],
         },
         {
             label: "Analytics",
+            icon: BarChart3,
             route: "customers.analytics",
             matches: ["customers.analytics"],
         },
         {
             label: "Waiting for restock",
+            icon: Hourglass,
             route: "customers.waiting",
             matches: ["customers.waiting"],
         },
@@ -62,11 +70,13 @@ const SECTIONS: Record<Section, Tab[]> = {
     marketing: [
         {
             label: "Posts",
+            icon: Newspaper,
             route: "posts.index",
             matches: ["posts.*"],
             permission: "posts",
         },
-        { label: "Promotions", route: "sales.index", matches: ["sales.*"] },
+        { label: "Promotions",
+            icon: Percent, route: "sales.index", matches: ["sales.*"] },
         // Ads is switched off for now; it will be worked on later.
         // {
         //     label: "Ads",
@@ -74,7 +84,7 @@ const SECTIONS: Record<Section, Tab[]> = {
         //     matches: ["marketing.ads"],
         //     permission: "ads",
         // },
-        { label: "Website", route: "website.index", matches: ["website.*"] },
+        { label: "Website", icon: Globe, route: "website.index", matches: ["website.*"] },
     ],
 };
 
@@ -146,9 +156,9 @@ export function SectionTabs({
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <nav
                 aria-label={t("Sections")}
-                className="glass -mx-1 overflow-x-auto rounded-xl p-1 sm:mx-0 [scrollbar-width:none]"
+                className="material no-scrollbar min-w-0 max-w-full self-start overflow-x-auto rounded-xl border border-line p-1 shadow-card"
             >
-                <ul className="relative flex min-w-max gap-0.5">
+                <ul className="relative flex w-max gap-1">
                     {pill && (
                         <motion.span
                             aria-hidden="true"
@@ -157,7 +167,7 @@ export function SectionTabs({
                             transition={
                                 reduceMotion ? { duration: 0 } : spring.default
                             }
-                            className="absolute inset-y-0 left-0 rounded-lg bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.08),inset_0_0_0_1px_var(--glass-well-edge)] dark:bg-white/10"
+                            className="absolute inset-y-0 left-0 rounded-lg bg-surface shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-surface-3"
                         />
                     )}
                     {tabs.map((tab) => {
@@ -166,7 +176,6 @@ export function SectionTabs({
                         return (
                             <li
                                 key={tab.route}
-                                className="flex-1"
                                 ref={(node) => {
                                     if (node) {
                                         items.current.set(tab.route, node);
@@ -177,16 +186,21 @@ export function SectionTabs({
                             >
                                 <Link
                                     href={route(tab.route)}
-                                    prefetch="hover"
+                                    prefetch={["mount", "hover", "click"]}
                                     aria-current={active ? "page" : undefined}
                                     onClick={() => setPending(tab.route)}
                                     className={cn(
-                                        "relative flex h-10 items-center justify-center rounded-lg px-2.5 text-footnote font-semibold whitespace-nowrap sm:px-4 transition-colors duration-150",
+                                        "relative flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-footnote font-semibold whitespace-nowrap sm:px-4 transition-colors duration-150",
                                         active
                                             ? "text-fg"
                                             : "text-fg-2 hover:text-fg",
                                     )}
                                 >
+                                    <tab.icon
+                                        className={cn("size-4.5 shrink-0", active ? "text-accent" : "text-fg-3")}
+                                        strokeWidth={2.2}
+                                        aria-hidden="true"
+                                    />
                                     {t(tab.label)}
                                 </Link>
                             </li>

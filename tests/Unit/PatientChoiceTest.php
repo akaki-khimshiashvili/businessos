@@ -26,6 +26,9 @@ it('does not take a yes or a bare name and number as a choice among several time
     'name and number' => 'ლევან ბერიძე, 599123456',
     'spaced number' => 'ლევან, 599 12 34 56',
     'okay' => 'ok',
+    'primary consultation in Georgian' => 'პირველადი კონსულტაცია, ლევან, 599123456',
+    'Tuesday in Russian' => 'вторник, Левон 599123456',
+    'address in Latin letters' => 'adresi? ლევან 599123456',
     'a number then a line break' => "ლევან, 599123456\n",
 ]);
 
@@ -97,4 +100,27 @@ it('works from the times the chat named when the offer itself is unknown', funct
     expect($choice->chose('კი', $chosen, '2026-12-18', null, ['17:00', '17:30', '18:00']))->toBeFalse()
         ->and($choice->chose('17:00', $chosen, '2026-12-18', null, ['17:00', '17:30', '18:00']))->toBeTrue()
         ->and($choice->chose('კი', $chosen, '2026-12-18', null, ['17:00']))->toBeTrue();
+});
+
+it('does not read the service name as a word that points at one offer', function () {
+    $monday = [visitOption('2026-12-21', '17:00'), visitOption('2026-12-21', '17:30')];
+    $choice = new PatientChoice;
+
+    expect($choice->chose('First consultation please, 599123456', visitOption('2026-12-21', '17:00'), '2026-12-18', $monday, ['17:00', '17:30'], 'First consultation'))->toBeFalse()
+        ->and($choice->chose('the first one', visitOption('2026-12-21', '17:00'), '2026-12-18', $monday, ['17:00', '17:30'], 'First consultation'))->toBeTrue();
+});
+
+it('checks "the second one" and "the last one" against the order the times were written in', function () {
+    $options = [visitOption('2026-12-21', '17:00'), visitOption('2026-12-21', '17:30'), visitOption('2026-12-21', '18:00')];
+    $offered = ['17:00', '17:30', '18:00'];
+    $choice = new PatientChoice;
+    $says = fn (string $text, string $time): bool => $choice->chose($text, visitOption('2026-12-21', $time), '2026-12-18', $options, $offered);
+
+    expect($says('მეორე ვარიანტი', '17:30'))->toBeTrue()
+        ->and($says('მეორე ვარიანტი', '18:00'))->toBeFalse()
+        ->and($says('the last one', '18:00'))->toBeTrue()
+        ->and($says('the last one', '17:00'))->toBeFalse()
+        ->and($says('первый', '17:00'))->toBeTrue()
+        ->and($says('первый', '17:30'))->toBeFalse()
+        ->and($says('позже', '18:00'))->toBeTrue();
 });

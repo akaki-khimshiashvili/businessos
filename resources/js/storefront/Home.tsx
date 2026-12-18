@@ -263,7 +263,7 @@ function Actions({ nav, saleCount, inverted = false, className = '' }: { nav: Na
                 <Link
                     nav={nav}
                     to="shop?sale=1"
-                    className={`press focus-ring rounded-button flex h-12 items-center px-6 text-[0.95rem] font-semibold ${inverted ? 'border border-accent-ink/40 text-accent-ink' : 'border border-line bg-surface text-ink hover:border-ink/40'}`}
+                    className={`press focus-ring rounded-button flex h-12 items-center px-6 text-[0.95rem] font-semibold ${inverted ? 'border-[1.5px] border-accent-ink/80 text-accent-ink hover:bg-accent-ink/10' : 'border-[1.5px] border-ink/55 bg-surface text-ink hover:border-ink hover:bg-ink/5'}`}
                 >
                     {t('On sale')}
                 </Link>

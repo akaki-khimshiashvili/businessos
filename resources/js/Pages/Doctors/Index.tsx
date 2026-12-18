@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { CalendarClock, KeyRound, Pencil, Plus, Stethoscope, Trash2, UserRound } from 'lucide-react';
+import { CalendarClock, ChevronRight, KeyRound, Pencil, Plus, Stethoscope, Trash2, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { AddMeSheet, DoctorFormSheet, LoginSheet, ScheduleSheet, type ClinicService, type Doctor, type ScheduleTab } from '@/Components/clinic/DoctorSheets';
 import { DoctorProfileSection } from '@/Components/clinic/DoctorProfile';
@@ -37,6 +37,7 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
     const [tab, setTab] = useState<ScheduleTab>('week');
     const [login, setLogin] = useState<number | null>(null);
     const [profile, setProfile] = useState<number | null>(null);
+    const [details, setDetails] = useState<number | null>(null);
     const [addingMe, setAddingMe] = useState(false);
     const [reassign, setReassign] = useState<ReassignmentScope | null>(null);
     const [planError, setPlanError] = useState<string>();
@@ -127,35 +128,61 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                         }
                     />
                 ) : (
-                    <ul className="grid items-start gap-4 xl:grid-cols-2">
+                    <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
                         {doctors.map((doctor) => (
                             <li key={doctor.id}>
-                                <DoctorCard
-                                    doctor={doctor}
-                                    services={services}
-                                    canChange={canChange}
-                                    canManageDoctors={canManageDoctors}
-                                    onEdit={() => setForm({ doctor: doctor.id })}
-                                    onSchedule={() => {
-                                        setTab('week');
-                                        setSchedule(doctor.id);
-                                    }}
-                                    onTimeOff={() => {
-                                        setTab('off');
-                                        setSchedule(doctor.id);
-                                    }}
-                                    onProfile={() => setProfile(doctor.id)}
-                                    onLogin={() => setLogin(doctor.id)}
-                                    onActive={(active) => setActive(doctor, active)}
-                                    onDelete={() => remove(doctor)}
-                                    onReassign={() => setReassign({ doctor: doctor.id })}
-                                />
+                                <DoctorCard doctor={doctor} onOpen={() => setDetails(doctor.id)} onReassign={() => setReassign({ doctor: doctor.id })} />
                             </li>
                         ))}
                     </ul>
                 )}
             </div>
 
+            <Sheet open={details !== null} onOpenChange={(open) => !open && setDetails(null)} title={find(details)?.name ?? ''}>
+                {find(details) && (
+                    <DoctorDetails
+                        doctor={find(details)!}
+                        services={services}
+                        canChange={canChange}
+                        canManageDoctors={canManageDoctors}
+                        // Each action opens its own window, so this one closes first.
+                        onEdit={() => {
+                            setDetails(null);
+                            setForm({ doctor: details });
+                        }}
+                        onSchedule={() => {
+                            setDetails(null);
+                            setTab('week');
+                            setSchedule(details);
+                        }}
+                        onTimeOff={() => {
+                            setDetails(null);
+                            setTab('off');
+                            setSchedule(details);
+                        }}
+                        onProfile={() => {
+                            setDetails(null);
+                            setProfile(details);
+                        }}
+                        onLogin={() => {
+                            setDetails(null);
+                            setLogin(details);
+                        }}
+                        onActive={(active) => {
+                            setDetails(null);
+                            setActive(find(details)!, active);
+                        }}
+                        onDelete={() => {
+                            setDetails(null);
+                            remove(find(details)!);
+                        }}
+                        onReassign={() => {
+                            setDetails(null);
+                            setReassign({ doctor: details! });
+                        }}
+                    />
+                )}
+            </Sheet>
             <DoctorFormSheet open={form !== null} doctor={find(form?.doctor ?? null)} services={services} colors={colors} nextColor={nextColor} onClose={() => setForm(null)} />
             <ScheduleSheet timeOffOnly={!canChange} doctor={find(schedule)} clinicHours={clinicHours} today={today} tab={tab} onTab={setTab} onClose={() => setSchedule(null)} />
             <Sheet wide open={profile !== null} onOpenChange={(open) => !open && setProfile(null)} title={find(profile)?.name ?? ''} description={t('What patients and the assistant are told about this doctor.')}>
@@ -214,7 +241,41 @@ function priceLabel(service: ClinicService, doctor: Doctor): string {
     return own != null ? `${service.name} (${formatMoney(own)})` : service.name;
 }
 
-function DoctorCard({
+/** One doctor in the list: name, specialty and two numbers. Everything else is behind "See more". */
+function DoctorCard({ doctor, onOpen, onReassign }: { doctor: Doctor; onOpen: () => void; onReassign: () => void }) {
+    const t = useT();
+    const status = !doctor.isActive ? <Badge tone="warning">{t('Deactivated')}</Badge> : doctor.isMe ? <Badge tone="accent">{t('You')}</Badge> : null;
+
+    return (
+        <article className={cn('flex flex-col gap-3 rounded-xl bg-surface p-3.5 shadow-card transition-shadow duration-200 hover:shadow-raised', !doctor.isActive && 'opacity-70')}>
+            <div className="flex items-center gap-3">
+                <DoctorAvatar name={doctor.name} color={doctor.color} className={cn('size-10 text-footnote', !doctor.isActive && 'opacity-50')} />
+                <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-callout font-semibold text-fg">{doctor.name}</h2>
+                    <p className="truncate text-footnote text-fg-3">{doctor.specialty || t('No specialty written')}</p>
+                </div>
+                {status}
+            </div>
+            <div className="flex items-center gap-2 text-footnote text-fg-2">
+                <span>{t(':count services', { count: doctor.services.length })}</span>
+                <span aria-hidden="true" className="text-fg-3">·</span>
+                <span>{t(':count visits', { count: doctor.upcoming })}</span>
+                {doctor.needsAttention > 0 && (
+                    <button type="button" onClick={onReassign} className="ml-auto rounded-full bg-warning-soft px-2 py-0.5 text-caption font-semibold text-warning">
+                        {doctor.needsAttention === 1 ? t('1 visit needs attention') : t(':count visits need attention', { count: doctor.needsAttention })}
+                    </button>
+                )}
+            </div>
+            <button type="button" onClick={onOpen} className="pressable flex h-9 items-center justify-center gap-1 rounded-lg bg-surface-2 text-footnote font-semibold text-fg hover:bg-surface-3">
+                {t('See more')}
+                <ChevronRight className="size-4" aria-hidden="true" />
+            </button>
+        </article>
+    );
+}
+
+/** The full picture of one doctor and every action, in a window. */
+function DoctorDetails({
     doctor,
     services,
     canChange,
@@ -247,11 +308,10 @@ function DoctorCard({
     const away = doctor.timeOff[0];
 
     return (
-        <article className={cn('flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card', !doctor.isActive && 'bg-surface/60')}>
+        <div className="flex flex-col gap-5">
             <div className="flex items-start gap-3">
                 <DoctorAvatar name={doctor.name} color={doctor.color} className={cn('size-12 text-callout', !doctor.isActive && 'opacity-50')} />
                 <div className="min-w-0 flex-1">
-                    <h2 className="text-headline text-pretty break-words text-fg">{doctor.name}</h2>
                     <p className="text-footnote text-fg-2">{[doctor.specialty, doctor.phone].filter(Boolean).join(' · ') || t('No specialty written')}</p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                         {!doctor.isActive && <Badge tone="warning">{t('Deactivated')}</Badge>}
@@ -329,6 +389,6 @@ function DoctorCard({
                 )}
                 {canManageDoctors && doctor.canDelete && <Button size="sm" variant="danger-soft" onClick={onDelete} aria-label={t('Delete :name', { name: doctor.name })} icon={<Trash2 className="size-4" />} />}
             </div>
-        </article>
+        </div>
     );
 }

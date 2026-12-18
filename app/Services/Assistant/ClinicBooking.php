@@ -154,25 +154,40 @@ class ClinicBooking
 
         $lines = $doctors->map(function (Doctor $doctor) use ($schedule, $dates, $shop): string {
             $own = $schedule->doctor($doctor->id);
+            $weekdays = [];
+            $away = [];
 
-            $days = collect($dates)->map(function (string $date) use ($schedule, $own, $shop): string {
-                $label = substr($this->day($date, 'en'), 0, 3).' '.substr($date, 8);
+            foreach ($dates as $date) {
                 $shifts = $own === null ? [] : $schedule->shifts($own, $date);
+                $weekday = CarbonImmutable::parse($date, 'UTC')->dayOfWeekIso;
+                $weekdays[$weekday] = $shifts === [] ? 'off' : collect($shifts)->map(fn (array $shift): string => ClinicTime::local($shop, $shift[0])->format('H:i').'-'.ClinicTime::local($shop, $shift[1])->format('H:i'))->implode(', ');
 
-                if ($shifts === []) {
-                    return "{$label} off";
+                if ($shifts !== [] && ($schedule->clinicClosed($shifts[0][0], $shifts[0][1]) || $schedule->doctorAway($own->id, $shifts[0][0], $shifts[0][1]))) {
+                    $away[] = substr($this->day($date, 'en'), 0, 3).' '.substr($date, 8);
                 }
+            }
 
-                $hours = collect($shifts)->map(fn (array $shift): string => ClinicTime::local($shop, $shift[0])->format('H:i').'-'.ClinicTime::local($shop, $shift[1])->format('H:i'))->implode(', ');
-                $away = $schedule->clinicClosed($shifts[0][0], $shifts[0][1]) || $schedule->doctorAway($own->id, $shifts[0][0], $shifts[0][1]);
+            ksort($weekdays);
+            $groups = [];
 
-                return $away ? "{$label} away" : "{$label} {$hours}";
-            });
+            foreach ($weekdays as $weekday => $hours) {
+                $name = CarbonImmutable::parse('2026-12-14', 'UTC')->addDays($weekday - 1)->locale('en')->isoFormat('ddd');
+                $last = array_key_last($groups);
 
-            return "- {$doctor->name}: ".$days->implode('; ');
+                if ($last !== null && $groups[$last]['hours'] === $hours && $groups[$last]['to'] === $weekday - 1) {
+                    $groups[$last]['to'] = $weekday;
+                    $groups[$last]['end'] = $name;
+                } else {
+                    $groups[] = ['hours' => $hours, 'to' => $weekday, 'start' => $name, 'end' => $name];
+                }
+            }
+
+            $text = collect($groups)->map(fn (array $group): string => ($group['start'] === $group['end'] ? $group['start'] : "{$group['start']}-{$group['end']}")." {$group['hours']}")->implode('; ');
+
+            return "- {$doctor->name}: {$text}".($away === [] ? '' : '; away or clinic closed on '.implode(', ', $away));
         });
 
-        return "Working hours by doctor for the next 7 days (these are the hours, not free times; ask for free times with \"find_times\"):\n".$lines->implode("\n")."\n";
+        return "Weekly working hours by doctor (these are the hours, not free times; every weekday is listed, \"off\" means not working; ask for free times with \"find_times\"):\n".$lines->implode("\n")."\n";
     }
 
     /**
@@ -498,7 +513,7 @@ class ClinicBooking
 
         if ($offerAt !== null) {
             preg_match_all('/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/', (string) $messages[$offerAt]['text'], $found, PREG_SET_ORDER);
-            $offeredTimes = array_values(array_unique(array_map(fn (array $match): string => sprintf('%02d:%s', $match[1], $match[2]), $found)));
+            $offeredTimes = array_map(fn (array $match): string => sprintf('%02d:%s', $match[1], $match[2]), $found);
         }
 
         $options = is_array($record['options'] ?? null) ? $record['options'] : null;
@@ -516,7 +531,7 @@ class ClinicBooking
             $doctor = $this->bookableDoctors()->first(fn (Doctor $one): bool => $one->id === $same->first()['doctor']);
         }
 
-        $chose = $this->choices->chose($patient, ['date' => $date, 'time' => $time, 'doctor' => $doctor?->id, 'name' => $doctor?->name ?? ''], ClinicTime::today($shop), $options, $offeredTimes);
+        $chose = $this->choices->chose($patient, ['date' => $date, 'time' => $time, 'doctor' => $doctor?->id, 'name' => $doctor?->name ?? ''], ClinicTime::today($shop), $options, $offeredTimes, $service->name);
 
         if ($chose) {
             return [$doctor, null];
@@ -585,6 +600,14 @@ class ClinicBooking
             return $this->toTeam($this->say('no_times', $locale));
         }
 
+        // The time they asked for is free: offering others as well only makes "yes" mean nothing.
+        $exact = null;
+
+        if ($why === null && $date !== null && $time !== null && isset($days[$date])) {
+            $exact = collect($days[$date])->first(fn (Slot $slot): bool => ClinicTime::local($shop, $slot->start)->format('H:i') === $time);
+            $days = $exact instanceof Slot ? [$date => [$exact]] : $days;
+        }
+
         $doctors = $this->bookableDoctors()->keyBy('id');
         $limit = intdiv(self::MAX_TIMES, count($days));
         $lines = [];
@@ -599,12 +622,15 @@ class ClinicBooking
                 $free[] = $at;
                 $options[] = ['date' => $day, 'time' => $at, 'doctor' => $slot->doctorId, 'name' => $name];
                 $lines[] = "- {$day} ({$this->day($day, $locale)}) {$at}, {$name}";
-
-                if (count($plain) < 3) {
-                    $plain[] = "{$this->day($day, $locale)}, {$at} ({$name})";
-                }
+                $plain[] = ['day' => $day, 'at' => $at, 'name' => $name];
             }
         }
+
+        // The times written to the patient when Claude's own words cannot be used: those nearest the time they asked for.
+        $plain = collect($plain)
+            ->sortBy(fn (array $one): int => $time === null ? 0 : abs((int) substr($one['at'], 0, 2) * 60 + (int) substr($one['at'], 3) - ((int) substr($time, 0, 2) * 60 + (int) substr($time, 3))))
+            ->take(3)->sortBy(fn (array $one): string => $one['day'].$one['at'])
+            ->map(fn (array $one): string => "{$this->day($one['day'], $locale)}, {$one['at']} ({$one['name']})")->values()->all();
 
         $asked = '';
 
@@ -619,7 +645,9 @@ class ClinicBooking
 
         $feedback = ($why !== null ? $why."\n" : '').$asked
             ."Free times for {$service->name} (only these are free; use the day names as written):\n".implode("\n", $lines)."\n"
-            .'Now answer the patient: offer 2 or 3 of these times with the doctor (or say the one they asked for is free) and ask which suits them'
+            .($exact instanceof Slot
+                ? 'Now answer the patient: the time they asked for is free. Say so, with the doctor, and ask only whether to book it (do not offer any other time)'
+                : 'Now answer the patient: offer 2 or 3 of these times with the doctor (or say the one they asked for is free) and ask which suits them')
             .($visit === null ? ', and for their name and mobile number if they have not given them' : '')
             .'. Nothing is booked yet: never say it is.';
 

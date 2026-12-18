@@ -1,5 +1,5 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { Check, Send, Trash2 } from 'lucide-react';
+import { CalendarDays, Check, Clock, Send, Trash2, TreePalm } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { HoursEditor, RangeRows } from '@/Components/clinic/HoursEditor';
 import { PlanLimit } from '@/Components/clinic/PlanLimit';
@@ -217,9 +217,9 @@ export function ScheduleSheet({ doctor, clinicHours, today, tab, onTab, onClose,
                         value={tab}
                         onChange={onTab}
                         options={[
-                            { value: 'week', label: t('Every week') },
-                            { value: 'dates', label: t('Single dates') },
-                            { value: 'off', label: t('Time off') },
+                            { value: 'week', label: <><Clock aria-hidden="true" />{t('Every week')}</> },
+                            { value: 'dates', label: <><CalendarDays aria-hidden="true" />{t('Single dates')}</> },
+                            { value: 'off', label: <><TreePalm aria-hidden="true" />{t('Time off')}</> },
                         ]}
                     />}
                     {tab === 'week' && <WeekTab key={doctor.id} doctor={doctor} clinicHours={clinicHours} />}

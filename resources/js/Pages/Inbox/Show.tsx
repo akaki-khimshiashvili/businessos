@@ -14,7 +14,7 @@ import { MenuSelect, type MenuSelectOption } from '@/Components/ui/MenuSelect';
 import { cn } from '@/lib/cn';
 import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
-import { useIsClinic, useIsResponder, useIsShop } from '@/lib/shop';
+import { useIsClinic, useIsResponder, useIsShop, usePersonLabel } from '@/lib/shop';
 import { formatMoney } from '@/lib/money';
 
 type StockState = 'in' | 'low' | 'out' | 'choose' | 'missing';
@@ -318,9 +318,10 @@ function groupMessages(messages: Message[]): Message[][] {
 
 function MessageGroup({ messages }: { messages: Message[] }) {
     const t = useT();
+    const person = usePersonLabel();
     const first = messages[0];
     const mine = first.fromShop;
-    const author = first.author ?? (mine ? t('You') : t('Buyer'));
+    const author = first.author ?? (mine ? t('You') : person);
     const time = messages.at(-1)?.time;
     // Replies sent from here say who on the team sent them.
     const sentBy = mine ? messages.find((message) => message.sentBy)?.sentBy : undefined;
@@ -406,7 +407,8 @@ function MessageGroup({ messages }: { messages: Message[] }) {
 /** The earlier message a message replies to, above its bubble like in Instagram and Messenger. */
 function QuotedMessage({ quote, buyer }: { quote: NonNullable<Message['quote']>; buyer: string | null }) {
     const t = useT();
-    const whose = quote.fromShop === null ? null : quote.fromShop ? t('You') : (buyer ?? t('Buyer'));
+    const person = usePersonLabel();
+    const whose = quote.fromShop === null ? null : quote.fromShop ? t('You') : (buyer ?? person);
 
     return (
         <div className="max-w-full min-w-0 rounded-lg border-l-2 border-accent/60 bg-surface-2/70 py-1 pr-3 pl-2.5">

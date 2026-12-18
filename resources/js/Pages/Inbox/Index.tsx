@@ -23,7 +23,7 @@ import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
 import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
-import { useIsClinic, useIsResponder } from '@/lib/shop';
+import { useIsClinic, useIsResponder, usePersonLabel } from '@/lib/shop';
 import { formatMoney } from '@/lib/money';
 import type { NotificationBroadcast } from '@/types/global';
 
@@ -558,7 +558,7 @@ function CardShell({ conversation, children, footer, headline, aside, quiet = fa
 
 /** What the buyer wrote, as an incoming chat bubble, signed with who and where. */
 function BuyerMessage({ conversation }: { conversation: ChatCardData }) {
-    const t = useT();
+    const person = usePersonLabel();
 
     if (!conversation.preview) {
         return null;
@@ -571,7 +571,7 @@ function BuyerMessage({ conversation }: { conversation: ChatCardData }) {
                 <span className="line-clamp-3">{conversation.preview}</span>
             </blockquote>
             <figcaption className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 px-0.5 text-caption text-fg-3">
-                <span className="max-w-full truncate font-medium text-fg-2">{conversation.buyerName ?? t('Buyer')}</span>
+                <span className="max-w-full truncate font-medium text-fg-2">{conversation.buyerName ?? person}</span>
                 <ChannelLabel channel={conversation.channel} className="shrink-0" />
                 <LeadStatusBadge status={conversation.leadStatus} />
                 {conversation.isRisky && <RiskNote />}

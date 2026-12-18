@@ -73,7 +73,7 @@ export function DesignControls({ designs, value, onChange }: { designs: StudioDe
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
-type ColorRoleKey = 'accent' | 'secondary' | 'background' | 'text' | 'band';
+type ColorRoleKey = 'accent' | 'background' | 'text';
 
 /** One color role: the design's own, a preset, any color or a code, and a way back to the design's. */
 function ColorRole({ label, hint, value, designColor, accents, onChange }: { label: string; hint: string; value: string | null; designColor: string; accents: string[]; onChange: (color: string | null) => void }) {
@@ -130,21 +130,21 @@ function ColorRole({ label, hint, value, designColor, accents, onChange }: { lab
     );
 }
 
-/** Step 2: the five colors (main, second button, background, text, closing band), each with presets, any color or the design's own. */
+/** Step 2: three colors only (a background, a text color and one accent), each with presets, any color or the design's own. The quieter buttons and the closing band are worked out from them. */
 export function ColorStep({ look, defaults, accents, onChange }: { look: ClinicLook; defaults: ClinicLook; accents: string[]; onChange: (patch: Partial<ClinicLook>) => void }) {
     const t = useT();
     const roles: { key: ColorRoleKey; label: string; hint: string }[] = [
-        { key: 'accent', label: 'Main color', hint: 'The main button, links and highlights.' },
-        { key: 'secondary', label: 'Second button', hint: 'The quieter buttons, like Call or Clear.' },
         { key: 'background', label: 'Background', hint: 'The page behind everything. Dark mode gets a darker shade of it.' },
-        { key: 'text', label: 'Text', hint: 'Titles and descriptions.' },
-        { key: 'band', label: 'Closing band', hint: 'The colored block with the last Book button.' },
+        { key: 'text', label: 'Text', hint: 'Titles and descriptions. The quieter buttons use it too.' },
+        { key: 'accent', label: 'Accent', hint: 'The main button, links, the closing block and highlights.' },
     ];
 
     return (
         <div className="flex flex-col gap-5">
+            <p className="text-footnote text-pretty text-fg-2">{t('Three colors keep a website calm: a background, a text color and one accent. Everything else is worked out from them.')}</p>
             {roles.map((role) => (
-                <ColorRole key={role.key} label={t(role.label)} hint={t(role.hint)} value={look[role.key]} designColor={defaults[role.key] ?? '#2463eb'} accents={accents} onChange={(color) => onChange({ [role.key]: color })} />
+                // The older second-button and closing-band colors are dropped once the owner picks colors this way.
+                <ColorRole key={role.key} label={t(role.label)} hint={t(role.hint)} value={look[role.key]} designColor={defaults[role.key] ?? '#2463eb'} accents={accents} onChange={(color) => onChange({ [role.key]: color, secondary: null, band: null })} />
             ))}
             <p className="rounded-xl bg-surface-2 px-4 py-3 text-footnote text-pretty text-fg-2">{t('The page adjusts text colors by itself, so text on your color always stays readable.')}</p>
         </div>

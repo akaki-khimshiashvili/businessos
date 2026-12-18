@@ -24,6 +24,8 @@ interface MenuSelectProps<T extends string> {
     groups: MenuSelectGroup<T>[];
     disabled?: boolean;
     className?: string;
+    /** A shorter field for dense forms. */
+    compact?: boolean;
 }
 
 /** The colored icon tile used on chat cards, so the menu speaks the same visual language. */
@@ -47,7 +49,7 @@ function OptionIcon({ icon: Icon, tone }: { icon?: LucideIcon; tone?: GlossTone 
  * A select with a designed menu: icons, group headings and a check on the current choice.
  * Looks like Select when closed; use the native Select where a plain list is enough.
  */
-export function MenuSelect<T extends string>({ label, value, onChange, groups, disabled = false, className }: MenuSelectProps<T>) {
+export function MenuSelect<T extends string>({ label, value, onChange, groups, disabled = false, className, compact = false }: MenuSelectProps<T>) {
     const labelId = useId();
     const selected = groups.flatMap((group) => group.options).find((option) => option.value === value);
 
@@ -62,7 +64,8 @@ export function MenuSelect<T extends string>({ label, value, onChange, groups, d
                     disabled={disabled}
                     aria-labelledby={labelId}
                     className={cn(
-                        'group flex h-12 w-full items-center gap-3 rounded-lg border border-transparent bg-surface-2 pr-3 pl-2.5 text-left text-body text-fg outline-none',
+                        cn('group flex w-full items-center gap-3 rounded-lg border border-transparent bg-surface-2 pr-3 text-left text-body', compact ? 'h-10 pl-1' : 'h-12 pl-2.5'),
+                        ' text-fg outline-none',
                         'transition-[border-color,background-color,box-shadow] duration-150 ease-out hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-60',
                         'focus-visible:border-accent focus-visible:bg-surface focus-visible:shadow-[0_0_0_4px_var(--accent-soft)]',
                         'data-[state=open]:border-accent data-[state=open]:bg-surface data-[state=open]:shadow-[0_0_0_4px_var(--accent-soft)]',

@@ -67,6 +67,14 @@ export function DoctorServices({ doctorId, services, links, canSetPrices }: { do
 
     return (
         <div className="flex flex-col gap-4">
+            <div className="rounded-xl bg-accent-soft px-4 py-3 text-footnote text-pretty text-fg">
+                <p className="font-semibold">{t('Put your rest into the time')}</p>
+                <p className="mt-1 text-fg-2">{t('The time you enter is the whole slot kept in the calendar, so the next patient can only start after it. If you need a few minutes to prepare, add them to the time.')}</p>
+                <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-fg">
+                    <li>{t('The treatment takes 80 min and you need 10 min to prepare: enter 90. A visit at 10:00 is booked until 11:30 and the next one can start at 11:30.')}</li>
+                    <li>{t('A check-up takes 25 min and you need 5 min for notes: enter 30. Visits then follow at 10:00, 10:30, 11:00.')}</li>
+                </ul>
+            </div>
             <ul className="flex flex-col gap-3">
                 {services.map((service) => {
                     const row = rows[service.id];
@@ -85,7 +93,8 @@ export function DoctorServices({ doctorId, services, links, canSetPrices }: { do
                             {row.on && (
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <TextField
-                                        label={t('Your time (min)')}
+                                        compact
+                                        label={t('Your time, rest included (min)')}
                                         inputMode="numeric"
                                         value={row.duration}
                                         onChange={(event) => set(service.id, { duration: event.target.value.replace(/\D/g, '') })}
@@ -95,6 +104,7 @@ export function DoctorServices({ doctorId, services, links, canSetPrices }: { do
                                     />
                                     {canSetPrices ? (
                                         <TextField
+                                            compact
                                             label={t('Your price')}
                                             inputMode="decimal"
                                             value={row.price}
@@ -106,7 +116,7 @@ export function DoctorServices({ doctorId, services, links, canSetPrices }: { do
                                     ) : (
                                         <p className="self-end pb-3 text-footnote text-fg-3">{t('The clinic sets the price. You see it here.')}</p>
                                     )}
-                                    <TextField className="sm:col-span-2" label={t('Note for patients (optional)')} value={row.note} onChange={(event) => set(service.id, { note: event.target.value })} maxLength={200} hint={t('For example: includes X-ray.')} />
+                                    <TextField compact className="sm:col-span-2" label={t('Note for patients (optional)')} value={row.note} onChange={(event) => set(service.id, { note: event.target.value })} maxLength={200} hint={t('For example: includes X-ray.')} />
                                 </div>
                             )}
                         </li>

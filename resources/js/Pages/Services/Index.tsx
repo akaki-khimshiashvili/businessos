@@ -1,5 +1,5 @@
-import { Link, router, usePage } from '@inertiajs/react';
-import { CalendarDays, Clock, ConciergeBell, Plus, Stethoscope, Trash2 } from 'lucide-react';
+import { router, usePage } from '@inertiajs/react';
+import { Clock, ConciergeBell, Plus, Stethoscope, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Page } from '@/Components/Page';
 import { AutofillPrompt } from '@/Components/profile/AutofillPrompt';
@@ -251,17 +251,6 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
                         className="shrink-0 gap-0"
                     />
                 </>
-            )}
-            {!isResponder && (
-            <Link
-                href={route('services.calendar', service.id)}
-                aria-label={t('Calendar for “:name”', { name: service.name })}
-                title={t('Calendar')}
-                className="pressable order-last flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-surface-2 px-3 text-footnote font-semibold text-fg-2 hover:text-fg"
-            >
-                <CalendarDays className="size-4.5" aria-hidden="true" />
-                <span className="max-sm:sr-only">{t('Calendar')}</span>
-            </Link>
             )}
         </li>
     );

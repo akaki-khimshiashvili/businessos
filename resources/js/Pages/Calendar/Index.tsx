@@ -11,6 +11,7 @@ import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button, LinkButton } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
+import { MenuSelect } from '@/Components/ui/MenuSelect';
 import { SegmentedControl } from '@/Components/ui/SegmentedControl';
 import { Sheet } from '@/Components/ui/Sheet';
 import {
@@ -80,7 +81,17 @@ export default function CalendarIndex(props: Props) {
 
     // One doctor at a time: the one picked, else oneself, else the first.
     const current = doctors.find((doctor) => doctor.id === picked) ?? doctors.find((doctor) => doctor.isMe) ?? doctors[0];
-    const oneDoctor = !desktop || view === 'week';
+    // On a big screen the day shows every doctor side by side, or one at a time (the choice is remembered; many doctors start as one).
+    const [focus, setFocus] = useState<'one' | 'all'>(() => {
+        const saved = typeof window === 'undefined' ? null : window.localStorage.getItem('calendar.focus');
+
+        return saved === 'one' || saved === 'all' ? saved : doctors.length > 3 ? 'one' : 'all';
+    });
+    const oneDoctor = !desktop || view === 'week' || focus === 'one';
+    const chooseFocus = (value: 'one' | 'all') => {
+        setFocus(value);
+        window.localStorage.setItem('calendar.focus', value);
+    };
 
     const visit = (next: { date?: string; view?: 'day' | 'week'; mine?: boolean }) => {
         const to = { date, view, mine, ...next };
@@ -165,7 +176,7 @@ export default function CalendarIndex(props: Props) {
                       appointments: visitsFor(current.id, one.date),
                   }))
                 : []
-            : (desktop ? doctors : current ? [current] : []).map((doctor) => ({
+            : (oneDoctor ? (current ? [current] : []) : doctors).map((doctor) => ({
                   key: String(doctor.id),
                   header: doctorHeader(doctor),
                   doctorId: doctor.id,
@@ -260,6 +271,17 @@ export default function CalendarIndex(props: Props) {
                                     ]}
                                 />
                             )}
+                            {/* Always in place on a big screen (it only dims in the week view, where one doctor is shown anyway), so the row never jumps. */}
+                            <SegmentedControl
+                                label={t('Doctors shown')}
+                                className={cn('sm:w-60 max-lg:hidden', view === 'week' && 'pointer-events-none opacity-50')}
+                                value={focus}
+                                onChange={chooseFocus}
+                                options={[
+                                    { value: 'one', label: t('One doctor') },
+                                    { value: 'all', label: t('All doctors') },
+                                ]}
+                            />
                             <SegmentedControl
                                 label={t('View')}
                                 className="max-sm:flex-1 sm:w-44"
@@ -275,15 +297,21 @@ export default function CalendarIndex(props: Props) {
 
                     <WeekStrip days={days} date={date} today={today} onPick={(next) => visit({ date: next })} />
 
-                    {oneDoctor && doctors.length > 1 && (
-                        <div role="group" aria-label={t('Doctor')} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
-                            {doctors.map((doctor) => (
-                                <button key={doctor.id} type="button" aria-pressed={doctor.id === current?.id} onClick={() => setPicked(doctor.id)} className={cn(chipClasses(doctor.id === current?.id), 'shrink-0')}>
-                                    <DoctorDot color={doctor.color} />
-                                    {doctor.name}
-                                </button>
-                            ))}
-                        </div>
+                    {oneDoctor && doctors.length > 0 && (
+                        doctors.length > 6 ? (
+                            <div className="w-full sm:w-72">
+                                <MenuSelect<string> compact label={t('Doctor')} value={String(current?.id ?? '')} onChange={(id) => setPicked(Number(id))} groups={[{ options: doctors.map((doctor) => ({ value: String(doctor.id), label: doctor.name })) }]} />
+                            </div>
+                        ) : (
+                            <div role="group" aria-label={t('Doctor')} className="flex flex-wrap gap-2 py-0.5">
+                                {doctors.map((doctor) => (
+                                    <button key={doctor.id} type="button" aria-pressed={doctor.id === current?.id} onClick={() => setPicked(doctor.id)} className={cn(chipClasses(doctor.id === current?.id), 'shrink-0')}>
+                                        <DoctorDot color={doctor.color} />
+                                        {doctor.name}
+                                    </button>
+                                ))}
+                            </div>
+                        )
                     )}
                 </div>
 
@@ -308,7 +336,7 @@ export default function CalendarIndex(props: Props) {
                             onSlot={abilities.book ? (column, time) => book({ doctorId: column.doctorId, date: column.date, time }) : undefined}
                             onOpen={(one) => setOpenId(one.id)}
                             onTimeOff={setTimeOffShown}
-                            scrollKey={`${view}-${date}-${desktop ? 'all' : current?.id}`}
+                            scrollKey={`${view}-${date}-${oneDoctor ? current?.id : 'all'}`}
                         />
                     )}
                 </div>

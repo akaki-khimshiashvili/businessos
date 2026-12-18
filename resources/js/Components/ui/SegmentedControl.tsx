@@ -55,14 +55,14 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
     }
 
     return (
-        <div role="radiogroup" aria-label={label} className={cn('relative flex min-h-9 rounded-lg bg-surface-2 p-0.5', className)}>
+        <div role="radiogroup" aria-label={label} className={cn('material relative inline-flex w-fit max-w-full min-h-9 rounded-xl border border-line p-0.5 shadow-card', className)}>
             {pill && (
                 <motion.span
                     aria-hidden="true"
                     initial={false}
                     animate={{ x: pill.x - 2, width: pill.width }}
                     transition={animateNow ? spring.default : { duration: 0 }}
-                    className="absolute inset-y-0.5 left-0.5 rounded-lg bg-surface shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.04)] dark:bg-surface-3"
+                    className="absolute inset-y-0.5 left-0.5 rounded-[0.6rem] bg-surface shadow-[0_1px_3px_rgb(0_0_0/0.12),0_0_0_0.5px_rgb(0_0_0/0.04)] dark:bg-surface-3"
                 />
             )}
             {options.map((option) => {
@@ -89,7 +89,7 @@ export function SegmentedControl<T extends string>({ value, options, onChange, l
                             }
                         }}
                         className={cn(
-                            'relative flex min-w-0 flex-1 basis-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-1 text-center text-footnote leading-tight font-semibold transition-colors duration-150 sm:px-3',
+                            'relative flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-lg px-1.5 py-1 text-center text-footnote leading-tight font-semibold transition-colors duration-150 sm:px-3',
                             isSelected ? 'text-fg' : 'text-fg-2 hover:text-fg',
                         )}
                     >

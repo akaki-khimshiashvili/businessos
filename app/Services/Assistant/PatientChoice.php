@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
 class PatientChoice
 {
     /** Words that point at one of several offers without naming it: "the second", "the last one", "the later". */
-    private const SELECTORS = '/(?<!\p{L})(?:პირველ|მეორე|მესამე|მეოთხე|ბოლო|ადრეულ|უადრეს|გვიანდელ|უგვიანეს|pirvel|meore|mesame|bolo|adre|gvian|first|second|third|fourth|last|earlier|earliest|later|latest|перв|втор|трет|четв[её]рт|последн|ранн|поздн|раньше|позже)/iu';
+    private const SELECTORS = '/(?<!\p{L})(?:პირველ(?!ად)|მეორე|მესამე|მეოთხე|ბოლო|ადრეულ|უადრეს|გვიანდელ|უგვიანეს|pirvel(?!ad)|meore|mesame|bolo|first|second|third|fourth|last|earlier|earliest|later|latest|перв(?!ичн)|втор(?!ник)|трет|четв[её]рт|последн|ранн|поздн|раньше|позже)/iu';
 
     /** Georgian number words for an hour, and the hour each one is. */
     private const HOUR_WORDS = ['ერთ' => 1, 'ორ' => 2, 'სამ' => 3, 'ოთხ' => 4, 'ხუთ' => 5, 'ექვს' => 6, 'შვიდ' => 7, 'რვა' => 8, 'ცხრა' => 9, 'ათ' => 10, 'თერთმეტ' => 11, 'თორმეტ' => 12];
@@ -47,10 +47,12 @@ class PatientChoice
      * @param  list<Option>|null  $options  The visits that were offered, when they are known; null when they are not.
      * @param  list<string>  $offeredTimes  The clock times the latest offer in the chat named.
      * @param  array{date: string, time: string, doctor: int|null, name: string}  $chosen
+     * @param  string|null  $service  The service's name, so "first consultation" is not read as "the first one".
      */
-    public function chose(string $patientText, array $chosen, string $today, ?array $options, array $offeredTimes): bool
+    public function chose(string $patientText, array $chosen, string $today, ?array $options, array $offeredTimes, ?string $service = null): bool
     {
         $text = $this->plain($patientText);
+        $selecting = $service !== null && $service !== '' ? str_ireplace(mb_strtolower($service), ' ', $text) : $text;
 
         if ($options === null) {
             $others = collect($offeredTimes)->unique()->reject(fn (string $time): bool => $time === $chosen['time'])
@@ -69,8 +71,11 @@ class PatientChoice
             return true;
         }
 
-        if (preg_match(self::SELECTORS, $text) === 1) {
-            return true;
+        if (preg_match(self::SELECTORS, $selecting) === 1) {
+            // "The second one" can be checked against the order the times were written in.
+            $ordinal = $this->ordinal($selecting);
+
+            return $ordinal === null || count($offeredTimes) < 2 || ($offeredTimes[$ordinal === -1 ? array_key_last($offeredTimes) : $ordinal - 1] ?? null) === $chosen['time'];
         }
 
         $time = $this->namesTime($text, $chosen['time']);
@@ -98,6 +103,21 @@ class PatientChoice
         $text = preg_replace_callback('/\+?\d[\d \t\-()]{7,}\d/u', fn (array $match): string => strlen((string) preg_replace('/\D/', '', $match[0])) >= 9 ? ' ' : $match[0], $text) ?? $text;
 
         return mb_strtolower($text);
+    }
+
+    /**
+     * The place a patient counted to ("the second one" is 2, "the last one" is -1), or null when they pointed in some other way.
+     */
+    private function ordinal(string $text): ?int
+    {
+        return match (true) {
+            preg_match('/(?<!\p{L})(?:ბოლო|bolo|last|последн)/u', $text) === 1 => -1,
+            preg_match('/(?<!\p{L})(?:პირველ(?!ად)|pirvel(?!ad)|first|перв(?!ичн))/u', $text) === 1 => 1,
+            preg_match('/(?<!\p{L})(?:მეორე|meore|second|втор(?!ник))/u', $text) === 1 => 2,
+            preg_match('/(?<!\p{L})(?:მესამე|mesame|third|трет)/u', $text) === 1 => 3,
+            preg_match('/(?<!\p{L})(?:მეოთხე|fourth|четв[её]рт)/u', $text) === 1 => 4,
+            default => null,
+        };
     }
 
     private function namesTime(string $text, string $time): bool

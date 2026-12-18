@@ -34,7 +34,7 @@ html[data-theme="light"] { color-scheme: light; }
 
 @verbatim
 .nav .btn { min-height: 44px; }
-.btn-quiet { background: var(--quiet-bg, var(--t1)); color: var(--quiet-ink, var(--ink)); }
+.btn-quiet { background: var(--quiet-bg, var(--t1)); color: var(--quiet-ink, var(--ink)); box-shadow: inset 0 0 0 1.5px var(--quiet-ink, color-mix(in srgb, var(--ink) 42%, transparent)); }
 
 /* Centred hero with pill chips and a floating status card */
 .hero { padding: clamp(40px, 7vw, 88px) 0 clamp(16px, 3vw, 40px); }

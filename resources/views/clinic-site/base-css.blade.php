@@ -43,7 +43,9 @@ html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *
 .press:active { transform: scale(.97); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 24px; border-radius: var(--r-pill); background: var(--btn-bg); color: var(--btn-ink); font-weight: 600; font-size: 1rem; letter-spacing: -.005em; white-space: nowrap; border: 1px solid transparent; cursor: pointer; }
 .btn-lg { min-height: 52px; padding: 0 32px; font-size: 1.0625rem; }
-.btn-quiet { background: var(--quiet-bg, var(--tint)); color: var(--quiet-ink, var(--accent-ink)); }
+/* The second button: an outlined button in the text colour, so it reads on any page colour (never a faint wash). */
+.btn-quiet { background: var(--quiet-bg, transparent); color: var(--quiet-ink, var(--ink)); box-shadow: inset 0 0 0 1.5px var(--quiet-ink, color-mix(in srgb, var(--ink) 48%, transparent)); }
+@media (hover: hover) and (pointer: fine) { .btn-quiet:hover { background: var(--quiet-bg, var(--tint)); opacity: 1; } }
 .btn-light { background: var(--on-band); color: var(--band); }
 @media (hover: hover) and (pointer: fine) { .btn:hover { opacity: .88; } .text-link:hover { text-decoration: underline; text-underline-offset: 4px; } }
 

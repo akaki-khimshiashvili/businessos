@@ -315,7 +315,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
         { id: "gift_wrapping", label: t("Gift wrapping"), known: filled("gift_wrapping") },
         { id: "preorders", label: t("Pre-orders"), known: filled("preorders") },
         { id: "wholesale", label: t("Wholesale"), known: filled("wholesale") },
-        { id: "faq", label: t("Common questions"), known: details.faqItems.length > 0 },
+        ...(isShop ? [{ id: "faq", label: t("Common questions"), known: details.faqItems.length > 0 }] : []),
     ];
 
     /** A counter appears only when the text is close to its limit, so nothing is cut without the owner seeing why. */
@@ -754,7 +754,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                 </>
                 )}
 
-                {!isResponder && (
+                {isShop && (
                 <div id="topic-faq">
                 <Card
                     id="answers"
@@ -844,7 +844,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                 )}
 
                 {!isShop && (
-                    <Card id="website" title={t("Your website")} description={t("The assistant may point customers to this address when it helps. The profile import also reads a few of its pages.")}>
+                    <Card id="website" title={t("Your website")} description={isClinic ? t("The assistant may point patients to this address when it helps. The profile import also reads a few of its pages.") : t("The assistant may point customers to this address when it helps. The profile import also reads a few of its pages.")}>
                         <TextField
                             id="field-website"
                             label={t("Website address")}
@@ -859,7 +859,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                     </Card>
                 )}
 
-                <Card id="first-message" title={t("First message to buyers")} description={t("What the assistant says the first time it answers someone")}>
+                <Card id="first-message" title={isClinic ? t("First message to patients") : t("First message to buyers")} description={t("What the assistant says the first time it answers someone")}>
                     <TextArea
                         label={t("Your message")}
                         rows={3}

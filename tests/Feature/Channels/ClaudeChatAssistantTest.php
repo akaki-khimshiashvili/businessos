@@ -1844,6 +1844,7 @@ it('offers free times and books the one the patient agrees to, writing the confi
     expect(repliesSent()[0])->toContain('10:00. გაწყობთ?')
         ->and(claudeRequest($requests)['system'][0]['text'])->toContain('ნინო ბერიძე')
         ->and(collect(claudeRequest($requests)['messages'])->last()['content'])->toContain('Visits booked from this chat: none.')->toContain('2026-12-15 = Tuesday')
+        ->toContain('ნინო ბერიძე: Mon-Sat 10:00-18:00; Sun off')
         ->and(collect(claudeRequest($requests, 1)['messages'])->last()['content'])->toContain('2026-12-15')->toContain('10:00, ნინო ბერიძე')
         ->and(array_keys(claudeRequest($requests, 1)['output_config']['format']['schema']['properties']))->toBe(['language', 'reply', 'handoff', 'lead'])
         ->and(visitsOf($shop))->toHaveCount(0);

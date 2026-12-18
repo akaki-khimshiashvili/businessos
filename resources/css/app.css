@@ -12,22 +12,24 @@
 :root {
     color-scheme: light;
 
-    /* Matte greys with a faint cool cast; the accent is graphite, not a hue. */
-    --canvas: #eceef1;
+    /* Light: #F4F5F7 page, #FFFFFF cards, #202633 ink, #315EEA accent, #A9BAFF secondary. */
+    --canvas: #f4f5f7;
+    /* The frame around the page panel on desktop (sidebar sits on it). */
+    --frame: #e6e8ed;
     --surface: #ffffff;
-    --surface-2: #f1f2f4;
-    --surface-3: #e5e7eb;
-    --line: rgb(16 20 28 / 0.08);
-    --separator: rgb(16 20 28 / 0.14);
+    --surface-2: #eceef3;
+    --surface-3: #dfe2e9;
+    --line: rgb(32 38 51 / 0.1);
+    --separator: rgb(32 38 51 / 0.16);
 
-    --fg: #16181d;
-    --fg-2: #555a64;
-    --fg-3: #656a74;
+    --fg: #202633;
+    --fg-2: #4d5568;
+    --fg-3: #5c6477;
 
-    --accent: #262a31;
-    --accent-hover: #383d46;
+    --accent: #315eea;
+    --accent-hover: #2650d0;
     --accent-fg: #ffffff;
-    --accent-soft: rgb(38 42 49 / 0.08);
+    --accent-soft: rgb(49 94 234 / 0.1);
 
     --success: #1a8f4c;
     --success-soft: rgb(26 143 76 / 0.12);
@@ -37,43 +39,43 @@
     --danger-soft: rgb(212 37 28 / 0.1);
 
     /* Translucent chrome (tab bar, sheets' grabber area) */
-    --material: rgb(246 247 249 / 0.78);
+    --material: rgb(244 245 247 / 0.8);
     --material-edge: rgb(255 255 255 / 0.6);
     --scrim: rgb(10 12 16 / 0.36);
 
     /* Cards are lit from above: bright top edge, hairline ring, a close contact shadow and a soft far one. */
-    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(16 20 28 / 0.05), 0 1px 2px rgb(16 20 28 / 0.04), 0 10px 28px -14px rgb(16 20 28 / 0.14);
-    --shadow-raised: 0 0 0 1px rgb(16 20 28 / 0.05), 0 12px 32px -6px rgb(16 20 28 / 0.16), 0 2px 6px rgb(16 20 28 / 0.05);
-    --shadow-sheet: 0 -8px 40px rgb(16 20 28 / 0.14);
+    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(32 38 51 / 0.05), 0 1px 2px rgb(32 38 51 / 0.04), 0 10px 28px -14px rgb(32 38 51 / 0.14);
+    --shadow-raised: 0 0 0 1px rgb(32 38 51 / 0.05), 0 12px 32px -6px rgb(32 38 51 / 0.16), 0 2px 6px rgb(32 38 51 / 0.05);
+    --shadow-sheet: 0 -8px 40px rgb(32 38 51 / 0.14);
 
     /* Chart series (validated pair: CVD-safe in both modes). Text never uses these. */
-    --chart-revenue: #4a5a78;
+    --chart-revenue: #315eea;
     --chart-profit: #1b9e6e;
-    --chart-grid: rgb(16 20 28 / 0.08);
+    --chart-grid: rgb(32 38 51 / 0.08);
 
     /* Matte panels: an opaque top-lit gradient rather than tinted glass. */
     --glass-fill: #ffffff;
-    --glass-shadow: 0 0 0 1px rgb(16 20 28 / 0.07), 0 1px 2px rgb(16 20 28 / 0.04);
-    --glass-well: rgb(16 20 28 / 0.04);
-    --glass-well-edge: rgb(16 20 28 / 0.06);
+    --glass-shadow: 0 0 0 1px rgb(32 38 51 / 0.07), 0 1px 2px rgb(32 38 51 / 0.05), 0 10px 22px -14px rgb(32 38 51 / 0.2);
+    --glass-well: rgb(32 38 51 / 0.04);
+    --glass-well-edge: rgb(32 38 51 / 0.06);
     /* Glossy glass: mostly white, a little see-through. */
     /* Dashboard tiles: a flat solid surface with a hairline edge (user, 2026-12-05: the glossy tiles looked cheap). */
     --gloss-fill: #ffffff;
     --gloss-sheen: none;
-    --gloss-shadow: 0 0 0 1px rgb(16 20 28 / 0.07), 0 1px 2px rgb(16 20 28 / 0.04);
+    --gloss-shadow: 0 0 0 1px rgb(32 38 51 / 0.07), 0 1px 2px rgb(32 38 51 / 0.05), 0 10px 22px -14px rgb(32 38 51 / 0.2);
     /* Dot grid behind every page. */
-    --dots: rgb(16 20 28 / 0.1);
+    --dots: rgb(32 38 51 / 0.1);
     /* No background glow: plain canvas (user, 2026-12-03). */
     --ambient: none;
     --grain-opacity: 0.022;
 
     /* Scrollbars: a quiet pill that firms up under the pointer. */
-    --scrollbar-thumb: rgb(16 20 28 / 0.18);
-    --scrollbar-thumb-hover: rgb(16 20 28 / 0.32);
-    --scrollbar-thumb-active: rgb(16 20 28 / 0.44);
+    --scrollbar-thumb: rgb(32 38 51 / 0.18);
+    --scrollbar-thumb-hover: rgb(32 38 51 / 0.32);
+    --scrollbar-thumb-active: rgb(32 38 51 / 0.44);
 
     /* Large titles: ink fading slightly into graphite. */
-    --title-ink: linear-gradient(180deg, #16181d 30%, #3d424c 100%);
+    --title-ink: linear-gradient(180deg, #202633 30%, #315eea 140%);
 
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -87,22 +89,23 @@
 :root[data-theme='dark'] {
     color-scheme: dark;
 
-    /* Matte charcoal panels over a steel-blue night; the accent is a pale ice grey with dark text. */
-    --canvas: #0f1114;
-    --surface: #1a1c20;
-    --surface-2: #24262b;
-    --surface-3: #2f3238;
-    --line: rgb(255 255 255 / 0.08);
-    --separator: rgb(255 255 255 / 0.11);
+    /* Dark: #111318 page, #1C2029 cards, #F0F2F8 ink, #6285FF accent, #9EB1FF secondary. */
+    --canvas: #111318;
+    --frame: #181b22;
+    --surface: #1c2029;
+    --surface-2: #262b36;
+    --surface-3: #313744;
+    --line: rgb(240 242 248 / 0.08);
+    --separator: rgb(240 242 248 / 0.12);
 
-    --fg: #f2f3f5;
-    --fg-2: #b4b8c0;
-    --fg-3: #979ca6;
+    --fg: #f0f2f8;
+    --fg-2: #b7bdcb;
+    --fg-3: #959cac;
 
-    --accent: #c9d4ea;
-    --accent-hover: #dbe3f2;
-    --accent-fg: #14161b;
-    --accent-soft: rgb(201 212 234 / 0.12);
+    --accent: #6285ff;
+    --accent-hover: #7e9bff;
+    --accent-fg: #0a0f1f;
+    --accent-soft: rgb(98 133 255 / 0.16);
 
     --success: #34c46a;
     --success-soft: rgb(52 196 106 / 0.16);
@@ -111,7 +114,7 @@
     --danger: #ff6b61;
     --danger-soft: rgb(255 107 97 / 0.16);
 
-    --material: rgb(24 26 30 / 0.8);
+    --material: rgb(24 27 34 / 0.82);
     --material-edge: rgb(255 255 255 / 0.06);
     --scrim: rgb(4 5 8 / 0.62);
 
@@ -120,17 +123,17 @@
     --shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.55);
     --shadow-sheet: 0 0 0 1px rgb(255 255 255 / 0.06), 0 -12px 40px rgb(0 0 0 / 0.6);
 
-    --chart-revenue: #b8c6e3;
+    --chart-revenue: #9eb1ff;
     --chart-profit: #2fae78;
     --chart-grid: rgb(255 255 255 / 0.08);
 
-    --glass-fill: #17191d;
-    --glass-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3);
+    --glass-fill: #1c2029;
+    --glass-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 22px -14px rgb(0 0 0 / 0.7);
     --glass-well: rgb(0 0 0 / 0.22);
     --glass-well-edge: rgb(255 255 255 / 0.05);
-    --gloss-fill: #17191d;
+    --gloss-fill: #1c2029;
     --gloss-sheen: none;
-    --gloss-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3);
+    --gloss-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 22px -14px rgb(0 0 0 / 0.7);
     --dots: rgb(200 212 235 / 0.07);
     --ambient: none;
     --grain-opacity: 0.03;
@@ -139,109 +142,116 @@
     --scrollbar-thumb-hover: rgb(255 255 255 / 0.26);
     --scrollbar-thumb-active: rgb(255 255 255 / 0.38);
 
-    --title-ink: linear-gradient(180deg, #ffffff 30%, #b9bfcc 100%);
+    --title-ink: linear-gradient(180deg, #ffffff 30%, #9eb1ff 130%);
 }
 
 /* ------------------------------------------------------------------
    Clinic accounts have their own palette (<html data-business="clinic">):
-   white and blue by day, a deep teal night with an aqua accent. Shops keep the graphite one above.
+   a soft blue by day and a deep navy night, each with a steel-blue accent. Shops keep the graphite one above.
    ------------------------------------------------------------------ */
+/* Light: #F2F6FC page, #FFFFFF cards, #17365C ink, #3478B9 accent, #69C9DF secondary. */
 :root[data-business='clinic'] {
-    --canvas: #edf4fd;
+    --canvas: #f2f6fc;
+    --frame: #e1eaf6;
     --surface: #ffffff;
-    --surface-2: #eaf2fd;
-    --surface-3: #dbe8fa;
-    --line: rgb(26 79 160 / 0.1);
-    --separator: rgb(26 79 160 / 0.17);
+    --surface-2: #e9f0f9;
+    --surface-3: #dbe5f2;
+    --line: rgb(23 54 92 / 0.12);
+    --separator: rgb(23 54 92 / 0.18);
 
-    --fg: #0e1f3a;
-    --fg-2: #43567a;
-    --fg-3: #566789;
+    --fg: #17365c;
+    --fg-2: #46607f;
+    --fg-3: #546a88;
 
-    --accent: #1b63d9;
-    --accent-hover: #1553bc;
+    --accent: #3478b9;
+    --accent-hover: #2a679f;
     --accent-fg: #ffffff;
-    --accent-soft: rgb(27 99 217 / 0.1);
+    --accent-soft: rgb(52 120 185 / 0.11);
 
-    --material: rgb(243 248 255 / 0.8);
+    --material: rgb(242 246 252 / 0.82);
     --material-edge: rgb(255 255 255 / 0.7);
-    --scrim: rgb(9 30 66 / 0.34);
+    --scrim: rgb(14 32 58 / 0.36);
 
-    /* Shadows are tinted blue, so cards float on the wash instead of looking grey. */
-    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(26 79 160 / 0.07), 0 1px 2px rgb(26 79 160 / 0.06), 0 14px 32px -16px rgb(27 99 217 / 0.28);
-    --shadow-raised: 0 0 0 1px rgb(26 79 160 / 0.08), 0 14px 34px -8px rgb(27 99 217 / 0.26), 0 2px 6px rgb(26 79 160 / 0.07);
-    --shadow-sheet: 0 -8px 40px rgb(9 50 120 / 0.18);
+    /* Shadows are tinted with the ink blue, so cards float on the wash instead of looking grey. */
+    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(23 54 92 / 0.07), 0 1px 2px rgb(23 54 92 / 0.06), 0 14px 32px -16px rgb(23 54 92 / 0.26);
+    --shadow-raised: 0 0 0 1px rgb(23 54 92 / 0.08), 0 14px 34px -8px rgb(23 54 92 / 0.24), 0 2px 6px rgb(23 54 92 / 0.07);
+    --shadow-sheet: 0 -8px 40px rgb(23 54 92 / 0.18);
 
-    --chart-revenue: #1b63d9;
-    --chart-grid: rgb(26 79 160 / 0.1);
+    --chart-revenue: #3478b9;
+    --chart-profit: #2aa7c2;
+    --chart-grid: rgb(23 54 92 / 0.1);
 
-    --glass-fill: linear-gradient(180deg, #ffffff 35%, #f6faff 100%);
-    --glass-shadow: 0 0 0 1px rgb(26 79 160 / 0.09), 0 1px 2px rgb(26 79 160 / 0.05), 0 14px 32px -18px rgb(27 99 217 / 0.3);
-    --glass-well: rgb(27 99 217 / 0.06);
-    --glass-well-edge: rgb(27 99 217 / 0.09);
-    --gloss-fill: linear-gradient(180deg, #ffffff 35%, #f4f9ff 100%);
-    --gloss-shadow: 0 0 0 1px rgb(26 79 160 / 0.09), 0 14px 32px -18px rgb(27 99 217 / 0.3);
-    --dots: rgb(27 99 217 / 0.11);
-    /* Soft blue light falling from the top of the page. */
+    --glass-fill: #ffffff;
+    --glass-shadow: 0 0 0 1px rgb(23 54 92 / 0.09), 0 1px 2px rgb(23 54 92 / 0.05), 0 14px 32px -18px rgb(23 54 92 / 0.28);
+    --glass-well: rgb(52 120 185 / 0.07);
+    --glass-well-edge: rgb(52 120 185 / 0.1);
+    --gloss-fill: #ffffff;
+    --gloss-shadow: 0 0 0 1px rgb(23 54 92 / 0.09), 0 14px 32px -18px rgb(23 54 92 / 0.28);
+    --dots: rgb(52 120 185 / 0.11);
     --ambient: none;
 
-    --scrollbar-thumb: rgb(27 99 217 / 0.24);
-    --scrollbar-thumb-hover: rgb(27 99 217 / 0.4);
-    --scrollbar-thumb-active: rgb(27 99 217 / 0.52);
+    --scrollbar-thumb: rgb(52 120 185 / 0.26);
+    --scrollbar-thumb-hover: rgb(52 120 185 / 0.42);
+    --scrollbar-thumb-active: rgb(52 120 185 / 0.55);
 
-    --title-ink: linear-gradient(180deg, #0e2a57 30%, #1b63d9 115%);
+    --title-ink: linear-gradient(180deg, #17365c 30%, #3478b9 130%);
 }
 
+/* Dark: #101B2D page, #192A42 cards, #E5EDF8 ink, #55A6E8 accent, #55C7DA secondary. */
 :root[data-business='clinic'][data-theme='dark'] {
-    --canvas: #061416;
-    --surface: #0d2225;
-    --surface-2: #132d31;
-    --surface-3: #1b3b40;
-    --line: rgb(125 232 220 / 0.1);
-    --separator: rgb(125 232 220 / 0.15);
+    --canvas: #101b2d;
+    --frame: #17243a;
+    --surface: #192a42;
+    --surface-2: #223750;
+    --surface-3: #2c4560;
+    --line: rgb(229 237 248 / 0.1);
+    --separator: rgb(229 237 248 / 0.16);
 
-    --fg: #ecfaf8;
-    --fg-2: #a9c9c6;
-    --fg-3: #89aba9;
+    --fg: #e5edf8;
+    --fg-2: #b3c3d9;
+    --fg-3: #91a5bf;
 
-    --accent: #4fd8c4;
-    --accent-hover: #75e5d5;
-    --accent-fg: #04211e;
-    --accent-soft: rgb(79 216 196 / 0.14);
+    --accent: #55a6e8;
+    --accent-hover: #7bbcf0;
+    --accent-fg: #0a1626;
+    --accent-soft: rgb(85 166 232 / 0.16);
 
-    --material: rgb(10 30 33 / 0.82);
-    --material-edge: rgb(125 232 220 / 0.09);
-    --scrim: rgb(1 9 10 / 0.66);
+    --material: rgb(21 34 54 / 0.84);
+    --material-edge: rgb(229 237 248 / 0.08);
+    --scrim: rgb(4 9 17 / 0.66);
 
-    --shadow-card: inset 0 1px 0 rgb(160 255 240 / 0.07), 0 0 0 1px rgb(125 232 220 / 0.09), 0 2px 6px rgb(0 0 0 / 0.35), 0 18px 36px -18px rgb(0 0 0 / 0.75);
-    --shadow-raised: 0 0 0 1px rgb(125 232 220 / 0.11), 0 14px 34px rgb(0 0 0 / 0.55);
-    --shadow-sheet: 0 0 0 1px rgb(125 232 220 / 0.1), 0 -12px 40px rgb(0 0 0 / 0.6);
+    --shadow-card: inset 0 1px 0 rgb(229 237 248 / 0.06), 0 0 0 1px rgb(229 237 248 / 0.07), 0 2px 6px rgb(0 0 0 / 0.3), 0 18px 36px -18px rgb(0 0 0 / 0.7);
+    --shadow-raised: 0 0 0 1px rgb(229 237 248 / 0.1), 0 14px 34px rgb(0 0 0 / 0.5);
+    --shadow-sheet: 0 0 0 1px rgb(229 237 248 / 0.09), 0 -12px 40px rgb(0 0 0 / 0.55);
 
-    --chart-revenue: #4fd8c4;
-    --chart-grid: rgb(125 232 220 / 0.1);
+    --chart-revenue: #55a6e8;
+    --chart-profit: #55c7da;
+    --chart-grid: rgb(229 237 248 / 0.1);
 
-    --glass-fill: linear-gradient(180deg, #10282c 0%, #0b1f22 100%);
-    --glass-shadow: inset 0 0 0 1px rgb(125 232 220 / 0.11), 0 16px 32px -20px rgb(0 0 0 / 0.8);
-    --glass-well: rgb(0 0 0 / 0.24);
-    --glass-well-edge: rgb(125 232 220 / 0.08);
-    --gloss-fill: linear-gradient(180deg, #10282c 0%, #0b1f22 100%);
-    --gloss-shadow: inset 0 0 0 1px rgb(125 232 220 / 0.11), 0 16px 32px -20px rgb(0 0 0 / 0.8);
-    --dots: rgb(125 232 220 / 0.08);
+    --glass-fill: #192a42;
+    --glass-shadow: inset 0 0 0 1px rgb(229 237 248 / 0.09), 0 16px 32px -20px rgb(0 0 0 / 0.75);
+    --glass-well: rgb(0 0 0 / 0.22);
+    --glass-well-edge: rgb(229 237 248 / 0.07);
+    --gloss-fill: #192a42;
+    --gloss-shadow: inset 0 0 0 1px rgb(229 237 248 / 0.09), 0 16px 32px -20px rgb(0 0 0 / 0.75);
+    --dots: rgb(229 237 248 / 0.07);
     --ambient: none;
 
-    --scrollbar-thumb: rgb(125 232 220 / 0.18);
-    --scrollbar-thumb-hover: rgb(125 232 220 / 0.32);
-    --scrollbar-thumb-active: rgb(125 232 220 / 0.46);
+    --scrollbar-thumb: rgb(229 237 248 / 0.18);
+    --scrollbar-thumb-hover: rgb(229 237 248 / 0.32);
+    --scrollbar-thumb-active: rgb(229 237 248 / 0.46);
 
-    --title-ink: linear-gradient(180deg, #ffffff 30%, #7fe3d4 110%);
+    --title-ink: linear-gradient(180deg, #ffffff 30%, #9fcdf3 120%);
 }
 
 @theme inline {
-    --font-sans: 'Inter Variable', 'Noto Sans Georgian Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-sans: 'Geist Variable', 'Noto Sans Georgian Variable', 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
     /* Headings: an editorial serif with naturally tall Georgian letters. It carries Georgian and Latin;
        Cyrillic falls through to Inter. */
-    --font-display: 'Noto Serif Georgian Variable', 'Inter Variable', ui-serif, Georgia, serif;
+    --font-display: var(--font-sans);
+    --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
     --color-canvas: var(--canvas);
+    --color-frame: var(--frame);
     --color-surface: var(--surface);
     --color-surface-2: var(--surface-2);
     --color-surface-3: var(--surface-3);
@@ -275,10 +285,10 @@
     /* Type scale: size / leading / tracking chosen per size (tight when large, open when small).
        The larger sizes are fluid: they step down on phones (~360px) and reach full size around tablet width,
        so long Georgian titles fit without dwarfing the content. Footnote and caption stay fixed to remain legible. */
-    --text-large-title: clamp(1.5rem, 1.15rem + 1.6vw, 2.375rem);
+    --text-large-title: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
     --text-large-title--line-height: 1.12;
-    --text-large-title--letter-spacing: -0.01em;
-    --text-large-title--font-weight: 700;
+    --text-large-title--letter-spacing: -0.02em;
+    --text-large-title--font-weight: 650;
     --text-title: clamp(1.125rem, 1rem + 0.7vw, 1.5rem);
     --text-title--line-height: 1.22;
     --text-title--letter-spacing: -0.004em;
@@ -360,25 +370,6 @@
         background: var(--ambient);
     }
 
-    /* Dot grid, fading toward the bottom so the light reads as coming from above. */
-    body::after {
-        background: radial-gradient(circle at center, var(--dots) 1px, transparent 1.4px) 0 0 / 24px 24px;
-        -webkit-mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.35) 70%, rgb(0 0 0 / 0.2) 100%);
-        mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 0.35) 70%, rgb(0 0 0 / 0.2) 100%);
-    }
-
-    /* A whisper of film grain over the canvas so large flat areas feel like a material, not a fill. */
-    html::after {
-        content: '';
-        position: fixed;
-        inset: 0;
-        z-index: 9999;
-        pointer-events: none;
-        opacity: var(--grain-opacity);
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-        /* A plain translucent layer, not a blend mode: a full-screen blend is re-composited on every scroll frame. */
-        contain: strict;
-    }
 
     /* ---------- Scrollbars ----------
        WebKit/Blink: a floating pill inset from the edge (the transparent border is the inset), no arrows,
@@ -563,11 +554,7 @@
 
 /* Primary fills: a light sheen from the top and a lit upper edge, so solid buttons read as a material. */
 @utility sheen {
-    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.16) 0%, rgb(255 255 255 / 0) 60%);
-    box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.22),
-        inset 0 -1px 0 rgb(0 0 0 / 0.12),
-        0 6px 16px -8px color-mix(in oklab, var(--accent) 70%, transparent);
+    box-shadow: none;
 }
 
 /* Interactive cards: lift a touch under a mouse; press settles them back.
@@ -854,7 +841,7 @@
  * family, smaller headings, figures in tabular digits. Scoped to the console's layouts.
  */
 .admin-console {
-    font-feature-settings: 'tnum' 1, 'cv11' 1;
+    font-feature-settings: 'tnum' 1;
 }
 
 .admin-console .text-large-title,
@@ -1049,5 +1036,23 @@ body:has(#app > *) .boot-splash {
     to {
         opacity: 0;
         transform: scale(1.6);
+    }
+}
+
+/* Page change: content fades in and rises a few pixels. Quick, and off for people who asked for less motion. */
+@keyframes page-enter {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+.page-enter {
+    animation: page-enter 220ms var(--ease-out) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page-enter {
+        animation: none;
     }
 }

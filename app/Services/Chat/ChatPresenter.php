@@ -466,7 +466,13 @@ class ChatPresenter
      */
     private function summary(ChatConversation $conversation, array $items): string
     {
-        $name = $conversation->buyer_name ?? $conversation->customer->name ?? __('The buyer');
+        $shop = $this->currentShop->get();
+        $fallback = match (true) {
+            $shop?->isClinic() === true => __('The patient'),
+            $shop?->isShop() === false => __('The customer'),
+            default => __('The buyer'),
+        };
+        $name = $conversation->buyer_name ?? $conversation->customer->name ?? $fallback;
         $products = implode(', ', array_map(fn (array $item): string => $this->itemLabel($item), $items));
         $replace = ['name' => $name, 'items' => $products];
 

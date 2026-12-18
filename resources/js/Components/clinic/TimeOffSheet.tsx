@@ -74,9 +74,10 @@ export function TimeOffForm({ date, doctors, doctorId, canCloseClinic = false, r
     const general = errors.doctor_id ?? errors.reason ?? errors.from_date;
 
     return (
-        <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+        <form onSubmit={submit} className="flex flex-col gap-3.5" noValidate>
             {doctorId === undefined && (canCloseClinic || doctors.length > 1) && (
                 <MenuSelect
+                    compact
                     label={t('Who is away')}
                     value={data.doctor}
                     onChange={(doctor) => change({ doctor, reason: doctor === '' ? 'holiday' : data.reason })}
@@ -96,20 +97,20 @@ export function TimeOffForm({ date, doctors, doctorId, canCloseClinic = false, r
                     ))}
                 </div>
             </div>
-            <Toggle checked={data.allDay} onChange={(allDay) => change({ allDay, ...(allDay ? {} : { to: data.from }) })} label={t('All day')} />
+            <Toggle compact checked={data.allDay} onChange={(allDay) => change({ allDay, ...(allDay ? {} : { to: data.from }) })} label={t('All day')} />
             <div className="grid grid-cols-2 gap-3">
-                <TextField label={t('First day')} type="date" value={data.from} onChange={(event) => change({ from: event.target.value, to: data.to < event.target.value ? event.target.value : data.to })} />
-                <TextField label={t('Last day')} type="date" min={data.from} value={data.to} onChange={(event) => change({ to: event.target.value })} error={errors.to_date} />
+                <TextField compact label={t('First day')} type="date" value={data.from} onChange={(event) => change({ from: event.target.value, to: data.to < event.target.value ? event.target.value : data.to })} />
+                <TextField compact label={t('Last day')} type="date" min={data.from} value={data.to} onChange={(event) => change({ to: event.target.value })} error={errors.to_date} />
                 {!data.allDay && (
                     <>
-                        <TextField label={t('From')} type="time" value={data.fromTime} onChange={(event) => change({ fromTime: event.target.value })} error={errors.from_time} />
-                        <TextField label={t('To')} type="time" value={data.toTime} onChange={(event) => change({ toTime: event.target.value })} error={errors.to_time} />
+                        <TextField compact label={t('From')} type="time" value={data.fromTime} onChange={(event) => change({ fromTime: event.target.value })} error={errors.from_time} />
+                        <TextField compact label={t('To')} type="time" value={data.toTime} onChange={(event) => change({ toTime: event.target.value })} error={errors.to_time} />
                     </>
                 )}
             </div>
-            <TextField label={t('Note (optional)')} value={data.note} onChange={(event) => change({ note: event.target.value })} maxLength={200} error={errors.note} />
+            <TextField compact label={t('Note (optional)')} value={data.note} onChange={(event) => change({ note: event.target.value })} maxLength={200} error={errors.note} />
             {general && <Notice tone="danger">{general}</Notice>}
-            <Button type="submit" size="lg" fullWidth loading={saving} disabled={data.from === ''}>
+            <Button type="submit" size="sm" className="self-end" loading={saving} disabled={data.from === ''}>
                 {t('Save time off')}
             </Button>
         </form>
