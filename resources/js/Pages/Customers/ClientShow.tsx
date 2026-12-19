@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { InfiniteScroll, Link, router, useForm } from "@inertiajs/react";
 import { AtSign, Ban, Pencil, Phone, StickyNote, Trash2, UserCheck, UserRound } from "lucide-react";
 import { useState } from "react";
@@ -57,8 +58,8 @@ export default function ClientShow({ customer, history, chats, canEdit, canDelet
     const setStage = (stage: "lead" | "customer") =>
         router.patch(route("customers.stage", customer.id), { stage }, { preserveScroll: true });
 
-    const destroy = () => {
-        if (window.confirm(t("Delete :name? This cannot be undone.", { name: customer.name }))) {
+    const destroy = async () => {
+        if (await confirmDialog({ message: t("Delete :name? This cannot be undone.", { name: customer.name }), confirmLabel: t("Delete") })) {
             router.delete(route("customers.destroy", customer.id));
         }
     };

@@ -5,6 +5,7 @@ namespace App\Services\Booking;
 use App\Enums\AppointmentSource;
 use App\Enums\AppointmentStatus;
 use App\Enums\BookingAudience;
+use App\Events\AppointmentUpdated;
 use App\Exceptions\BookingRefused;
 use App\Models\Appointment;
 use App\Models\ChatConversation;
@@ -17,6 +18,7 @@ use App\Support\BookingRules;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,7 +27,10 @@ use Illuminate\Support\Facades\DB;
  */
 class AppointmentService
 {
-    public function __construct(private CurrentShop $currentShop, private SlotFinder $slots, private ClinicNotifier $notifier) {}
+    /** The first key of the clinic's turn lock (the second is the shop). */
+    private const TURN_LOCK = 7301;
+
+    public function __construct(private CurrentShop $currentShop, private SlotFinder $slots, private ClinicNotifier $notifier, private BookingChatKeeper $bookingChats) {}
 
     /**
      * Books a visit. Without a doctor, one is chosen by the clinic's assignment rule.
@@ -45,7 +50,18 @@ class AppointmentService
         $shop = $this->shop();
         $start = $data['starts_at']->setTimezone((string) config('app.timezone'))->startOfMinute();
 
-        $appointment = DB::transaction(function () use ($data, $audience, $source, $actor, $force, $shop, $start): Appointment {
+        $created = true;
+
+        $appointment = DB::transaction(function () use ($data, $audience, $source, $actor, $force, $shop, $start, &$created): Appointment {
+            $this->waitForTurn($shop);
+
+            // A request sent twice (a double tap, a retry) waits behind the first and then gets that visit, not a "taken" refusal.
+            if (($data['idempotency_key'] ?? null) !== null && ($earlier = Appointment::query()->where('idempotency_key', $data['idempotency_key'])->first()) !== null) {
+                $created = false;
+
+                return $earlier;
+            }
+
             $service = ($data['service_id'] ?? null) !== null ? Service::query()->findOrFail($data['service_id']) : null;
             $doctorId = $data['doctor_id'] ?? null;
 
@@ -124,7 +140,14 @@ class AppointmentService
             ]);
         });
 
+        if (! $created) {
+            return $appointment;
+        }
+
+        $this->bookingChats->keep($appointment);
         $this->notifier->booked($appointment, $actor);
+
+        AppointmentUpdated::dispatch($appointment->shop_id, $appointment->id);
 
         return $appointment;
     }
@@ -144,6 +167,7 @@ class AppointmentService
         $oldStart = CarbonImmutable::instance($appointment->starts_at);
 
         DB::transaction(function () use (&$appointment, $changes, $audience, $force, $shop): void {
+            $this->waitForTurn($shop);
             $newDoctorId = (int) ($changes['doctor_id'] ?? $appointment->doctor_id);
             $this->lockDoctors([$appointment->doctor_id, $newDoctorId]);
             $appointment = Appointment::query()->lockForUpdate()->findOrFail($appointment->id);
@@ -213,6 +237,8 @@ class AppointmentService
             $this->notifier->patientTold($appointment, 'moved');
         }
 
+        AppointmentUpdated::dispatch($appointment->shop_id, $appointment->id);
+
         return $appointment;
     }
 
@@ -238,6 +264,8 @@ class AppointmentService
             $this->notifier->patientTold($appointment, $was === AppointmentStatus::Pending ? 'declined' : 'cancelled');
         }
 
+        AppointmentUpdated::dispatch($appointment->shop_id, $appointment->id);
+
         return $appointment;
     }
 
@@ -262,6 +290,7 @@ class AppointmentService
         DB::transaction(function () use ($appointment, $status, $restored, $force): void {
             if ($restored && ! $force) {
                 $shop = $this->shop();
+                $this->waitForTurn($shop);
                 $this->lockDoctors([$appointment->doctor_id]);
                 $start = CarbonImmutable::instance($appointment->starts_at);
                 $date = ClinicTime::date($shop, $start);
@@ -286,6 +315,8 @@ class AppointmentService
         } elseif ($status === AppointmentStatus::Confirmed && $was === AppointmentStatus::Pending) {
             $this->notifier->patientTold($appointment, 'confirmed');
         }
+
+        AppointmentUpdated::dispatch($appointment->shop_id, $appointment->id);
 
         return $appointment;
     }
@@ -331,6 +362,32 @@ class AppointmentService
     /**
      * @param  list<int>|null  $ids  Null: every doctor (one is yet to be chosen)
      */
+    /**
+     * Visits of one clinic are decided one at a time, in the order they arrive: a booking from the website, one from a chat and
+     * one from the calendar that want the same time wait in line, so the second always sees what the first did. The turn is
+     * held until the transaction ends. Past a wait of 12 seconds the request is refused as "busy" instead of hanging.
+     *
+     * @throws BookingRefused
+     */
+    public function waitForTurn(Shop $shop): void
+    {
+        if (DB::getDriverName() !== 'pgsql') {
+            return;
+        }
+
+        try {
+            DB::statement("SET LOCAL lock_timeout = '12s'");
+            DB::statement('select pg_advisory_xact_lock(?, ?)', [self::TURN_LOCK, $shop->id]);
+        } catch (QueryException $exception) {
+            // 55P03: the wait ran out.
+            if ($exception->getCode() === '55P03') {
+                throw new BookingRefused('busy');
+            }
+
+            throw $exception;
+        }
+    }
+
     private function lockDoctors(?array $ids): void
     {
         // Always in the same order, so two moves between the same doctors cannot deadlock.

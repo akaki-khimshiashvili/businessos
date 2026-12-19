@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, usePage } from '@inertiajs/react';
 import { BookOpen, Pencil, Plus, Store, Trash2 } from 'lucide-react';
 import { KnowledgeOverview, type Overview } from '@/Components/profile/KnowledgeOverview';
@@ -222,8 +223,8 @@ function EntrySheet({ editing, onChange, limits }: { editing: Editing | null; on
         }
     };
 
-    const remove = () => {
-        if (editing?.id && window.confirm(t('Delete “:name”?', { name: editing.title }))) {
+    const remove = async () => {
+        if (editing?.id && (await confirmDialog({ message: t('Delete “:name”?', { name: editing.title }), confirmLabel: t('Delete') }))) {
             router.delete(route('knowledge.destroy', editing.id), { preserveScroll: true, preserveState: true, onSuccess: close });
         }
     };

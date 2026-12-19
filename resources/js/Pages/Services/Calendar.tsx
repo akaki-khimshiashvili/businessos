@@ -1,3 +1,4 @@
+import { useLiveVisits } from '@/lib/liveVisits';
 import { router } from '@inertiajs/react';
 import { CalendarSearch, ChevronLeft, ChevronRight, Clock, Sparkles } from 'lucide-react';
 import { useState } from 'react';
@@ -35,6 +36,8 @@ interface Props {
 
 export default function ServiceCalendar({ service, today, page, pages, windowDays, days, doctors, best, selected }: Props) {
     const t = useT();
+    // Times taken by a booking made anywhere disappear from the lists at once.
+    useLiveVisits();
     const locale = useLocale();
     const [draft, setDraft] = useState<AppointmentDraft | null>(null);
     const [loading, setLoading] = useState(false);

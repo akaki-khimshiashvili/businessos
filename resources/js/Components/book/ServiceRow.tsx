@@ -67,7 +67,6 @@ export function ServiceRow({ service, open, onToggle, doctors, hints, clinic, to
     const minutes = Math.min(...service.offers.map((entry) => entry.durationMinutes));
     const headline = differs && lowest !== null ? money(lowest, true) : money(prices[0], service.priceFrom && !differs);
     const loaded = typeof hints === 'object' ? hints : null;
-    const faces = service.offers.map((entry) => doctors.find((one) => one.id === entry.doctorId)).filter((one): one is PublicDoctor => Boolean(one));
     const chosenDoctor = choice === 'any' ? null : choice;
     const earliest = loaded?.any ?? null;
     const choiceOffer = service.offers.find((entry) => entry.doctorId === chosenDoctor);
@@ -86,19 +85,6 @@ export function ServiceRow({ service, open, onToggle, doctors, hints, clinic, to
                         <span className="text-[1rem] leading-snug font-semibold text-fg">{service.name}</span>
                         <span className="flex items-center gap-2 text-[0.8125rem] text-fg-3">
                             <span>{durationText(t, minutes)}</span>
-                            {faces.length > 0 && (
-                                <>
-                                    <span aria-hidden="true">·</span>
-                                    <span className="flex items-center">
-                                        <span className="flex -space-x-1">
-                                            {faces.slice(0, 3).map((doctor) => (
-                                                <DoctorFace key={doctor.id} doctor={doctor} className="size-6 text-[0.5rem] ring-2 ring-surface" />
-                                            ))}
-                                        </span>
-                                        {faces.length > 3 && <span className="ml-1.5 tabular-nums">+{faces.length - 3}</span>}
-                                    </span>
-                                </>
-                            )}
                         </span>
                     </span>
                     <span className="text-[0.9375rem] font-semibold whitespace-nowrap text-fg tabular-nums">{headline}</span>

@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { chipClasses, DoctorDot, FieldTitle, Notice } from '@/Components/clinic/shared';
+import { send } from '@/Components/posts/request';
 import { Button } from '@/Components/ui/Button';
 import { MenuSelect } from '@/Components/ui/MenuSelect';
 import { Sheet } from '@/Components/ui/Sheet';
@@ -105,6 +106,55 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
     const free = slots.data?.slots.map((slot) => slot.time) ?? [];
     // A clicked or current time that is not among the offered ones is typed in the time field.
     const typing = customTime || (slots.data !== null && data.time !== '' && !free.includes(data.time));
+
+    // While a time is picked it is held for this person, so it cannot be booked from under them by the website, the chat or a colleague.
+    const holdRef = editing ? `edit:${editing.id}` : 'new';
+    const [heldAgainst, setHeldAgainst] = useState<string | null>(null);
+    const reloadSlots = useRef(slots.reload);
+    reloadSlots.current = slots.reload;
+
+    useEffect(() => {
+        if (data.time === '' || data.date === '' || !/^\d{2}:\d{2}$/.test(data.time)) {
+            setHeldAgainst(null);
+
+            return;
+        }
+
+        let current = true;
+        const place = () =>
+            send('POST', route('appointments.holds.store'), {
+                ref: holdRef,
+                doctor_id: data.doctorId,
+                date: data.date,
+                time: data.time,
+                service_id: data.serviceId,
+                duration_minutes: data.duration === '' ? null : Number(data.duration),
+                appointment_id: editing?.id ?? null,
+            })
+                .then(() => current && setHeldAgainst(null))
+                .catch((error: Error) => {
+                    if (current) {
+                        setHeldAgainst(error.message || t('This time was just taken.'));
+                        reloadSlots.current();
+                    }
+                });
+        const wait = window.setTimeout(place, 350);
+        // Renewed while the form stays open; also notices a time that went in the meantime.
+        const beat = window.setInterval(place, 60_000);
+
+        return () => {
+            current = false;
+            window.clearTimeout(wait);
+            window.clearInterval(beat);
+        };
+    }, [data.doctorId, data.date, data.time, data.duration, data.serviceId, holdRef, editing?.id]);
+
+    useEffect(
+        () => () => {
+            send('POST', route('appointments.holds.destroy'), { ref: holdRef }).catch(() => undefined);
+        },
+        [holdRef],
+    );
 
     const save = (force: boolean) => {
         const payload = {
@@ -262,6 +312,8 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
             </div>
 
             <TextArea label={t('Note (optional)')} value={data.note} onChange={(event) => change({ note: event.target.value })} error={errors.note} maxLength={1000} rows={2} />
+
+            {heldAgainst !== null && !errors.starts_at && <Notice tone="warning">{heldAgainst}</Notice>}
 
             {errors.starts_at && (
                 <Notice

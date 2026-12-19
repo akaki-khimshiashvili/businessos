@@ -10,7 +10,7 @@ use RuntimeException;
 class BookingRefused extends RuntimeException
 {
     /** Reasons the team may override on purpose (an emergency squeeze-in). */
-    private const FORCEABLE = ['past', 'too_far', 'clinic_closed', 'doctor_off', 'outside_hours', 'taken', 'day_full', 'patient_busy'];
+    private const FORCEABLE = ['past', 'too_far', 'clinic_closed', 'doctor_off', 'outside_hours', 'taken', 'held', 'day_full', 'patient_busy'];
 
     public function __construct(public readonly string $reason)
     {
@@ -36,6 +36,7 @@ class BookingRefused extends RuntimeException
             'doctor_off' => __('The doctor is away then.'),
             'outside_hours' => __('This is outside the doctor’s working hours.'),
             'taken', 'not_a_slot' => __('This time is already taken.'),
+            'held' => __('This time is being held for another patient right now.'),
             'day_full' => __('The doctor’s day is full.'),
             'patient_busy' => __('This patient already has an appointment at this time.'),
             'too_many' => __('This patient already has the most upcoming appointments allowed.'),
@@ -43,6 +44,7 @@ class BookingRefused extends RuntimeException
             'phone_limit' => __('Too many bookings were made with this number today. Please call the clinic.'),
             'service_gone' => __('This service is no longer available online.'),
             'too_late' => __('It is too close to the visit to change it online. Please call the clinic.'),
+            'busy' => __('Many bookings are being made right now. Please try again in a moment.'),
             'no_doctor' => __('No doctor is free at this time.'),
             default => __('This appointment cannot be changed like that.'),
         };

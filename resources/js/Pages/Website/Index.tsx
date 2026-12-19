@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { Link, router, usePoll } from "@inertiajs/react";
 import {
     Check,
@@ -419,13 +420,14 @@ function StatusCard({
         window.setTimeout(() => setCopied(false), 1800);
     };
 
-    const takeOffline = () => {
+    const takeOffline = async () => {
         if (
-            window.confirm(
-                t(
+            await confirmDialog({
+                message: t(
                     "Take the website offline? Buyers will see that it is closed for now.",
                 ),
-            )
+                confirmLabel: t("Take offline"),
+            })
         ) {
             router.post(route("website.offline"), {}, { preserveScroll: true });
         }

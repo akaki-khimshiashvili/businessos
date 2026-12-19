@@ -6,6 +6,7 @@ use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Shop;
+use App\Models\SlotHold;
 use App\Models\TimeOff;
 use App\Support\BookingRules;
 use Carbon\CarbonImmutable;
@@ -21,6 +22,12 @@ class ClinicSchedule
     private array $visits = [];
 
     private int $planned = 0;
+
+    /** @var array<int, list<array{id: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string}>> doctor → holds placed by the team */
+    private array $holds = [];
+
+    /** Whose holds do not count against them: the signed-in person's own. The website and the chat assistant have no one. */
+    private ?int $viewer = null;
 
     /**
      * @param  Collection<int, Doctor>  $doctors  Keyed by id
@@ -61,6 +68,23 @@ class ClinicSchedule
             ->where('ends_at', '>', $start)
             ->get(['id', 'doctor_id', 'starts_at', 'ends_at'])
             ->each(fn (Appointment $visit) => $schedule->book($visit->doctor_id, CarbonImmutable::instance($visit->starts_at), CarbonImmutable::instance($visit->ends_at), $visit->id));
+
+        $schedule->viewer = auth()->id();
+
+        SlotHold::query()->active()->with('user:id,name')
+            ->where('starts_at', '<', $end)
+            ->where('ends_at', '>', $start)
+            ->get()
+            ->each(function (SlotHold $hold) use ($schedule): void {
+                $schedule->holds[$hold->doctor_id][] = [
+                    'id' => $hold->id,
+                    'start' => CarbonImmutable::instance($hold->starts_at),
+                    'end' => CarbonImmutable::instance($hold->ends_at),
+                    'userId' => $hold->user_id,
+                    'by' => (string) $hold->user?->name,
+                    'ref' => $hold->ref,
+                ];
+            });
 
         return $schedule;
     }
@@ -179,6 +203,40 @@ class ClinicSchedule
     public function visits(int $doctorId, string $date): array
     {
         return $this->visits[$doctorId][$date] ?? [];
+    }
+
+    /**
+     * Another person's hold on the doctor's time that overlaps these minutes, if any.
+     *
+     * @return array{id: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string}|null
+     */
+    public function heldByOther(int $doctorId, CarbonImmutable $start, CarbonImmutable $end): ?array
+    {
+        foreach ($this->holds[$doctorId] ?? [] as $hold) {
+            if ($hold['userId'] !== $this->viewer && $start->lt($hold['end']) && $hold['start']->lt($end)) {
+                return $hold;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Every hold loaded, for drawing on the calendar.
+     *
+     * @return list<array{id: int, doctorId: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string, mine: bool}>
+     */
+    public function holds(): array
+    {
+        $all = [];
+
+        foreach ($this->holds as $doctorId => $holds) {
+            foreach ($holds as $hold) {
+                $all[] = [...$hold, 'doctorId' => $doctorId, 'mine' => $hold['userId'] === $this->viewer];
+            }
+        }
+
+        return $all;
     }
 
     public function book(int $doctorId, CarbonImmutable $start, CarbonImmutable $end, ?int $appointmentId = null): void

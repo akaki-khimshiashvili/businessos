@@ -130,7 +130,8 @@ class ClinicSiteBundle
                 'description' => $service['description'],
                 'price' => $price === null ? null : ($from ? __('from :amount', ['amount' => Money::format($price, null, $currency)]) : Money::format($price, null, $currency)),
                 'duration' => $minutes ? $minutes.' '.__('min') : null,
-                'doctors' => $offers->count() === 1 ? $doctorNames->get($offers->first()['doctorId']) : null,
+                'doctorIds' => $offers->pluck('doctorId')->unique()->values()->all(),
+                'doctors' => $offers->pluck('doctorId')->unique()->map(fn (int $id): ?string => $doctorNames->get($id))->filter()->implode(' | '),
             ];
         })->groupBy('category')->all();
 

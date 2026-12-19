@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { Link, router, useForm } from "@inertiajs/react";
 import { ImagePlus, Plus, Trash2, X } from "lucide-react";
 import {
@@ -239,14 +240,15 @@ export default function ProductEdit({
         };
     }, [form.data.sell_price, form.data.cost_price, showCost]);
 
-    const destroy = () => {
+    const destroy = async () => {
         if (
             product &&
-            window.confirm(
-                t("Delete :name? This cannot be undone.", {
+            (await confirmDialog({
+                message: t("Delete :name? This cannot be undone.", {
                     name: product.name,
                 }),
-            )
+                confirmLabel: t("Delete"),
+            }))
         ) {
             router.delete(route("products.destroy", product.id));
         }

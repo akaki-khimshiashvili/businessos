@@ -156,6 +156,10 @@ class SlotFinder
             }
         }
 
+        if ($schedule->heldByOther($doctor->id, $start, $end) !== null) {
+            return 'held';
+        }
+
         if ($doctor->daily_limit !== null && count($visits) >= $doctor->daily_limit) {
             return 'day_full';
         }

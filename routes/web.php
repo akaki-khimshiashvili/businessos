@@ -27,12 +27,14 @@ use App\Http\Controllers\ChatImportController;
 use App\Http\Controllers\ChatInboxController;
 use App\Http\Controllers\ChatPhotoController;
 use App\Http\Controllers\Clinic\AppointmentController;
+use App\Http\Controllers\Clinic\BookingChatController;
 use App\Http\Controllers\Clinic\BookingSettingsController;
 use App\Http\Controllers\Clinic\CalendarController;
 use App\Http\Controllers\Clinic\ClinicWebsiteController;
 use App\Http\Controllers\Clinic\DoctorController;
 use App\Http\Controllers\Clinic\MyScheduleController;
 use App\Http\Controllers\Clinic\ReassignmentController;
+use App\Http\Controllers\Clinic\SlotHoldController;
 use App\Http\Controllers\Clinic\TimeOffController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
@@ -242,12 +244,16 @@ Route::middleware('auth')->group(function (): void {
             // A clinic only: its calendar, doctors, services and what its AI assistant should know.
             Route::middleware('business:clinic')->group(function (): void {
                 Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
+                Route::get('/booking-chats', [BookingChatController::class, 'index'])->name('booking-chats.index');
                 Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
                 Route::post('/services', [ServiceController::class, 'store'])->name('services.store');
                 Route::put('/services/{service}', [ServiceController::class, 'update'])->whereNumber('service')->name('services.update');
                 Route::patch('/services/{service}/active', [ServiceController::class, 'toggle'])->whereNumber('service')->name('services.toggle');
                 Route::delete('/services/{service}', [ServiceController::class, 'destroy'])->whereNumber('service')->name('services.destroy');
                 Route::get('/services/{service}/calendar', [CalendarController::class, 'service'])->whereNumber('service')->name('services.calendar');
+
+                Route::post('/appointments/holds', [SlotHoldController::class, 'store'])->middleware('throttle:90,1')->name('appointments.holds.store');
+                Route::post('/appointments/holds/release', [SlotHoldController::class, 'destroy'])->middleware('throttle:90,1')->name('appointments.holds.destroy');
 
                 Route::controller(AppointmentController::class)->prefix('appointments')->name('appointments.')->group(function (): void {
                     Route::get('/slots', 'slots')->middleware('throttle:120,1')->name('slots');
@@ -261,6 +267,7 @@ Route::middleware('auth')->group(function (): void {
                     Route::post('/{appointment}/message', 'message')->whereNumber('appointment')->middleware('throttle:30,1')->name('message');
                 });
                 Route::get('/appointments/reassignment', [ReassignmentController::class, 'preview'])->middleware('throttle:30,1')->name('appointments.reassignment.preview');
+                Route::get('/appointments/reassignment/availability', [ReassignmentController::class, 'availability'])->middleware('throttle:120,1')->name('appointments.reassignment.availability');
                 Route::post('/appointments/reassignment', [ReassignmentController::class, 'apply'])->middleware('throttle:30,1')->name('appointments.reassignment.apply');
 
                 Route::post('/time-off', [TimeOffController::class, 'store'])->middleware('throttle:30,1')->name('time-off.store');

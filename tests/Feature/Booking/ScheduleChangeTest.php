@@ -65,7 +65,9 @@ it('plans a move at the same time, then another time, then a call, counting earl
     expect(array_column($items, 'action'))->toBe(['move', 'reschedule', 'call'])
         ->and($items[0]['doctorId'])->toBe($free->id)
         ->and($items[0]['time'])->toBe('11:00')
-        ->and($items[1]['date'])->toBe('2026-12-14')
+        ->and($items[1]['date'])->toBe('2026-12-15')
+        ->and($items[1]['dayOffset'])->toBe(0)
+        ->and($items[1]['time'])->not->toBe('11:00')
         ->and($items[2]['message']['tel'])->not->toBeNull();
 
     $this->post(route('appointments.reassignment.apply'), ['items' => [
@@ -125,4 +127,101 @@ it('keeps booking rules and doctors to the owner', function () {
     $this->post(route('time-off.store'), [...awayTuesday($doctor->id), 'doctor_id' => null])->assertForbidden();
     $this->post(route('time-off.store'), awayTuesday($doctor->id))->assertSessionHasNoErrors();
     $this->get(route('calendar.index'))->assertOk();
+});
+
+it('offers the patient’s own day first, closest to their time, before any later day', function () {
+    [$owner, $shop] = bookingClinic();
+    $service = clinicService($shop, 60);
+    $sick = clinicDoctor($shop, [$service]);
+    $other = clinicDoctor($shop, [$service]);
+    // The other doctor is busy at 11:00 but free at 12:00 (and from 14:00 on).
+    clinicVisit($other, '2026-12-15 10:00', 120);
+    clinicVisit($other, '2026-12-15 13:00', 60);
+    clinicVisit($sick, '2026-12-15 11:00', 60, ['service_id' => $service->id]);
+    $this->actingAs($owner)->post(route('time-off.store'), awayTuesday($sick->id))->assertSessionHasNoErrors();
+
+    $item = $this->getJson(route('appointments.reassignment.preview', ['doctor' => $sick->id]))->assertOk()->json('items.0');
+
+    expect($item['action'])->toBe('reschedule')
+        ->and($item['date'])->toBe('2026-12-15')
+        ->and($item['time'])->toBe('12:00')
+        ->and($item['dayOffset'])->toBe(0)
+        ->and(array_column($item['doctors'], 'id'))->toEqualCanonicalizing([$sick->id, $other->id]);
+});
+
+it('goes to the next days with the patient’s own doctor first, never to an earlier day while a later one is free', function () {
+    [$owner, $shop] = bookingClinic();
+    $service = clinicService($shop, 60);
+    $sick = clinicDoctor($shop, [$service]);
+    $other = clinicDoctor($shop, [$service]);
+    clinicVisit($sick, '2026-12-15 11:00', 60, ['service_id' => $service->id]);
+    $this->actingAs($owner);
+    $this->post(route('time-off.store'), awayTuesday($sick->id))->assertSessionHasNoErrors();
+    $this->post(route('time-off.store'), awayTuesday($other->id))->assertSessionHasNoErrors();
+
+    $item = $this->getJson(route('appointments.reassignment.preview', ['doctor' => $sick->id]))->assertOk()->json('items.0');
+
+    // The 14th is free and nearer to today, but the patient's day is the 15th: the 16th, with their own doctor, at their time.
+    expect($item['date'])->toBe('2026-12-16')
+        ->and($item['doctorId'])->toBe($sick->id)
+        ->and($item['time'])->toBe('11:00')
+        ->and($item['dayOffset'])->toBe(1);
+});
+
+it('lists the free days and times of a visit’s service for choosing by hand, with its own time free', function () {
+    [$owner, $shop] = bookingClinic();
+    $service = clinicService($shop, 60);
+    $doctor = clinicDoctor($shop, [$service]);
+    $other = clinicDoctor($shop, [$service]);
+    $visit = clinicVisit($doctor, '2026-12-16 11:00', 60, ['service_id' => $service->id]);
+    $this->actingAs($owner);
+
+    $any = $this->getJson(route('appointments.reassignment.availability', ['appointment' => $visit->id, 'from' => '2026-12-16', 'to' => '2026-12-17']))->assertOk()->json();
+
+    expect($any['days']['2026-12-16'])->toBeGreaterThan(0)
+        // Its own 11:00 is free to itself, with its own doctor.
+        ->and(collect($any['slots']['2026-12-16'])->firstWhere('time', '11:00')['doctorId'])->toBe($doctor->id)
+        ->and($any['slots']['2026-12-17'])->not->toBeEmpty();
+
+    $one = $this->getJson(route('appointments.reassignment.availability', ['appointment' => $visit->id, 'doctor_id' => $other->id, 'from' => '2026-12-16', 'to' => '2026-12-16']))->assertOk()->json('slots.2026-12-16');
+    expect(collect($one)->pluck('doctorId')->unique()->all())->toBe([$other->id]);
+
+    // Sunday has no hours: nothing free, and the next free day is given.
+    $closed = $this->getJson(route('appointments.reassignment.availability', ['appointment' => $visit->id, 'from' => '2026-12-20', 'to' => '2026-12-20']))->assertOk()->json();
+    expect($closed['days']['2026-12-20'])->toBe(0)->and($closed['next'])->toBe('2026-12-21');
+
+    $this->getJson(route('appointments.reassignment.availability', ['appointment' => $visit->id, 'from' => '2026-12-01', 'to' => '2027-03-30']))->assertStatus(422);
+});
+
+it('gives no doctors to choose from when the visit has no service', function () {
+    [$owner, $shop] = bookingClinic();
+    $doctor = clinicDoctor($shop, [clinicService($shop)]);
+    clinicVisit($doctor, '2026-12-15 11:00');
+    $this->actingAs($owner)->post(route('time-off.store'), awayTuesday($doctor->id))->assertSessionHasNoErrors();
+
+    $item = $this->getJson(route('appointments.reassignment.preview', ['doctor' => $doctor->id]))->assertOk()->json('items.0');
+
+    expect($item['action'])->toBe('call')->and($item['doctors'])->toBe([]);
+});
+
+it('also offers the patient’s own doctor next to an earlier day with another doctor', function () {
+    [$owner, $shop] = bookingClinic();
+    $service = clinicService($shop, 60);
+    $sick = clinicDoctor($shop, [$service]);
+    $other = clinicDoctor($shop, [$service]);
+    clinicVisit($sick, '2026-12-15 11:00', 60, ['service_id' => $service->id]);
+    // Only the other doctor is free the next day (the 16th); the patient's own doctor is away then too, and back on the 17th.
+    $this->actingAs($owner);
+    $this->post(route('time-off.store'), awayTuesday($sick->id))->assertSessionHasNoErrors();
+    $this->post(route('time-off.store'), [...awayTuesday($sick->id), 'from_date' => '2026-12-16', 'to_date' => '2026-12-16'])->assertSessionHasNoErrors();
+    $this->post(route('time-off.store'), [...awayTuesday($other->id), 'from_date' => '2026-12-15', 'to_date' => '2026-12-15'])->assertSessionHasNoErrors();
+
+    $item = $this->getJson(route('appointments.reassignment.preview', ['doctor' => $sick->id]))->assertOk()->json('items.0');
+
+    expect($item['doctorId'])->toBe($other->id)
+        ->and($item['date'])->toBe('2026-12-16')
+        ->and($item['alternatives'])->toHaveCount(1)
+        ->and($item['alternatives'][0]['doctorId'])->toBe($sick->id)
+        ->and($item['alternatives'][0]['date'])->toBe('2026-12-17')
+        ->and($item['alternatives'][0]['dayOffset'])->toBe(2);
 });

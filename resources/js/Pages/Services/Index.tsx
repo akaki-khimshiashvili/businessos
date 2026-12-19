@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, usePage } from '@inertiajs/react';
 import { Clock, ConciergeBell, Plus, Stethoscope, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -304,8 +305,8 @@ function ServiceSheet({ editing, onChange, categories, doctors }: { editing: Edi
         }
     };
 
-    const remove = () => {
-        if (editing?.id && window.confirm(t('Delete “:name”?', { name: editing.name }))) {
+    const remove = async () => {
+        if (editing?.id && (await confirmDialog({ message: t('Delete “:name”?', { name: editing.name }), confirmLabel: t('Delete') }))) {
             router.delete(route('services.destroy', editing.id), { preserveScroll: true, preserveState: true, onSuccess: close });
         }
     };

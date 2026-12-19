@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router } from '@inertiajs/react';
 import { CalendarClock, CalendarDays, Clock, Stethoscope, Trash2, TreePalm, UserRound, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -164,7 +165,7 @@ export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doc
             />
 
             {/* The tabs stay under the top of the screen while the page scrolls. They share the width (two rows on a phone), so nothing scrolls sideways. */}
-            <div className="sticky top-[calc(2.75rem+var(--safe-top))] z-20 -mx-4 mb-5 bg-canvas px-4 pt-1 pb-3 sm:-mx-6 sm:px-6 lg:top-3 lg:-mx-10 lg:px-10 lg:pt-2">
+            <div className="sticky top-[calc(2.75rem+var(--safe-top))] z-20 -mx-4 mb-5 px-4 pt-1 pb-3 sm:-mx-6 sm:px-6 lg:top-3 lg:-mx-10 lg:px-10 lg:pt-2">
                 <div role="tablist" aria-label={t('My schedule')} className="material grid grid-cols-3 gap-1 rounded-xl border border-line p-1 shadow-card sm:grid-cols-6">
                     {tabs.map((item) => (
                         <button
@@ -229,8 +230,8 @@ export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doc
                             <Toggle
                                 compact
                                 checked={doctor.acceptsBookings}
-                                onChange={(accept) => {
-                                    if (!accept && !window.confirm(t('Patients will no longer be able to book :name online. Visits already booked stay.', { name: doctor.name }))) {
+                                onChange={async (accept) => {
+                                    if (!accept && !(await confirmDialog({ message: t('Patients will no longer be able to book :name online. Visits already booked stay.', { name: doctor.name }), confirmLabel: t('Turn off'), destructive: false }))) {
                                         return;
                                     }
 
@@ -306,7 +307,7 @@ export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doc
                                             </span>
                                             <button
                                                 type="button"
-                                                onClick={() => window.confirm(t('Remove this time off?')) && router.delete(route('time-off.destroy', off.id), { preserveScroll: true, preserveState: true })}
+                                                onClick={() => confirmDialog({ message: t('Remove this time off?'), confirmLabel: t('Remove') }).then((accepted) => accepted && router.delete(route('time-off.destroy', off.id), { preserveScroll: true, preserveState: true }))}
                                                 aria-label={t('Remove')}
                                                 className="pressable flex size-9 items-center justify-center rounded-lg text-fg-3 hover:bg-danger-soft hover:text-danger"
                                             >

@@ -21,6 +21,7 @@ use App\Services\Booking\ClinicSchedule;
 use App\Services\Booking\ClinicTime;
 use App\Services\Booking\Slot;
 use App\Services\Booking\SlotFinder;
+use App\Services\Booking\SlotHolds;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Support\Tenancy\CurrentShop;
@@ -34,7 +35,7 @@ use Inertia\Inertia;
 
 class AppointmentController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop, private AppointmentService $appointments) {}
+    public function __construct(private CurrentShop $currentShop, private AppointmentService $appointments, private SlotHolds $holds) {}
 
     public function show(Appointment $appointment, AppointmentPresenter $presenter): JsonResponse
     {
@@ -107,6 +108,7 @@ class AppointmentController extends Controller
             'starts_at' => $request->startsAt(),
         ], BookingAudience::Staff, AppointmentSource::Staff, $request->user(), $request->boolean('force')));
 
+        $this->holds->release($this->currentShop->get(), $request->user(), 'new');
         Inertia::flash('success', __('Appointment booked.'));
 
         return back();
@@ -121,6 +123,7 @@ class AppointmentController extends Controller
         }
 
         $this->guard(fn () => $this->appointments->move($appointment, $changes, actor: $request->user(), force: $request->boolean('force')));
+        $this->holds->releaseForVisit($this->currentShop->get(), $request->user(), $appointment->id);
         Inertia::flash('success', __('Appointment saved.'));
 
         return back();

@@ -1,3 +1,4 @@
+import { copyDialog } from '@/Components/ui/Dialogs';
 import { Check, Copy, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/Components/ui/Button';
@@ -18,7 +19,7 @@ export function ShareInvite({ url, onDone }: { url: string; onDone: () => void }
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1800);
         } catch {
-            window.prompt(t('Copy the link'), url);
+            void copyDialog({ title: t('Copy the link'), text: url });
         }
     };
 

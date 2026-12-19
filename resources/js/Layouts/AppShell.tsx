@@ -5,6 +5,7 @@ import {
     Bot,
     CalendarClock,
     CalendarDays,
+    History,
     ClipboardList,
     Ellipsis,
     Globe,
@@ -196,6 +197,16 @@ function useNavItems(): NavItem[] {
             tone: "blue",
         },
         { ...shared("inbox"), desktopOnly: false },
+        // The chats visits were booked in, kept until after each visit.
+        {
+            key: "booking-chats",
+            label: t("Booking chats"),
+            href: route("booking-chats.index"),
+            icon: History,
+            active: is("booking-chats.*"),
+            desktopOnly: true,
+            tone: "teal",
+        },
         {
             key: "new",
             label: t("New"),
@@ -348,6 +359,7 @@ function useNavItems(): NavItem[] {
         website: can.manageShop,
         team: can.manageTeam,
         inbox: can.chats,
+        "booking-chats": can.chats,
         customers: can.customers,
         ai: can.manageShop,
         money: can.viewFinancials,

@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { router, usePoll } from "@inertiajs/react";
 import {
     CalendarClock,
@@ -350,7 +351,8 @@ function PostRow({ post, canDelete }: { post: PostItem; canDelete: boolean }) {
                             <Button
                                 size="sm"
                                 variant="ghost"
-                                onClick={() => {
+                                onClick={async () => {
+                                    const scheduled = post.status === "scheduled";
                                     const question =
                                         post.status === "scheduled"
                                             ? t("Cancel this scheduled post?")
@@ -358,7 +360,17 @@ function PostRow({ post, canDelete }: { post: PostItem; canDelete: boolean }) {
                                                   "Remove it from this list? It stays on Instagram and Facebook.",
                                               );
 
-                                    if (window.confirm(question)) {
+                                    if (
+                                        await confirmDialog({
+                                            message: question,
+                                            confirmLabel: scheduled
+                                                ? t("Yes, cancel it")
+                                                : t("Remove"),
+                                            cancelLabel: scheduled
+                                                ? t("No, keep it")
+                                                : undefined,
+                                        })
+                                    ) {
                                         router.delete(
                                             route("posts.destroy", post.id),
                                             { preserveScroll: true },

@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { router } from "@inertiajs/react";
 import {
     ArrowLeft,
@@ -505,16 +506,19 @@ function AdReportView({ report }: { report: AdReport }) {
                         icon={<Unplug />}
                         loading={busy === "disconnect"}
                         disabled={busy !== null}
-                        onClick={() => {
+                        onClick={async () => {
                             if (
-                                !window.confirm(
-                                    account.isDemo
+                                !(await confirmDialog({
+                                    message: account.isDemo
                                         ? t("Remove the demo ads?")
                                         : t(
                                               "Disconnect :name? Its numbers are removed from the app.",
                                               { name: account.name },
                                           ),
-                                )
+                                    confirmLabel: account.isDemo
+                                        ? t("Remove demo")
+                                        : t("Disconnect"),
+                                }))
                             ) {
                                 return;
                             }

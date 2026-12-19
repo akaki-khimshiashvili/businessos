@@ -261,6 +261,11 @@ class PublicBooking
             return $this->sameRequest(Appointment::query()->where('idempotency_key', $input['idempotency_key'])->firstOrFail(), $phone);
         }
 
+        // Sent twice at once: the second waited its turn and got the first one's visit.
+        if (! $appointment->wasRecentlyCreated) {
+            return $this->sameRequest($appointment, $phone);
+        }
+
         RateLimiter::hit($limit, 86400);
         $this->forgetCached($shop);
 

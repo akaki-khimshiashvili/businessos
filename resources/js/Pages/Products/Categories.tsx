@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { router, useForm } from "@inertiajs/react";
 import {
     ArrowDown,
@@ -440,14 +441,18 @@ function CategoryForm({
         }
     };
 
-    const remove = () => {
+    const remove = async () => {
         if (
             original &&
-            window.confirm(
-                t("Remove “:name”? Its products stay, without a category.", {
-                    name: original,
-                }),
-            )
+            (await confirmDialog({
+                message: t(
+                    "Remove “:name”? Its products stay, without a category.",
+                    {
+                        name: original,
+                    },
+                ),
+                confirmLabel: t("Remove"),
+            }))
         ) {
             router.delete(route("products.categories.destroy"), {
                 data: { name: original },

@@ -1,6 +1,7 @@
 import { usePage } from "@inertiajs/react";
 import {
     BookOpen,
+    History,
     CalendarClock,
     Bot,
     CalendarCog,
@@ -86,6 +87,14 @@ export default function MoreIndex() {
                             label={t("Doctors")}
                             detail={t("Hours, time off and logins")}
                             href={route("doctors.index")}
+                        />
+                    )}
+                    {can.chats && (
+                        <Row
+                            icon={<History />}
+                            label={t("Booking chats")}
+                            detail={t("Chats visits were booked in, to write back if something changes")}
+                            href={route("booking-chats.index")}
                         />
                     )}
                     <Row

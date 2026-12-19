@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router } from '@inertiajs/react';
 import { BookmarkPlus, MessageSquareQuote, Pencil, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -67,8 +68,8 @@ export function SavedRepliesSheet({ open, onOpenChange, replies, draft, onPick }
         }
     };
 
-    const remove = (reply: SavedReply) => {
-        if (window.confirm(t('Delete “:name”?', { name: reply.title }))) {
+    const remove = async (reply: SavedReply) => {
+        if (await confirmDialog({ message: t('Delete “:name”?', { name: reply.title }), confirmLabel: t('Delete') })) {
             router.delete(route('saved-replies.destroy', reply.id), { preserveScroll: true, preserveState: true });
         }
     };

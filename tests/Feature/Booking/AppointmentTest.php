@@ -204,3 +204,27 @@ it('keeps one clinic’s calendar out of another’s reach, and shops out altoge
     [$shopOwner] = ownerWithShop();
     $this->actingAs($shopOwner)->get(route('calendar.index'))->assertNotFound();
 });
+
+it('gives a repeated request the first visit instead of refusing it as taken, and tells the clinic once', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 30);
+    $doctor = clinicDoctor($shop, [$service]);
+    $data = ['doctor_id' => $doctor->id, 'service_id' => $service->id, 'starts_at' => ClinicTime::at($shop, '2026-12-15', '11:00'), 'patient_name' => 'Ana', 'patient_phone' => '+995555000001', 'idempotency_key' => 'twice'];
+
+    $first = inShop($shop, fn () => app(AppointmentService::class)->book($data, BookingAudience::Patient, AppointmentSource::Online));
+    $second = inShop($shop, fn () => app(AppointmentService::class)->book($data, BookingAudience::Patient, AppointmentSource::Online));
+
+    expect($second->id)->toBe($first->id)
+        ->and($second->wasRecentlyCreated)->toBeFalse()
+        ->and(inShop($shop, fn () => Appointment::count()))->toBe(1);
+});
+
+it('lets one patient hold only one of two visits at the same time with different doctors', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 30);
+    $first = clinicDoctor($shop, [$service]);
+    $second = clinicDoctor($shop, [$service]);
+
+    expect(tryBooking($shop, ['doctor_id' => $first->id, 'service_id' => $service->id, 'starts_at' => '2026-12-15 11:00']))->toBeInstanceOf(Appointment::class)
+        ->and(tryBooking($shop, ['doctor_id' => $second->id, 'service_id' => $service->id, 'starts_at' => '2026-12-15 11:00']))->toBe('patient_busy');
+});

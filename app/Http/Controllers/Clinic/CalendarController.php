@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Clinic;
 use App\Enums\AppointmentStatus;
 use App\Enums\BookingAudience;
 use App\Enums\ShopRole;
+use App\Events\AppointmentUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Doctor;
@@ -18,10 +19,12 @@ use App\Services\Booking\Slot;
 use App\Services\Booking\SlotFinder;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
+use Inertia\LiveProp;
 use Inertia\Response;
 
 /**
@@ -68,6 +71,8 @@ class CalendarController extends Controller
             ->values();
 
         return Inertia::render('Calendar/Index', [
+            // The page's subscription to visit changes; the page reloads its own props when one arrives (lib/liveVisits).
+            'liveVersion' => $this->liveVisits($shop),
             'date' => $date,
             'today' => ClinicTime::today($shop),
             'view' => $view,
@@ -89,6 +94,7 @@ class CalendarController extends Controller
             ])->all(),
             'appointments' => $visible->map(fn (Appointment $one): array => $this->presenter->summary($one, $shop))->all(),
             'timeOff' => $this->timeOff($schedule, $doctors, $shown),
+            'holds' => $this->holds($schedule, $doctors, $shown),
             'grid' => $this->grid($schedule, $doctors, $visible, $shown),
             'attention' => $isDoctor ? null : $this->attention($shop),
             'checklist' => $isDoctor ? null : $this->checklist($schedule),
@@ -136,6 +142,7 @@ class CalendarController extends Controller
         $time = fn (Slot $slot): string => ClinicTime::local($shop, $slot->start)->format('H:i');
 
         return Inertia::render('Services/Calendar', [
+            'liveVersion' => $this->liveVisits($shop),
             'service' => [
                 'id' => $service->id,
                 'name' => $service->name,
@@ -257,6 +264,32 @@ class CalendarController extends Controller
     }
 
     /**
+     * Times a person on the team is holding while they talk to a patient.
+     *
+     * @param  Collection<int, Doctor>  $doctors
+     * @param  list<string>  $dates
+     * @return list<array{id: int, doctorId: int, date: string, start: string, end: string, by: string, mine: bool}>
+     */
+    private function holds(ClinicSchedule $schedule, Collection $doctors, array $dates): array
+    {
+        $shop = $schedule->shop;
+
+        return collect($schedule->holds())
+            ->filter(fn (array $hold): bool => $doctors->contains('id', $hold['doctorId']) && in_array(ClinicTime::date($shop, $hold['start']), $dates, true))
+            ->map(fn (array $hold): array => [
+                'id' => $hold['id'],
+                'doctorId' => $hold['doctorId'],
+                'date' => ClinicTime::date($shop, $hold['start']),
+                'start' => ClinicTime::local($shop, $hold['start'])->format('H:i'),
+                'end' => ClinicTime::local($shop, $hold['end'])->format('H:i'),
+                'by' => $hold['by'],
+                'mine' => $hold['mine'],
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * @param  Collection<int, Doctor>  $doctors
      * @param  list<string>  $dates
      * @return list<array<string, mixed>>
@@ -362,5 +395,10 @@ class CalendarController extends Controller
         ];
 
         return [...$steps, 'unassigned' => $unassigned, 'done' => ! in_array(false, $steps, true)];
+    }
+
+    private function liveVisits(Shop $shop): LiveProp
+    {
+        return Inertia::live(fn (): int => 0, on: AppointmentUpdated::BROADCAST_NAME, channel: new PrivateChannel(AppointmentUpdated::channelName($shop->id)));
     }
 }

@@ -362,17 +362,23 @@
                     var count = document.getElementById('qCount');
                     var empty = document.getElementById('empty');
 
+                    var pickedDoctor = '';
+                    function byDoctor(el) {
+                        if (pickedDoctor === '') { return true; }
+                        if (el.dataset.doctorId !== undefined) { return el.dataset.doctorId === pickedDoctor; }
+                        return (el.dataset.doctorIds || '').split(',').indexOf(pickedDoctor) > -1;
+                    }
                     function filter() {
-                        if (!input) { return; }
-                        var raw = input.value.toLowerCase().trim();
-                        clear.hidden = input.value === '';
+                        var raw = input ? input.value.toLowerCase().trim() : '';
+                        if (clear) { clear.hidden = raw === ''; }
                         var items = box.querySelectorAll('[data-item]');
-                        if (raw === '') {
+                        box.querySelectorAll('[data-doctor-filter] .chip').forEach(function (chip) { chip.setAttribute('aria-pressed', String(chip.dataset.pick === pickedDoctor)); });
+                        if (raw === '' && pickedDoctor === '') {
                             box.querySelectorAll('[hidden]').forEach(function (el) { el.hidden = false; });
-                            empty.hidden = true; count.textContent = '';
+                            if (empty) { empty.hidden = true; count.textContent = ''; }
                             return;
                         }
-                        var tokens = raw.split(/\s+/).map(function (t) { return [t, key(t)]; });
+                        var tokens = raw === '' ? [] : raw.split(/\s+/).map(function (t) { return [t, key(t)]; });
                         var hit = function (el) {
                             var text = el.dataset.search || '', k = key(text);
                             return tokens.every(function (t) { return text.indexOf(t[0]) > -1 || (t[1] !== '' && k.indexOf(t[1]) > -1); });
@@ -382,17 +388,23 @@
                         var shown = 0;
                         items.forEach(function (el) {
                             var ok = hit(el);
-                            if (!ok && el.dataset.doctors) { ok = names.some(function (n) { return el.dataset.doctors.indexOf(n) > -1; }); }
+                            if (!ok && el.dataset.doctors && raw !== '') { ok = names.some(function (n) { return el.dataset.doctors.indexOf(n) > -1; }); }
+                            ok = ok && byDoctor(el);
                             el.hidden = !ok;
                             if (ok) { shown++; }
                         });
                         box.querySelectorAll('[data-group]').forEach(function (g) { g.hidden = !g.querySelector('[data-item]:not([hidden])'); });
                         box.querySelectorAll('[data-group-section]').forEach(function (s) { s.hidden = !s.querySelector('[data-item]:not([hidden])'); });
                         box.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); });
+                        if (!empty) { return; }
                         empty.hidden = shown > 0;
                         count.textContent = shown > 0 ? d.tResults.replace(':count', shown) : '';
                     }
-                    function reset() { input.value = ''; filter(); input.focus(); }
+                    function reset() { input.value = ''; pickedDoctor = ''; filter(); input.focus(); }
+                    box.addEventListener('click', function (e) {
+                        var chip = e.target.closest ? e.target.closest('[data-doctor-filter] .chip') : null;
+                        if (chip) { pickedDoctor = chip.dataset.pick; filter(); }
+                    });
                     if (input) {
                         input.addEventListener('input', filter);
                         input.addEventListener('keydown', function (e) { if (e.key === 'Escape' && input.value !== '') { e.preventDefault(); reset(); } });

@@ -1,8 +1,8 @@
 import { Head } from '@inertiajs/react';
-import { CalendarPlus, ChevronDown, Copy, Check, ExternalLink, MapPin, Phone, SearchX, X } from 'lucide-react';
+import { CalendarPlus, ChevronDown, Copy, Check, ExternalLink, MapPin, Phone, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BookingSheet } from '@/Components/book/BookingSheet';
-import { CategoryChips, DoctorResults, SearchBar } from '@/Components/book/Browse';
+import { CategoryChips, DoctorFilter, DoctorResults, SearchBar } from '@/Components/book/Browse';
 import { Field, Reveal, prefersReducedMotion } from '@/Components/book/kit';
 import { ServiceRow, type Hints } from '@/Components/book/ServiceRow';
 import { Notice } from '@/Components/clinic/shared';
@@ -73,6 +73,8 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
         setHints((current) => ({ ...current, [id]: 'loading' }));
         call<Hints>('GET', `${links.nextFree}?service_id=${id}`).then((reply) => setHints((current) => ({ ...current, [id]: reply.ok && reply.data ? reply.data : 'failed' })));
     }, [openService, version, links.nextFree]);
+
+    const offeringDoctors = useMemo(() => doctors.filter((doctor) => services.some((service) => service.offers.some((offer) => offer.doctorId === doctor.id))), [doctors, services]);
 
     const searching = query.trim() !== '' || doctorFilter !== null;
 
@@ -320,6 +322,13 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                 <Reveal index={3}>
                     <SearchBar value={query} onChange={setQuery} count={resultCount} />
                 </Reveal>
+                {offeringDoctors.length > 1 && (
+                    <Reveal index={4}>
+                        <div className="mt-3">
+                            <DoctorFilter doctors={offeringDoctors} active={doctorFilter?.id ?? null} onPick={setDoctorFilter} />
+                        </div>
+                    </Reveal>
+                )}
             </section>
 
             {message && !sheet && <Notice tone="danger">{message}</Notice>}
@@ -336,16 +345,6 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
 
             <div className="flex flex-col gap-8" role="region" aria-label={t('Services')}>
                 {services.length === 0 && <p className="rounded-3xl bg-surface p-5 text-[0.9375rem] text-fg-2 shadow-card">{t('There is nothing to book online right now.')}{clinic.phone ? ` ${t('Call :phone.', { phone: clinic.phone })}` : ''}</p>}
-
-                {doctorFilter && (
-                    <div className="flex items-center gap-2">
-                        <span className="text-[0.8125rem] text-fg-3">{t('Showing')}</span>
-                        <button type="button" onClick={() => setDoctorFilter(null)} aria-label={t('Remove filter: :name', { name: doctorFilter.name })} className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-accent pr-2.5 pl-4 text-[0.875rem] font-semibold text-accent-fg">
-                            {doctorFilter.name}
-                            <X className="size-4" aria-hidden="true" />
-                        </button>
-                    </div>
-                )}
 
                 {query.trim() !== '' && !doctorFilter && doctorHits.length > 0 && (
                     <DoctorResults
@@ -476,8 +475,14 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                             <p className="text-[0.8125rem] text-fg-3">{rules.confirmation === 'manual' ? t('The clinic confirms your visit after you send this.') : t('Your visit is confirmed at once.')}</p>
                             <button type="submit" disabled={sending} aria-busy={sending} className="pressable sheen relative flex h-14 w-full items-center justify-center rounded-full bg-accent text-[1.0625rem] font-semibold text-accent-fg disabled:opacity-70">
                                 <span className={cn('transition-opacity duration-150', sending && 'opacity-0')}>{rules.confirmation === 'manual' ? t('Send booking request') : t('Confirm booking')}</span>
-                                {sending && <Spinner className="absolute" />}
+                                {sending && (
+                                    <span className="absolute inset-0 flex items-center justify-center gap-2.5">
+                                        <Spinner />
+                                        {t('Checking the time…')}
+                                    </span>
+                                )}
                             </button>
+                            <p className="sr-only" role="status" aria-live="polite">{sending ? t('Checking that the time is still free and booking it. Please wait.') : ''}</p>
                         </form>
                     )
                 )}

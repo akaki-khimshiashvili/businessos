@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, useForm } from '@inertiajs/react';
 import { Check, CircleAlert, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
@@ -279,8 +280,8 @@ function SaleEditor({ promotion, promotionId, products, ai }: Props) {
                                 variant="danger-soft"
                                 fullWidth
                                 icon={<Trash2 className="size-4" />}
-                                onClick={() => {
-                                    if (window.confirm(t('Delete this sale? Prices go back to normal.'))) {
+                                onClick={async () => {
+                                    if (await confirmDialog({ message: t('Delete this sale? Prices go back to normal.'), confirmLabel: t('Delete sale') })) {
                                         router.delete(route('sales.destroy', promotionId));
                                     }
                                 }}

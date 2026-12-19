@@ -756,6 +756,33 @@
     }
 }
 
+/* A visit that was just booked: it pops in and rings once, so it is seen even when the eyes were elsewhere. */
+@keyframes visit-fresh {
+    0% {
+        transform: scale(0.94);
+        box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 70%, transparent);
+    }
+    45% {
+        transform: scale(1.02);
+        box-shadow: 0 0 0 6px color-mix(in oklab, var(--accent) 35%, transparent);
+    }
+    100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 transparent;
+    }
+}
+
+.visit-fresh {
+    animation: visit-fresh 900ms var(--ease-out) 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .visit-fresh {
+        animation: none;
+        outline: 2px solid var(--accent);
+    }
+}
+
 /* A progress bar that does not know the total yet: a short segment sweeping across (constant motion, linear). */
 @keyframes progress-sweep {
     from {

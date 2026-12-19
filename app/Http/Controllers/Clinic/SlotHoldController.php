@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Http\Controllers\Clinic;
+
+use App\Exceptions\BookingRefused;
+use App\Http\Controllers\Controller;
+use App\Models\Appointment;
+use App\Models\Doctor;
+use App\Models\Service;
+use App\Services\Booking\ClinicTime;
+use App\Services\Booking\SlotHolds;
+use App\Support\Tenancy\CurrentShop;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+
+/**
+ * Reserves a time while someone on the team talks it over with a patient.
+ */
+class SlotHoldController extends Controller
+{
+    public function __construct(private CurrentShop $currentShop, private SlotHolds $holds) {}
+
+    public function store(Request $request): JsonResponse
+    {
+        Gate::authorize('create', Appointment::class);
+
+        $data = $request->validate([
+            'ref' => ['required', 'string', 'max:40'],
+            'doctor_id' => ['required', 'integer'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'time' => ['required', 'date_format:H:i'],
+            'service_id' => ['nullable', 'integer'],
+            'duration_minutes' => ['nullable', 'integer', 'min:5', 'max:480'],
+            'appointment_id' => ['nullable', 'integer'],
+        ]);
+        $shop = $this->currentShop->get();
+        $doctor = Doctor::query()->findOrFail($data['doctor_id']);
+        $service = isset($data['service_id']) ? Service::query()->find($data['service_id']) : null;
+        $appointment = isset($data['appointment_id']) ? Appointment::query()->find($data['appointment_id']) : null;
+        // A visit being moved keeps its own service and length unless told otherwise.
+        $service ??= $appointment?->service;
+        $minutes = (int) ($data['duration_minutes'] ?? $appointment?->durationMinutes() ?? ($service !== null ? $doctor->durationFor($service) : 30));
+
+        try {
+            $hold = $this->holds->place($shop, $request->user(), $data['ref'], $doctor->id, ClinicTime::at($shop, $data['date'], $data['time']), $minutes, $appointment?->id, $service);
+        } catch (BookingRefused $refused) {
+            return response()->json(['reason' => $refused->reason, 'message' => $refused->getMessage()], 409);
+        }
+
+        return response()->json(['expiresAt' => $hold->expires_at->toIso8601String()]);
+    }
+
+    public function destroy(Request $request): JsonResponse
+    {
+        Gate::authorize('create', Appointment::class);
+
+        $this->holds->release($this->currentShop->get(), $request->user(), $request->validate(['ref' => ['required', 'string', 'max:40']])['ref']);
+
+        return response()->json(['ok' => true]);
+    }
+}

@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { InfiniteScroll, router, useForm } from "@inertiajs/react";
 import { Check, Plus, Receipt, Repeat } from "lucide-react";
 import {
@@ -796,7 +797,7 @@ function ExpenseForm({
         }
     };
 
-    const remove = () => {
+    const remove = async () => {
         const name =
             state.kind === "schedule"
                 ? state.schedule.name
@@ -805,7 +806,10 @@ function ExpenseForm({
                   : "";
 
         if (
-            !window.confirm(t("Delete :name? This cannot be undone.", { name }))
+            !(await confirmDialog({
+                message: t("Delete :name? This cannot be undone.", { name }),
+                confirmLabel: t("Delete"),
+            }))
         ) {
             return;
         }

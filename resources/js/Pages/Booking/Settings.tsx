@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, useForm } from '@inertiajs/react';
 import { Check, Copy, ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -173,7 +174,7 @@ export default function BookingSettings({ rules, page, clinicWebsite, today, hol
                                             </span>
                                             <button
                                                 type="button"
-                                                onClick={() => window.confirm(t('Remove this time off?')) && router.delete(route('time-off.destroy', holiday.id), { preserveScroll: true, preserveState: true })}
+                                                onClick={() => confirmDialog({ message: t('Remove this time off?'), confirmLabel: t('Remove') }).then((accepted) => accepted && router.delete(route('time-off.destroy', holiday.id), { preserveScroll: true, preserveState: true }))}
                                                 aria-label={t('Remove')}
                                                 className="pressable flex size-10 items-center justify-center rounded-lg text-fg-3 hover:bg-danger-soft hover:text-danger"
                                             >

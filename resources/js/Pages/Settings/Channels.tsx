@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { Link, router, useForm, usePoll } from "@inertiajs/react";
 import { BookOpen, Bot, ChevronRight, CircleAlert, CircleCheck, Clock, MessagesSquare, Plug, RotateCcw, Send, Settings2, Unplug } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -360,8 +361,8 @@ function ShopifyStorePanel({ store }: { store: ShopifyStoreInfo }) {
 
     const importAgain = () => router.post(route("settings.shopify.import"), {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
 
-    const disconnect = () => {
-        if (window.confirm(t("Disconnect :name? Imported products stay in your catalog.", { name: store.name }))) {
+    const disconnect = async () => {
+        if (await confirmDialog({ message: t("Disconnect :name? Imported products stay in your catalog.", { name: store.name }), confirmLabel: t("Disconnect") })) {
             router.delete(route("settings.shopify.destroy"), { preserveScroll: true });
         }
     };
@@ -525,8 +526,8 @@ function ConnectionRow({ connection }: { connection: Connection }) {
     // Each fact stays whole ("3 December 2026"); only the gaps between them wrap.
     const facts = [handle, t(":count chats", { count: connection.chatsCount }), t("since :date", { date: connection.connectedAt })].filter(Boolean) as string[];
 
-    const disconnect = () => {
-        if (window.confirm(t("Stop importing messages from :name? Chats already here stay.", { name: connection.name }))) {
+    const disconnect = async () => {
+        if (await confirmDialog({ message: t("Stop importing messages from :name? Chats already here stay.", { name: connection.name }), confirmLabel: t("Stop importing") })) {
             router.delete(route("settings.channels.destroy", connection.id), { preserveScroll: true });
         }
     };

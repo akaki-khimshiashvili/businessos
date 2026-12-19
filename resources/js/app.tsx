@@ -8,6 +8,7 @@ import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { echo } from '@inertiajs/react/echo';
 import { configureEcho } from '@laravel/echo-react';
+import { DialogHost } from '@/Components/ui/Dialogs';
 import { Toaster } from '@/Components/ui/Toaster';
 import { NavigationLoader } from '@/Components/NavigationLoader';
 import AdminAuthLayout from '@/Layouts/AdminAuthLayout';
@@ -44,6 +45,7 @@ createInertiaApp({
         <>
             {app}
             <Toaster />
+            <DialogHost />
             <NavigationLoader />
         </>
     ),

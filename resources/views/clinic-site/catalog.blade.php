@@ -16,6 +16,15 @@
         <section class="section" id="services" aria-labelledby="services-title" data-group-section data-section="services"@if (! $showServices) data-off @endif>
             <div class="wrap">
                 <h2 class="section-title reveal" id="services-title">{{ __('Services') }}</h2>
+                @php $offering = collect($doctors)->filter(fn (array $doctor): bool => collect($services)->flatten(1)->contains(fn (array $service): bool => in_array($doctor['id'], $service['doctorIds'], true))); @endphp
+                @if ($offering->count() > 1)
+                    <div class="doctor-filter reveal" role="group" aria-label="{{ __('Choose doctor') }}" data-doctor-filter>
+                        <button type="button" class="chip" aria-pressed="true" data-pick="">{{ __('Any doctor') }}</button>
+                        @foreach ($offering as $doctor)
+                            <button type="button" class="chip" aria-pressed="false" data-pick="{{ $doctor['id'] }}">{{ $doctor['name'] }}</button>
+                        @endforeach
+                    </div>
+                @endif
                 @foreach ($services as $category => $items)
                     <div class="group" data-group>
                         @if ($category !== '')
@@ -23,22 +32,15 @@
                         @endif
                         <ul class="list reveal">
                             @foreach ($items as $service)
-                                <li data-item data-search="{{ mb_strtolower(trim($service['name'].' '.$service['description'].' '.$category)) }}" data-doctors="{{ mb_strtolower((string) $service['doctors']) }}">
+                                <li data-item data-search="{{ mb_strtolower(trim($service['name'].' '.$service['description'].' '.$category)) }}" data-doctors="{{ mb_strtolower((string) $service['doctors']) }}" data-doctor-ids="{{ implode(',', $service['doctorIds']) }}">
                                     <a class="row" data-book data-service="{{ $service['id'] }}" href="{{ $bookUrl }}">
                                         <span class="row-main">
                                             <span class="row-title">{{ $service['name'] }}</span>
                                             @if ($service['description'])
                                                 <span class="row-text">{{ $service['description'] }}</span>
                                             @endif
-                                            @if ($service['duration'] || $service['doctors'])
-                                                <span class="row-meta">
-                                                    @if ($service['duration'])
-                                                        <span>{{ $service['duration'] }}</span>
-                                                    @endif
-                                                    @if ($service['doctors'])
-                                                        <span>{{ $service['doctors'] }}</span>
-                                                    @endif
-                                                </span>
+                                            @if ($service['duration'])
+                                                <span class="row-meta"><span>{{ $service['duration'] }}</span></span>
                                             @endif
                                         </span>
                                         <span class="row-side">
@@ -66,7 +68,7 @@
             <div class="wrap wrap-rail">
                 <ul class="doctors">
                     @foreach ($doctors as $doctor)
-                        <li class="doctor reveal" data-item data-name="{{ mb_strtolower($doctor['name']) }}" data-search="{{ mb_strtolower(trim($doctor['name'].' '.$doctor['specialty'].' '.$doctor['languages'])) }}">
+                        <li class="doctor reveal" data-item data-doctor-id="{{ $doctor['id'] }}" data-name="{{ mb_strtolower($doctor['name']) }}" data-search="{{ mb_strtolower(trim($doctor['name'].' '.$doctor['specialty'].' '.$doctor['languages'])) }}">
                             <div class="portrait">
                                 @if ($doctor['photoUrl'])
                                     <img src="{{ $doctor['photoUrl'] }}" alt="{{ $doctor['name'] }}" width="400" height="500" loading="lazy">

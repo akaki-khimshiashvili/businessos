@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { router, useForm } from "@inertiajs/react";
 import { UserMinus } from "lucide-react";
 import { useEffect, type FormEvent } from "react";
@@ -46,8 +47,8 @@ export function MemberAccessSheet({
         });
     };
 
-    const remove = () => {
-        if (member && window.confirm(t("Remove :name from the team?", { name: member.name }))) {
+    const remove = async () => {
+        if (member && (await confirmDialog({ message: t("Remove :name from the team?", { name: member.name }), confirmLabel: t("Remove") }))) {
             router.delete(route("team.members.destroy", member.id), {
                 preserveScroll: true,
                 onSuccess: onClose,

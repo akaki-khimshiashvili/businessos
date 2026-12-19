@@ -1,5 +1,7 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
+import { useLiveVisits } from '@/lib/liveVisits';
 import { router, usePage } from '@inertiajs/react';
-import { CalendarClock, ChevronRight, KeyRound, Pencil, Plus, Stethoscope, Trash2, UserRound } from 'lucide-react';
+import { CalendarClock, ChevronRight, KeyRound, Pencil, Plus, Stethoscope, Trash2, TriangleAlert, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { AddMeSheet, DoctorFormSheet, LoginSheet, ScheduleSheet, type ClinicService, type Doctor, type ScheduleTab } from '@/Components/clinic/DoctorSheets';
 import { DoctorProfileSection } from '@/Components/clinic/DoctorProfile';
@@ -30,6 +32,7 @@ interface Props {
 
 export default function DoctorsIndex({ doctors, services, colors, clinicHours, seats, canAddSelf, canChange, canManageDoctors }: Props) {
     const t = useT();
+    useLiveVisits(['doctors']);
     const { shop } = usePage().props;
     const today = useClinicNow(shop?.timezone ?? 'Asia/Tbilisi').date;
     const [form, setForm] = useState<{ doctor: number | null } | null>(null);
@@ -46,10 +49,10 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
     // The first colour nobody has yet.
     const nextColor = colors.find((color) => !doctors.some((doctor) => doctor.color === color)) ?? colors[doctors.length % colors.length];
 
-    const setActive = (doctor: Doctor, active: boolean) => {
+    const setActive = async (doctor: Doctor, active: boolean) => {
         const question = active ? null : doctor.upcoming > 0 ? t(':name has :count coming visits. They are kept, and you choose what happens to each. Deactivate?', { name: doctor.name, count: doctor.upcoming }) : t('Deactivate :name? They can be switched on again.', { name: doctor.name });
 
-        if (question && !window.confirm(question)) {
+        if (question && !(await confirmDialog({ message: question, confirmLabel: t('Deactivate') }))) {
             return;
         }
 
@@ -72,8 +75,8 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
         );
     };
 
-    const remove = (doctor: Doctor) => {
-        if (window.confirm(t('Delete “:name”?', { name: doctor.name }))) {
+    const remove = async (doctor: Doctor) => {
+        if (await confirmDialog({ message: t('Delete “:name”?', { name: doctor.name }), confirmLabel: t('Delete') })) {
             router.delete(route('doctors.destroy', doctor.id), { preserveScroll: true });
         }
     };
@@ -130,7 +133,7 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                 ) : (
                     <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
                         {doctors.map((doctor) => (
-                            <li key={doctor.id}>
+                            <li key={doctor.id} className="flex">
                                 <DoctorCard doctor={doctor} onOpen={() => setDetails(doctor.id)} onReassign={() => setReassign({ doctor: doctor.id })} />
                             </li>
                         ))}
@@ -247,7 +250,7 @@ function DoctorCard({ doctor, onOpen, onReassign }: { doctor: Doctor; onOpen: ()
     const status = !doctor.isActive ? <Badge tone="warning">{t('Deactivated')}</Badge> : doctor.isMe ? <Badge tone="accent">{t('You')}</Badge> : null;
 
     return (
-        <article className={cn('flex flex-col gap-3 rounded-xl bg-surface p-3.5 shadow-card transition-shadow duration-200 hover:shadow-raised', !doctor.isActive && 'opacity-70')}>
+        <article className={cn('flex w-full flex-col gap-3 rounded-xl bg-surface p-3.5 shadow-card transition-shadow duration-200 hover:shadow-raised', !doctor.isActive && 'opacity-70')}>
             <div className="flex items-center gap-3">
                 <DoctorAvatar name={doctor.name} color={doctor.color} className={cn('size-10 text-footnote', !doctor.isActive && 'opacity-50')} />
                 <div className="min-w-0 flex-1">
@@ -256,17 +259,19 @@ function DoctorCard({ doctor, onOpen, onReassign }: { doctor: Doctor; onOpen: ()
                 </div>
                 {status}
             </div>
-            <div className="flex items-center gap-2 text-footnote text-fg-2">
+            <div className="flex items-center gap-2 text-footnote whitespace-nowrap text-fg-2">
                 <span>{t(':count services', { count: doctor.services.length })}</span>
                 <span aria-hidden="true" className="text-fg-3">·</span>
                 <span>{t(':count visits', { count: doctor.upcoming })}</span>
-                {doctor.needsAttention > 0 && (
-                    <button type="button" onClick={onReassign} className="ml-auto rounded-full bg-warning-soft px-2 py-0.5 text-caption font-semibold text-warning">
-                        {doctor.needsAttention === 1 ? t('1 visit needs attention') : t(':count visits need attention', { count: doctor.needsAttention })}
-                    </button>
-                )}
             </div>
-            <button type="button" onClick={onOpen} className="pressable flex h-9 items-center justify-center gap-1 rounded-lg bg-surface-2 text-footnote font-semibold text-fg hover:bg-surface-3">
+            {doctor.needsAttention > 0 && (
+                <button type="button" onClick={onReassign} className="pressable flex min-h-9 items-center gap-2 rounded-lg bg-warning-soft px-3 py-1.5 text-left text-footnote font-semibold text-warning">
+                    <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">{doctor.needsAttention === 1 ? t('1 visit needs attention') : t(':count visits need attention', { count: doctor.needsAttention })}</span>
+                    <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+                </button>
+            )}
+            <button type="button" onClick={onOpen} className="pressable mt-auto flex h-9 items-center justify-center gap-1 rounded-lg bg-surface-2 text-footnote font-semibold text-fg hover:bg-surface-3">
                 {t('See more')}
                 <ChevronRight className="size-4" aria-hidden="true" />
             </button>

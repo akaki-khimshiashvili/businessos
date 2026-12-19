@@ -90,6 +90,27 @@ export function CategoryChips({ categories, active, onPick }: { categories: { id
     );
 }
 
+/** Pick a doctor to see only their services; "Any doctor" shows everything. */
+export function DoctorFilter({ doctors, active, onPick }: { doctors: PublicDoctor[]; active: number | null; onPick: (doctor: PublicDoctor | null) => void }) {
+    const t = useT();
+    const chip = (on: boolean) => cn('pressable flex h-11 shrink-0 items-center gap-2 rounded-full pr-4 pl-1.5 text-[0.9375rem] font-semibold whitespace-nowrap', on ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg');
+
+    return (
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden" role="group" aria-label={t('Choose doctor')}>
+            <button type="button" aria-pressed={active === null} onClick={() => onPick(null)} className={chip(active === null)}>
+                <span className={cn('flex size-8 items-center justify-center rounded-full text-[0.6875rem] font-bold', active === null ? 'bg-accent-fg/20' : 'bg-accent-soft text-accent')}>{t('Any')}</span>
+                {t('Any doctor')}
+            </button>
+            {doctors.map((doctor) => (
+                <button key={doctor.id} type="button" aria-pressed={active === doctor.id} onClick={() => onPick(doctor)} className={chip(active === doctor.id)}>
+                    <DoctorFace doctor={doctor} className="size-8 text-[0.6875rem]" />
+                    {doctor.name}
+                </button>
+            ))}
+        </div>
+    );
+}
+
 /** Doctors that match the search: tap one to see only their services. */
 export function DoctorResults({ doctors, onPick }: { doctors: PublicDoctor[]; onPick: (doctor: PublicDoctor) => void }) {
     const t = useT();

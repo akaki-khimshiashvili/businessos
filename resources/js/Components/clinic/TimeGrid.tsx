@@ -1,5 +1,6 @@
 import { Check, CircleDashed, LogIn, TriangleAlert, UserX } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useIsFreshVisit } from '@/lib/liveVisits';
 import { STATUS, toMinutes, toTime, type Appointment, type Range, type TimeOffBlock } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
@@ -13,7 +14,19 @@ export interface GridColumn {
     color: string;
     shifts: Range[];
     timeOff: TimeOffBlock[];
+    /** Times someone on the team is holding while they talk to a patient. */
+    holds: HoldBlock[];
     appointments: Appointment[];
+}
+
+export interface HoldBlock {
+    id: number;
+    doctorId: number;
+    date: string;
+    start: string;
+    end: string;
+    by: string;
+    mine: boolean;
 }
 
 interface Props {
@@ -180,6 +193,23 @@ function Column({
                     ) : null;
                 })}
 
+                {column.holds.map((hold) => {
+                    const start = Math.max(from, toMinutes(hold.start));
+                    const end = Math.min(to, toMinutes(hold.end));
+
+                    return end > start ? (
+                        <div
+                            key={hold.id}
+                            className="hatched pointer-events-none absolute inset-x-1 flex items-start justify-center overflow-hidden rounded-lg border border-dashed border-line-strong bg-surface-2/80 pt-1"
+                            style={{ top: y(start), height: size(end - start) }}
+                        >
+                            <span className="max-w-full truncate rounded-full bg-surface px-2 py-0.5 text-caption font-semibold text-fg-2 shadow-[0_0_0_1px_var(--line)]">
+                                {hold.mine ? t('Held for you') : t('Held · :name', { name: hold.by })}
+                            </span>
+                        </div>
+                    ) : null;
+                })}
+
                 {hover !== null && (
                     <div
                         className="pointer-events-none absolute inset-x-1 flex items-center rounded-lg border border-dashed border-accent bg-accent-soft px-2 text-caption font-semibold text-accent tabular-nums"
@@ -240,6 +270,7 @@ export function blockClasses(appointment: Appointment): string {
 function Block({ appointment, color, onOpen, style }: { appointment: Appointment; color: string; onOpen: Props['onOpen']; style: CSSProperties }) {
     const t = useT();
     const short = appointment.durationMinutes < 25;
+    const fresh = useIsFreshVisit(appointment.id);
 
     return (
         <button
@@ -247,7 +278,7 @@ function Block({ appointment, color, onOpen, style }: { appointment: Appointment
             data-doc={color}
             onClick={() => onOpen(appointment)}
             title={[`${appointment.time}–${appointment.endTime}`, appointment.patientName, appointment.serviceName, t(STATUS[appointment.status].label), appointment.attentionLabel].filter(Boolean).join(' · ')}
-            className={cn('absolute flex flex-col overflow-hidden rounded-lg pr-1.5 pl-2.5 text-left', short ? 'justify-center' : 'justify-start pt-1', blockClasses(appointment))}
+            className={cn('absolute flex flex-col overflow-hidden rounded-lg pr-1.5 pl-2.5 text-left', short ? 'justify-center' : 'justify-start pt-1', blockClasses(appointment), fresh && 'visit-fresh z-10')}
             style={style}
         >
             <span className="flex min-w-0 shrink-0 items-center gap-1 text-caption leading-4 font-semibold">

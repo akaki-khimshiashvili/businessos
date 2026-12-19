@@ -6,6 +6,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\AuthEventType;
 use App\Enums\ShopRole;
 use App\Enums\StaffPermission;
+use App\Events\AppointmentUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Clinic\InviteDoctorRequest;
 use App\Http\Requests\Clinic\SaveDoctorProfileRequest;
@@ -25,6 +26,7 @@ use App\Services\Booking\DoctorScheduleSaver;
 use App\Services\Booking\ScheduleReview;
 use App\Support\BookingRules;
 use App\Support\Tenancy\CurrentShop;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -65,6 +67,7 @@ class DoctorController extends Controller
             ->get();
 
         return Inertia::render('Doctors/Index', [
+            'liveVersion' => Inertia::live(fn (): int => 0, on: AppointmentUpdated::BROADCAST_NAME, channel: new PrivateChannel(AppointmentUpdated::channelName($this->currentShop->id() ?? 0))),
             'doctors' => $doctors->map(fn (Doctor $doctor): array => [
                 'id' => $doctor->id,
                 'name' => $doctor->name,

@@ -207,3 +207,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     .dock, .chev, .skip, .nav { transition: none; }
 }
 @endverbatim
+.doctor-filter { display: flex; gap: 8px; overflow-x: auto; margin: 0 0 24px; padding-bottom: 2px; scrollbar-width: none; }
+.doctor-filter::-webkit-scrollbar { display: none; }
+.doctor-filter .chip { flex: none; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--ink); font: inherit; font-size: .9375rem; font-weight: 600; cursor: pointer; transition: background-color 160ms var(--ease), color 160ms var(--ease); }
+.doctor-filter .chip[aria-pressed="true"] { background: var(--btn-bg); color: var(--btn-ink); border-color: transparent; }

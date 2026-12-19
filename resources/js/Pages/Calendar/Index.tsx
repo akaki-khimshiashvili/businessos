@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { Link, router, usePage } from '@inertiajs/react';
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, Coffee, Plus, Stethoscope, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -5,7 +6,8 @@ import { AppointmentFormSheet, type AppointmentDraft } from '@/Components/clinic
 import { AppointmentSheet } from '@/Components/clinic/AppointmentSheet';
 import { ReassignmentSheet, type ReassignmentScope } from '@/Components/clinic/ReassignmentSheet';
 import { chipClasses, DoctorAvatar, DoctorDot } from '@/Components/clinic/shared';
-import { blockClasses, statusIcon, TimeGrid, type GridColumn } from '@/Components/clinic/TimeGrid';
+import { FreshVisitsProvider, useFreshVisitIds, useFreshVisits, useLiveVisits } from '@/lib/liveVisits';
+import { blockClasses, statusIcon, TimeGrid, type GridColumn, type HoldBlock } from '@/Components/clinic/TimeGrid';
 import { TimeOffSheet } from '@/Components/clinic/TimeOffSheet';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
@@ -52,6 +54,7 @@ interface Props {
     doctors: CalendarDoctor[];
     appointments: Appointment[];
     timeOff: TimeOffBlock[];
+    holds: HoldBlock[];
     grid: Range;
     attention: { count: number; items: Appointment[] } | null;
     checklist: { hours: boolean; doctors: boolean; services: boolean; unassigned: string[]; done: boolean } | null;
@@ -62,10 +65,14 @@ interface Props {
 }
 
 export default function CalendarIndex(props: Props) {
-    const { date, today, view, mine, myDoctorId, days, doctors, appointments, timeOff, grid, attention, checklist, services, bookable, rules, abilities, openAppointmentId } = props;
+    const { date, today, view, mine, myDoctorId, days, doctors, appointments, timeOff, holds, grid, attention, checklist, services, bookable, rules, abilities, openAppointmentId } = props;
     const t = useT();
     const locale = useLocale();
     const { shop, app } = usePage().props;
+
+    // A visit booked anywhere (website, a chat, another screen) appears here at once, and flashes.
+    useLiveVisits(['appointments', 'grid', 'days', 'attention', 'timeOff', 'holds', 'doctors', 'bookable']);
+    const fresh = useFreshVisitIds(appointments);
     const { url } = usePage();
     const isDoctor = shop?.role === 'doctor';
     const desktop = useMedia('(min-width: 1024px)');
@@ -143,6 +150,7 @@ export default function CalendarIndex(props: Props) {
     const colorOf = (id: number) => doctors.find((doctor) => doctor.id === id)?.color ?? bookable.find((doctor) => doctor.id === id)?.color ?? 'blue';
 
     const offFor = (doctorId: number, on: string) => timeOff.filter((block) => block.date === on && (block.doctorId === null || block.doctorId === doctorId));
+    const holdsFor = (doctorId: number, on: string) => holds.filter((hold) => hold.doctorId === doctorId && hold.date === on);
     const visitsFor = (doctorId: number, on: string) => appointments.filter((one) => one.doctorId === doctorId && one.date === on);
 
     const doctorHeader = (doctor: CalendarDoctor) => (
@@ -173,6 +181,7 @@ export default function CalendarIndex(props: Props) {
                       color: current.color,
                       shifts: current.shifts[one.date] ?? [],
                       timeOff: offFor(current.id, one.date),
+                      holds: holdsFor(current.id, one.date),
                       appointments: visitsFor(current.id, one.date),
                   }))
                 : []
@@ -184,6 +193,7 @@ export default function CalendarIndex(props: Props) {
                   color: doctor.color,
                   shifts: doctor.shifts[date] ?? [],
                   timeOff: offFor(doctor.id, date),
+                  holds: holdsFor(doctor.id, date),
                   appointments: visitsFor(doctor.id, date),
               }));
 
@@ -191,6 +201,7 @@ export default function CalendarIndex(props: Props) {
     const closed = view === 'day' && day?.closed;
 
     return (
+        <FreshVisitsProvider value={fresh}>
         <Page>
             <PageHeader
                 title={isDoctor || mine ? t('My appointments') : t('Calendar')}
@@ -376,6 +387,7 @@ export default function CalendarIndex(props: Props) {
                 onClose={() => setTimeOffShown(null)}
             />
         </Page>
+        </FreshVisitsProvider>
     );
 }
 
@@ -430,6 +442,7 @@ function WeekStrip({ days, date, today, onPick }: { days: Props['days']; date: s
 /** A doctor's week on a phone: a list reads better than seven narrow columns. */
 function Agenda({ days, appointments, color, today, onOpen }: { days: Props['days']; appointments: Appointment[]; color: string; today: string; onOpen: (appointment: Appointment) => void }) {
     const t = useT();
+    const fresh = useFreshVisits();
 
     if (appointments.length === 0) {
         return <EmptyState icon={<CalendarDays />} title={t('No visits this week')} />;
@@ -448,7 +461,7 @@ function Agenda({ days, appointments, color, today, onOpen }: { days: Props['day
                         <ul className="flex flex-col gap-1.5">
                             {visits.map((one) => (
                                 <li key={one.id}>
-                                    <button type="button" data-doc={color} onClick={() => onOpen(one)} className={cn('flex min-h-14 w-full items-center gap-3 rounded-lg py-2 pr-3 pl-4 text-left', blockClasses(one))}>
+                                    <button type="button" data-doc={color} onClick={() => onOpen(one)} className={cn('flex min-h-14 w-full items-center gap-3 rounded-lg py-2 pr-3 pl-4 text-left', blockClasses(one), fresh.has(one.id) && 'visit-fresh')}>
                                         <span className="w-12 shrink-0 text-footnote font-semibold tabular-nums">{one.time}</span>
                                         <span className="flex min-w-0 flex-1 flex-col">
                                             <span className="truncate text-callout font-semibold">{one.patientName}</span>
@@ -526,8 +539,8 @@ function TimeOffInfo({ block, name, color, canRemove, onClose }: { block: TimeOf
     const locale = useLocale();
     const [removing, setRemoving] = useState(false);
 
-    const remove = () => {
-        if (block && window.confirm(t('Remove this time off?'))) {
+    const remove = async () => {
+        if (block && (await confirmDialog({ message: t('Remove this time off?'), confirmLabel: t('Remove') }))) {
             router.delete(route('time-off.destroy', block.id), {
                 preserveScroll: true,
                 preserveState: true,

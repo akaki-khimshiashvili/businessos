@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
@@ -241,8 +242,13 @@ export function PostViewer({
             );
         });
 
-    const deleteComment = (comment: Comment) => {
-        if (window.confirm(t("Delete this comment? It cannot be undone."))) {
+    const deleteComment = async (comment: Comment) => {
+        if (
+            await confirmDialog({
+                message: t("Delete this comment? It cannot be undone."),
+                confirmLabel: t("Delete"),
+            })
+        ) {
             void act(async () => {
                 await send("DELETE", route("posts.comments.destroy"), {
                     ...target,
@@ -286,12 +292,12 @@ export function PostViewer({
             setOpened((current) => current && { ...current, ...change });
         });
 
-    const deletePost = () => {
+    const deletePost = async () => {
         const question = isInstagram
             ? t("Delete this post from Instagram? It cannot be undone.")
             : t("Delete this post from Facebook? It cannot be undone.");
 
-        if (window.confirm(question)) {
+        if (await confirmDialog({ message: question, confirmLabel: t("Delete") })) {
             void act(async () => {
                 await send("DELETE", route("posts.remove"), target);
                 onRemoved();

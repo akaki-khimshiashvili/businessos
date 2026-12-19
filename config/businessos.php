@@ -245,6 +245,11 @@ return [
         'logo_upload' => (bool) env('WEBSITE_LOGO_UPLOAD', false),
     ],
 
+    'booking' => [
+        /* A visit's kept chat (Booking chats in a clinic's menu) is deleted this many days after the visit ends. */
+        'chat_kept_days_after_visit' => 2,
+    ],
+
     'stock' => [
         /* Stock at or below this counts as running low (product list badge and stock notifications). */
         'low_threshold' => 3,

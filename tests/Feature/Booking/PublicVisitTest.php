@@ -59,7 +59,7 @@ it('answers 404 to a wrong, malformed, other clinic’s or expired link', functi
     $this->get('/book/smile/visit/'.str_repeat('a', 40))->assertNotFound();
     $this->get('/book/smile/visit/'.strtoupper($token))->assertNotFound();
     $this->get('/book/smile/visit/short')->assertNotFound();
-    $this->get('/book/smile/visit/'.substr($token, 0, 39).'0')->assertNotFound();
+    $this->get('/book/smile/visit/'.substr($token, 0, 39).(str_ends_with($token, '0') ? '1' : '0'))->assertNotFound();
     $this->postJson('/book/smile/visit/'.str_repeat('b', 40).'/cancel')->assertNotFound();
 
     [, $other] = bookingClinic();

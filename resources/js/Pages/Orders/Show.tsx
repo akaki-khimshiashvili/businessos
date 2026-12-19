@@ -1,3 +1,4 @@
+import { confirmDialog, copyDialog } from '@/Components/ui/Dialogs';
 import { SegmentedControl } from '@/Components/ui/SegmentedControl';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
@@ -98,8 +99,8 @@ export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails
     const { features } = usePage().props;
     const t = useT();
 
-    const destroy = () => {
-        if (window.confirm(t('Delete order #:number? This cannot be undone.', { number: order.number }))) {
+    const destroy = async () => {
+        if (await confirmDialog({ message: t('Delete order #:number? This cannot be undone.', { number: order.number }), confirmLabel: t('Delete') })) {
             router.delete(route('orders.destroy', order.id));
         }
     };
@@ -234,7 +235,7 @@ function MessageCard({ order, hasPaymentDetails, canEditShop }: { order: OrderDe
             await navigator.clipboard.writeText(text);
             setCopied(true);
         } catch {
-            window.prompt(t('Copy the message'), text);
+            void copyDialog({ title: t('Copy the message'), text });
         }
     };
 
@@ -513,19 +514,19 @@ function OnwayCard({ order, onway }: { order: OrderDetail; onway: { connected: b
 
     const options = { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) };
 
-    const send = () => {
+    const send = async () => {
         const question =
             collects > 0
                 ? t('Send order #:number with Onway.ge? The courier collects :amount from the buyer.', { number: order.number, amount: formatMoney(collects, locale) })
                 : t('Send order #:number with Onway.ge? It is already paid, so the courier collects nothing.', { number: order.number });
 
-        if (window.confirm(question)) {
+        if (await confirmDialog({ message: question, confirmLabel: t('Send'), destructive: false })) {
             router.post(route('orders.onway.send', order.id), onway.parcelWeight === null ? { weight } : {}, options);
         }
     };
 
-    const cancel = () => {
-        if (window.confirm(t('Cancel the Onway.ge delivery of order #:number?', { number: order.number }))) {
+    const cancel = async () => {
+        if (await confirmDialog({ message: t('Cancel the Onway.ge delivery of order #:number?', { number: order.number }), confirmLabel: t('Yes, cancel it'), cancelLabel: t('No, keep it') })) {
             router.delete(route('orders.onway.cancel', order.id), options);
         }
     };

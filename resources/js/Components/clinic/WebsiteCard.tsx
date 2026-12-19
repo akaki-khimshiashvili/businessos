@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, useForm, usePoll } from '@inertiajs/react';
 import { Check, CircleAlert, Copy, ExternalLink, Globe, Paintbrush, PowerOff, Rocket } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -101,8 +102,8 @@ export function ClinicWebsiteCard({ panel, only }: { panel: ClinicWebsitePanel; 
         window.setTimeout(() => setCopied(false), 1800);
     };
 
-    const takeOffline = () => {
-        if (window.confirm(t('Take the website offline? Buyers will see that it is closed for now.'))) {
+    const takeOffline = async () => {
+        if (await confirmDialog({ message: t('Take the website offline? Buyers will see that it is closed for now.'), confirmLabel: t('Take offline') })) {
             router.post(route('clinic-website.offline'), {}, { preserveScroll: true });
         }
     };

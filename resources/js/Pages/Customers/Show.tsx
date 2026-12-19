@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { InfiniteScroll as ScrollList } from "@inertiajs/react";
 import { CustomerHistory, type HistoryEvent } from "@/Components/customers/History";
 import { Link, router } from "@inertiajs/react";
@@ -154,13 +155,14 @@ export default function CustomerShow({
         );
     };
 
-    const destroy = () => {
+    const destroy = async () => {
         if (
-            window.confirm(
-                t("Delete :name? This cannot be undone.", {
+            await confirmDialog({
+                message: t("Delete :name? This cannot be undone.", {
                     name: customer.name,
                 }),
-            )
+                confirmLabel: t("Delete"),
+            })
         ) {
             router.delete(route("customers.destroy", customer.id));
         }

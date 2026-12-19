@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/Components/ui/Dialogs";
 import { router, useForm, usePage } from "@inertiajs/react";
 import { ArrowUpRight, ChevronRight, Mail, Phone, Send, UserPlus, Users } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -170,8 +171,8 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                                     <Button
                                         variant="danger-soft"
                                         size="sm"
-                                        onClick={() => {
-                                            if (window.confirm(t("Cancel the invite for :contact? The link stops working.", { contact: invite.contact }))) {
+                                        onClick={async () => {
+                                            if (await confirmDialog({ message: t("Cancel the invite for :contact? The link stops working.", { contact: invite.contact }), confirmLabel: t("Yes, cancel it"), cancelLabel: t("No, keep it") })) {
                                                 router.delete(route("team.invites.destroy", invite.id), { preserveScroll: true });
                                             }
                                         }}

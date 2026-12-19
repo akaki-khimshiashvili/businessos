@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { Link, router } from '@inertiajs/react';
 import { ChevronDown, GraduationCap, MessageCircle, MessageCircleQuestion, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -54,8 +55,8 @@ export default function UnansweredTopics({ topics, limits }: Props) {
 function TopicCard({ topic, share, onTeach }: { topic: Topic; share: number; onTeach: () => void }) {
     const t = useT();
     const [open, setOpen] = useState(false);
-    const dismiss = () => {
-        if (window.confirm(t('Remove “:name” from the list?', { name: topic.title }))) {
+    const dismiss = async () => {
+        if (await confirmDialog({ message: t('Remove “:name” from the list?', { name: topic.title }), confirmLabel: t('Remove') })) {
             router.delete(route('knowledge.questions.destroy', topic.id), { preserveScroll: true });
         }
     };

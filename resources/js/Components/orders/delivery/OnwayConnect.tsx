@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, useForm } from '@inertiajs/react';
 import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, Eye, EyeOff, ExternalLink, Phone, Plug, Unplug } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -116,8 +117,8 @@ export function OnwayConnect({ account, cities, prefill, shopName, ownerName }: 
         }
     };
 
-    const disconnect = () => {
-        if (window.confirm(t('Disconnect Onway.ge? Orders already sent keep their tracking numbers.'))) {
+    const disconnect = async () => {
+        if (await confirmDialog({ message: t('Disconnect Onway.ge? Orders already sent keep their tracking numbers.'), confirmLabel: t('Disconnect') })) {
             router.delete(route('settings.delivery.destroy'), { preserveScroll: true });
         }
     };

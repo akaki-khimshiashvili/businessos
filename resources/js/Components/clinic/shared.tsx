@@ -1,3 +1,4 @@
+import { copyDialog } from '@/Components/ui/Dialogs';
 import { router } from '@inertiajs/react';
 import { Check, Copy, MessageCircle, Phone, Send, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -82,7 +83,7 @@ export function PatientContact({ appointmentId, message }: { appointmentId: numb
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1800);
         } catch {
-            window.prompt(t('Copy the text'), message.text);
+            void copyDialog({ title: t('Copy the text'), text: message.text });
         }
     };
 

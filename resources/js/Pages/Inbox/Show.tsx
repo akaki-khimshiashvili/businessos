@@ -1,3 +1,4 @@
+import { confirmDialog, copyDialog } from '@/Components/ui/Dialogs';
 import { Link, router, useHttp, usePage, usePoll } from '@inertiajs/react';
 import { Ban, Bot, CalendarDays, CalendarPlus, Check, ChevronRight, CircleCheck, ClipboardPaste, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, MessageSquareQuote, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserCheck, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -156,8 +157,8 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
         });
     };
 
-    const destroy = () => {
-        if (window.confirm(t('Delete this chat? This cannot be undone.'))) {
+    const destroy = async () => {
+        if (await confirmDialog({ message: t('Delete this chat? This cannot be undone.'), confirmLabel: t('Delete') })) {
             router.delete(route('inbox.destroy', conversation.id));
         }
     };
@@ -785,7 +786,7 @@ function Composer({ conversation, aiDrafts, savedReplies, done, onStatus }: { co
             await navigator.clipboard.writeText(reply);
             setCopied(true);
         } catch {
-            window.prompt(t('Copy the reply'), reply);
+            void copyDialog({ title: t('Copy the reply'), text: reply });
         }
     };
 

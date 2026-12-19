@@ -43,7 +43,20 @@
     function priceText(p) { return p ? (p.from ? t('from :amount', { amount: money(p.amount) }) : money(p.amount)) : ''; }
     function parse(day) { var a = day.split('-'); return new Date(Date.UTC(+a[0], a[1] - 1, +a[2])); }
     function addDays(day, n) { var x = parse(day); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
-    function fmt(day, opts) { try { return parse(day).toLocaleDateString(locale, Object.assign({ timeZone: 'UTC' }, opts)); } catch (e) { return day; } }
+    /* Georgian names are built in: some browsers answer a "ka" date in English. */
+    var KA = {
+        day: ['\u10D9\u10D5\u10D8\u10E0\u10D0', '\u10DD\u10E0\u10E8\u10D0\u10D1\u10D0\u10D7\u10D8', '\u10E1\u10D0\u10DB\u10E8\u10D0\u10D1\u10D0\u10D7\u10D8', '\u10DD\u10D7\u10EE\u10E8\u10D0\u10D1\u10D0\u10D7\u10D8', '\u10EE\u10E3\u10D7\u10E8\u10D0\u10D1\u10D0\u10D7\u10D8', '\u10DE\u10D0\u10E0\u10D0\u10E1\u10D9\u10D4\u10D5\u10D8', '\u10E8\u10D0\u10D1\u10D0\u10D7\u10D8'],
+        month: ['\u10D8\u10D0\u10DC\u10D5\u10D0\u10E0\u10D8', '\u10D7\u10D4\u10D1\u10D4\u10E0\u10D5\u10D0\u10DA\u10D8', '\u10DB\u10D0\u10E0\u10E2\u10D8', '\u10D0\u10DE\u10E0\u10D8\u10DA\u10D8', '\u10DB\u10D0\u10D8\u10E1\u10D8', '\u10D8\u10D5\u10DC\u10D8\u10E1\u10D8', '\u10D8\u10D5\u10DA\u10D8\u10E1\u10D8', '\u10D0\u10D2\u10D5\u10D8\u10E1\u10E2\u10DD', '\u10E1\u10D4\u10E5\u10E2\u10D4\u10DB\u10D1\u10D4\u10E0\u10D8', '\u10DD\u10E5\u10E2\u10DD\u10DB\u10D1\u10D4\u10E0\u10D8', '\u10DC\u10DD\u10D4\u10DB\u10D1\u10D4\u10E0\u10D8', '\u10D3\u10D4\u10D9\u10D4\u10DB\u10D1\u10D4\u10E0\u10D8']
+    };
+    function fmt(day, opts) {
+        if (locale.slice(0, 2) === 'ka') {
+            var x = parse(day), w = KA.day[x.getUTCDay()], m = KA.month[x.getUTCMonth()], out = [];
+            if (opts.weekday) { out.push(opts.weekday === 'long' ? w : w.slice(0, 3)); }
+            if (opts.day) { out.push(x.getUTCDate() + (opts.month ? '' : '')); }
+            if (opts.month) { out.push(opts.month === 'long' ? m : m.slice(0, 3)); }
+            return opts.weekday && opts.day ? out[0] + ', ' + out.slice(1).join(' ') : out.join(' ');
+        }
+        try { return parse(day).toLocaleDateString(locale, Object.assign({ timeZone: 'UTC' }, opts)); } catch (e) { return day; } }
     function dayLabel(day) {
         if (day === cfg.today) { return t('Today'); }
         if (day === addDays(cfg.today, 1)) { return t('Tomorrow'); }
@@ -186,6 +199,8 @@
         S.step = 1;
         chooseDoctorStep();
     }
+    /* The only doctor who offers the service (null when there are several): nobody is "any" of one. */
+    function soleDoctor() { var docs = S.service ? doctorsFor(S.service) : []; return docs.length === 1 ? docs[0] : null; }
     function chooseDoctorStep() {
         var docs = doctorsFor(S.service);
         if (S.doctorFixed || docs.length < 2) {
@@ -247,7 +262,7 @@
 
     /* Day and time */
     function summaryLine() {
-        var doc = S.doctor != null ? findDoctor(S.doctor) : null;
+        var doc = S.doctor != null ? findDoctor(S.doctor) : soleDoctor();
         return '<div class="bk-pick"><b>' + esc(S.service.name) + '</b><span>' + esc(doc ? doc.name : t('Any doctor')) + '</span></div>';
     }
     function stepTime() {
@@ -332,7 +347,7 @@
 
     /* Details and sending */
     function visitLine() {
-        var doc = S.doctor != null ? findDoctor(S.doctor) : (S.slotDoctor ? findDoctor(S.slotDoctor) : null);
+        var doc = S.doctor != null ? findDoctor(S.doctor) : (S.slotDoctor ? findDoctor(S.slotDoctor) : soleDoctor());
         return (doc ? esc(doc.name) + ' \u00B7 ' : '') + esc(dayLabel(S.date)) + ' \u00B7 ' + esc(S.time + (S.end ? '\u2013' + S.end : ''));
     }
     function field(name, label, attrs, tag) {

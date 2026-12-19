@@ -1,3 +1,4 @@
+import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { CalendarDays, Check, Clock, Send, Trash2, TreePalm } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -376,7 +377,7 @@ function OffTab({ doctor, today }: { doctor: Doctor; today: string }) {
                             </span>
                             <button
                                 type="button"
-                                onClick={() => window.confirm(t('Remove this time off?')) && router.delete(route('time-off.destroy', off.id), { preserveScroll: true, preserveState: true })}
+                                onClick={() => confirmDialog({ message: t('Remove this time off?'), confirmLabel: t('Remove') }).then((accepted) => accepted && router.delete(route('time-off.destroy', off.id), { preserveScroll: true, preserveState: true }))}
                                 aria-label={t('Remove')}
                                 className="pressable flex size-10 items-center justify-center rounded-lg text-fg-3 hover:bg-danger-soft hover:text-danger"
                             >
@@ -431,8 +432,11 @@ function Login({ doctor, onClose }: { doctor: Doctor; onClose: () => void }) {
                 <Button
                     variant="danger-soft"
                     onClick={() =>
-                        window.confirm(linked ? t('Remove the login? The doctor and their visits stay.') : t('Cancel the invite? The link stops working.')) &&
-                        router.delete(route('doctors.login.unlink', doctor.id), { preserveScroll: true, onSuccess: onClose })
+                        confirmDialog(
+                            linked
+                                ? { message: t('Remove the login? The doctor and their visits stay.'), confirmLabel: t('Remove the login') }
+                                : { message: t('Cancel the invite? The link stops working.'), confirmLabel: t('Yes, cancel it'), cancelLabel: t('No, keep it') },
+                        ).then((accepted) => accepted && router.delete(route('doctors.login.unlink', doctor.id), { preserveScroll: true, onSuccess: onClose }))
                     }
                 >
                     {linked ? t('Remove the login') : t('Cancel the invite')}
