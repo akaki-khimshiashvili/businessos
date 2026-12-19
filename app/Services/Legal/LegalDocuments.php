@@ -72,6 +72,7 @@ class LegalDocuments
         $values = [
             'app_name' => (string) config('app.name'),
             'version' => (string) $legal['version'],
+            'booking_chat_days' => (string) config('businessos.booking.chat_kept_days_after_visit'),
             // Set in .env in English; shown in the document's language when there is a translation.
             'hosting' => __((string) $legal['hosting'], [], $locale),
         ];
