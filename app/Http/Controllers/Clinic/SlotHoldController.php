@@ -23,32 +23,50 @@ class SlotHoldController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        return $this->hold($request, reserve: false);
+    }
+
+    /**
+     * Keeps the time for a patient for a while with no form open.
+     */
+    public function reserve(Request $request): JsonResponse
+    {
+        return $this->hold($request, reserve: true);
+    }
+
+    private function hold(Request $request, bool $reserve): JsonResponse
+    {
         Gate::authorize('create', Appointment::class);
 
         $data = $request->validate([
-            'ref' => ['required', 'string', 'max:40'],
+            'ref' => [$reserve ? 'nullable' : 'required', 'string', 'max:40'],
             'doctor_id' => ['required', 'integer'],
             'date' => ['required', 'date_format:Y-m-d'],
             'time' => ['required', 'date_format:H:i'],
             'service_id' => ['nullable', 'integer'],
             'duration_minutes' => ['nullable', 'integer', 'min:5', 'max:480'],
             'appointment_id' => ['nullable', 'integer'],
+            'label' => ['nullable', 'string', 'max:80'],
         ]);
         $shop = $this->currentShop->get();
         $doctor = Doctor::query()->findOrFail($data['doctor_id']);
         $service = isset($data['service_id']) ? Service::query()->find($data['service_id']) : null;
         $appointment = isset($data['appointment_id']) ? Appointment::query()->find($data['appointment_id']) : null;
+
         // A visit being moved keeps its own service and length unless told otherwise.
         $service ??= $appointment?->service;
         $minutes = (int) ($data['duration_minutes'] ?? $appointment?->durationMinutes() ?? ($service !== null ? $doctor->durationFor($service) : 30));
+        $start = ClinicTime::at($shop, $data['date'], $data['time']);
 
         try {
-            $hold = $this->holds->place($shop, $request->user(), $data['ref'], $doctor->id, ClinicTime::at($shop, $data['date'], $data['time']), $minutes, $appointment?->id, $service);
+            $hold = $reserve
+                ? $this->holds->reserve($shop, $request->user(), $doctor->id, $start, $minutes, $appointment?->id, $service, filled($data['label'] ?? null) ? trim($data['label']) : null)
+                : $this->holds->place($shop, $request->user(), $data['ref'], $doctor->id, $start, $minutes, $appointment?->id, $service);
         } catch (BookingRefused $refused) {
             return response()->json(['reason' => $refused->reason, 'message' => $refused->getMessage()], 409);
         }
 
-        return response()->json(['expiresAt' => $hold->expires_at->toIso8601String()]);
+        return response()->json(['ref' => $hold->ref, 'expiresAt' => $hold->expires_at->toIso8601String()]);
     }
 
     public function destroy(Request $request): JsonResponse

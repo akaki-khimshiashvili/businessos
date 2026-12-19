@@ -1,4 +1,5 @@
 import { Head, Link, router, useForm } from "@inertiajs/react";
+import { AuthHeading } from "@/Layouts/AuthLayout";
 import { MailCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/Components/ui/Button";
@@ -87,20 +88,22 @@ export default function VerifyCode({
                 }
             />
 
-            <div className="mb-7 flex flex-col items-center gap-3 text-center">
-                <div className="flex size-14 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                    <MailCheck className="size-7" />
-                </div>
-                <h1 className="text-title text-fg">
-                    {isLogin ? t("Check your email") : t("Confirm your email")}
-                </h1>
-                <p className="text-callout text-fg-2">
-                    {t("We sent a 6-digit code to")}{" "}
-                    <span className="inline-block max-w-full truncate align-bottom font-semibold text-fg">
-                        {email}
-                    </span>
-                </p>
-            </div>
+            <AuthHeading
+                align="center"
+                icon={
+                    <div className="relative flex size-14 items-center justify-center rounded-2xl border border-line bg-surface-2/70 text-fg">
+                        <MailCheck className="size-6" aria-hidden="true" />
+                        <span className="absolute -top-1 -right-1 size-3 rounded-full bg-accent ring-4 ring-canvas" aria-hidden="true" />
+                    </div>
+                }
+                title={isLogin ? t("Check your email") : t("Confirm your email")}
+                subtitle={
+                    <>
+                        {t("We sent a 6-digit code to")}{" "}
+                        <span className="inline-block max-w-full truncate align-bottom font-semibold text-fg">{email}</span>
+                    </>
+                }
+            />
 
             <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
                 <CodeField
@@ -130,7 +133,7 @@ export default function VerifyCode({
                 </Button>
             </form>
 
-            <div className="mt-6 flex flex-col items-center gap-2">
+            <div className="mt-6 flex flex-col items-center gap-2" data-rise>
                 <Button
                     variant="ghost"
                     size="sm"

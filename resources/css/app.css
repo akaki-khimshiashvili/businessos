@@ -935,10 +935,6 @@ body:has(#app > *) .boot-splash {
     letter-spacing: -0.042em;
 }
 
-.boot-splash__name span {
-    color: var(--fg-3);
-}
-
 /* The logo's motion accents light up one after another (opacity only: cheap, and calm enough to watch for a while). */
 .loader-mark .loader-tile {
     animation: bos-tile 1.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
@@ -1081,5 +1077,99 @@ body:has(#app > *) .boot-splash {
 @media (prefers-reduced-motion: reduce) {
     .page-enter {
         animation: none;
+    }
+}
+
+/* ------------------------------------------------------------------
+   Sign-in pages: field details and the brand stage
+   ------------------------------------------------------------------ */
+
+/* The caret in the digit cell being typed in. */
+@keyframes auth-caret {
+    0%,
+    45% {
+        opacity: 1;
+    }
+
+    55%,
+    100% {
+        opacity: 0;
+    }
+}
+
+.auth-caret {
+    animation: auth-caret 1.05s steps(1, end) infinite;
+}
+
+/* A field that has just been told it is wrong shakes once (a few pixels: a nudge, not a wobble). */
+@keyframes auth-shake {
+    20% {
+        transform: translateX(-4px);
+    }
+
+    45% {
+        transform: translateX(3px);
+    }
+
+    70% {
+        transform: translateX(-2px);
+    }
+
+    100% {
+        transform: translateX(0);
+    }
+}
+
+.auth-field-shake {
+    animation: auth-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+}
+
+/* The brand stage: a dot grid that fades towards the edges and a light that follows the pointer. */
+.auth-stage {
+    --mx: 50%;
+    --my: 40%;
+    background-color: #08090c;
+    color: #f5f6f8;
+}
+
+.auth-stage__grid {
+    background-image: radial-gradient(rgb(255 255 255 / 0.16) 1px, transparent 1.2px);
+    background-size: 26px 26px;
+    mask-image: radial-gradient(ellipse 70% 60% at var(--mx) var(--my), #000 0%, rgb(0 0 0 / 0.25) 55%, transparent 100%);
+}
+
+.auth-stage__light {
+    background: radial-gradient(520px circle at var(--mx) var(--my), color-mix(in oklab, var(--accent) 34%, transparent), transparent 70%);
+}
+
+/* A short bright segment running along the diagonal cut of the B, over and over. */
+@keyframes auth-cut-run {
+    from {
+        stroke-dashoffset: 0;
+    }
+
+    to {
+        stroke-dashoffset: -1;
+    }
+}
+
+.auth-cut {
+    stroke-dasharray: 0.16 0.84;
+    animation: auth-cut-run 3.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .auth-caret {
+        animation: none;
+    }
+
+    .auth-field-shake {
+        animation: none;
+    }
+
+    .auth-cut {
+        animation: none;
+        stroke-dasharray: none;
+        opacity: 0.6;
     }
 }

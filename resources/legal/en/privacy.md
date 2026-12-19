@@ -25,6 +25,8 @@ We use **no advertising or analytics trackers**.
 
 When a shop turns them on, we send the latest messages of a chat (at most 12), the product list and settings, or the shop's sales, stock and ad numbers, to our AI provider **Anthropic** to write replies and advice. The assistant says it is automatic, hands over to a person on request, and a person confirms every order. It makes no decisions with legal or similar effect on anyone. Anthropic does not train its models on this data.
 
+Clinic chats can reveal health information, for example the service a patient asks for or symptoms they mention. The assistant asks only for what a booking needs and never gives medical advice or judges symptoms, photos or results. Clinics must tell patients that an automated assistant and providers outside Georgia are used, and must have their consent where the law requires it.
+
 ## 4. Who we share data with
 
 | Provider | What for | Where |
@@ -35,7 +37,7 @@ When a shop turns them on, we send the latest messages of a chat (at most 12), t
 | Our email provider | Login codes and notifications | EU or United States |
 | Flitt | Card payments for plans, saved cards for renewals and refunds (we never see full card numbers) | Georgia and EU |
 
-For transfers outside Georgia and the EU we rely on contractual safeguards (such as standard data protection clauses), as Georgian law and the GDPR require. We disclose data to authorities only when the law obliges us.
+Data sent to providers outside Georgia and the EU, such as Anthropic in the United States, is sent because it is needed to answer a buyer's request or take their order. Where the law requires more, we also rely on contractual safeguards (such as standard data protection clauses). We disclose data to authorities only when the law obliges us.
 
 ## 5. How long we keep it
 

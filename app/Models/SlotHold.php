@@ -27,8 +27,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon $starts_at
  * @property Carbon $ends_at
  * @property Carbon $expires_at
+ * @property string|null $label Who the time is reserved for (a reservation), as the person typed it
  */
-#[Fillable(['shop_id', 'doctor_id', 'user_id', 'ref', 'appointment_id', 'starts_at', 'ends_at', 'expires_at'])]
+#[Fillable(['shop_id', 'doctor_id', 'user_id', 'ref', 'appointment_id', 'starts_at', 'ends_at', 'expires_at', 'label'])]
 class SlotHold extends Model
 {
     /** @use HasFactory<SlotHoldFactory> */
@@ -36,6 +37,12 @@ class SlotHold extends Model
 
     /** How long a hold lasts without a sign of life from the open form. */
     public const MINUTES = 5;
+
+    /** How long a reservation lasts: a time kept for a patient with the form closed (a call back, a decision to make). */
+    public const RESERVED_MINUTES = 10;
+
+    /** Refs of reservations start with this; a form's own holds ("new", "edit:12", "move:12") do not. */
+    public const RESERVED_PREFIX = 'reserve:';
 
     /**
      * @return array<string, string>

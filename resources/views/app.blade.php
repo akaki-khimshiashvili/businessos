@@ -19,7 +19,7 @@
         <meta name="apple-mobile-web-app-title" content="BusinessOS">
 
         <link rel="manifest" href="/manifest.webmanifest">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon.png" type="image/png" sizes="48x48">
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 
         {{-- Resolve the theme before first paint so dark mode never flashes white. --}}
@@ -44,14 +44,12 @@
         {{-- First open: the logo while the app loads. Hidden by CSS as soon as the app has drawn the page. --}}
         <div class="boot-splash" role="status" aria-live="polite">
             <span class="boot-splash__mark">
-                <svg viewBox="-9 -16 366 366" width="38" height="38" class="loader-mark" aria-hidden="true">
-                    <path d="M125 115V79a58 58 0 0 1 116 0v36" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
-                    <path d="M78 115h210c15 0 27 10 30 25l34 150c4 18-9 35-28 35H112c-18 0-31-16-27-34l22-119H63c-9 0-16-7-16-16v-25c0-9 7-16 16-16h15z" fill="currentColor" />
-                    <path class="loader-tile" style="--delay: 0ms" d="M31 190h117l-27 27H18c-10 0-16-11-11-19l10-16c3-5 8-8 14-8z" fill="currentColor" />
-                    <path class="loader-tile" style="--delay: 200ms" d="M17 260h75l-26 27H7c-10 0-16-11-11-19l8-13c3-5 8-8 13-8z" fill="currentColor" />
+                <svg viewBox="124 122 780 780" width="34" height="34" class="loader-mark" aria-hidden="true">
+                    <path class="loader-tile" style="--delay: 0ms; clip-path: inset(0 0 50% 0)" fill="currentColor" fill-rule="evenodd" d="M 288 134 L 672 296 C 758 332 758 462 672 498 L 642 511 L 672 524 C 758 560 758 692 672 728 L 288 890 L 288 600 L 648 448 C 688 431 688 365 648 348 L 344 220 L 344 388 L 531 467 L 457 498 L 288 424 Z M 344 636 L 344 804 L 648 676 C 688 659 688 593 648 576 L 566 541 Z" />
+                    <path class="loader-tile" style="--delay: 200ms; clip-path: inset(50% 0 0 0)" fill="currentColor" fill-rule="evenodd" d="M 288 134 L 672 296 C 758 332 758 462 672 498 L 642 511 L 672 524 C 758 560 758 692 672 728 L 288 890 L 288 600 L 648 448 C 688 431 688 365 648 348 L 344 220 L 344 388 L 531 467 L 457 498 L 288 424 Z M 344 636 L 344 804 L 648 676 C 688 659 688 593 648 576 L 566 541 Z" />
                 </svg>
             </span>
-            <span class="boot-splash__name">Business<span>OS</span></span>
+            <span class="boot-splash__name">BusinessOS</span>
             <span class="sr-only">{{ __('Loading…') }}</span>
         </div>
         <x-inertia::app />

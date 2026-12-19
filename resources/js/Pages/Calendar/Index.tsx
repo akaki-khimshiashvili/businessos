@@ -2,6 +2,7 @@ import { confirmDialog } from '@/Components/ui/Dialogs';
 import { Link, router, usePage } from '@inertiajs/react';
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, Coffee, Plus, Stethoscope, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { send } from '@/Components/posts/request';
 import { AppointmentFormSheet, type AppointmentDraft } from '@/Components/clinic/AppointmentForm';
 import { AppointmentSheet } from '@/Components/clinic/AppointmentSheet';
 import { ReassignmentSheet, type ReassignmentScope } from '@/Components/clinic/ReassignmentSheet';
@@ -347,6 +348,10 @@ export default function CalendarIndex(props: Props) {
                             onSlot={abilities.book ? (column, time) => book({ doctorId: column.doctorId, date: column.date, time }) : undefined}
                             onOpen={(one) => setOpenId(one.id)}
                             onTimeOff={setTimeOffShown}
+                            onReserved={(hold) => book({ doctorId: hold.doctorId, date: hold.date, time: hold.start, reservedRef: hold.ref, patientName: hold.label ?? undefined })}
+                            onReleaseHold={(hold) => {
+                                send('POST', route('appointments.holds.destroy'), { ref: hold.ref }).catch(() => undefined);
+                            }}
                             scrollKey={`${view}-${date}-${oneDoctor ? current?.id : 'all'}`}
                         />
                     )}

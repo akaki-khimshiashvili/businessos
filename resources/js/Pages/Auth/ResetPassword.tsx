@@ -3,7 +3,7 @@ import { LinkIcon } from "lucide-react";
 import type { FormEvent } from "react";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
-import { PasswordField } from "@/Components/ui/TextField";
+import { AuthPasswordField } from "@/Components/ui/AuthField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { useT } from "@/lib/i18n";
 
@@ -53,7 +53,7 @@ export default function ResetPassword({
             />
 
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-                <PasswordField
+                <AuthPasswordField
                     label={t("New password")}
                     autoComplete="new-password"
                     hint={t("At least 8 characters. Avoid common passwords.")}
@@ -62,7 +62,7 @@ export default function ResetPassword({
                     error={form.errors.password}
                     autoFocus
                 />
-                <PasswordField
+                <AuthPasswordField
                     label={t("Repeat password")}
                     autoComplete="new-password"
                     value={form.data.password_confirmation}

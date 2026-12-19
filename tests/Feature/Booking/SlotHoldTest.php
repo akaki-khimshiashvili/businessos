@@ -161,3 +161,45 @@ it('still offers the holder their own held time', function () {
     $this->actingAs($owner)->getJson(route('appointments.slots', ['service_id' => $service->id, 'date' => '2026-12-15', 'doctor_id' => $doctor->id]))
         ->assertJsonFragment(['time' => '11:30']);
 });
+
+it('holds a time against the website even for a team member signed in on the same browser', function () {
+    [$owner, $shop] = bookingClinic();
+    $service = clinicService($shop, 30);
+    $doctor = clinicDoctor($shop, [$service]);
+
+    $this->actingAs($owner)->postJson(route('appointments.holds.store'), hold($owner, time: '15:00', extra: ['doctor_id' => $doctor->id, 'service_id' => $service->id]))->assertOk();
+
+    expect(patientTry($shop, ['doctor_id' => $doctor->id, 'service_id' => $service->id, 'starts_at' => '2026-12-15 15:00'], BookingAudience::Patient))->toBe('held');
+});
+
+it('reserves a time for ten minutes with no form open, and lets it go by itself', function () {
+    [$owner, $shop] = bookingClinic();
+    $service = clinicService($shop, 30);
+    $doctor = clinicDoctor($shop, [$service]);
+    $payload = hold($owner, time: '15:00', extra: ['doctor_id' => $doctor->id, 'service_id' => $service->id, 'label' => 'Nana']);
+    $book = fn () => patientTry($shop, ['doctor_id' => $doctor->id, 'service_id' => $service->id, 'starts_at' => '2026-12-15 15:00'], BookingAudience::Patient);
+
+    $ref = $this->actingAs($owner)->postJson(route('appointments.holds.reserve'), $payload)->assertOk()->json('ref');
+
+    expect($ref)->toStartWith(SlotHold::RESERVED_PREFIX)->and($book())->toBe('held');
+
+    $this->travel(9)->minutes();
+    expect($book())->toBe('held');
+
+    $this->travel(2)->minutes();
+    expect($book())->toBeInstanceOf(Appointment::class);
+});
+
+it('shows a reservation on the calendar and lets the person release it', function () {
+    [$owner, $shop] = bookingClinic();
+    $service = clinicService($shop, 30);
+    $doctor = clinicDoctor($shop, [$service]);
+
+    $ref = $this->actingAs($owner)->postJson(route('appointments.holds.reserve'), hold($owner, time: '15:00', extra: ['doctor_id' => $doctor->id, 'service_id' => $service->id, 'label' => 'Nana']))->json('ref');
+
+    $this->actingAs($owner)->get(route('calendar.index', ['date' => '2026-12-15']))->assertInertia(fn ($page) => $page
+        ->has('holds', 1)->where('holds.0.reserved', true)->where('holds.0.label', 'Nana')->where('holds.0.mine', true));
+
+    $this->actingAs($owner)->postJson(route('appointments.holds.destroy'), ['ref' => $ref])->assertOk();
+    expect(inShop($shop, fn () => SlotHold::count()))->toBe(0);
+});

@@ -1,11 +1,11 @@
 import { Head, Link, useForm } from "@inertiajs/react";
-import { Bot, Check, ShoppingBag, Stethoscope, type LucideIcon } from "lucide-react";
+import { ArrowRight, Bot, Check, ShoppingBag, Stethoscope, type LucideIcon } from "lucide-react";
 import { useMemo, type FormEvent } from "react";
 import { TermsConsent } from "@/Components/legal/TermsConsent";
 import { Button } from "@/Components/ui/Button";
 import { MenuSelect } from "@/Components/ui/MenuSelect";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
-import { PasswordField, TextField } from "@/Components/ui/TextField";
+import { AuthField, AuthPasswordField } from "@/Components/ui/AuthField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
@@ -172,7 +172,7 @@ export default function Register({ trial, countries, businessType, signupTypes }
                         })}
                     </div>
                 </div>
-                <TextField
+                <AuthField
                     label={isClinic ? t("Clinic name") : isResponder ? t("Business name") : t("Shop name")}
                     name="shop_name"
                     autoComplete="organization"
@@ -205,7 +205,7 @@ export default function Register({ trial, countries, businessType, signupTypes }
                         <p className="px-1 text-footnote text-fg-3">{t("Your prices and your plan are in this currency. You can change it later in settings.")}</p>
                     </div>
                 )}
-                <TextField
+                <AuthField
                     label={t("Your name")}
                     name="name"
                     autoComplete="name"
@@ -213,7 +213,7 @@ export default function Register({ trial, countries, businessType, signupTypes }
                     onChange={(e) => form.setData("name", e.target.value)}
                     error={form.errors.name}
                 />
-                <TextField
+                <AuthField
                     label={t("Email")}
                     name="email"
                     type="email"
@@ -225,7 +225,7 @@ export default function Register({ trial, countries, businessType, signupTypes }
                     onChange={(e) => form.setData("email", e.target.value)}
                     error={form.errors.email}
                 />
-                <TextField
+                <AuthField
                     label={t("Mobile phone (optional)")}
                     name="phone"
                     type="tel"
@@ -237,7 +237,7 @@ export default function Register({ trial, countries, businessType, signupTypes }
                     onChange={(e) => form.setData("phone", e.target.value)}
                     error={form.errors.phone}
                 />
-                <PasswordField
+                <AuthPasswordField
                     label={t("Password")}
                     name="password"
                     autoComplete="new-password"
@@ -246,7 +246,7 @@ export default function Register({ trial, countries, businessType, signupTypes }
                     onChange={(e) => form.setData("password", e.target.value)}
                     error={form.errors.password}
                 />
-                <PasswordField
+                <AuthPasswordField
                     label={t("Repeat password")}
                     name="password_confirmation"
                     autoComplete="new-password"
@@ -265,7 +265,10 @@ export default function Register({ trial, countries, businessType, signupTypes }
                     loading={form.processing}
                     className="mt-2"
                 >
-                    {isClinic ? t("Create clinic") : isResponder ? t("Create AI responder") : t("Create shop")}
+                    <span className="group inline-flex items-center gap-2">
+                        {isClinic ? t("Create clinic") : isResponder ? t("Create AI responder") : t("Create shop")}
+                        <ArrowRight className="size-[1.125rem] transition-transform duration-200 ease-out group-hover:translate-x-0.5" aria-hidden="true" />
+                    </span>
                 </Button>
             </form>
 

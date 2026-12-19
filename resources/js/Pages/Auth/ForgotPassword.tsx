@@ -1,8 +1,8 @@
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
-import { MailCheck } from "lucide-react";
+import { ArrowRight, MailCheck } from "lucide-react";
 import type { FormEvent } from "react";
 import { Button } from "@/Components/ui/Button";
-import { TextField } from "@/Components/ui/TextField";
+import { AuthField } from "@/Components/ui/AuthField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { useT } from "@/lib/i18n";
 
@@ -29,6 +29,7 @@ export default function ForgotPassword() {
             {flash.success && (
                 <div
                     role="status"
+                    data-rise
                     className="enter-fade mb-5 flex gap-3 rounded-xl bg-success-soft p-4 text-callout text-fg"
                 >
                     <MailCheck className="mt-0.5 size-5 shrink-0 text-success" />
@@ -37,7 +38,7 @@ export default function ForgotPassword() {
             )}
 
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-                <TextField
+                <AuthField
                     label={t("Email")}
                     name="identifier"
                     autoComplete="username"
@@ -48,7 +49,10 @@ export default function ForgotPassword() {
                     autoFocus
                 />
                 <Button type="submit" fullWidth loading={form.processing}>
-                    {t("Send reset link")}
+                    <span className="group inline-flex items-center gap-2">
+                        {t("Send reset link")}
+                        <ArrowRight className="size-[1.125rem] transition-transform duration-200 ease-out group-hover:translate-x-0.5" aria-hidden="true" />
+                    </span>
                 </Button>
             </form>
 

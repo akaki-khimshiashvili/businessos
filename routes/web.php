@@ -253,6 +253,7 @@ Route::middleware('auth')->group(function (): void {
                 Route::get('/services/{service}/calendar', [CalendarController::class, 'service'])->whereNumber('service')->name('services.calendar');
 
                 Route::post('/appointments/holds', [SlotHoldController::class, 'store'])->middleware('throttle:90,1')->name('appointments.holds.store');
+                Route::post('/appointments/holds/reserve', [SlotHoldController::class, 'reserve'])->middleware('throttle:30,1')->name('appointments.holds.reserve');
                 Route::post('/appointments/holds/release', [SlotHoldController::class, 'destroy'])->middleware('throttle:90,1')->name('appointments.holds.destroy');
 
                 Route::controller(AppointmentController::class)->prefix('appointments')->name('appointments.')->group(function (): void {

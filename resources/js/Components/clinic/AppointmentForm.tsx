@@ -15,7 +15,7 @@ import { phoneFieldProps } from '@/lib/phone';
 import { useIsGeorgian } from '@/lib/shop';
 
 /** What the booking form opens with: a new visit (maybe at a clicked place) or one to change. */
-export type AppointmentDraft = { key: string; appointment?: Appointment; doctorId?: number; serviceId?: number; date: string; time?: string; chatId?: number };
+export type AppointmentDraft = { key: string; appointment?: Appointment; doctorId?: number; serviceId?: number; date: string; time?: string; chatId?: number; reservedRef?: string; patientName?: string };
 
 interface Props {
     draft: AppointmentDraft | null;
@@ -78,7 +78,7 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
             date: editing?.date ?? draft.date,
             time: editing?.time ?? draft.time ?? '',
             duration: String(editing?.durationMinutes ?? durationOf(serviceId, doctorId)),
-            name: editing?.patientName ?? '',
+            name: editing?.patientName ?? draft.patientName ?? '',
             phone: localPhone(editing?.patientPhone ?? null, phoneField.prefix),
             note: editing?.note ?? '',
         };
@@ -109,6 +109,7 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
 
     // While a time is picked it is held for this person, so it cannot be booked from under them by the website, the chat or a colleague.
     const holdRef = editing ? `edit:${editing.id}` : 'new';
+    const handedOver = useRef(false);
     const [heldAgainst, setHeldAgainst] = useState<string | null>(null);
     const reloadSlots = useRef(slots.reload);
     reloadSlots.current = slots.reload;
@@ -131,7 +132,17 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
                 duration_minutes: data.duration === '' ? null : Number(data.duration),
                 appointment_id: editing?.id ?? null,
             })
-                .then(() => current && setHeldAgainst(null))
+                .then(() => {
+                    if (current) {
+                        setHeldAgainst(null);
+                    }
+
+                    // Opened from a reservation: this form's own hold takes over from it.
+                    if (draft.reservedRef && !handedOver.current) {
+                        handedOver.current = true;
+                        send('POST', route('appointments.holds.destroy'), { ref: draft.reservedRef }).catch(() => undefined);
+                    }
+                })
                 .catch((error: Error) => {
                     if (current) {
                         setHeldAgainst(error.message || t('This time was just taken.'));
@@ -155,6 +166,28 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
         },
         [holdRef],
     );
+
+    const [reserving, setReserving] = useState(false);
+
+    /** Keeps the time for a patient for a few minutes with the form closed. */
+    const reserve = () => {
+        setReserving(true);
+        send('POST', route('appointments.holds.reserve'), {
+            doctor_id: data.doctorId,
+            date: data.date,
+            time: data.time,
+            service_id: data.serviceId,
+            duration_minutes: data.duration === '' ? null : Number(data.duration),
+            appointment_id: editing?.id ?? null,
+            label: data.name.trim() === '' ? null : data.name.trim(),
+        })
+            .then(onClose)
+            .catch((error: Error) => {
+                setHeldAgainst(error.message || t('This time was just taken.'));
+                reloadSlots.current();
+            })
+            .finally(() => setReserving(false));
+    };
 
     const save = (force: boolean) => {
         const payload = {
@@ -328,6 +361,17 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
                 >
                     {errors.starts_at}
                 </Notice>
+            )}
+
+            {data.time !== '' && data.date !== '' && (
+                <div className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-3">
+                    <Button type="button" variant="secondary" fullWidth loading={reserving} onClick={reserve}>
+                        {t('Reserve for :minutes minutes', { minutes: 10 })}
+                    </Button>
+                    <p className="px-1 text-footnote text-fg-3">
+                        {t('This is not a booking. It only keeps this time free for a few minutes, so nobody else takes it while you ask the patient. It lapses by itself, and you can book it or release it from the calendar.')}
+                    </p>
+                </div>
             )}
 
             <Button type="submit" size="lg" fullWidth loading={saving} disabled={data.name.trim() === '' || data.time === '' || data.date === ''}>

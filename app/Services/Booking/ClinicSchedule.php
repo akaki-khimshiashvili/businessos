@@ -23,7 +23,7 @@ class ClinicSchedule
 
     private int $planned = 0;
 
-    /** @var array<int, list<array{id: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string}>> doctor → holds placed by the team */
+    /** @var array<int, list<array{id: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string, label: string|null, until: CarbonImmutable}>> doctor → holds placed by the team */
     private array $holds = [];
 
     /** Whose holds do not count against them: the signed-in person's own. The website and the chat assistant have no one. */
@@ -83,6 +83,8 @@ class ClinicSchedule
                     'userId' => $hold->user_id,
                     'by' => (string) $hold->user?->name,
                     'ref' => $hold->ref,
+                    'label' => $hold->label,
+                    'until' => CarbonImmutable::instance($hold->expires_at),
                 ];
             });
 
@@ -206,14 +208,15 @@ class ClinicSchedule
     }
 
     /**
-     * Another person's hold on the doctor's time that overlaps these minutes, if any.
+     * Another person's hold on the doctor's time that overlaps these minutes, if any. For patients (the website, the chat) every
+     * hold counts, even those of a team member who happens to be signed in on the same browser.
      *
-     * @return array{id: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string}|null
+     * @return array{id: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string, label: string|null, until: CarbonImmutable}|null
      */
-    public function heldByOther(int $doctorId, CarbonImmutable $start, CarbonImmutable $end): ?array
+    public function heldByOther(int $doctorId, CarbonImmutable $start, CarbonImmutable $end, bool $ownCounts = false): ?array
     {
         foreach ($this->holds[$doctorId] ?? [] as $hold) {
-            if ($hold['userId'] !== $this->viewer && $start->lt($hold['end']) && $hold['start']->lt($end)) {
+            if (($ownCounts || $hold['userId'] !== $this->viewer) && $start->lt($hold['end']) && $hold['start']->lt($end)) {
                 return $hold;
             }
         }

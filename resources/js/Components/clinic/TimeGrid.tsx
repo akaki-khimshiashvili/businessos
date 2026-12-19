@@ -1,4 +1,4 @@
-import { Check, CircleDashed, LogIn, TriangleAlert, UserX } from 'lucide-react';
+import { Check, CircleDashed, LogIn, TriangleAlert, UserX, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useIsFreshVisit } from '@/lib/liveVisits';
 import { STATUS, toMinutes, toTime, type Appointment, type Range, type TimeOffBlock } from '@/lib/clinic';
@@ -27,6 +27,12 @@ export interface HoldBlock {
     end: string;
     by: string;
     mine: boolean;
+    ref: string;
+    /** Kept for a patient with no form open (for a few minutes), not just while someone is working a time out. */
+    reserved: boolean;
+    label: string | null;
+    /** When a reservation lapses. */
+    until: string;
 }
 
 interface Props {
@@ -38,6 +44,9 @@ interface Props {
     onSlot?: (column: GridColumn, time: string) => void;
     onOpen: (appointment: Appointment) => void;
     onTimeOff: (block: TimeOffBlock) => void;
+    /** Open the booking form on a time this person reserved. */
+    onReserved?: (hold: HoldBlock) => void;
+    onReleaseHold?: (hold: HoldBlock) => void;
     /** Changes when another day is shown, to scroll to its start again. */
     scrollKey: string;
 }
@@ -84,7 +93,7 @@ function place(appointments: Appointment[]): Placed[] {
  * The day as a time grid. It scrolls inside itself (both ways), so the doctors' names stay on top and the hours at the
  * left however far you go.
  */
-export function TimeGrid({ columns, range, step, now, onSlot, onOpen, onTimeOff, scrollKey }: Props) {
+export function TimeGrid({ columns, range, step, now, onSlot, onOpen, onTimeOff, onReserved, onReleaseHold, scrollKey }: Props) {
     const scroller = useRef<HTMLDivElement>(null);
     const from = Math.floor(toMinutes(range.start) / 60) * 60;
     const to = Math.max(from + 60, Math.ceil(toMinutes(range.end) / 60) * 60);
@@ -122,7 +131,7 @@ export function TimeGrid({ columns, range, step, now, onSlot, onOpen, onTimeOff,
                     </div>
                 </div>
                 {columns.map((column) => (
-                    <Column key={column.key} column={column} from={from} to={to} hours={hours} step={step} now={now} onSlot={onSlot} onOpen={onOpen} onTimeOff={onTimeOff} />
+                    <Column key={column.key} column={column} from={from} to={to} hours={hours} step={step} now={now} onSlot={onSlot} onOpen={onOpen} onTimeOff={onTimeOff} onReserved={onReserved} onReleaseHold={onReleaseHold} />
                 ))}
             </div>
         </div>
@@ -139,7 +148,9 @@ function Column({
     onSlot,
     onOpen,
     onTimeOff,
-}: { column: GridColumn; from: number; to: number; hours: number[] } & Pick<Props, 'step' | 'now' | 'onSlot' | 'onOpen' | 'onTimeOff'>) {
+    onReserved,
+    onReleaseHold,
+}: { column: GridColumn; from: number; to: number; hours: number[] } & Pick<Props, 'step' | 'now' | 'onSlot' | 'onOpen' | 'onTimeOff' | 'onReserved' | 'onReleaseHold'>) {
     const t = useT();
     const [hover, setHover] = useState<number | null>(null);
     const y = (minutes: number) => (minutes - from) * PX_PER_MINUTE + PAD;
@@ -197,17 +208,42 @@ function Column({
                     const start = Math.max(from, toMinutes(hold.start));
                     const end = Math.min(to, toMinutes(hold.end));
 
-                    return end > start ? (
+                    if (end <= start) {
+                        return null;
+                    }
+
+                    const title = hold.reserved
+                        ? hold.mine
+                            ? t('Reserved for :name until :time', { name: hold.label ?? t('a patient'), time: hold.until })
+                            : t('Reserved · :name', { name: hold.by })
+                        : hold.mine
+                          ? t('Held for you')
+                          : t('Held · :name', { name: hold.by });
+
+                    return (
                         <div
                             key={hold.id}
-                            className="hatched pointer-events-none absolute inset-x-1 flex items-start justify-center overflow-hidden rounded-lg border border-dashed border-line-strong bg-surface-2/80 pt-1"
+                            className={cn(
+                                'hatched absolute inset-x-1 flex items-start justify-center gap-1 overflow-hidden rounded-lg border border-dashed border-line-strong bg-surface-2/80 pt-1',
+                                !(hold.reserved && hold.mine) && 'pointer-events-none',
+                            )}
                             style={{ top: y(start), height: size(end - start) }}
+                            title={hold.reserved ? t('Only kept free for a few minutes so nobody takes it. It is not a booking yet.') : undefined}
                         >
-                            <span className="max-w-full truncate rounded-full bg-surface px-2 py-0.5 text-caption font-semibold text-fg-2 shadow-[0_0_0_1px_var(--line)]">
-                                {hold.mine ? t('Held for you') : t('Held · :name', { name: hold.by })}
-                            </span>
+                            {hold.reserved && hold.mine ? (
+                                <>
+                                    <button type="button" onClick={() => onReserved?.(hold)} className="max-w-full min-w-0 truncate rounded-full bg-accent-soft px-2 py-0.5 text-caption font-semibold text-accent shadow-[0_0_0_1px_var(--line)]">
+                                        {title}
+                                    </button>
+                                    <button type="button" onClick={() => onReleaseHold?.(hold)} aria-label={t('Release this time')} className="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface text-fg-2 shadow-[0_0_0_1px_var(--line)]">
+                                        <X className="size-3" aria-hidden="true" />
+                                    </button>
+                                </>
+                            ) : (
+                                <span className="max-w-full truncate rounded-full bg-surface px-2 py-0.5 text-caption font-semibold text-fg-2 shadow-[0_0_0_1px_var(--line)]">{title}</span>
+                            )}
                         </div>
-                    ) : null;
+                    );
                 })}
 
                 {hover !== null && (

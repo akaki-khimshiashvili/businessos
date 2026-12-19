@@ -11,6 +11,7 @@ use App\Models\SlotHold;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Keeps a time for the person on the team who is working it out with a patient, so it cannot be booked from under them.
@@ -24,9 +25,9 @@ class SlotHolds
      *
      * @throws BookingRefused 'taken' or 'held' when someone else already has the time
      */
-    public function place(Shop $shop, User $user, string $ref, int $doctorId, CarbonImmutable $start, int $minutes, ?int $appointmentId = null, ?Service $service = null): SlotHold
+    public function place(Shop $shop, User $user, string $ref, int $doctorId, CarbonImmutable $start, int $minutes, ?int $appointmentId = null, ?Service $service = null, int $lasts = SlotHold::MINUTES, ?string $label = null): SlotHold
     {
-        $hold = DB::transaction(function () use ($shop, $user, $ref, $doctorId, $start, $minutes, $appointmentId, $service): SlotHold {
+        $hold = DB::transaction(function () use ($shop, $user, $ref, $doctorId, $start, $minutes, $appointmentId, $service, $lasts, $label): SlotHold {
             $this->appointments->waitForTurn($shop);
 
             $date = ClinicTime::date($shop, $start);
@@ -51,7 +52,8 @@ class SlotHolds
                     'appointment_id' => $appointmentId,
                     'starts_at' => $start,
                     'ends_at' => $start->addMinutes($minutes),
-                    'expires_at' => now()->addMinutes(SlotHold::MINUTES),
+                    'expires_at' => now()->addMinutes($lasts),
+                    'label' => $label,
                 ],
             );
         });
@@ -59,6 +61,16 @@ class SlotHolds
         $this->changed($shop);
 
         return $hold;
+    }
+
+    /**
+     * Keeps the time for a patient with no form open: it stays for a fixed while and lapses by itself.
+     *
+     * @throws BookingRefused 'taken' or 'held' when someone else already has the time
+     */
+    public function reserve(Shop $shop, User $user, int $doctorId, CarbonImmutable $start, int $minutes, ?int $appointmentId = null, ?Service $service = null, ?string $label = null): SlotHold
+    {
+        return $this->place($shop, $user, SlotHold::RESERVED_PREFIX.Str::random(10), $doctorId, $start, $minutes, $appointmentId, $service, SlotHold::RESERVED_MINUTES, $label);
     }
 
     public function release(Shop $shop, User $user, string $ref): void

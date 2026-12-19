@@ -1,8 +1,9 @@
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
-import { Stethoscope, Store } from "lucide-react";
+import { ArrowRight, Stethoscope, Store } from "lucide-react";
 import type { FormEvent } from "react";
 import { Button, LinkButton } from "@/Components/ui/Button";
-import { PasswordField, TextField } from "@/Components/ui/TextField";
+import { AuthField, AuthPasswordField } from "@/Components/ui/AuthField";
+import { AuthHeading } from "@/Layouts/AuthLayout";
 import { TermsConsent } from "@/Components/legal/TermsConsent";
 import { useT } from "@/lib/i18n";
 
@@ -48,23 +49,25 @@ export default function Accept({
         <>
             <Head title={t("Join :shop", { shop: shopName })} />
 
-            <div className="mb-7 flex flex-col items-center gap-3 text-center">
-                <div className="flex size-14 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                    {role === "doctor" ? <Stethoscope className="size-7" /> : <Store className="size-7" />}
-                </div>
-                <h1 className="text-title text-fg">
-                    {t("Join :shop", { shop: shopName })}
-                </h1>
-                <p className="text-callout text-fg-2">
-                    {role === "doctor"
+            <AuthHeading
+                align="center"
+                icon={
+                    <div className="flex size-14 items-center justify-center rounded-2xl border border-line bg-surface-2/70 text-fg">
+                        {role === "doctor" ? <Stethoscope className="size-6" aria-hidden="true" /> : <Store className="size-6" aria-hidden="true" />}
+                    </div>
+                }
+                title={t("Join :shop", { shop: shopName })}
+                subtitle={
+                    role === "doctor"
                         ? t(":name invited you to see your patients’ visits in the clinic calendar.", { name: inviterName })
-                        : t(":name invited you to help run the shop on BusinessOS.", { name: inviterName })}
-                </p>
-            </div>
+                        : t(":name invited you to help run the shop on BusinessOS.", { name: inviterName })
+                }
+            />
 
             {errors.invite && (
                 <p
                     role="alert"
+                    data-rise
                     className="mb-4 rounded-lg bg-danger-soft p-3 text-callout text-danger"
                 >
                     {errors.invite}
@@ -99,7 +102,7 @@ export default function Accept({
                         className="flex flex-col gap-4"
                         noValidate
                     >
-                        <TextField
+                        <AuthField
                             label={t("Your name")}
                             autoComplete="name"
                             value={form.data.name}
@@ -109,7 +112,7 @@ export default function Accept({
                             error={form.errors.name}
                             autoFocus
                         />
-                        <TextField
+                        <AuthField
                             label={t("Email")}
                             type="email"
                             inputMode="email"
@@ -122,7 +125,7 @@ export default function Accept({
                             error={form.errors.email}
                             hint={t("We send login codes here.")}
                         />
-                        <TextField
+                        <AuthField
                             label={t("Mobile phone (optional)")}
                             type="tel"
                             inputMode="tel"
@@ -135,7 +138,7 @@ export default function Accept({
                             }
                             error={form.errors.phone}
                         />
-                        <PasswordField
+                        <AuthPasswordField
                             label={t("Password")}
                             autoComplete="new-password"
                             hint={t(
@@ -147,7 +150,7 @@ export default function Accept({
                             }
                             error={form.errors.password}
                         />
-                        <PasswordField
+                        <AuthPasswordField
                             label={t("Repeat password")}
                             autoComplete="new-password"
                             value={form.data.password_confirmation}
@@ -166,7 +169,10 @@ export default function Accept({
                             loading={form.processing}
                             className="mt-2"
                         >
-                            {t("Create account and join")}
+                            <span className="group inline-flex items-center gap-2">
+                                {t("Create account and join")}
+                                <ArrowRight className="size-[1.125rem] transition-transform duration-200 ease-out group-hover:translate-x-0.5" aria-hidden="true" />
+                            </span>
                         </Button>
                     </form>
                     <p className="mt-8 text-center text-callout text-fg-2">

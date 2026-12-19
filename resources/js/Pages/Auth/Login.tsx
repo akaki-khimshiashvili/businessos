@@ -1,7 +1,8 @@
 import { Head, Link, useForm } from "@inertiajs/react";
+import { ArrowRight } from "lucide-react";
 import type { FormEvent } from "react";
 import { Button } from "@/Components/ui/Button";
-import { PasswordField, TextField } from "@/Components/ui/TextField";
+import { AuthField, AuthPasswordField } from "@/Components/ui/AuthField";
 import { Toggle } from "@/Components/ui/Toggle";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { useT } from "@/lib/i18n";
@@ -24,7 +25,7 @@ export default function Login() {
             />
 
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-                <TextField
+                <AuthField
                     label={t("Email")}
                     name="identifier"
                     autoComplete="username"
@@ -38,7 +39,7 @@ export default function Login() {
                     error={form.errors.identifier}
                     autoFocus
                 />
-                <PasswordField
+                <AuthPasswordField
                     label={t("Password")}
                     name="password"
                     autoComplete="current-password"
@@ -60,9 +61,12 @@ export default function Login() {
                     type="submit"
                     fullWidth
                     loading={form.processing}
-                    className="mt-2"
+                    className="mt-1"
                 >
-                    {t("Log in")}
+                    <span className="group inline-flex items-center gap-2">
+                        {t("Log in")}
+                        <ArrowRight className="size-[1.125rem] transition-transform duration-200 ease-out group-hover:translate-x-0.5" aria-hidden="true" />
+                    </span>
                 </Button>
 
                 <Link prefetch
@@ -79,7 +83,7 @@ export default function Login() {
                     href={route("register")}
                     className="font-semibold whitespace-nowrap text-accent hover:underline"
                 >
-                    {t("Create a shop")}
+                    {t("Register")}
                 </Link>
             </p>
         </>

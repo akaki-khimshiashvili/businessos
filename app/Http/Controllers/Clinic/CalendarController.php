@@ -11,6 +11,7 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Service;
 use App\Models\Shop;
+use App\Models\SlotHold;
 use App\Models\TimeOff;
 use App\Services\Booking\AppointmentPresenter;
 use App\Services\Booking\ClinicSchedule;
@@ -268,7 +269,7 @@ class CalendarController extends Controller
      *
      * @param  Collection<int, Doctor>  $doctors
      * @param  list<string>  $dates
-     * @return list<array{id: int, doctorId: int, date: string, start: string, end: string, by: string, mine: bool}>
+     * @return list<array{id: int, doctorId: int, date: string, start: string, end: string, by: string, mine: bool, ref: string, reserved: bool, label: string|null, until: string}>
      */
     private function holds(ClinicSchedule $schedule, Collection $doctors, array $dates): array
     {
@@ -284,6 +285,10 @@ class CalendarController extends Controller
                 'end' => ClinicTime::local($shop, $hold['end'])->format('H:i'),
                 'by' => $hold['by'],
                 'mine' => $hold['mine'],
+                'ref' => $hold['ref'],
+                'reserved' => str_starts_with($hold['ref'], SlotHold::RESERVED_PREFIX),
+                'label' => $hold['label'],
+                'until' => ClinicTime::local($shop, $hold['until'])->format('H:i'),
             ])
             ->values()
             ->all();

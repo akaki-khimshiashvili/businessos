@@ -156,7 +156,7 @@ class SlotFinder
             }
         }
 
-        if ($schedule->heldByOther($doctor->id, $start, $end) !== null) {
+        if ($schedule->heldByOther($doctor->id, $start, $end, $audience !== BookingAudience::Staff) !== null) {
             return 'held';
         }
 

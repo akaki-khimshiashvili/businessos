@@ -4360,5 +4360,14 @@
     "This time is being held for another patient right now.": "ეს დრო ახლა სხვა პაციენტისთვის არის დაჯავშნილი.",
     "Held for you": "თქვენთვის დაჯავშნილი",
     "Held · :name": "დაჯავშნილია · :name",
-    "This time was just taken.": "ეს დრო ახლახან დაიკავეს."
+    "This time was just taken.": "ეს დრო ახლახან დაიკავეს.",
+    "Reserved for :name until :time": "დაჯავშნილია: :name, :time-მდე",
+    "a patient": "პაციენტისთვის",
+    "Reserved · :name": "დაჯავშნილია · :name",
+    "Release this time": "დროის გათავისუფლება",
+    "Only kept free for a few minutes so nobody takes it. It is not a booking yet.": "დრო რამდენიმე წუთით თავისუფალია, რომ სხვამ არ დაიკავოს. ეს ჯერ ვიზიტი არ არის.",
+    "Reserve for :minutes minutes": "დაჯავშნა :minutes წუთით",
+    "This is not a booking. It only keeps this time free for a few minutes, so nobody else takes it while you ask the patient. It lapses by itself, and you can book it or release it from the calendar.": "ეს ვიზიტის ჩაწერა არ არის. დრო მხოლოდ რამდენიმე წუთით რჩება თავისუფალი, სანამ პაციენტს ეკითხებით და სხვა მას ვერ დაიკავებს. თავისით გაუქმდება, ხოლო კალენდარიდან შეგიძლიათ ჩაწეროთ ან გაათავისუფლოთ.",
+    "Caps Lock is on": "ჩართულია Caps Lock",
+    "Every chat, every order, one place.": "ყველა საუბარი, ყველა შეკვეთა, ერთ სივრცეში."
 }
