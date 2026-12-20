@@ -75,6 +75,8 @@ export interface SharedProps {
         products: boolean;
         customers: boolean;
         posts: boolean;
+        own_visits: boolean;
+        hand_over: boolean;
         sales: boolean;
         ads: boolean;
         money: boolean;
@@ -91,6 +93,8 @@ export interface SharedProps {
     trial: { plan: string; daysLeft: number; repliesLeft: number; ended: boolean } | null;
     /** Live: refreshed by Reverb whenever a notification arrives. Null outside a shop. */
     notifications: { unread: number; items: NotificationItem[] } | null;
+    /** A clinic doctor's good-morning card, once a day. */
+    greeting: { hour: number; visits: number; nextTime: string | null } | null;
     translations: Record<string, string>;
 }
 

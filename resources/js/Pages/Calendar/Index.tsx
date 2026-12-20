@@ -1,6 +1,6 @@
 import { confirmDialog } from '@/Components/ui/Dialogs';
 import { Link, router, usePage } from '@inertiajs/react';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, Coffee, Plus, Stethoscope, TriangleAlert } from 'lucide-react';
+import { CalendarDays, CalendarOff, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, Coffee, Plus, Stethoscope, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { send } from '@/Components/posts/request';
 import { AppointmentFormSheet, type AppointmentDraft } from '@/Components/clinic/AppointmentForm';
@@ -9,12 +9,14 @@ import { ReassignmentSheet, type ReassignmentScope } from '@/Components/clinic/R
 import { chipClasses, DoctorAvatar, DoctorDot } from '@/Components/clinic/shared';
 import { FreshVisitsProvider, useFreshVisitIds, useFreshVisits, useLiveVisits } from '@/lib/liveVisits';
 import { blockClasses, statusIcon, TimeGrid, type GridColumn, type HoldBlock } from '@/Components/clinic/TimeGrid';
+import { ClosedDaysSheet } from '@/Components/clinic/ClosedDaysSheet';
 import { TimeOffSheet } from '@/Components/clinic/TimeOffSheet';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button, LinkButton } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { MenuSelect } from '@/Components/ui/MenuSelect';
+import { DatePicker } from '@/Components/ui/DatePicker';
 import { SegmentedControl } from '@/Components/ui/SegmentedControl';
 import { Sheet } from '@/Components/ui/Sheet';
 import {
@@ -62,7 +64,7 @@ interface Props {
     services: BookableService[];
     bookable: BookableDoctor[];
     rules: { slotStep: number; buffer: number };
-    abilities: { book: boolean; manageDoctors: boolean; manageTimeOff: boolean; closeClinic: boolean };
+    abilities: { book: boolean; handover: boolean; manageDoctors: boolean; manageTimeOff: boolean; closeClinic: boolean };
 }
 
 export default function CalendarIndex(props: Props) {
@@ -85,6 +87,7 @@ export default function CalendarIndex(props: Props) {
     const [openId, setOpenId] = useState<number | null>(openAppointmentId);
     const [reassign, setReassign] = useState<ReassignmentScope | null>(null);
     const [addingTimeOff, setAddingTimeOff] = useState(false);
+    const [closedDaysOpen, setClosedDaysOpen] = useState(false);
     const [timeOffShown, setTimeOffShown] = useState<TimeOffBlock | null>(null);
 
     // One doctor at a time: the one picked, else oneself, else the first.
@@ -219,6 +222,11 @@ export default function CalendarIndex(props: Props) {
                                 {isDoctor ? t('I will be away') : t('Time off')}
                             </Button>
                         )}
+                        {abilities.closeClinic && (
+                            <Button variant="secondary" onClick={() => setClosedDaysOpen(true)} icon={<CalendarOff className="size-4.5" />}>
+                                {t('Closed days')}
+                            </Button>
+                        )}
                         {abilities.book && (
                             <Button onClick={() => book()} icon={<Plus className="size-4.5" />} className="max-lg:hidden">
                                 {t('New appointment')}
@@ -262,13 +270,7 @@ export default function CalendarIndex(props: Props) {
                             <ArrowButton label={view === 'week' ? t('Next week') : t('Next day')} onClick={() => visit({ date: addDays(date, step) })}>
                                 <ChevronRight className="size-5" />
                             </ArrowButton>
-                            <input
-                                type="date"
-                                aria-label={t('Pick a date')}
-                                value={date}
-                                onChange={(event) => event.target.value && visit({ date: event.target.value })}
-                                className="ml-1.5 h-9 rounded-lg bg-surface px-2.5 text-footnote font-semibold text-fg tabular-nums shadow-[inset_0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                            />
+                            <DatePicker toolbar className="ml-1.5" label={t('Pick a date')} today={today} value={date} onChange={(next) => visit({ date: next })} />
                         </div>
                         <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
                             {!isDoctor && myDoctorId !== null && (
@@ -374,6 +376,7 @@ export default function CalendarIndex(props: Props) {
             />
             <AppointmentFormSheet draft={draft} services={services} doctors={bookable} onClose={() => setDraft(null)} />
             <ReassignmentSheet scope={reassign} onClose={() => setReassign(null)} />
+            <ClosedDaysSheet open={closedDaysOpen} onClose={() => setClosedDaysOpen(false)} />
             <TimeOffSheet
                 open={addingTimeOff}
                 title={isDoctor ? t('I will be away') : undefined}

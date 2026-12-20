@@ -49,6 +49,8 @@ class DoctorController extends Controller
 
         $shop = $this->currentShop->get();
         $isOwner = $this->currentShop->isOwner();
+        // The owner sets what each doctor with a login may do, from the doctor's own sheet.
+        $members = $isOwner ? ShopMember::query()->where('shop_id', $shop->id)->where('role', ShopRole::Doctor)->get()->keyBy('user_id') : collect();
         $invites = Invite::query()->pending()->whereNotNull('doctor_id')->latest('id')->get()->unique('doctor_id')->keyBy('doctor_id');
         $doctors = Doctor::query()
             ->with([
@@ -101,7 +103,12 @@ class DoctorController extends Controller
                 })->values()->all(),
                 'login' => match (true) {
                     ! $isOwner => ['status' => $doctor->user !== null ? 'linked' : 'none', 'contact' => null],
-                    $doctor->user !== null => ['status' => 'linked', 'contact' => $doctor->user->email ?? PhoneNormalizer::format($doctor->user->phone)],
+                    $doctor->user !== null => [
+                        'status' => 'linked',
+                        'contact' => $doctor->user->email ?? PhoneNormalizer::format($doctor->user->phone),
+                        'memberId' => $members->get($doctor->user_id)?->id,
+                        'permissions' => $members->get($doctor->user_id)?->permissionMap(),
+                    ],
                     $invites->has($doctor->id) => ['status' => 'invited', 'contact' => $invites[$doctor->id]->email ?? PhoneNormalizer::format($invites[$doctor->id]->phone)],
                     default => ['status' => 'none', 'contact' => null],
                 },
@@ -125,6 +132,7 @@ class DoctorController extends Controller
             // Reception sees everything; changing it is the owner's, or reception's with "Doctors and services" on.
             'canChange' => $isOwner || $this->currentShop->allows(StaffPermission::ManageDoctors),
             'canManageDoctors' => $isOwner,
+            'doctorPermissionList' => $isOwner ? StaffPermission::listFor($shop, doctors: true) : [],
         ]);
     }
 
@@ -298,6 +306,11 @@ class DoctorController extends Controller
 
     public function invite(InviteDoctorRequest $request, Doctor $doctor, InviteService $invites): RedirectResponse
     {
+        // A double tap must not cancel the invite that was just sent.
+        if (Invite::query()->pending()->where('doctor_id', $doctor->id)->where('created_at', '>=', now()->subSeconds(10))->exists()) {
+            throw ValidationException::withMessages(['email' => __('This invite was just sent.')]);
+        }
+
         Invite::query()->pending()->where('doctor_id', $doctor->id)->update(['revoked_at' => now()]);
         $email = $request->validated('email');
 
@@ -307,6 +320,7 @@ class DoctorController extends Controller
             $email,
             null,
             ShopRole::Doctor,
+            permissions: $request->permissions(),
             doctorId: $doctor->id,
         );
 

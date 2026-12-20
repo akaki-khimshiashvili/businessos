@@ -247,16 +247,24 @@ class AppointmentService
      */
     public function cancel(Appointment $appointment, BookingAudience $audience = BookingAudience::Staff, ?User $actor = null, ?string $reason = null): Appointment
     {
-        if (! $appointment->status->canBecome(AppointmentStatus::Cancelled)) {
-            throw new BookingRefused('bad_status');
-        }
+        $was = DB::transaction(function () use ($appointment, $audience, $reason): AppointmentStatus {
+            $this->waitForTurn($this->shop());
+            $appointment->refresh();
 
-        if ($audience === BookingAudience::Patient) {
-            $this->assertNotTooLate($appointment, BookingRules::for($this->shop()));
-        }
+            if (! $appointment->status->canBecome(AppointmentStatus::Cancelled)) {
+                throw new BookingRefused('bad_status');
+            }
 
-        $was = $appointment->status;
-        $appointment->update(['status' => AppointmentStatus::Cancelled, 'cancel_reason' => $reason, 'attention' => null]);
+            if ($audience === BookingAudience::Patient) {
+                $this->assertNotTooLate($appointment, BookingRules::for($this->shop()));
+            }
+
+            $was = $appointment->status;
+            $appointment->update(['status' => AppointmentStatus::Cancelled, 'cancel_reason' => $reason, 'attention' => null]);
+
+            return $was;
+        });
+
         $this->notifier->cancelled($appointment, $actor);
 
         // The patient hears it when the clinic cancels or declines; not when they did it themselves.
@@ -280,17 +288,22 @@ class AppointmentService
             return $this->cancel($appointment, actor: $actor);
         }
 
-        if (! $appointment->status->canBecome($status)) {
-            throw new BookingRefused('bad_status');
-        }
-
         $was = $appointment->status;
-        $restored = $was === AppointmentStatus::Cancelled;
+        $restored = false;
 
-        DB::transaction(function () use ($appointment, $status, $restored, $force): void {
+        DB::transaction(function () use ($appointment, $status, $force, &$was, &$restored): void {
+            $shop = $this->shop();
+            $this->waitForTurn($shop);
+            $appointment->refresh();
+
+            if (! $appointment->status->canBecome($status)) {
+                throw new BookingRefused('bad_status');
+            }
+
+            $was = $appointment->status;
+            $restored = $was === AppointmentStatus::Cancelled;
+
             if ($restored && ! $force) {
-                $shop = $this->shop();
-                $this->waitForTurn($shop);
                 $this->lockDoctors([$appointment->doctor_id]);
                 $start = CarbonImmutable::instance($appointment->starts_at);
                 $date = ClinicTime::date($shop, $start);

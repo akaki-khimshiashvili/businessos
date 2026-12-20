@@ -89,7 +89,8 @@ class SetupGuide
         $shop = $membership?->shop;
 
         if ($shop?->isClinic() === true) {
-            return 'calendar.index';
+            // A doctor starts at their own home screen, the rest of the clinic at the calendar.
+            return $membership->role === ShopRole::Doctor ? 'home' : 'calendar.index';
         }
 
         if ($shop?->isResponder() === true) {

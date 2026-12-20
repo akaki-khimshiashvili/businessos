@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $shop_id
  * @property int $user_id
  * @property ShopRole $role
+ * @property string|null $greeted_on The clinic date (Y-m-d) of the last daily greeting a doctor saw
  * @property array<string, bool>|null $permissions What the owner lets this person do; null: the defaults
  */
 #[Fillable(['shop_id', 'user_id', 'role', 'permissions'])]
@@ -38,8 +39,8 @@ class ShopMember extends Model
     }
 
     /**
-     * Whether this person may do it: owners always; staff as the owner switched it (the default when never chosen);
-     * doctors never.
+     * Whether this person may do it: owners always; staff and doctors as the owner switched it (the default when never chosen).
+     * A doctor has only their own switches: their visits, handing visits over and, as an extra, chats.
      */
     public function allows(StaffPermission $permission): bool
     {
@@ -57,12 +58,7 @@ class ShopMember extends Model
             return array_map(fn (): bool => true, StaffPermission::defaults());
         }
 
-        // A doctor sees their own calendar and nothing a switch is about.
-        if ($this->role === ShopRole::Doctor) {
-            return array_map(fn (): bool => false, StaffPermission::defaults());
-        }
-
-        return StaffPermission::resolve($this->permissions);
+        return StaffPermission::resolve($this->permissions, $this->role);
     }
 
     /**

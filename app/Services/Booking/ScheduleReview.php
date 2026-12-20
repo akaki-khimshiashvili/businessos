@@ -5,9 +5,11 @@ namespace App\Services\Booking;
 use App\Enums\AppointmentStatus;
 use App\Enums\AttentionReason;
 use App\Models\Appointment;
+use App\Models\Shop;
 use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * After any change to hours, time off, doctors or their services: coming appointments that no longer fit are flagged
@@ -15,7 +17,7 @@ use Carbon\CarbonImmutable;
  */
 class ScheduleReview
 {
-    public function __construct(private CurrentShop $currentShop, private SlotFinder $slots, private ClinicNotifier $notifier) {}
+    public function __construct(private CurrentShop $currentShop, private SlotFinder $slots, private ClinicNotifier $notifier, private AppointmentService $appointments) {}
 
     /**
      * @return int How many were newly flagged
@@ -23,6 +25,18 @@ class ScheduleReview
     public function run(?User $actor = null, bool $notify = true): int
     {
         $shop = $this->currentShop->get()->refresh();
+
+        // In the booking's own queue: a visit being booked at this moment is either already saved (and looked at here) or
+        // waits until the change is saved (and is refused or accepted by it). None slips between the two.
+        return DB::transaction(function () use ($shop, $actor, $notify): int {
+            $this->appointments->waitForTurn($shop);
+
+            return $this->review($shop, $actor, $notify);
+        });
+    }
+
+    private function review(Shop $shop, ?User $actor, bool $notify): int
+    {
         $appointments = Appointment::query()
             ->whereIn('status', AppointmentStatus::upcoming())
             ->where('starts_at', '>=', now())

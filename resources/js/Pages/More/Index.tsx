@@ -60,7 +60,7 @@ export default function MoreIndex() {
                         </p>
                         <p className="truncate text-footnote text-fg-2">
                             {shop?.name} ·{" "}
-                            {shop?.role === "owner" ? t("Owner") : isDoctor ? t("Doctor") : t("Staff")}
+                            {shop?.role === "owner" ? t("Owner") : isDoctor ? t("Doctor") : isClinic ? t("Operator") : t("Staff")}
                         </p>
                     </div>
                 </div>
@@ -72,7 +72,7 @@ export default function MoreIndex() {
                     <Row
                         icon={<CalendarClock />}
                         iconTint="bg-[#0ea5a4]"
-                        label={t("My schedule")}
+                        label={t("Profile")}
                         detail={t("Working days, hours and how patients book you")}
                         href={route("my-schedule")}
                     />

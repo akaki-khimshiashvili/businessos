@@ -84,7 +84,7 @@ class AppointmentPresenter
             'doctorName' => $appointment->doctor->name,
             'history' => $visits,
             'noShows' => $noShows,
-            'chatUrl' => ! $isDoctor && $appointment->chat_conversation_id !== null ? route('inbox.show', $appointment->chat_conversation_id) : null,
+            'chatUrl' => (! $isDoctor || $this->currentShop->allows(StaffPermission::Chats)) && $appointment->chat_conversation_id !== null ? route('inbox.show', $appointment->chat_conversation_id) : null,
             'message' => $isDoctor ? null : [
                 'text' => $this->messages->text($appointment, $shop),
                 'canSend' => $this->currentShop->allows(StaffPermission::Chats) && $appointment->conversation?->canReplyInApp(byPerson: true) === true,
@@ -94,7 +94,11 @@ class AppointmentPresenter
                 fn (AppointmentStatus $status): string => $status->value,
                 array_filter($appointment->status->transitions(), fn (AppointmentStatus $status): bool => ! $isDoctor || $appointment->status->doctorMaySet($status)),
             )),
+            // Reception's: finding another doctor for a visit that needs attention.
             'canEdit' => ! $isDoctor,
+            // A doctor's, as the owner switched it for them (Team): change the time, hand over, cancel.
+            'canMove' => ! $isDoctor || $this->currentShop->allows(StaffPermission::OwnVisits) || $this->currentShop->allows(StaffPermission::Handover),
+            'canCancel' => ! $isDoctor || $this->currentShop->allows(StaffPermission::OwnVisits),
         ];
     }
 }

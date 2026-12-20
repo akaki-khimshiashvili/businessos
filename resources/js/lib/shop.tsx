@@ -19,6 +19,11 @@ export function useIsClinic(): boolean {
     return usePage<SharedProps>().props.shop?.businessType === 'clinic';
 }
 
+/** Whether the signed-in person is a clinic's doctor (with a login of their own, not the owner). */
+export function useIsDoctor(): boolean {
+    return usePage<SharedProps>().props.shop?.role === 'doctor';
+}
+
 /** Whether the current business is an AI responder: it only answers questions in chats, so products, orders and bookings are hidden. */
 export function useIsResponder(): boolean {
     return usePage<SharedProps>().props.shop?.businessType === 'responder';

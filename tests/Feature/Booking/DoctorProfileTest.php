@@ -32,7 +32,7 @@ it('lets a doctor change only their own profile, the owner anyone’s, and nobod
     $this->actingAs(doctorUser($me))->post(route('doctors.profile', $me), $body)->assertSessionHasNoErrors();
     $this->post(route('doctors.profile', $colleague), $body)->assertForbidden();
     $this->actingAs($owner)->post(route('doctors.profile', $colleague), $body)->assertSessionHasNoErrors();
-    $this->actingAs(staffOf($shop))->post(route('doctors.profile', $me), $body)->assertForbidden();
+    $this->actingAs(staffWith($shop, ['manage_doctors' => false]))->post(route('doctors.profile', $me), $body)->assertForbidden();
     $this->actingAs($stranger)->post(route('doctors.profile', $me), $body)->assertNotFound();
     $this->post(route('doctors.profile', $me), $body)->assertNotFound();
 

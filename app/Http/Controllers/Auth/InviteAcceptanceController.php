@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Enums\AuthEventType;
+use App\Enums\ShopRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\AcceptInviteRequest;
 use App\Models\User;
@@ -40,6 +41,7 @@ class InviteAcceptanceController extends Controller
             'email' => $invite->email,
             'phone' => $invite->phone,
             'role' => $invite->role->value,
+            'businessType' => $invite->shop->business_type->value,
             'alreadyMember' => $user !== null && $user->memberships()->where('shop_id', $invite->shop_id)->exists(),
         ]);
     }
@@ -85,6 +87,7 @@ class InviteAcceptanceController extends Controller
         Inertia::flash('success', __('Welcome to :shop!', ['shop' => $invite->shop->name]));
 
         $start = match (true) {
+            $invite->shop->isClinic() && $invite->role === ShopRole::Doctor => 'home',
             $invite->shop->isClinic() => 'calendar.index',
             $invite->shop->isResponder() => 'inbox.index',
             default => 'orders.index',

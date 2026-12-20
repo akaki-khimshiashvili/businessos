@@ -11,9 +11,10 @@ import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/Button';
 import { MenuSelect } from '@/Components/ui/MenuSelect';
+import { DatePicker } from '@/Components/ui/DatePicker';
 import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
-import { longDate, toMinutes, WEEKDAYS, type Range, type WeekRange } from '@/lib/clinic';
+import { longDate, toMinutes, toTime, WEEKDAYS, type Range, type WeekRange } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
 
@@ -146,7 +147,7 @@ export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doc
     return (
         <Page>
             <PageHeader
-                title={t('My schedule')}
+                title={t('Profile')}
                 subtitle={doctor.isMe ? t('Your working days, hours and how patients book you.') : t('Working days, hours and booking rules of :name.', { name: doctor.name })}
                 back={{ href: route('calendar.index'), label: t('Calendar'), mobileOnly: true }}
                 actions={
@@ -166,7 +167,7 @@ export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doc
 
             {/* The tabs stay under the top of the screen while the page scrolls. They share the width (two rows on a phone), so nothing scrolls sideways. */}
             <div className="sticky top-[calc(2.75rem+var(--safe-top))] z-20 -mx-4 mb-5 px-4 pt-1 pb-3 sm:-mx-6 sm:px-6 lg:top-3 lg:-mx-10 lg:px-10 lg:pt-2">
-                <div role="tablist" aria-label={t('My schedule')} className="material grid grid-cols-3 gap-1 rounded-xl border border-line p-1 shadow-card sm:grid-cols-6">
+                <div role="tablist" aria-label={t('Profile')} className="material grid grid-cols-3 gap-1 rounded-xl border border-line p-1 shadow-card sm:grid-cols-6">
                     {tabs.map((item) => (
                         <button
                             key={item.key}
@@ -189,7 +190,7 @@ export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doc
             </div>
 
             <div className={cn('flex flex-col gap-5', showSide && 'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] lg:items-start')}>
-                <div id="schedule-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="flex min-w-0 flex-col gap-5">
+                <div id="schedule-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className={cn('flex min-w-0 flex-col gap-5', !showSide && tab !== 'services' && 'max-w-2xl')}>
                     {tab === 'hours' && (
                         <section className={card} aria-labelledby="week-title">
                             <h2 id="week-title" className="flex items-center gap-2 text-headline text-fg">
@@ -241,10 +242,12 @@ export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doc
                                 description={doctor.acceptsBookings ? t('Patients can book you on the booking page and through the AI assistant.') : t('Off: patients cannot book you online. Visits already booked stay, and the clinic can still book you.')}
                             />
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <MenuSelect<string> compact label={t('Visits can start')} value={prefs.slotStep} onChange={(value) => setPref({ slotStep: value })} groups={[{ options: stepOptions }]} />
-                                <p className="rounded-lg bg-accent-soft px-3 py-2 text-footnote text-pretty text-fg sm:col-span-2">
-                                    {t('Rest between visits is part of each service’s time: set it on the Services tab, for example 80 min of treatment plus 10 min of rest is a 90 min service.')}
-                                </p>
+                                <div className="flex flex-col gap-1.5 sm:col-span-2">
+                                    <MenuSelect<string> compact label={t('Visits can start')} value={prefs.slotStep} onChange={(value) => setPref({ slotStep: value })} groups={[{ options: stepOptions }]} />
+                                    <p className="px-1 text-footnote text-pretty text-fg-3">
+                                        {t('These are the start times patients can choose when booking. For example, every :step min: :times.', { step, times: [0, 1, 2].map((index) => toTime(600 + index * step)).join(', ') })}
+                                    </p>
+                                </div>
                                 <MenuSelect<string> compact label={t('Earliest booking from now')} value={prefs.minNotice} onChange={(value) => setPref({ minNotice: value })} groups={[{ options: noticeOptions }]} />
                                 <TextField
                                     compact
@@ -427,7 +430,7 @@ function DatesSection({ doctorId, dateHours, today }: { doctorId: number; dateHo
                 </ul>
             )}
             <div className="flex flex-col gap-3 rounded-xl bg-surface-2/60 p-3.5">
-                <TextField compact label={t('Date')} type="date" min={today} value={date} onChange={(event) => setDate(event.target.value)} hint={date ? longDate(date, locale) : undefined} />
+                <DatePicker compact label={t('Date')} today={today} min={today} value={date} onChange={setDate} />
                 <RangeRows ranges={ranges} onChange={setRanges} label={t('Hours')} />
                 {message && (
                     <Notice

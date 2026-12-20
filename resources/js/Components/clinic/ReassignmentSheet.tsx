@@ -3,6 +3,7 @@ import { ArrowRight, CalendarCheck, CalendarSearch, Check, ChevronUp, Phone, Ste
 import { useEffect, useRef, useState } from 'react';
 import { send } from '@/Components/posts/request';
 import { TimePicker } from '@/Components/book/TimePicker';
+import { DoctorSwitcher } from '@/Components/clinic/DoctorSwitcher';
 import { Notice, PatientContact } from '@/Components/clinic/shared';
 import { Badge } from '@/Components/ui/Badge';
 import { Button } from '@/Components/ui/Button';
@@ -407,20 +408,7 @@ function Chooser({ item, today, lastDate, timezone, selected, onPick }: { item: 
                 </p>
             )}
             {item.doctors.length > 1 && (
-                <div role="radiogroup" aria-label={t('Doctor')} className="flex flex-wrap gap-2">
-                    {[{ id: null, name: t('Any doctor') }, ...item.doctors].map((doctor) => (
-                        <button
-                            key={doctor.id ?? 'any'}
-                            type="button"
-                            role="radio"
-                            aria-checked={doctorId === doctor.id}
-                            onClick={() => setDoctorId(doctor.id)}
-                            className={cn('pressable inline-flex min-h-11 items-center rounded-full px-4 text-footnote font-semibold', doctorId === doctor.id ? 'bg-accent text-accent-fg' : 'bg-surface text-fg-2 hover:text-fg')}
-                        >
-                            {doctor.name}
-                        </button>
-                    ))}
-                </div>
+                <DoctorSwitcher doctors={item.doctors} value={doctorId} onChange={setDoctorId} />
             )}
             <TimePicker
                 url={(from, to) => route('appointments.reassignment.availability', { appointment: id, from, to, ...(doctorId !== null ? { doctor_id: doctorId } : {}) })}

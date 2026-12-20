@@ -40,7 +40,9 @@ it('gives new staff the everyday switches and keeps money, deleting, sales, ads 
         'money' => false,
         'delete' => false,
         'website' => false,
-        'manage_doctors' => false,
+        'manage_doctors' => true,
+        'own_visits' => false,
+        'hand_over' => false,
     ]);
 
     $this->actingAs($staff)->get('/orders')->assertInertia(fn (Assert $page) => $page
@@ -56,7 +58,7 @@ it('shows the owner every switch, with what it allows, and each person’s acces
 
     $this->actingAs($owner)->get('/team')->assertInertia(fn (Assert $page) => $page
         ->component('Team/Index')
-        ->has('permissionList', count(StaffPermission::cases()) - 2)
+        ->has('permissionList', count(StaffPermission::cases()) - 4)
         ->where('permissionList.0', [
             'key' => 'orders',
             'label' => 'Orders',

@@ -9,7 +9,7 @@ use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
 
 /**
- * Doctors report their own time off, reception any doctor's; only the owner closes the whole clinic.
+ * Doctors report their own time off; reception (operators) any doctor's and closes the whole clinic, like the owner.
  */
 class TimeOffPolicy
 {
@@ -19,7 +19,7 @@ class TimeOffPolicy
     {
         return match ($this->currentShop->role()) {
             ShopRole::Owner => true,
-            ShopRole::Staff => $doctorId !== null,
+            ShopRole::Staff => true,
             ShopRole::Doctor => $doctorId !== null && Doctor::query()->whereKey($doctorId)->where('user_id', $user->id)->exists(),
             default => false,
         };

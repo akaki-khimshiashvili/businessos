@@ -12,6 +12,7 @@ use App\Models\SupportRequest;
 use App\Notifications\ShopNotification;
 use App\Services\Assistant\AssistantAllowance;
 use App\Services\Billing\FlittClient;
+use App\Services\Booking\DailyGreeting;
 use App\Services\Help\AppAssistant;
 use App\Services\Notifications\NotificationPresenter;
 use App\Support\Tenancy\CurrentShop;
@@ -116,6 +117,9 @@ class HandleInertiaRequests extends Middleware
                 'repliesLeft' => max(0, $shop->aiRepliesPerMonth() - app(AssistantAllowance::class)->used($shop)),
                 'ended' => $shop->trialHasEnded(),
             ],
+            // A clinic doctor's good-morning card, once a day (null otherwise, or when already seen).
+            'greeting' => $shop === null || $currentShop->membership() === null || ! $currentShop->isClinicDoctor() ? null
+                : fn (): ?array => app(DailyGreeting::class)->for($shop, $currentShop->membership()),
             'notifications' => $user === null || $shop === null ? null : Inertia::live(
                 fn (): array => app(NotificationPresenter::class)->feed($user, $shop),
                 on: ShopNotification::BROADCAST_NAME,

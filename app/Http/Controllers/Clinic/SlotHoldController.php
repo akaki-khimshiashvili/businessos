@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Clinic;
 
+use App\Enums\ShopRole;
+use App\Enums\StaffPermission;
 use App\Exceptions\BookingRefused;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
@@ -52,6 +54,16 @@ class SlotHoldController extends Controller
         $doctor = Doctor::query()->findOrFail($data['doctor_id']);
         $service = isset($data['service_id']) ? Service::query()->find($data['service_id']) : null;
         $appointment = isset($data['appointment_id']) ? Appointment::query()->find($data['appointment_id']) : null;
+
+        // A doctor holds times on their own calendar, or a colleague's only with the right to hand visits over, and
+        // moves only their own visits: a hold is also an answer to "is this time free?".
+        if ($this->currentShop->role() === ShopRole::Doctor) {
+            abort_unless($this->currentShop->allows(StaffPermission::Handover) || $doctor->user_id === $request->user()->id, 403);
+        }
+
+        if ($appointment !== null) {
+            Gate::authorize('update', $appointment);
+        }
 
         // A visit being moved keeps its own service and length unless told otherwise.
         $service ??= $appointment?->service;

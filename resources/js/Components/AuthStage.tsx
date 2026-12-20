@@ -4,7 +4,7 @@ import { LogoSymbol, MONOGRAM_PATH, MONOGRAM_VIEWBOX } from '@/Components/Logo';
 import { useT } from '@/lib/i18n';
 
 /** What the product does, in the words the sign-up page already uses. */
-const LEDGER = ['Products, stock and orders', 'AI answers buyers and takes orders in chats', 'Customers, finances and sales'];
+const LEDGER = ['Your chats, clients and records in one place', 'AI answers your customers around the clock', 'Bookings, orders and sales, always in view'];
 
 /** The slash of the B (from the brand file): the diagonal the two bands meet on. */
 const CUT_PATH = 'M 288 600 L 648 448';
@@ -85,7 +85,7 @@ export function AuthStage() {
         return () => media.revert();
     }, []);
 
-    const headline = t('Every chat, every order, one place.').split(' ');
+    const headline = t('Run your whole business from one place.').split(' ');
 
     return (
         <aside ref={root} className="auth-stage relative hidden h-full overflow-hidden rounded-[1.75rem] ring-1 ring-white/10 lg:block" aria-label="BusinessOS">

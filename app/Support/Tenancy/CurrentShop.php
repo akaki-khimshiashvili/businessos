@@ -62,6 +62,14 @@ class CurrentShop
     }
 
     /**
+     * A clinic's doctor starts at their own home screen: today's visits, then the calendar.
+     */
+    public function isClinicDoctor(): bool
+    {
+        return $this->role() === ShopRole::Doctor && $this->shop?->isClinic() === true;
+    }
+
+    /**
      * Whether the signed-in person may do it in this shop: owners always, staff as the owner set it.
      */
     public function allows(StaffPermission $permission): bool
@@ -76,6 +84,7 @@ class CurrentShop
     public function homeRoute(): string
     {
         return match (true) {
+            $this->isClinicDoctor() => 'home',
             $this->shop?->isClinic() === true => 'calendar.index',
             $this->shop?->isResponder() === true => 'inbox.index',
             $this->isOwner() => 'home',
@@ -92,6 +101,7 @@ class CurrentShop
     public function startRoute(): string
     {
         return match (true) {
+            $this->isClinicDoctor() => 'home',
             $this->shop?->isClinic() === true => 'calendar.index',
             $this->shop?->isResponder() === true => 'inbox.index',
             $this->isOwner() => 'home',

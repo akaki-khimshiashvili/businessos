@@ -24,6 +24,8 @@ enum StaffPermission: string
     case Delete = 'delete';
     case Website = 'website';
     case ManageDoctors = 'manage_doctors';
+    case OwnVisits = 'own_visits';
+    case Handover = 'hand_over';
 
     /**
      * Where it applies: in the shop app, or on the shop's public website.
@@ -35,7 +37,31 @@ enum StaffPermission: string
 
     public function isOnByDefault(): bool
     {
-        return $this !== self::ManageDoctors && in_array($this, [self::Orders, self::Chats, self::Products, self::Customers, self::Posts], true);
+        return in_array($this, [self::Orders, self::Chats, self::Products, self::Customers, self::Posts, self::ManageDoctors], true);
+    }
+
+    /**
+     * Whether the switch is one of a clinic doctor's: their own visits, handing visits over, and (as an extra) chats.
+     */
+    public function isDoctorSwitch(): bool
+    {
+        return in_array($this, [self::Chats, self::OwnVisits, self::Handover], true);
+    }
+
+    /**
+     * Whether a switch is only a doctor's, so reception's list does not show it.
+     */
+    public function isDoctorOnly(): bool
+    {
+        return $this === self::OwnVisits || $this === self::Handover;
+    }
+
+    /**
+     * The default for this role: a doctor can work fully with their own visits from the start; chats are an extra.
+     */
+    public function isOnByDefaultFor(ShopRole $role): bool
+    {
+        return $role === ShopRole::Doctor ? in_array($this, [self::OwnVisits, self::Handover], true) : $this->isOnByDefault();
     }
 
     /**
@@ -43,7 +69,7 @@ enum StaffPermission: string
      */
     public function appliesToClinic(): bool
     {
-        return in_array($this, [self::Chats, self::Delete, self::ManageDoctors], true);
+        return in_array($this, [self::Chats, self::Delete, self::ManageDoctors, self::OwnVisits, self::Handover], true);
     }
 
     /**
@@ -51,7 +77,7 @@ enum StaffPermission: string
      */
     public function existsFor(Shop $shop): bool
     {
-        return $this !== self::ManageDoctors || $shop->isClinic();
+        return ! in_array($this, [self::ManageDoctors, self::OwnVisits, self::Handover], true) || $shop->isClinic();
     }
 
     /**
@@ -71,6 +97,8 @@ enum StaffPermission: string
             self::Delete => 'Deleting',
             self::Website => 'Website',
             self::ManageDoctors => 'Doctors and services',
+            self::OwnVisits => 'Own visits',
+            self::Handover => 'Hand visits to colleagues',
         };
     }
 
@@ -86,7 +114,7 @@ enum StaffPermission: string
             [BusinessType::Responder, self::Delete] => 'Delete chats, posts and customers.',
             [BusinessType::Clinic, self::Chats] => 'Read and answer patients’ Instagram, Facebook and WhatsApp chats.',
             [BusinessType::Clinic, self::Delete] => 'Delete chats.',
-            [BusinessType::Clinic, self::ManageDoctors] => 'Change doctors’ profiles, services, prices and working hours. Without it reception can look but not change.',
+            [BusinessType::Clinic, self::ManageDoctors] => 'Change doctors’ profiles, services, prices and working hours. Without it an operator can look but not change.',
             default => null,
         };
 
@@ -102,7 +130,32 @@ enum StaffPermission: string
             self::Delete => 'Delete orders, products, customers, chats and posts they can work with.',
             self::Website => 'Change the website’s design, texts, photos and address, and publish it.',
             self::ManageDoctors => 'Change doctors’ profiles, services and working hours.',
+            self::OwnVisits => 'Book, move and cancel visits in their own calendar, and see their own patients.',
+            self::Handover => 'Give a visit to another doctor, and see when colleagues are free (never their patients).',
         };
+    }
+
+    /**
+     * The switches the owner can flip for staff, or for a clinic's doctors, in order, with what each allows.
+     *
+     * @return list<array{key: string, label: string, description: string, area: string, default: bool}>
+     */
+    public static function listFor(Shop $shop, bool $doctors): array
+    {
+        return collect(self::cases())
+            // Ads is switched off for now, so its switch is not offered.
+            ->reject(fn (self $permission): bool => $permission === self::Ads)
+            ->filter(fn (self $permission): bool => $permission->existsFor($shop))
+            ->filter(fn (self $permission): bool => $doctors
+                ? $permission->isDoctorSwitch()
+                : ! $permission->isDoctorOnly() && ($shop->isShop() || $permission->appliesToClinic() || ($shop->isResponder() && $permission === self::Customers)))
+            ->map(fn (self $permission): array => [
+                'key' => $permission->value,
+                'label' => __($permission->label()),
+                'description' => __($permission->description($shop->business_type)),
+                'area' => $permission->area(),
+                'default' => $permission->isOnByDefaultFor($doctors ? ShopRole::Doctor : ShopRole::Staff),
+            ])->values()->all();
     }
 
     /**
@@ -118,13 +171,16 @@ enum StaffPermission: string
     /**
      * Saved choices made whole: every permission, unknown ones dropped, missing ones at their default.
      *
+     * A doctor's map holds only their own switches; everything else stays off.
+     *
      * @param  array<string, mixed>|null  $chosen
      * @return array<string, bool>
      */
-    public static function resolve(?array $chosen): array
+    public static function resolve(?array $chosen, ShopRole $role = ShopRole::Staff): array
     {
         return collect(self::cases())->mapWithKeys(fn (self $permission): array => [
-            $permission->value => array_key_exists($permission->value, $chosen ?? []) ? (bool) $chosen[$permission->value] : $permission->isOnByDefault(),
+            $permission->value => ($role !== ShopRole::Doctor || $permission->isDoctorSwitch())
+                && (array_key_exists($permission->value, $chosen ?? []) ? (bool) $chosen[$permission->value] : $permission->isOnByDefaultFor($role)),
         ])->all();
     }
 }

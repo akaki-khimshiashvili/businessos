@@ -119,12 +119,12 @@ it('keeps booking rules and doctors to the owner', function () {
         ->where('rules.days_ahead', 3)->has('rules.hours', 1));
 
     $doctor = clinicDoctor($shop, []);
-    $this->actingAs(staffOf($shop));
+    $this->actingAs(staffWith($shop, ['manage_doctors' => false]));
     $this->get(route('booking.settings'))->assertForbidden();
     $this->put(route('booking.settings.update'), ['days_ahead' => 3])->assertForbidden();
     $this->get(route('doctors.index'))->assertOk();
     $this->put(route('doctors.hours', $doctor), ['hours' => []])->assertForbidden();
-    $this->post(route('time-off.store'), [...awayTuesday($doctor->id), 'doctor_id' => null])->assertForbidden();
+    $this->post(route('time-off.store'), [...awayTuesday($doctor->id), 'doctor_id' => null])->assertSessionHasNoErrors();
     $this->post(route('time-off.store'), awayTuesday($doctor->id))->assertSessionHasNoErrors();
     $this->get(route('calendar.index'))->assertOk();
 });

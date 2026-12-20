@@ -1,3 +1,4 @@
+import { DailyGreeting } from "@/Components/clinic/DailyGreeting";
 import { Link, usePage } from "@inertiajs/react";
 import { setMoneyCurrency } from "@/lib/money";
 import {
@@ -188,6 +189,15 @@ function useNavItems(): NavItem[] {
 
     // A clinic: its calendar first. On phones: Calendar, Chats, + (a new appointment), Services, More.
     const clinicItems: NavItem[] = [
+        // A doctor's own home: the greeting and today's visits (the owner and operators start at the calendar).
+        {
+            key: "home",
+            label: t("Home"),
+            href: route("home"),
+            icon: House,
+            active: is("home"),
+            tone: "blue",
+        },
         {
             key: "calendar",
             label: t("Calendar"),
@@ -244,11 +254,12 @@ function useNavItems(): NavItem[] {
         },
         {
             key: "schedule",
-            label: t("My schedule"),
+            label: t("Profile"),
             href: route("my-schedule"),
             icon: CalendarClock,
             active: is("my-schedule"),
-            desktopOnly: true,
+            // A doctor's own profile is a main tab on the phone too; for an owner who treats it stays under More.
+            desktopOnly: !isDoctor,
             tone: "teal",
         },
         {
@@ -347,9 +358,10 @@ function useNavItems(): NavItem[] {
 
     // Staff see only the sections the owner switched on for them (Team → their access).
     const allowed: Record<string, boolean> = {
-        home: isOwner,
+        home: isClinic ? isDoctor : isOwner,
         orders: can.orders,
-        new: isClinic ? !isDoctor : can.orders,
+        // A doctor books their own visits when the owner lets them (Team → their switches).
+        new: isClinic ? !isDoctor || can.own_visits : can.orders,
         services: !isDoctor,
         // Reception reads the doctors page (changing it is the owner's, or reception's with "Doctors and services").
         doctors: isClinic ? !isDoctor : can.manageShop,
@@ -385,6 +397,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
     return (
         <div className="min-h-dvh lg:flex lg:bg-frame">
+            <DailyGreeting />
             {/* Desktop sidebar: a plain column on the frame. Shop card, the main action, then the sections. */}
             <aside className="sticky top-0 z-30 hidden h-dvh w-64 shrink-0 flex-col gap-3 p-3 lg:flex">
                 <div className="flex items-center gap-3 rounded-xl bg-surface p-2 shadow-card">
@@ -395,7 +408,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                 ? t("Owner")
                                 : shop?.role === "doctor"
                                   ? t("Doctor")
-                                  : t("Staff")}
+                                  : shop?.businessType === "clinic"
+                                    ? t("Operator")
+                                    : t("Staff")}
                         </p>
                         <p className="truncate text-callout font-semibold text-fg">
                             {shop?.name}

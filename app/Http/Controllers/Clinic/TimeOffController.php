@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Clinic\StoreTimeOffRequest;
 use App\Models\Doctor;
 use App\Models\TimeOff;
+use App\Services\Booking\AppointmentService;
 use App\Services\Booking\ClinicNotifier;
 use App\Services\Booking\ReassignmentPlanner;
 use App\Services\Booking\ScheduleReview;
@@ -15,23 +16,32 @@ use App\Support\BookingRules;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
 class TimeOffController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop, private ScheduleReview $review) {}
+    public function __construct(private CurrentShop $currentShop, private ScheduleReview $review, private AppointmentService $appointments) {}
 
     public function store(StoreTimeOffRequest $request, ClinicNotifier $notifier, ReassignmentPlanner $planner): RedirectResponse
     {
-        $off = TimeOff::create([
-            'doctor_id' => $request->filled('doctor_id') ? $request->integer('doctor_id') : null,
-            'reason' => $request->validated('reason'),
-            'note' => $request->validated('note'),
-            'starts_at' => $request->startsAt(),
-            'ends_at' => $request->endsAt(),
-            'created_by' => $request->user()->id,
-        ]);
+        $doctorId = $request->filled('doctor_id') ? $request->integer('doctor_id') : null;
+
+        // In the booking's own queue, and once only: the same time off sent twice (a double tap) is one time off.
+        $off = DB::transaction(function () use ($request, $doctorId): TimeOff {
+            $this->appointments->waitForTurn($this->currentShop->get());
+
+            return TimeOff::query()->where('doctor_id', $doctorId)->where('starts_at', $request->startsAt())->where('ends_at', $request->endsAt())->first()
+                ?? TimeOff::create([
+                    'doctor_id' => $doctorId,
+                    'reason' => $request->validated('reason'),
+                    'note' => $request->validated('note'),
+                    'starts_at' => $request->startsAt(),
+                    'ends_at' => $request->endsAt(),
+                    'created_by' => $request->user()->id,
+                ]);
+        });
         $sick = $off->reason === TimeOffReason::Sick && $off->doctor_id !== null;
         $auto = $sick && BookingRules::for($this->currentShop->get())->sickPolicy === 'auto_same_time';
 

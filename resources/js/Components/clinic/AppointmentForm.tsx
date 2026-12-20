@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { chipClasses, DoctorDot, FieldTitle, Notice } from '@/Components/clinic/shared';
 import { send } from '@/Components/posts/request';
@@ -7,12 +7,14 @@ import { MenuSelect } from '@/Components/ui/MenuSelect';
 import { Sheet } from '@/Components/ui/Sheet';
 import { Spinner } from '@/Components/ui/Spinner';
 import { TextArea } from '@/Components/ui/TextArea';
+import { DatePicker } from '@/Components/ui/DatePicker';
 import { TextField } from '@/Components/ui/TextField';
-import { longDate, toMinutes, toTime, useJson, type Appointment, type BookableDoctor, type BookableService } from '@/lib/clinic';
+import { toMinutes, toTime, useJson, type Appointment, type BookableDoctor, type BookableService } from '@/lib/clinic';
 import { useLocale, useT } from '@/lib/i18n';
 import { formatMoney } from '@/lib/money';
 import { phoneFieldProps } from '@/lib/phone';
-import { useIsGeorgian } from '@/lib/shop';
+import { useIsDoctor, useIsGeorgian } from '@/lib/shop';
+import type { SharedProps } from '@/types/global';
 
 /** What the booking form opens with: a new visit (maybe at a clicked place) or one to change. */
 export type AppointmentDraft = { key: string; appointment?: Appointment; doctorId?: number; serviceId?: number; date: string; time?: string; chatId?: number; reservedRef?: string; patientName?: string };
@@ -24,8 +26,12 @@ interface Props {
     onClose: () => void;
 }
 
-export function AppointmentFormSheet({ draft, services, doctors, onClose }: Props) {
+export function AppointmentFormSheet({ draft, services, doctors: everyone, onClose }: Props) {
     const t = useT();
+    const isDoctor = useIsDoctor();
+    const myDoctorId = usePage<SharedProps>().props.shop?.doctorId ?? null;
+    // A doctor's new visit is always in their own calendar; moving one they may give to any colleague.
+    const doctors = isDoctor && !draft?.appointment ? everyone.filter((doctor) => doctor.id === myDoctorId) : everyone;
 
     return (
         <Sheet open={draft !== null} onOpenChange={(open) => !open && onClose()} title={draft?.appointment ? t('Change the visit') : t('New appointment')}>
@@ -46,6 +52,9 @@ export function AppointmentFormSheet({ draft, services, doctors, onClose }: Prop
 
 const DURATIONS = [15, 30, 45, 60, 90];
 
+/** How long a reserved time is kept (the server keeps it for the same ten minutes). */
+const RESERVE_MINUTES = 10;
+
 /** The server formats phones with the country code, which the Georgian field already shows in front. */
 const localPhone = (phone: string | null, prefix?: string) => (prefix ? (phone ?? '').replace(/^\+995\s*/, '') : (phone ?? ''));
 
@@ -54,6 +63,7 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
     const locale = useLocale();
     const phoneField = phoneFieldProps(useIsGeorgian());
     const editing = draft.appointment;
+    const isDoctor = useIsDoctor();
 
     const offering = (serviceId: number | null) => {
         const ids = services.find((one) => one.id === serviceId)?.doctors.map((one) => one.id) ?? [];
@@ -168,11 +178,66 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
     );
 
     const [reserving, setReserving] = useState(false);
+    const [reservation, setReservation] = useState<{ ref: string; endsAt: number } | null>(null);
+    const [expired, setExpired] = useState(false);
+    const [now, setNow] = useState(() => Date.now());
+    const reservedRef = useRef<string | null>(null);
+    reservedRef.current = reservation?.ref ?? null;
+    const remaining = reservation ? Math.max(0, reservation.endsAt - now) : 0;
 
-    /** Keeps the time for a patient for a few minutes with the form closed. */
+    // The countdown ticks once a second while a time is reserved; at zero the server has let go of it too.
+    useEffect(() => {
+        if (!reservation) {
+            return;
+        }
+
+        setNow(Date.now());
+        const tick = window.setInterval(() => setNow(Date.now()), 1000);
+
+        return () => window.clearInterval(tick);
+    }, [reservation]);
+
+    useEffect(() => {
+        if (reservation && remaining === 0) {
+            setReservation(null);
+            setExpired(true);
+            reloadSlots.current();
+        }
+    }, [reservation, remaining]);
+
+    /** Gives the reserved time back at once, so anyone can book it again. */
+    const release = () => {
+        const ref = reservedRef.current;
+
+        if (ref === null) {
+            return;
+        }
+
+        setReservation(null);
+        send('POST', route('appointments.holds.destroy'), { ref })
+            .catch(() => undefined)
+            .then(() => reloadSlots.current());
+    };
+
+    // Another time, doctor or length is a different reservation: the old one is given back.
+    const mounted = useRef(false);
+    useEffect(() => {
+        if (!mounted.current) {
+            mounted.current = true;
+
+            return;
+        }
+
+        release();
+        setExpired(false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [data.doctorId, data.date, data.time, data.duration, data.serviceId]);
+
+    /** Keeps the time for a patient for ten minutes, with the form still open and a countdown. */
     const reserve = () => {
         setReserving(true);
-        send('POST', route('appointments.holds.reserve'), {
+        setExpired(false);
+        send<{ ref: string }>('POST', route('appointments.holds.reserve'), {
             doctor_id: data.doctorId,
             date: data.date,
             time: data.time,
@@ -181,7 +246,7 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
             appointment_id: editing?.id ?? null,
             label: data.name.trim() === '' ? null : data.name.trim(),
         })
-            .then(onClose)
+            .then((result) => setReservation({ ref: result.ref, endsAt: Date.now() + RESERVE_MINUTES * 60_000 }))
             .catch((error: Error) => {
                 setHeldAgainst(error.message || t('This time was just taken.'));
                 reloadSlots.current();
@@ -207,7 +272,10 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
             onStart: () => setSaving(true),
             onFinish: () => setSaving(false),
             onError: (next: Record<string, string>) => setErrors(next),
-            onSuccess: onClose,
+            onSuccess: () => {
+                release();
+                onClose();
+            },
         };
 
         if (editing) {
@@ -228,7 +296,19 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
 
     return (
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-            <PatientFields name={data.name} phone={data.phone} errors={errors} autoFocus={!editing} searchable={!editing} onChange={change} />
+            {isDoctor && editing ? (
+                <p className="px-1 text-headline text-fg">{data.name}</p>
+            ) : (
+                <PatientFields name={data.name} phone={data.phone} errors={errors} autoFocus={!editing} searchable={!editing} onChange={change} />
+            )}
+
+            {isDoctor && editing && (
+                <Notice>
+                    {data.doctorId !== editing.doctorId
+                        ? t('Talk to your colleague first, and to the patient if they are fine with it. Saving gives the visit to the other doctor at once, and your colleague is told.')
+                        : t('Talk to the patient before you change the time. If you move the visit to another day, make sure they know.')}
+                </Notice>
+            )}
 
             <MenuSelect
                 label={t('Service')}
@@ -268,7 +348,7 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
                 )}
             </div>
 
-            <TextField label={t('Date')} type="date" value={data.date} onChange={(event) => change({ date: event.target.value })} error={errors.date} hint={data.date ? longDate(data.date, locale) : undefined} />
+            <DatePicker label={t('Date')} value={data.date} onChange={(date) => change({ date })} error={errors.date} />
 
             <div className="flex flex-col gap-1.5">
                 <FieldTitle>{data.serviceId === null ? t('Time') : t('Free times')}</FieldTitle>
@@ -363,16 +443,20 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
                 </Notice>
             )}
 
-            {data.time !== '' && data.date !== '' && (
-                <div className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-3">
-                    <Button type="button" variant="secondary" fullWidth loading={reserving} onClick={reserve}>
-                        {t('Reserve for :minutes minutes', { minutes: 10 })}
-                    </Button>
-                    <p className="px-1 text-footnote text-fg-3">
-                        {t('This is not a booking. It only keeps this time free for a few minutes, so nobody else takes it while you ask the patient. It lapses by itself, and you can book it or release it from the calendar.')}
-                    </p>
-                </div>
-            )}
+            {data.time !== '' && data.date !== '' &&
+                (reservation ? (
+                    <ReservationTimer remaining={remaining} total={RESERVE_MINUTES * 60_000} onRelease={release} />
+                ) : (
+                    <div className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-3">
+                        {expired && <Notice>{t('The reservation ended and the time is free again.')}</Notice>}
+                        <Button type="button" variant="secondary" fullWidth loading={reserving} onClick={reserve}>
+                            {t('Reserve for :minutes minutes', { minutes: RESERVE_MINUTES })}
+                        </Button>
+                        <p className="px-1 text-footnote text-fg-3">
+                            {t('This is not a booking. It only keeps this time free for a few minutes, so nobody else takes it while you ask the patient. It lapses by itself, and you can book it or release it from the calendar.')}
+                        </p>
+                    </div>
+                ))}
 
             <Button type="submit" size="lg" fullWidth loading={saving} disabled={data.name.trim() === '' || data.time === '' || data.date === ''}>
                 {editing ? t('Save') : t('Book the visit')}
@@ -464,6 +548,32 @@ function PatientFields({
                 }}
                 error={errors.patient_phone}
             />
+        </div>
+    );
+}
+
+/** The reserved time counting down, with a way to give it back before it runs out. */
+function ReservationTimer({ remaining, total, onRelease }: { remaining: number; total: number; onRelease: () => void }) {
+    const t = useT();
+    const seconds = Math.ceil(remaining / 1000);
+    const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    const low = seconds <= 60;
+
+    return (
+        <div role="timer" aria-label={t('Time reserved')} className="flex flex-col gap-3 rounded-2xl bg-accent-soft p-4">
+            <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col">
+                    <span className="text-footnote font-semibold text-accent">{t('Time reserved')}</span>
+                    <span className={`text-large-title font-semibold tabular-nums ${low ? 'text-danger' : 'text-fg'}`}>{clock}</span>
+                </div>
+                <Button type="button" size="sm" variant="danger-soft" onClick={onRelease}>
+                    {t('Release the time')}
+                </Button>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+                <div className={`h-full rounded-full transition-[width] duration-1000 ease-linear ${low ? 'bg-danger' : 'bg-accent'}`} style={{ width: `${Math.min(100, (remaining / total) * 100)}%` }} />
+            </div>
+            <p className="text-footnote text-fg-2">{t('Nobody else can book this time until the timer ends. Book the visit here, or release the time if the patient says no.')}</p>
         </div>
     );
 }

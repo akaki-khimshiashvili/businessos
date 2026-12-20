@@ -5,6 +5,7 @@ import { Button, LinkButton } from "@/Components/ui/Button";
 import { AuthField, AuthPasswordField } from "@/Components/ui/AuthField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { TermsConsent } from "@/Components/legal/TermsConsent";
+import { RoleGuide } from "@/Components/team/RoleGuide";
 import { useT } from "@/lib/i18n";
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
     phone: string | null;
     alreadyMember: boolean;
     role: "staff" | "doctor";
+    businessType: "shop" | "clinic" | "responder";
 }
 
 export default function Accept({
@@ -25,6 +27,7 @@ export default function Accept({
     phone,
     alreadyMember,
     role,
+    businessType,
 }: Props) {
     const t = useT();
     const { auth } = usePage().props;
@@ -60,9 +63,13 @@ export default function Accept({
                 subtitle={
                     role === "doctor"
                         ? t(":name invited you to see your patients’ visits in the clinic calendar.", { name: inviterName })
-                        : t(":name invited you to help run the shop on BusinessOS.", { name: inviterName })
+                        : businessType === "clinic"
+                          ? t(":name invited you to run the front desk of the clinic on BusinessOS.", { name: inviterName })
+                          : t(":name invited you to help run the shop on BusinessOS.", { name: inviterName })
                 }
             />
+
+            {businessType === "clinic" && <RoleGuide role={role === "doctor" ? "doctor" : "operator"} defaultOpen className="mb-5" />}
 
             {errors.invite && (
                 <p

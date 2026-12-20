@@ -46,7 +46,7 @@ it('lets a doctor change only their own schedule, the owner anyone’s, and nobo
     [$owner, $shop] = bookingClinic();
     [$me, $colleague] = [clinicDoctor($shop, []), clinicDoctor($shop, [])];
     $doctorLogin = doctorUser($me);
-    $reception = staffOf($shop);
+    $reception = staffWith($shop, ['manage_doctors' => false]);
     $body = scheduleBody([tuesday('09:00', '13:00')]);
     [, $otherShop] = bookingClinic();
     $stranger = User::factory()->owner($otherShop)->create();
@@ -98,7 +98,7 @@ it('opens My schedule for a doctor, and for an owner who treats, and sends other
     $this->post(route('doctors.me'));
     $this->get(route('my-schedule'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('doctor.isMe', true));
 
-    $this->actingAs(staffOf($shop))->get(route('my-schedule', ['doctor' => $me->id]))->assertForbidden();
+    $this->actingAs(staffWith($shop, ['manage_doctors' => false]))->get(route('my-schedule', ['doctor' => $me->id]))->assertForbidden();
 });
 
 // --- Hours: falling back to the clinic, and closed days ---

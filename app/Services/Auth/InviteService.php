@@ -10,9 +10,11 @@ use App\Models\Invite;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class InviteService
 {
@@ -30,18 +32,31 @@ class InviteService
     {
         $token = Str::random(48);
 
-        $invite = Invite::create([
-            'shop_id' => $shop->id,
-            'invited_by' => $inviter->id,
-            'email' => $email !== null ? mb_strtolower($email) : null,
-            'phone' => $phone,
-            'role' => $role,
-            'doctor_id' => $doctorId,
-            // What they may do once they join (null: the defaults).
-            'permissions' => $permissions,
-            'token_hash' => hash('sha256', $token),
-            'expires_at' => now()->addDays(config('businessos.auth.invite_ttl_days')),
-        ]);
+        $invite = Cache::lock('invite:'.$shop->id.':'.($email !== null ? mb_strtolower($email) : $phone), 10)->block(5, function () use ($shop, $inviter, $email, $phone, $role, $permissions, $doctorId, $token): Invite {
+            // A double tap sends one invite: the same person was invited a moment ago.
+            $justSent = Invite::query()
+                ->where('shop_id', $shop->id)
+                ->where('created_at', '>=', now()->subSeconds(10))
+                ->when($email !== null, fn ($query) => $query->where('email', mb_strtolower($email)), fn ($query) => $query->where('phone', $phone))
+                ->exists();
+
+            if ($justSent) {
+                throw ValidationException::withMessages(['email' => __('This invite was just sent.')]);
+            }
+
+            return Invite::create([
+                'shop_id' => $shop->id,
+                'invited_by' => $inviter->id,
+                'email' => $email !== null ? mb_strtolower($email) : null,
+                'phone' => $phone,
+                'role' => $role,
+                'doctor_id' => $doctorId,
+                // What they may do once they join (null: the defaults).
+                'permissions' => $permissions,
+                'token_hash' => hash('sha256', $token),
+                'expires_at' => now()->addDays(config('businessos.auth.invite_ttl_days')),
+            ]);
+        });
 
         $url = route('invites.show', $token);
 

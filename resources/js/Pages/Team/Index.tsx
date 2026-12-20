@@ -10,10 +10,12 @@ import { Group, Row } from "@/Components/ui/Group";
 import { Sheet } from "@/Components/ui/Sheet";
 import { TextField } from "@/Components/ui/TextField";
 import { PermissionSwitches, accessSummary, type PermissionInfo, type Permissions } from "@/Components/team/PermissionSwitches";
+import { ClinicInviteForm, type InvitableDoctor } from "@/Components/team/ClinicInviteForm";
 import { MemberAccessSheet } from "@/Components/team/MemberAccessSheet";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 import { ShareInvite } from "@/Components/team/ShareInvite";
+import { useIsClinic } from "@/lib/shop";
 
 interface Member {
     id: number;
@@ -49,10 +51,15 @@ interface Props {
     seats: Seats;
     /** Every switch, in order, with what it allows. */
     permissionList: PermissionInfo[];
+    /** A clinic doctor's own switches: chats, their own visits, handing visits over. */
+    doctorPermissionList: PermissionInfo[];
+    /** Doctors who can still be given a login. */
+    invitableDoctors: InvitableDoctor[];
 }
 
-export default function TeamIndex({ members, invites, inviteTtlDays, seats, permissionList }: Props) {
+export default function TeamIndex({ members, invites, inviteTtlDays, seats, permissionList, doctorPermissionList, invitableDoctors }: Props) {
     const t = useT();
+    const isClinic = useIsClinic();
     const isFull = seats.limit !== null && seats.taken >= seats.limit;
     const { flash } = usePage();
     const [inviteOpen, setInviteOpen] = useState(false);
@@ -133,13 +140,13 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                                 member.role === "owner"
                                     ? member.phone ?? member.email
                                     : member.role === "doctor"
-                                      ? t("Sees only their own calendar")
+                                      ? accessSummary(member.permissions, doctorPermissionList, t)
                                       : accessSummary(member.permissions, permissionList, t)
                             }
                             trailing={
                                 <span className="flex items-center gap-1.5">
                                     <Badge tone={member.role === "owner" ? "accent" : "neutral"}>
-                                        {member.role === "owner" ? t("Owner") : member.role === "doctor" ? t("Doctor") : t("Staff")}
+                                        {member.role === "owner" ? t("Owner") : member.role === "doctor" ? t("Doctor") : isClinic ? t("Operator") : t("Staff")}
                                     </Badge>
                                     {member.role !== "owner" && (
                                         <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden="true" />
@@ -189,21 +196,31 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
             <Sheet
                 open={inviteOpen}
                 onOpenChange={closeInvite}
-                title={shareUrl ? t("Share the invite") : isFull ? t("Your team is full") : t("Invite staff")}
+                title={shareUrl ? t("Share the invite") : isClinic ? t("Invite to the team") : isFull ? t("Your team is full") : t("Invite staff")}
                 description={
                     shareUrl
                         ? t("The link works once and expires in :days days.", {
                               days: inviteTtlDays,
                           })
-                        : isFull
-                          ? t(":plan allows :count people besides you.", { plan: seats.plan, count: seats.limit ?? 0 })
-                          : t("They will join as staff, with the access you choose below.")
+                        : isClinic
+                          ? t("Choose a role. It comes with its own access, and you can add more.")
+                          : isFull
+                            ? t(":plan allows :count people besides you.", { plan: seats.plan, count: seats.limit ?? 0 })
+                            : t("They will join as staff, with the access you choose below.")
                 }
             >
                 {shareUrl ? (
                     <ShareInvite
                         url={shareUrl}
                         onDone={() => closeInvite(false)}
+                    />
+                ) : isClinic ? (
+                    <ClinicInviteForm
+                        operatorList={permissionList}
+                        doctorList={doctorPermissionList}
+                        doctors={invitableDoctors}
+                        operatorSeatFree={!isFull}
+                        full={<TeamFull seats={seats} onDone={() => closeInvite(false)} />}
                     />
                 ) : isFull ? (
                     <TeamFull seats={seats} onDone={() => closeInvite(false)} />
@@ -244,7 +261,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
             <MemberAccessSheet
                 member={openMember}
                 isDoctor={openMember?.role === "doctor"}
-                list={permissionList}
+                list={openMember?.role === "doctor" ? doctorPermissionList : permissionList}
                 onClose={() => setOpenMemberId(null)}
             />
         </Page>

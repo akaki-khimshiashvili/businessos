@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Clinic;
 use App\Enums\AppointmentStatus;
 use App\Enums\BookingAudience;
 use App\Enums\ShopRole;
+use App\Enums\StaffPermission;
 use App\Events\AppointmentUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
@@ -44,6 +45,8 @@ class CalendarController extends Controller
         $shop = $this->currentShop->get();
         $isDoctor = $this->currentShop->role() === ShopRole::Doctor;
         $myDoctorId = Doctor::query()->where('user_id', $request->user()->id)->value('id');
+        $canBookOwn = $isDoctor && $myDoctorId !== null && $this->currentShop->allows(StaffPermission::OwnVisits);
+        $canHandover = $isDoctor && $myDoctorId !== null && $this->currentShop->allows(StaffPermission::Handover);
         $mine = $isDoctor || ($request->boolean('mine') && $myDoctorId !== null);
         $view = $request->query('view') === 'week' ? 'week' : 'day';
         $open = $request->integer('appointment') ?: null;
@@ -99,24 +102,32 @@ class CalendarController extends Controller
             'grid' => $this->grid($schedule, $doctors, $visible, $shown),
             'attention' => $isDoctor ? null : $this->attention($shop),
             'checklist' => $isDoctor ? null : $this->checklist($schedule),
-            'services' => $isDoctor ? [] : Service::query()->where('is_active', true)->with('doctors')->orderBy('name')->get()->map(fn (Service $service): array => [
-                'id' => $service->id,
-                'name' => $service->name,
-                'category' => $service->category,
-                'price' => $service->price,
-                'duration' => $service->duration_minutes,
-                'doctors' => $service->doctors->where('is_active', true)->map(fn (Doctor $doctor): array => [
-                    'id' => $doctor->id,
-                    'duration' => (int) ($doctor->pivot->duration_minutes ?? $service->duration_minutes),
-                ])->values()->all(),
-            ])->all(),
+            'services' => $isDoctor && ! $canBookOwn && ! $canHandover ? [] : Service::query()->where('is_active', true)->with('doctors')
+                // A doctor is offered the services they themselves give, and no prices.
+                ->when($isDoctor, fn ($query) => $query->whereHas('doctors', fn ($doctors) => $doctors->whereKey($myDoctorId)))
+                ->orderBy('name')->get()->map(fn (Service $service): array => [
+                    'id' => $service->id,
+                    'name' => $service->name,
+                    'category' => $service->category,
+                    'price' => $isDoctor ? null : $service->price,
+                    'duration' => $service->duration_minutes,
+                    'doctors' => $service->doctors->where('is_active', true)->map(fn (Doctor $doctor): array => [
+                        'id' => $doctor->id,
+                        'duration' => (int) ($doctor->pivot->duration_minutes ?? $service->duration_minutes),
+                    ])->values()->all(),
+                ])->all(),
             // Everyone a visit can be booked with, also when only one's own column is shown.
-            'bookable' => $isDoctor ? [] : $schedule->doctors()->where('is_active', true)->values()
+            // A doctor is offered every colleague when they may hand visits over (a new visit is always their own: the
+            // calendar page narrows the list), else only themselves.
+            'bookable' => $isDoctor && ! $canBookOwn && ! $canHandover ? [] : $schedule->doctors()->where('is_active', true)
+                ->when($isDoctor && ! $canHandover, fn ($doctors) => $doctors->where('id', $myDoctorId))
+                ->values()
                 ->map(fn (Doctor $doctor): array => ['id' => $doctor->id, 'name' => $doctor->name, 'color' => $doctor->color])->all(),
             'rules' => ['slotStep' => $schedule->rules->slotStep, 'buffer' => $schedule->rules->buffer],
             // Not "can": that name would overwrite the shared abilities the navigation reads.
             'abilities' => [
-                'book' => $request->user()->can('create', Appointment::class),
+                'book' => $request->user()->can('create', Appointment::class) && (! $isDoctor || $canBookOwn),
+                'handover' => $isDoctor && $canHandover,
                 'manageDoctors' => $request->user()->can('viewAny', Doctor::class),
                 'manageTimeOff' => ! $isDoctor || $myDoctorId !== null,
                 'closeClinic' => $request->user()->can('create', [TimeOff::class, null]),

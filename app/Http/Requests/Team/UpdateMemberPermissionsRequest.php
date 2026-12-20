@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Team;
 
+use App\Enums\ShopRole;
 use App\Enums\StaffPermission;
 use App\Models\ShopMember;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -50,6 +51,8 @@ class UpdateMemberPermissionsRequest extends FormRequest
      */
     public function permissions(): array
     {
-        return StaffPermission::resolve($this->input('permissions'));
+        $member = $this->route('member');
+
+        return StaffPermission::resolve($this->input('permissions'), $member instanceof ShopMember ? $member->role : ShopRole::Staff);
     }
 }

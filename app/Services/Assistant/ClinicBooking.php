@@ -12,6 +12,7 @@ use App\Models\ChatConversation;
 use App\Models\Doctor;
 use App\Models\Service;
 use App\Models\Shop;
+use App\Models\TimeOff;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Booking\AppointmentService;
 use App\Services\Booking\ClinicSchedule;
@@ -191,6 +192,29 @@ class ClinicBooking
     }
 
     /**
+     * The days the whole clinic is closed from today on (holidays, rest days), the year's and further: nothing can be
+     * booked on them, whatever the doctors' weekly hours say.
+     */
+    public function closedDays(Shop $shop): string
+    {
+        $today = ClinicTime::today($shop);
+        $lines = [];
+
+        foreach (TimeOff::query()->whereNull('doctor_id')->where('ends_at', '>', ClinicTime::at($shop, $today))->orderBy('starts_at')->limit(60)->get() as $off) {
+            $from = max(ClinicTime::date($shop, $off->starts_at), $today);
+            $end = ClinicTime::local($shop, $off->ends_at);
+            $whole = $off->starts_at->equalTo(ClinicTime::at($shop, ClinicTime::date($shop, $off->starts_at))) && $end->format('H:i') === '00:00';
+            $to = $whole ? ClinicTime::addDays($end->toDateString(), -1) : $end->toDateString();
+            $when = $from === $to ? $this->day($from, 'en')." {$from}" : "{$from} to {$to}";
+            $part = $whole ? '' : ' (part of the day: '.ClinicTime::local($shop, $off->starts_at)->format('H:i').'-'.$end->format('H:i').')';
+            $why = filled($off->note) ? ': '.trim((string) $off->note) : '';
+            $lines[] = "- {$when}{$part}{$why}";
+        }
+
+        return $lines === [] ? '' : "The whole clinic is CLOSED on these days (no visits can be booked or kept; if a patient asks about one, say the clinic is closed that day and offer another day):\n".implode("\n", $lines)."\n";
+    }
+
+    /**
      * Said with every message (not cached): the dates booking is open for, and this chat's own upcoming visits.
      */
     public function note(ChatConversation $conversation, Shop $shop, string $locale, string $latest = ''): string
@@ -209,6 +233,7 @@ class ClinicBooking
 
         return "Patients can book up to {$last}. Dates: {$calendar}.\n"
             .$this->workingHours($shop)
+            .$this->closedDays($shop)
             .$this->nextFreeDays($shop)
             .$this->namedDays($latest, $today)
             .($visits->isEmpty() ? 'Visits booked from this chat: none. There is nothing here to cancel or move: if they mean a visit booked some other way, hand off with "requested" at once (do not ask them its date); if they are only giving up on booking now, say that is fine.' : "Visits booked from this chat (already done):\n".$visits->implode("\n"));

@@ -28,6 +28,7 @@ use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -66,6 +67,11 @@ class AppointmentController extends Controller
             $schedule->forget((int) $data['appointment_id']);
         }
 
+        // A doctor without the right to hand visits over only ever sees their own free times.
+        if ($this->isDoctor() && ! $this->currentShop->allows(StaffPermission::Handover)) {
+            $data['doctor_id'] = $this->ownDoctorId();
+        }
+
         $slots = $schedule->doctors()
             ->when(isset($data['doctor_id']), fn ($doctors) => $doctors->where('id', (int) $data['doctor_id']))
             ->values()
@@ -90,8 +96,12 @@ class AppointmentController extends Controller
 
         $term = trim($request->string('q')->toString());
 
+        // A doctor finds only patients they have seen or booked themselves.
+        $search = Customer::query()->search($term)
+            ->when($this->isDoctor(), fn ($query) => $query->whereIn('id', Appointment::query()->where('doctor_id', $this->ownDoctorId())->whereNotNull('customer_id')->select('customer_id')));
+
         return response()->json([
-            'patients' => mb_strlen($term) < 2 ? [] : Customer::query()->search($term)->orderBy('name')->limit(8)->get()
+            'patients' => mb_strlen($term) < 2 ? [] : $search->orderBy('name')->limit(8)->get()
                 ->map(fn (Customer $customer): array => [
                     'id' => $customer->id,
                     'name' => $customer->name,
@@ -103,8 +113,13 @@ class AppointmentController extends Controller
 
     public function store(SaveAppointmentRequest $request): RedirectResponse
     {
+        $doctorOwn = $this->isDoctor();
+        abort_if($doctorOwn && ! $this->currentShop->allows(StaffPermission::OwnVisits), 403);
+
         $this->guard(fn () => $this->appointments->book([
             ...$request->safe()->only(['doctor_id', 'service_id', 'duration_minutes', 'patient_name', 'patient_phone', 'note', 'chat_conversation_id']),
+            // A doctor books only in their own calendar, and from no chat.
+            ...($doctorOwn ? ['doctor_id' => $this->ownDoctorId(), 'chat_conversation_id' => null] : []),
             'starts_at' => $request->startsAt(),
         ], BookingAudience::Staff, AppointmentSource::Staff, $request->user(), $request->boolean('force')));
 
@@ -122,9 +137,21 @@ class AppointmentController extends Controller
             $changes['starts_at'] = $request->startsAt();
         }
 
-        $this->guard(fn () => $this->appointments->move($appointment, $changes, actor: $request->user(), force: $request->boolean('force')));
+        $handedTo = null;
+
+        if ($this->isDoctor()) {
+            [$changes, $handedTo] = $this->doctorChanges($appointment, $changes);
+        }
+
+        $this->guard(fn () => $this->appointments->move($appointment, $changes, actor: $request->user(), force: $this->isDoctor() ? false : $request->boolean('force')));
         $this->holds->releaseForVisit($this->currentShop->get(), $request->user(), $appointment->id);
-        Inertia::flash('success', __('Appointment saved.'));
+
+        // The doctors agreed in person; the patient may not know yet.
+        Inertia::flash('success', match (true) {
+            $handedTo !== null => __('Visit handed to :doctor. Make sure the patient knows.', ['doctor' => $handedTo]),
+            $this->isDoctor() => __('Visit moved. Make sure the patient knows the new time.'),
+            default => __('Appointment saved.'),
+        });
 
         return back();
     }
@@ -156,6 +183,7 @@ class AppointmentController extends Controller
     public function cancel(Request $request, Appointment $appointment): RedirectResponse
     {
         Gate::authorize('update', $appointment);
+        abort_if($this->isDoctor() && ! $this->currentShop->allows(StaffPermission::OwnVisits), 403);
 
         $reason = $request->validate(['reason' => ['nullable', 'string', 'max:300']])['reason'] ?? null;
         $this->guard(fn () => $this->appointments->cancel($appointment, actor: $request->user(), reason: $reason), 'status');
@@ -188,6 +216,47 @@ class AppointmentController extends Controller
         Inertia::flash('success', __('Message sent.'));
 
         return back();
+    }
+
+    private function isDoctor(): bool
+    {
+        return $this->currentShop->role() === ShopRole::Doctor;
+    }
+
+    private function ownDoctorId(): int
+    {
+        return (int) Doctor::query()->where('user_id', auth()->id())->value('id');
+    }
+
+    /**
+     * What a doctor may change on one of their visits: the time and length and the note with "Own visits", the doctor
+     * with "Hand visits to colleagues". The patient's details and the service stay with reception.
+     *
+     * @param  array<string, mixed>  $changes
+     * @return array{0: array<string, mixed>, 1: string|null} The allowed changes, and the colleague's name when handed over
+     */
+    private function doctorChanges(Appointment $appointment, array $changes): array
+    {
+        $allowed = Arr::only($changes, ['note']);
+        $handedTo = null;
+
+        $newDoctorId = isset($changes['doctor_id']) ? (int) $changes['doctor_id'] : $appointment->doctor_id;
+
+        if ($newDoctorId !== $appointment->doctor_id) {
+            abort_unless($this->currentShop->allows(StaffPermission::Handover), 403);
+            $allowed['doctor_id'] = $newDoctorId;
+            $handedTo = Doctor::query()->whereKey($newDoctorId)->value('name');
+        }
+
+        $timeChanged = isset($changes['starts_at']) || isset($changes['duration_minutes']);
+
+        if ($timeChanged || array_key_exists('note', $allowed)) {
+            // The new time with a colleague is part of handing over; moving in their own calendar needs "Own visits".
+            abort_unless($handedTo !== null || $this->currentShop->allows(StaffPermission::OwnVisits), 403);
+            $allowed += Arr::only($changes, ['starts_at', 'duration_minutes']);
+        }
+
+        return [$allowed, $handedTo];
     }
 
     /**

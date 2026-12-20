@@ -1,11 +1,12 @@
 import { router } from '@inertiajs/react';
-import { BellRing, ChevronLeft, PackageCheck, MessageCircle, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { BellRing, CalendarCheck, ChevronLeft, PackageCheck, MessageCircle, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/Components/ui/Button';
 import { Toggle } from '@/Components/ui/Toggle';
 import { showToast } from '@/Components/ui/Toaster';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { useIsClinic } from '@/lib/shop';
 import { desktopNotificationsSupported, playChatSound, setAlertPrefs, useAlertPrefs, type ChatSound } from './useChatSounds';
 
 type Permission = NotificationPermission | 'unsupported';
@@ -20,6 +21,7 @@ function currentPermission(): Permission {
  */
 export function AlertSettings({ onBack }: { onBack: () => void }) {
     const t = useT();
+    const isClinic = useIsClinic();
     const prefs = useAlertPrefs();
     const [permission, setPermission] = useState<Permission>(currentPermission);
     const [testing, setTesting] = useState<ChatSound | null>(null);
@@ -105,8 +107,8 @@ export function AlertSettings({ onBack }: { onBack: () => void }) {
                         <Button variant="secondary" size="sm" icon={<MessageCircle className="size-4" />} onClick={() => playChatSound('message')}>
                             {t('New message')}
                         </Button>
-                        <Button variant="secondary" size="sm" icon={<PackageCheck className="size-4" />} onClick={() => playChatSound('order')}>
-                            {t('Order ready')}
+                        <Button variant="secondary" size="sm" icon={isClinic ? <CalendarCheck className="size-4" /> : <PackageCheck className="size-4" />} onClick={() => playChatSound('order')}>
+                            {isClinic ? t('Appointment booked') : t('Order ready')}
                         </Button>
                     </div>
                 </div>

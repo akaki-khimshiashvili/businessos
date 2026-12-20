@@ -41,7 +41,11 @@ export interface AppointmentDetail extends Appointment {
     chatUrl: string | null;
     message: PatientMessage | null;
     allowedStatuses: Status[];
+    /** Reception's: find another doctor for a visit that needs attention. */
     canEdit: boolean;
+    /** Change the time or hand it over (a doctor needs the switches for it). */
+    canMove: boolean;
+    canCancel: boolean;
 }
 
 export interface TimeOffBlock {
@@ -122,6 +126,10 @@ export const WEEKDAYS = {
     ka: ['ორშაბათი', 'სამშაბათი', 'ოთხშაბათი', 'ხუთშაბათი', 'პარასკევი', 'შაბათი', 'კვირა'],
     en: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
 };
+
+export function monthName(month: number, locale: Locale): string {
+    return MONTHS[locale === 'ka' ? 'ka' : 'en'][month - 1];
+}
 
 export function monthDay(date: string, locale: Locale): string {
     const [, month, day] = date.split('-').map(Number);

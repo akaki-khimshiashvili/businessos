@@ -43,10 +43,13 @@ export function PermissionSwitches({
     permissions,
     list,
     onChange,
+    doctor = false,
 }: {
     permissions: Permissions;
     list: PermissionInfo[];
     onChange: (permissions: Permissions) => void;
+    /** A doctor's few switches: their title says what they are about. */
+    doctor?: boolean;
 }) {
     const t = useT();
     const isClinic = useIsClinic();
@@ -58,7 +61,7 @@ export function PermissionSwitches({
 
     return (
         <div className="flex flex-col gap-5">
-            <Area icon={isShop ? <Store className="size-4" aria-hidden="true" /> : <ShieldCheck className="size-4" aria-hidden="true" />} title={isShop ? t("In the shop") : t("Access")}>
+            <Area icon={isShop ? <Store className="size-4" aria-hidden="true" /> : <ShieldCheck className="size-4" aria-hidden="true" />} title={isShop ? t("In the shop") : doctor ? t("Besides their own calendar") : t("Access")}>
                 {list
                     .filter((permission) => permission.area === "shop")
                     .map((permission) => (
@@ -88,7 +91,9 @@ export function PermissionSwitches({
             </Area>
             )}
             <p className="text-footnote leading-relaxed text-pretty text-fg-3">
-                {isClinic
+                {doctor
+                    ? t("A doctor never sees colleagues’ patients, only when colleagues are free. Always only you: clinic details, connected accounts, the team, the plan and payments.")
+                    : isClinic
                     ? t("Always only you: clinic details, connected accounts, the team, the plan and payments.")
                     : isResponder
                       ? t("Always only you: business details, connected accounts, the team, the plan and payments.")

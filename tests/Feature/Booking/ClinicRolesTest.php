@@ -72,22 +72,22 @@ it('lets reception see the chats and the calendar of every doctor', function () 
         ->where('can.chats', true)->has('doctors', 3)->where('myDoctorId', null));
 });
 
-it('gives reception chats and the calendar by default, and not the right to change doctors', function () {
+it('gives reception chats, the calendar and the right to change doctors by default', function () {
     [, $shop] = bookingClinic();
     $staff = staffOf($shop);
 
-    expect(StaffPermission::ManageDoctors->isOnByDefault())->toBeFalse();
-    $this->actingAs($staff)->get(route('calendar.index'))->assertInertia(fn (Assert $page) => $page->where('can.chats', true)->where('can.manage_doctors', false));
+    expect(StaffPermission::ManageDoctors->isOnByDefault())->toBeTrue();
+    $this->actingAs($staff)->get(route('calendar.index'))->assertInertia(fn (Assert $page) => $page->where('can.chats', true)->where('can.manage_doctors', true));
 });
 
-it('lets reception read the doctors and services pages but not change anything', function () {
+it('lets reception without the doctors right read the doctors and services pages but not change anything', function () {
     [, $shop, $service] = (function () {
         [$shop, $service] = publicClinic();
 
         return [null, $shop, $service];
     })();
     $doctor = clinicDoctor($shop, [$service]);
-    $staff = staffOf($shop);
+    $staff = staffWith($shop, ['manage_doctors' => false]);
     $this->actingAs($staff);
 
     $this->get(route('doctors.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('canChange', false)->where('canManageDoctors', false)->where('canAddSelf', false));
@@ -111,14 +111,14 @@ it('hides the doctors’ logins from reception', function () {
     $this->actingAs(staffOf($shop))->get(route('doctors.index'))->assertInertia(fn (Assert $page) => $page->where('doctors.0.login.contact', null));
 });
 
-it('lets reception add time off for any doctor but not close the clinic', function () {
+it('lets reception add time off for any doctor and close the whole clinic, like the owner', function () {
     [, $shop] = bookingClinic();
     $doctor = clinicDoctor($shop, []);
     $this->actingAs(staffOf($shop));
     $day = ['from_date' => '2026-12-16', 'to_date' => '2026-12-16', 'reason' => 'vacation'];
 
     $this->post(route('time-off.store'), [...$day, 'doctor_id' => $doctor->id])->assertSessionHasNoErrors();
-    $this->post(route('time-off.store'), [...$day, 'doctor_id' => null])->assertForbidden();
+    $this->post(route('time-off.store'), [...$day, 'doctor_id' => null])->assertSessionHasNoErrors();
 });
 
 it('lets reception change doctors once the owner switched on Doctors and services, still not logins or deleting', function () {
@@ -278,4 +278,14 @@ it('gives the services of a doctor to the public page with their own price once 
     auth()->logout();
 
     $this->get('/book/smile')->assertInertia(fn (Assert $page) => $page->where('services.0.offers.0.price', 6500));
+});
+
+it('lets an operator with no saved switches change doctors and their hours', function () {
+    [, $shop] = bookingClinic();
+    $doctor = clinicDoctor($shop, []);
+    $this->actingAs(staffOf($shop));
+
+    $this->get(route('doctors.index'))->assertInertia(fn (Assert $page) => $page->where('canChange', true));
+    $this->put(route('doctors.hours', $doctor), ['hours' => []])->assertSessionHasNoErrors();
+    $this->post(route('services.store'), ['name' => 'X', 'duration_minutes' => 30, 'price' => 10])->assertForbidden();
 });

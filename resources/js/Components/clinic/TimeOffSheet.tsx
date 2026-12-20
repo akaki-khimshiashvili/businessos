@@ -4,6 +4,7 @@ import { chipClasses, FieldTitle, Notice } from '@/Components/clinic/shared';
 import { Button } from '@/Components/ui/Button';
 import { MenuSelect } from '@/Components/ui/MenuSelect';
 import { Sheet } from '@/Components/ui/Sheet';
+import { DatePicker } from '@/Components/ui/DatePicker';
 import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
 import { REASONS, type BookableDoctor, type TimeOffReason } from '@/lib/clinic';
@@ -99,8 +100,8 @@ export function TimeOffForm({ date, doctors, doctorId, canCloseClinic = false, r
             </div>
             <Toggle compact checked={data.allDay} onChange={(allDay) => change({ allDay, ...(allDay ? {} : { to: data.from }) })} label={t('All day')} />
             <div className="grid grid-cols-2 gap-3">
-                <TextField compact label={t('First day')} type="date" value={data.from} onChange={(event) => change({ from: event.target.value, to: data.to < event.target.value ? event.target.value : data.to })} />
-                <TextField compact label={t('Last day')} type="date" min={data.from} value={data.to} onChange={(event) => change({ to: event.target.value })} error={errors.to_date} />
+                <DatePicker compact label={t('First day')} value={data.from} onChange={(from) => change({ from, to: data.to < from ? from : data.to })} />
+                <DatePicker compact align="end" label={t('Last day')} min={data.from} value={data.to} onChange={(to) => change({ to })} error={errors.to_date} />
                 {!data.allDay && (
                     <>
                         <TextField compact label={t('From')} type="time" value={data.fromTime} onChange={(event) => change({ fromTime: event.target.value })} error={errors.from_time} />

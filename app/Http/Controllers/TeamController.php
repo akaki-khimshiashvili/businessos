@@ -63,18 +63,16 @@ class TeamController extends Controller
             'invites' => $invites,
             'inviteTtlDays' => config('businessos.auth.invite_ttl_days'),
             'seats' => $this->seats($shop),
-            'permissionList' => collect(StaffPermission::cases())
-                // Ads is switched off for now, so its switch is not offered.
-                ->reject(fn (StaffPermission $permission): bool => $permission === StaffPermission::Ads)
-                ->filter(fn (StaffPermission $permission): bool => $permission->existsFor($shop))
-                ->filter(fn (StaffPermission $permission): bool => $shop->isShop() || $permission->appliesToClinic() || ($shop->isResponder() && $permission === StaffPermission::Customers))
-                ->map(fn (StaffPermission $permission): array => [
-                    'key' => $permission->value,
-                    'label' => __($permission->label()),
-                    'description' => __($permission->description($shop->business_type)),
-                    'area' => $permission->area(),
-                    'default' => $permission->isOnByDefault(),
-                ])->values(),
+            'permissionList' => StaffPermission::listFor($shop, doctors: false),
+            // A clinic's doctors have their own few switches: their visits, handing visits over, chats.
+            'doctorPermissionList' => $shop->isClinic() ? StaffPermission::listFor($shop, doctors: true) : [],
+            // Doctors who can still be given a login: the invite for a doctor is for one of them.
+            'invitableDoctors' => $shop->isClinic()
+                ? Doctor::query()->where('is_active', true)->whereNull('user_id')
+                    ->whereNotIn('id', Invite::query()->pending()->whereNotNull('doctor_id')->select('doctor_id'))
+                    ->orderBy('position')->orderBy('id')->get(['id', 'name', 'specialty'])
+                    ->map(fn (Doctor $doctor): array => ['id' => $doctor->id, 'name' => $doctor->name, 'specialty' => $doctor->specialty])->all()
+                : [],
         ]);
     }
 

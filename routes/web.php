@@ -31,6 +31,7 @@ use App\Http\Controllers\Clinic\BookingChatController;
 use App\Http\Controllers\Clinic\BookingSettingsController;
 use App\Http\Controllers\Clinic\CalendarController;
 use App\Http\Controllers\Clinic\ClinicWebsiteController;
+use App\Http\Controllers\Clinic\ClosedDayController;
 use App\Http\Controllers\Clinic\DoctorController;
 use App\Http\Controllers\Clinic\MyScheduleController;
 use App\Http\Controllers\Clinic\ReassignmentController;
@@ -39,6 +40,7 @@ use App\Http\Controllers\Clinic\TimeOffController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\GreetingController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InsightsController;
 use App\Http\Controllers\KnowledgeEntryController;
@@ -271,6 +273,8 @@ Route::middleware('auth')->group(function (): void {
                 Route::get('/appointments/reassignment/availability', [ReassignmentController::class, 'availability'])->middleware('throttle:120,1')->name('appointments.reassignment.availability');
                 Route::post('/appointments/reassignment', [ReassignmentController::class, 'apply'])->middleware('throttle:30,1')->name('appointments.reassignment.apply');
 
+                Route::get('/closed-days', [ClosedDayController::class, 'index'])->middleware('throttle:60,1')->name('closed-days.index');
+                Route::post('/closed-days', [ClosedDayController::class, 'store'])->middleware('throttle:30,1')->name('closed-days.store');
                 Route::post('/time-off', [TimeOffController::class, 'store'])->middleware('throttle:30,1')->name('time-off.store');
                 Route::delete('/time-off/{timeOff}', [TimeOffController::class, 'destroy'])->whereNumber('timeOff')->name('time-off.destroy');
 
@@ -453,6 +457,7 @@ Route::middleware('auth')->group(function (): void {
                 Route::post('/money/recurring/{recurringExpense}/paid', [ExpenseController::class, 'markPaid'])->name('money.recurring.paid');
                 Route::post('/money/recurring/{recurringExpense}/skip', [ExpenseController::class, 'skip'])->name('money.recurring.skip');
             });
+            Route::post('/greeting/seen', [GreetingController::class, 'seen'])->name('greeting.seen');
             Route::get('/notifications/{notification}', [NotificationController::class, 'open'])->whereUuid('notification')->name('notifications.open');
             Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
             Route::post('/notifications/test-alert', [NotificationController::class, 'testAlert'])->middleware('throttle:10,1')->name('notifications.test-alert');

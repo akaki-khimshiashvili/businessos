@@ -9,7 +9,10 @@ import { TimeOffForm } from '@/Components/clinic/TimeOffSheet';
 import { ShareInvite } from '@/Components/team/ShareInvite';
 import { Button } from '@/Components/ui/Button';
 import { SegmentedControl } from '@/Components/ui/SegmentedControl';
+import { RoleGuide } from '@/Components/team/RoleGuide';
+import { PermissionSwitches, type PermissionInfo, type Permissions } from '@/Components/team/PermissionSwitches';
 import { Sheet } from '@/Components/ui/Sheet';
+import { DatePicker } from '@/Components/ui/DatePicker';
 import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
 import type { DoctorProfile } from '@/Components/clinic/DoctorProfile';
@@ -34,7 +37,7 @@ export interface Doctor {
     hours: WeekRange[];
     dateHours: { date: string; label: string; ranges: Range[] }[];
     timeOff: { id: number; label: string; reason: TimeOffReason; reasonLabel: string; note: string | null }[];
-    login: { status: 'none' | 'invited' | 'linked'; contact: string | null };
+    login: { status: 'none' | 'invited' | 'linked'; contact: string | null; memberId?: number | null; permissions?: Permissions | null };
     upcoming: number;
     needsAttention: number;
     canDelete: boolean;
@@ -339,7 +342,7 @@ function DatesTab({ doctor, today }: { doctor: Doctor; today: string }) {
                 </ul>
             )}
             <div className="flex flex-col gap-3 rounded-xl bg-surface-2/60 p-3.5">
-                <TextField label={t('Date')} type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} hint={date ? longDate(date, locale) : undefined} />
+                <DatePicker label={t('Date')} today={today} min={today} value={date} onChange={setDate} />
                 <RangeRows ranges={ranges} onChange={setRanges} label={t('Hours')} />
                 {error && <Notice tone="danger">{error}</Notice>}
                 {affected && (
@@ -392,18 +395,18 @@ function OffTab({ doctor, today }: { doctor: Doctor; today: string }) {
     );
 }
 
-/** A doctor's own login: they see only their own calendar. */
-export function LoginSheet({ doctor, onClose }: { doctor: Doctor | null; onClose: () => void }) {
+/** A doctor's own login: their own calendar and visits, and what the owner switches on besides. */
+export function LoginSheet({ doctor, list, onClose }: { doctor: Doctor | null; list: PermissionInfo[]; onClose: () => void }) {
     const t = useT();
 
     return (
-        <Sheet open={doctor !== null} onOpenChange={(open) => !open && onClose()} title={t('Login for :name', { name: doctor?.name ?? '' })} description={t('With their own login a doctor sees only their calendar and patients. It does not use a team seat.')}>
-            {doctor && <Login key={doctor.id} doctor={doctor} onClose={onClose} />}
+        <Sheet open={doctor !== null} onOpenChange={(open) => !open && onClose()} title={t('Login for :name', { name: doctor?.name ?? '' })} description={t('With their own login a doctor works with their own calendar and patients, and never sees colleagues’ patients. It does not use a team seat.')}>
+            {doctor && <Login key={doctor.id} doctor={doctor} list={list} onClose={onClose} />}
         </Sheet>
     );
 }
 
-function Login({ doctor, onClose }: { doctor: Doctor; onClose: () => void }) {
+function Login({ doctor, list, onClose }: { doctor: Doctor; list: PermissionInfo[]; onClose: () => void }) {
     const t = useT();
     const { flash } = usePage();
     const [url, setUrl] = useState<string | null>(null);
@@ -429,6 +432,7 @@ function Login({ doctor, onClose }: { doctor: Doctor; onClose: () => void }) {
                     <p className="text-callout font-semibold text-fg">{linked ? t('Can log in') : t('Invite sent, not accepted yet')}</p>
                     <p className="text-footnote break-all text-fg-2">{doctor.login.contact}</p>
                 </div>
+                {linked && doctor.login.memberId != null && doctor.login.permissions && <DoctorAccess memberId={doctor.login.memberId} saved={doctor.login.permissions} list={list} onSaved={onClose} />}
                 <Button
                     variant="danger-soft"
                     onClick={() =>
@@ -452,9 +456,32 @@ function Login({ doctor, onClose }: { doctor: Doctor; onClose: () => void }) {
 
     return (
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+            <RoleGuide role="doctor" />
             <TextField label={t('Email')} type="email" inputMode="email" autoCapitalize="none" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} error={form.errors.email} hint={t('We email them the link.')} />
             <Button type="submit" fullWidth loading={form.processing} icon={<Send className="size-4.5" />}>
                 {t('Create invite')}
+            </Button>
+        </form>
+    );
+}
+
+/** What this doctor may do besides their own calendar: the owner's switches, saved for them. */
+function DoctorAccess({ memberId, saved, list, onSaved }: { memberId: number; saved: Permissions; list: PermissionInfo[]; onSaved: () => void }) {
+    const t = useT();
+    const form = useForm<{ permissions: Permissions }>({ permissions: saved });
+
+    return (
+        <form
+            noValidate
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.put(route('team.members.permissions', memberId), { preserveScroll: true, onSuccess: onSaved });
+            }}
+        >
+            <PermissionSwitches permissions={form.data.permissions} list={list} onChange={(permissions) => form.setData('permissions', permissions)} doctor />
+            <Button type="submit" fullWidth loading={form.processing}>
+                {t('Save')}
             </Button>
         </form>
     );

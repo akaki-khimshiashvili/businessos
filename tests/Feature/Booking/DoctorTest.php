@@ -73,13 +73,14 @@ it('gives a doctor a login that costs no team seat, and takes it back without lo
 
     auth()->logout();
     $this->post($url, ['name' => 'Doc', 'email' => 'doc@example.com', 'password' => 'Tbilisi-Shop-2026', 'password_confirmation' => 'Tbilisi-Shop-2026', 'terms' => '1'])
-        ->assertRedirect(route('calendar.index'));
+        ->assertRedirect(route('home'));
 
     $user = User::query()->where('email', 'doc@example.com')->sole();
     $membership = $user->memberships()->sole();
     expect($membership->role)->toBe(ShopRole::Doctor)
         ->and(inShop($shop, fn () => $doctor->fresh()->user_id))->toBe($user->id)
-        ->and(collect(StaffPermission::cases())->contains(fn (StaffPermission $permission): bool => $membership->allows($permission)))->toBeFalse();
+        // Their own visits and handing visits over are on from the start; chats and every shop switch are off.
+        ->and(collect(StaffPermission::cases())->filter(fn (StaffPermission $permission): bool => $membership->allows($permission))->map->value->values()->all())->toBe(['own_visits', 'hand_over']);
 
     $this->actingAs($owner)->delete(route('team.members.destroy', $membership))->assertSessionHasNoErrors();
 
@@ -95,12 +96,12 @@ it('shows a doctor only their own calendar, and nothing else of the clinic', fun
     $theirs = clinicVisit($colleague, '2026-12-14 12:00', 30, ['patient_phone' => '+995555000001']);
     $this->actingAs(doctorUser($me));
 
-    $this->get(route('home'))->assertRedirect(route('calendar.index'));
+    $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page->component('Home/Doctor')->where('today.visits.0.id', $mine->id)->has('today.visits', 1));
     $this->get(route('calendar.index', ['appointment' => $theirs->id]))->assertInertia(fn (Assert $page) => $page
         ->has('doctors', 1)->has('appointments', 1)->where('appointments.0.id', $mine->id)
         ->where('appointments.0.price', null)
-        ->where('openAppointmentId', null)->where('attention', null)->where('checklist', null)->has('services', 0)
-        ->where('abilities.book', false)->where('openChats', null)->where('trial', null));
+        ->where('openAppointmentId', null)->where('attention', null)->where('checklist', null)->has('services', 1)->where('services.0.price', null)
+        ->where('abilities.book', true)->where('openChats', null)->where('trial', null));
     $this->getJson(route('appointments.show', $mine))->assertOk()
         ->assertJsonPath('history', [])->assertJsonPath('message', null)->assertJsonPath('chatUrl', null);
     $this->getJson(route('appointments.show', $theirs))->assertForbidden();
@@ -112,8 +113,7 @@ it('shows a doctor only their own calendar, and nothing else of the clinic', fun
     }
 
     $this->get(route('services.calendar', $service))->assertForbidden();
-    $this->post(route('appointments.store'), [])->assertForbidden();
-    $this->post(route('appointments.cancel', $mine))->assertForbidden();
+    $this->post(route('appointments.store'), [])->assertSessionHasErrors();
     $this->get(route('more'))->assertOk();
 });
 

@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests\Clinic;
 
+use App\Enums\ShopRole;
+use App\Enums\StaffPermission;
 use App\Http\Requests\Concerns\NormalizesContactFields;
+use App\Http\Requests\Team\UpdateMemberPermissionsRequest;
 use App\Models\Doctor;
 use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
@@ -37,7 +40,18 @@ class InviteDoctorRequest extends FormRequest
         return [
             'channel' => ['required', 'in:email'],
             'email' => ['required', 'string', 'email:rfc', 'max:255'],
+            ...UpdateMemberPermissionsRequest::permissionRules(required: false),
         ];
+    }
+
+    /**
+     * The doctor's switches chosen when inviting (their own visits, handing over, chats); null keeps the defaults.
+     *
+     * @return array<string, bool>|null
+     */
+    public function permissions(): ?array
+    {
+        return $this->filled('permissions') ? StaffPermission::resolve($this->input('permissions'), ShopRole::Doctor) : null;
     }
 
     /**

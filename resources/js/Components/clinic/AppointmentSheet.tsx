@@ -118,8 +118,8 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
     };
 
     const statuses = appointment.allowedStatuses.filter((status) => status !== 'cancelled');
-    const cancellable = appointment.canEdit && appointment.allowedStatuses.includes('cancelled');
-    const movable = appointment.canEdit && ['pending', 'confirmed', 'arrived'].includes(appointment.status);
+    const cancellable = appointment.canCancel && appointment.allowedStatuses.includes('cancelled');
+    const movable = appointment.canMove && ['pending', 'confirmed', 'arrived'].includes(appointment.status);
 
     return (
         <>

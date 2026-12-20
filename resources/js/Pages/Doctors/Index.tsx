@@ -3,6 +3,7 @@ import { useLiveVisits } from '@/lib/liveVisits';
 import { router, usePage } from '@inertiajs/react';
 import { CalendarClock, ChevronRight, KeyRound, Pencil, Plus, Stethoscope, Trash2, TriangleAlert, UserRound } from 'lucide-react';
 import { useState } from 'react';
+import type { PermissionInfo } from '@/Components/team/PermissionSwitches';
 import { AddMeSheet, DoctorFormSheet, LoginSheet, ScheduleSheet, type ClinicService, type Doctor, type ScheduleTab } from '@/Components/clinic/DoctorSheets';
 import { DoctorProfileSection } from '@/Components/clinic/DoctorProfile';
 import { PlanLimit } from '@/Components/clinic/PlanLimit';
@@ -28,9 +29,10 @@ interface Props {
     canAddSelf: boolean;
     canChange: boolean;
     canManageDoctors: boolean;
+    doctorPermissionList: PermissionInfo[];
 }
 
-export default function DoctorsIndex({ doctors, services, colors, clinicHours, seats, canAddSelf, canChange, canManageDoctors }: Props) {
+export default function DoctorsIndex({ doctors, services, colors, clinicHours, seats, canAddSelf, canChange, canManageDoctors, doctorPermissionList }: Props) {
     const t = useT();
     useLiveVisits(['doctors']);
     const { shop } = usePage().props;
@@ -203,7 +205,7 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                     />
                 )}
             </Sheet>
-            <LoginSheet doctor={find(login)} onClose={() => setLogin(null)} />
+            <LoginSheet doctor={find(login)} list={doctorPermissionList} onClose={() => setLogin(null)} />
             <AddMeSheet open={addingMe} unlinked={doctors.filter((doctor) => doctor.login.status === 'none')} onClose={() => setAddingMe(false)} />
             <ReassignmentSheet scope={reassign} onClose={() => setReassign(null)} />
         </Page>
