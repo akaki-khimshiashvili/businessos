@@ -1,15 +1,23 @@
 <?php
 
+use Anthropic\Client;
 use App\Enums\ImportStatus;
 use App\Jobs\ImportProducts;
 use App\Models\Product;
 use App\Models\ProductImport;
+use App\Services\Catalog\ProductImporter;
+use App\Support\Tenancy\CurrentShop;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Promise\FulfilledPromise;
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
+use Psr\Http\Message\RequestInterface;
 
 beforeEach(function () {
     Storage::fake('local');
@@ -241,4 +249,137 @@ it('saves new products over the plan’s limit hidden and says how many', functi
         ->and($products->pluck('hidden_by_limit')->all())->toBe([false, true]);
 
     $this->actingAs($owner)->get("/products/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('import.hiddenCount', 1));
+});
+
+/**
+ * Claude answers by what it is asked: the first marker found in the system prompt picks the answer; anything else gets an empty list.
+ *
+ * @param  array<string, array<string, mixed>>  $answers  Phrase in the system prompt => the JSON answer.
+ */
+function importClaudeAnswers(array $answers): ArrayObject
+{
+    $requests = new ArrayObject;
+    $handler = function (RequestInterface $request) use ($answers) {
+        $system = (string) (json_decode((string) $request->getBody(), true)['system'] ?? '');
+        $answer = ['items' => []];
+
+        foreach ($answers as $marker => $candidate) {
+            if (str_contains($system, $marker)) {
+                $answer = $candidate;
+
+                break;
+            }
+        }
+
+        return new FulfilledPromise(new Response(200, ['Content-Type' => 'application/json'], json_encode([
+            'id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-haiku-5-5',
+            'content' => [['type' => 'text', 'text' => json_encode($answer, JSON_UNESCAPED_UNICODE)]],
+            'stop_reason' => 'end_turn', 'stop_sequence' => null, 'usage' => ['input_tokens' => 300, 'output_tokens' => 80],
+        ], JSON_UNESCAPED_UNICODE)));
+    };
+    $stack = HandlerStack::create($handler);
+    $stack->push(Middleware::history($requests));
+    config(['services.anthropic.api_key' => 'test-key']);
+    app()->instance(Client::class, new Client(apiKey: 'test-key', requestOptions: ['transporter' => new GuzzleHttp\Client(['handler' => $stack]), 'maxRetries' => 0]));
+
+    return $requests;
+}
+
+const MESSY_CSV = <<<'CSV'
+Item,Group,Retail,Qty
+Linen dress,Dresses,89,4
+Leather boots,,150,2
+CSV;
+
+it('has the AI match the columns of a file whose headers the keyword guesser cannot read', function () {
+    [$owner] = ownerWithShop();
+    $requests = importClaudeAnswers(['read a product spreadsheet' => [
+        'mapping' => ['name' => 0, 'sku' => null, 'category' => 1, 'description' => null, 'size' => null, 'color' => null, 'stock' => 3, 'sell_price' => 2, 'cost_price' => null],
+        'notes' => ['Prices in the “Retail” column look like selling prices.'],
+    ]]);
+
+    $import = uploadImport($this, $owner, MESSY_CSV);
+
+    expect($import->mapping)->toMatchArray(['name' => 0, 'category' => 1, 'sell_price' => 2, 'stock' => 3])
+        ->and($import->ai_notes)->toBe(['Prices in the “Retail” column look like selling prices.']);
+
+    $sent = json_decode((string) $requests[0]['request']->getBody(), true);
+    expect($sent['messages'][0]['content'])->toContain('Retail')->toContain('Linen dress');
+
+    $this->actingAs($owner)->get("/products/import/{$import->id}")->assertInertia(fn (Assert $page) => $page
+        ->where('import.aiNotes', ['Prices in the “Retail” column look like selling prices.']));
+});
+
+it('falls back to the column names when the AI answer cannot be used', function () {
+    [$owner] = ownerWithShop();
+    // No column for the name, and a column that does not exist: nothing to trust.
+    importClaudeAnswers(['read a product spreadsheet' => [
+        'mapping' => ['name' => null, 'sku' => 9, 'category' => null, 'description' => null, 'size' => null, 'color' => null, 'stock' => null, 'sell_price' => null, 'cost_price' => null],
+        'notes' => [],
+    ]]);
+
+    $import = uploadImport($this, $owner);
+
+    expect($import->ai_notes)->toBeNull()
+        ->and($import->mapping)->toMatchArray(['name' => 0, 'sell_price' => 5]);
+});
+
+it('imports the category and description columns, and fills only what an existing product lacks', function () {
+    [$owner, $shop] = ownerWithShop();
+    $existing = inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'name' => 'Linen dress', 'category' => 'My dresses', 'description' => null]));
+    $csv = "Name,Category,Notes,Price\nLinen dress,Dresses,Soft linen,89\nWool coat,Coats,Warm wool,200\n";
+    $import = uploadImport($this, $owner, $csv);
+    $import->forceFill(['mapping' => ['name' => 0, 'category' => 1, 'description' => 2, 'sell_price' => 3]])->save();
+
+    $import->forceFill(['status' => ImportStatus::Queued])->save();
+    (new ImportProducts($import->id))->handle(app(CurrentShop::class), app(ProductImporter::class));
+
+    $coat = Product::withoutGlobalScopes()->where('name', 'Wool coat')->firstOrFail();
+
+    expect($coat->category)->toBe('Coats')
+        ->and($coat->description)->toBe('Warm wool')
+        ->and($existing->fresh())
+        ->category->toBe('My dresses')
+        ->description->toBe('Soft linen');
+});
+
+it('has the AI sort new products that no category fits, reusing the shop’s categories', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, fn () => Product::factory()->create(['shop_id' => $shop->id, 'name' => 'Old shirt', 'category' => 'Shirts']));
+    $requests = importClaudeAnswers([
+        'read a product spreadsheet' => ['mapping' => ['name' => 0, 'sku' => null, 'category' => null, 'description' => null, 'size' => null, 'color' => null, 'stock' => null, 'sell_price' => 1, 'cost_price' => null], 'notes' => []],
+        'sort the products' => ['items' => [['source' => 'Gift box #3', 'category' => 'Shirts'], ['source' => 'Candle thing', 'category' => 'Home scents']]],
+    ]);
+
+    $csv = "Name,Price\nGift box #3,10\nCandle thing,12\n";
+    $import = uploadImport($this, $owner, $csv);
+    $import->forceFill(['mapping' => ['name' => 0, 'sell_price' => 1], 'status' => ImportStatus::Queued])->save();
+
+    (new ImportProducts($import->id))->handle(app(CurrentShop::class), app(ProductImporter::class));
+
+    expect(Product::withoutGlobalScopes()->where('name', 'Gift box #3')->value('category'))->toBe('Shirts')
+        ->and(Product::withoutGlobalScopes()->where('name', 'Candle thing')->value('category'))->toBe('Home scents');
+
+    $sorting = collect($requests)->map(fn (array $call): array => json_decode((string) $call['request']->getBody(), true))->first(fn (array $sent): bool => str_contains($sent['system'], 'sort the products'));
+    expect($sorting['system'])->toContain('Shirts');
+});
+
+it('finds the header row below a title, skips totals, and reads stock written as words', function () {
+    [$owner, $shop] = ownerWithShop();
+    $csv = "Stock list December 2026\n\nName,Category,Price,Qty\nLinen shirt,Shirts,65,5 pcs\nBoots,,150,out\nTOTAL,,,5\n";
+    $import = uploadImport($this, $owner, $csv);
+
+    expect($import->header_row)->toBeGreaterThan(1)
+        ->and($import->headers)->toBe(['Name', 'Category', 'Price', 'Qty'])
+        ->and($import->mapping)->toMatchArray(['name' => 0, 'category' => 1, 'sell_price' => 2, 'stock' => 3]);
+
+    $import->forceFill(['status' => ImportStatus::Queued])->save();
+    (new ImportProducts($import->id))->handle(app(CurrentShop::class), app(ProductImporter::class));
+
+    $products = Product::withoutGlobalScopes()->where('shop_id', $shop->id)->with('variants')->orderBy('id')->get();
+
+    expect($import->fresh())->created_count->toBe(2)->failed_count->toBe(0)
+        ->and($products->pluck('name')->all())->toBe(['Linen shirt', 'Boots'])
+        ->and($products[0]->variants->sum('stock_qty'))->toBe(5)
+        ->and($products[1]->variants->sum('stock_qty'))->toBe(0);
 });

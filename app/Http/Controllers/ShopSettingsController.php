@@ -57,6 +57,9 @@ class ShopSettingsController extends Controller
                 'deliveryFee' => isset($shop->settings['delivery_fee']) ? Money::toInput((int) $shop->settings['delivery_fee']) : null,
                 // null = detected automatically; otherwise the type the owner picked.
                 'type' => $shop->hasManualType() ? $shop->type()->value : null,
+                // Everything the owner ticked (empty when detected automatically).
+                'types' => $shop->hasManualType() ? array_map(fn (ShopType $kind): string => $kind->value, $shop->kinds()) : [],
+                'detectedTypes' => ! $shop->isShop() ? [] : array_map(fn (ShopType $kind): string => $kind->value, $this->shopType->kinds($shop)),
                 // What the products point to right now (null: no products yet, or a mixed catalog).
                 'detectedType' => ! $shop->isShop() ? null : $this->shopType->detect($shop)?->value,
                 'optionFirst' => $shop->settings['option_labels'][0] ?? null,

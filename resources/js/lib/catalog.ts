@@ -28,5 +28,7 @@ export function useCatalog() {
         /** "Size or color", for labels that cover both options. */
         both: `${first} / ${second}`,
         quickValues: catalog?.quickValues ?? [],
+        /** One row of one-tap values per kind of goods the shop sells (clothes sizes, shoe sizes). */
+        quickGroups: catalog?.quickGroups ?? [],
     };
 }

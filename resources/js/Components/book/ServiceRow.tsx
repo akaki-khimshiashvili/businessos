@@ -1,4 +1,4 @@
-import { ChevronDown, Sparkles } from 'lucide-react';
+import { ChevronDown, Clock, Sparkles, Users } from 'lucide-react';
 import { useState } from 'react';
 import { durationText, priceText, type FreeSlot, type PublicClinic, type PublicDoctor, type PublicService } from '@/lib/book';
 import { cn } from '@/lib/cn';
@@ -83,7 +83,8 @@ export function ServiceRow({ service, open, onToggle, doctors, hints, clinic, to
                 >
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="text-[1rem] leading-snug font-semibold text-fg">{service.name}</span>
-                        <span className="flex items-center gap-2 text-[0.8125rem] text-fg-3">
+                        <span className="flex items-center gap-1.5 text-[0.8125rem] text-fg-3">
+                            <Clock className="size-3.5" aria-hidden="true" />
                             <span>{durationText(t, minutes)}</span>
                         </span>
                     </span>
@@ -121,12 +122,29 @@ export function ServiceRow({ service, open, onToggle, doctors, hints, clinic, to
 
                             <div className="flex flex-col gap-2.5">
                                 <h4 className="text-[0.8125rem] font-semibold text-fg-2">{service.offers.length > 1 ? t('Choose doctor') : t('Doctor')}</h4>
+                                {service.offers.length === 1 ? (
+                                    (() => {
+                                        const only = doctors.find((one) => one.id === service.offers[0].doctorId);
+
+                                        const next = only ? loaded?.doctors[String(only.id)] : undefined;
+
+                                        return only ? (
+                                            <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-2.5 pr-4">
+                                                <DoctorFace doctor={only} className="size-10 text-[0.75rem]" />
+                                                <span className="flex min-w-0 flex-col">
+                                                    <span className="text-[0.9375rem] leading-tight font-semibold text-fg">{only.name}</span>
+                                                    {(only.specialty || next) && <span className="text-[0.75rem] leading-tight text-fg-3">{only.specialty ?? (next ? when(today, next) : '')}</span>}
+                                                </span>
+                                            </div>
+                                        ) : null;
+                                    })()
+                                ) : (
                                 <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label={t('Choose doctor')}>
                                     {service.offers.length > 1 && (
                                         <DoctorChip
                                             active={choice === 'any'}
                                             onClick={() => setChoice('any')}
-                                            face={<span className="flex size-9 items-center justify-center rounded-full bg-accent-soft text-[0.6875rem] font-bold text-accent">{t('Any')}</span>}
+                                            face={<span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent"><Users className="size-[1.125rem]" /></span>}
                                             name={t('Any doctor')}
                                             sub={earliest ? when(today, earliest) : null}
                                         />
@@ -147,6 +165,7 @@ export function ServiceRow({ service, open, onToggle, doctors, hints, clinic, to
                                         ) : null;
                                     })}
                                 </div>
+                                )}
                                 {choiceOffer && (choiceOffer.note || differs) && (
                                     <p className="text-[0.8125rem] text-fg-3">{[money(choiceOffer.price, choiceOffer.priceFrom), durationText(t, choiceOffer.durationMinutes), choiceOffer.note].filter(Boolean).join(' · ')}</p>
                                 )}

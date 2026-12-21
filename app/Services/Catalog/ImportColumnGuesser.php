@@ -14,6 +14,8 @@ class ImportColumnGuesser
      */
     private const KEYWORDS = [
         'cost_price' => ['cost', 'purchase', 'buy price', 'თვითღირ', 'შესყიდ', 'себестоим', 'закуп'],
+        'category' => ['category', 'categories', 'კატეგორ', 'категор', 'department', 'product type', 'ტიპი', 'группа', 'раздел'],
+        'description' => ['description', 'details', 'about', 'აღწერ', 'описание'],
         'sku' => ['sku', 'article', 'barcode', 'code', 'არტიკ', 'კოდი', 'артикул', 'код'],
         // A product's first option, whatever the shop sells: size, volume, weight… ("Model" only when the shop calls it that:
         // in other files a "Model" column is usually the product's name.)

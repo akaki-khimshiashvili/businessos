@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Enums\Locale;
+use App\Enums\ShopType;
 use App\Enums\StaffPermission;
 use App\Models\ChatConversation;
 use App\Models\Doctor;
@@ -94,7 +95,12 @@ class HandleInertiaRequests extends Middleware
             'catalog' => $shop === null || ! $shop->isShop() ? null : fn (): array => [
                 'type' => $shop->type()->value,
                 'options' => $shop->optionLabels(),
-                'quickValues' => $shop->type()->quickValues(),
+                'quickValues' => array_values(array_unique(array_merge(...array_map(fn (ShopType $kind): array => $kind->quickValues(), $shop->kinds())))),
+                // One row of one-tap values per kind the shop sells (clothes sizes, shoe sizes), named so the form can tell them apart.
+                'quickGroups' => array_values(array_filter(
+                    array_map(fn (ShopType $kind): array => ['label' => __($kind->label()), 'values' => $kind->quickValues()], $shop->kinds()),
+                    fn (array $group): bool => $group['values'] !== [],
+                )),
             ],
             'can' => [
                 'manageShop' => $isOwner,

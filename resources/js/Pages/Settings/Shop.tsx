@@ -58,6 +58,10 @@ interface Props {
         type: ShopType | null;
         /** What the products point to right now; null with no products yet or a mixed catalog. */
         detectedType: ShopType | null;
+        /** Everything the owner ticked (empty when detected automatically). */
+        types: ShopType[];
+        /** Every kind of goods the products clearly contain, most products first. */
+        detectedTypes: ShopType[];
         /** The owner's own names for a product's two options; null uses the type's names. */
         optionFirst: string | null;
         optionSecond: string | null;
@@ -170,6 +174,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
         payment_link: details.paymentLink ?? "",
         delivery_fee: details.deliveryFee ?? "",
         type: (details.type ?? "auto") as ShopType | "auto",
+        types: details.types,
         option_first: details.optionFirst ?? "",
         option_second: details.optionSecond ?? "",
         accepts_returns: details.acceptsReturns,
@@ -198,8 +203,15 @@ export default function ShopSettings({ details, autofill, presets, countries, li
     };
 
     const automatic = form.data.type === "auto";
-    const effectiveType: ShopType = automatic ? (detectedType ?? "other") : (form.data.type as ShopType);
+    const effectiveTypes: ShopType[] = automatic ? details.detectedTypes : form.data.types;
+    const effectiveType: ShopType = automatic ? (detectedType ?? effectiveTypes[0] ?? "other") : (form.data.types[0] ?? (form.data.type as ShopType));
     const EffectiveIcon = TYPE_ICONS[effectiveType];
+    // Ticking a kind adds it (a shop of dresses and shoes ticks both); the first one ticked is the main one. Nothing ticked = automatic.
+    const toggleType = (value: ShopType) => {
+        const next = form.data.types.includes(value) ? form.data.types.filter((one) => one !== value) : [...form.data.types, value].slice(-4);
+
+        form.setData((data) => ({ ...data, types: next, type: next[0] ?? "auto" }));
+    };
     const [presetFirst, presetSecond] = presets[effectiveType];
     const typeLabel = (type: ShopType) => t(SHOP_TYPES.find((entry) => entry.value === type)?.label ?? "Something else");
     // Hand-picking opens only for shops that already overrode something (or when a field has an error).
@@ -374,7 +386,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                             {automatic ? <Sparkles className="size-4.5" aria-hidden="true" /> : <EffectiveIcon className="size-4.5" aria-hidden="true" />}
                         </span>
                         <span className="flex min-w-[10rem] flex-1 flex-col">
-                            <span className="text-callout font-semibold text-fg">{effectiveType === "other" && automatic ? t("Any kind of goods") : typeLabel(effectiveType)}</span>
+                            <span className="text-callout font-semibold text-fg">{effectiveTypes.length > 1 ? effectiveTypes.map(typeLabel).join(" · ") : effectiveType === "other" && automatic ? t("Any kind of goods") : typeLabel(effectiveType)}</span>
                             <span className="text-footnote text-fg-3">
                                 {automatic
                                     ? detectedType
@@ -399,21 +411,22 @@ export default function ShopSettings({ details, autofill, presets, countries, li
 
                     {showAdjust && (
                         <div className="enter-fade flex flex-col gap-4">
-                            <div role="radiogroup" aria-label={t("What do you sell?")} className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-3 lg:grid-cols-3">
+                            <p className="px-1 text-footnote text-fg-3">{t("Tick everything you sell, for example clothes and shoes.")}</p>
+                            <div role="group" aria-label={t("What do you sell?")} className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-3 lg:grid-cols-3">
                                 <TypeTile
                                     icon={Sparkles}
                                     label={t("Automatic")}
-                                    detail={detectedType ? typeLabel(detectedType) : t("Any kind of goods")}
+                                    detail={details.detectedTypes.length > 0 ? details.detectedTypes.map(typeLabel).join(" · ") : t("Any kind of goods")}
                                     selected={automatic}
-                                    onSelect={() => form.setData("type", "auto")}
+                                    onSelect={() => form.setData((data) => ({ ...data, type: "auto", types: [] }))}
                                 />
                                 {SHOP_TYPES.map((type) => (
                                     <TypeTile
                                         key={type.value}
                                         icon={TYPE_ICONS[type.value]}
                                         label={t(type.label)}
-                                        selected={form.data.type === type.value}
-                                        onSelect={() => form.setData("type", type.value)}
+                                        selected={form.data.types.includes(type.value)}
+                                        onSelect={() => toggleType(type.value)}
                                     />
                                 ))}
                             </div>
@@ -943,7 +956,7 @@ function TypeTile({ icon: Icon, label, detail, selected, onSelect }: { icon: Luc
     return (
         <button
             type="button"
-            role="radio"
+            role="checkbox"
             aria-checked={selected}
             onClick={onSelect}
             className={cn(

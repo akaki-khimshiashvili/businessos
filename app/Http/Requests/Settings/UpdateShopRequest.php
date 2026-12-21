@@ -110,6 +110,9 @@ class UpdateShopRequest extends FormRequest
             'delivery_fee' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             /* What the shop sells ("auto" = detect it from the products), and the owner's own names for a product's two options (blank = the type's names). */
             'type' => ['nullable', Rule::in([self::AUTOMATIC_TYPE, ...ShopType::values()])],
+            /* Everything the shop sells, when the owner ticks more than one (the first is the main type). */
+            'types' => ['nullable', 'array', 'max:4'],
+            'types.*' => ['string', Rule::in(ShopType::values())],
             'option_first' => ['nullable', 'string', 'max:30'],
             'option_second' => ['nullable', 'string', 'max:30'],
             /* Whether buyers can return or exchange items, and the shop's conditions: the AI assistant answers with these. Left out by older forms (then unchanged). */
@@ -252,7 +255,11 @@ class UpdateShopRequest extends FormRequest
             ...match (true) {
                 ! $this->filled('type') => [],
                 $this->wantsAutomaticType() => ['type_manual' => false],
-                default => ['type' => (string) $this->validated('type'), 'type_manual' => true],
+                default => [
+                    'type' => (string) ($this->validated('types.0') ?? $this->validated('type')),
+                    'types' => array_values(array_unique((array) ($this->validated('types') ?? [$this->validated('type')]))),
+                    'type_manual' => true,
+                ],
             },
             'option_labels' => [$blankToNull($this->validated('option_first')), $blankToNull($this->validated('option_second'))],
             // Left out when not sent, so saving older forms never changes the return policy.

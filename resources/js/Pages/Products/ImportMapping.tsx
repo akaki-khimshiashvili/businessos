@@ -5,6 +5,7 @@ import {
     CircleAlert,
     FileSpreadsheet,
     ShieldCheck,
+    Sparkles,
 } from "lucide-react";
 import { useEffect, type FormEvent } from "react";
 import { Page } from "@/Components/Page";
@@ -18,7 +19,7 @@ import { useT } from "@/lib/i18n";
 import { useCatalog } from "@/lib/catalog";
 
 type Field =
-    "name" | "sku" | "size" | "color" | "stock" | "sell_price" | "cost_price";
+    "name" | "sku" | "category" | "description" | "size" | "color" | "stock" | "sell_price" | "cost_price";
 
 interface ImportData {
     id: number;
@@ -27,6 +28,8 @@ interface ImportData {
     headers: string[];
     sampleRows: string[][];
     mapping: Partial<Record<Field, number | null>>;
+    /** What the AI noticed in the file; null when it did not read it (the columns were matched by their names). */
+    aiNotes: string[] | null;
     totalRows: number;
     createdCount: number;
     updatedCount: number;
@@ -75,6 +78,8 @@ function useFieldLabels(): Record<Field, string> {
     return {
         name: t("Product name"),
         sku: t("SKU"),
+        category: t("Category"),
+        description: t("Description"),
         size: catalog.first,
         color: catalog.second,
         stock: t("Stock"),
@@ -120,11 +125,21 @@ function MappingStep({ data, fields }: { data: ImportData; fields: Field[] }) {
                         {t("Match the columns")}
                     </h2>
                     <p className="mt-1 text-callout text-fg-2">
-                        {t(
-                            "We guessed from the column names. Fix anything that looks wrong.",
-                        )}
+                        {data.aiNotes !== null
+                            ? t("The AI read your file and matched the columns. Fix anything that looks wrong.")
+                            : t("We guessed from the column names. Fix anything that looks wrong.")}
                     </p>
                 </div>
+                {data.aiNotes !== null && data.aiNotes.length > 0 && (
+                    <ul className="flex flex-col gap-2 rounded-xl bg-accent-soft px-4 py-3 text-footnote text-fg" aria-label={t("What the AI noticed")}>
+                        {data.aiNotes.map((note) => (
+                            <li key={note} className="flex gap-2">
+                                <Sparkles className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+                                <span>{note}</span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {fields.map((field) => (
                         <div key={field} className="flex flex-col gap-1.5">

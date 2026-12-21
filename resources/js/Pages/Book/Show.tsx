@@ -9,6 +9,7 @@ import { Notice } from '@/Components/clinic/shared';
 import { Spinner } from '@/Components/ui/Spinner';
 import { call, matches, newKey, openStatus, priceText, shortDate, type FreeSlot, type PublicClinic, type PublicDoctor, type PublicService, type PublicVisit } from '@/lib/book';
 import { cn } from '@/lib/cn';
+import { useDebouncedSearch } from '@/lib/search';
 import { WEEKDAYS, longDate } from '@/lib/clinic';
 import { useLocale, useT } from '@/lib/i18n';
 
@@ -49,7 +50,9 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
     const [sending, setSending] = useState(false);
     const [done, setDone] = useState<Done | null>(null);
     const [hints, setHints] = useState<Record<number, Hints | 'loading' | 'failed'>>({});
-    const [query, setQuery] = useState('');
+    const search = useDebouncedSearch();
+    const query = search.applied;
+    const setQuery = search.commit;
     const [doctorFilter, setDoctorFilter] = useState<PublicDoctor | null>(null);
     const [activeCategory, setActiveCategory] = useState<string | null>(null);
     const [hoursOpen, setHoursOpen] = useState(false);
@@ -290,37 +293,34 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                     </Reveal>
                 </div>
                 <Reveal index={2}>
-                    <div className="flex flex-col gap-3">
-                        <div className="flex flex-wrap gap-2">
-                            <StatusPill clinic={clinic} />
-                            {clinic.phone && (
-                                <a href={`tel:${clinic.phone.replace(/\s+/g, '')}`} className={factClass}>
-                                    <Phone className="size-4 text-fg-3" aria-hidden="true" />
-                                    <span className="tabular-nums">{clinic.phone}</span>
-                                </a>
-                            )}
-                            {address && (
-                                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([clinic.name, address].join(' '))}`} target="_blank" rel="noopener noreferrer" className={factClass}>
-                                    <MapPin className="size-4 text-fg-3" aria-hidden="true" />
-                                    <span className="max-w-[16rem] truncate">{address}</span>
-                                </a>
-                            )}
-                            {clinic.hours.length > 0 && (
-                                <button type="button" aria-expanded={hoursOpen} aria-controls="clinic-hours" onClick={() => setHoursOpen((current) => !current)} className={factClass}>
-                                    <span>{t('Hours')}</span>
-                                    <ChevronDown className={cn('size-4 text-fg-3 transition-[rotate] duration-200 ease-(--ease-out) motion-reduce:transition-none', hoursOpen && 'rotate-180')} aria-hidden="true" />
-                                </button>
-                            )}
-                        </div>
-                        <div id="clinic-hours" data-open={hoursOpen} inert={!hoursOpen} className="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-[160ms] ease-(--ease-out) data-[open=true]:grid-rows-[1fr] data-[open=true]:opacity-100 data-[open=true]:duration-[240ms] motion-reduce:transition-opacity motion-reduce:duration-[120ms]">
-                            <div className="min-h-0 overflow-hidden">
-                                <HoursTable clinic={clinic} />
-                            </div>
-                        </div>
+                    <div className="overflow-hidden rounded-3xl bg-surface shadow-card">
+                        {clinic.hours.length > 0 && (
+                            <>
+                                <StatusRow clinic={clinic} open={hoursOpen} onToggle={() => setHoursOpen((current) => !current)} />
+                                <div id="clinic-hours" data-open={hoursOpen} inert={!hoursOpen} className="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-[160ms] ease-(--ease-out) data-[open=true]:grid-rows-[1fr] data-[open=true]:opacity-100 data-[open=true]:duration-[240ms] motion-reduce:transition-opacity motion-reduce:duration-[120ms]">
+                                    <div className="min-h-0 overflow-hidden">
+                                        <HoursTable clinic={clinic} />
+                                    </div>
+                                </div>
+                            </>
+                        )}
+                        {clinic.phone && (
+                            <a href={`tel:${clinic.phone.replace(/\s+/g, '')}`} className={factRow}>
+                                <Phone className="size-[1.125rem] shrink-0 text-fg-3" aria-hidden="true" />
+                                <span className="min-w-0 flex-1 tabular-nums">{clinic.phone}</span>
+                            </a>
+                        )}
+                        {address && (
+                            <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([clinic.name, address].join(' '))}`} target="_blank" rel="noopener noreferrer" className={factRow}>
+                                <MapPin className="size-[1.125rem] shrink-0 text-fg-3" aria-hidden="true" />
+                                <span className="min-w-0 flex-1 text-pretty">{address}</span>
+                                <ExternalLink className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                            </a>
+                        )}
                     </div>
                 </Reveal>
                 <Reveal index={3}>
-                    <SearchBar value={query} onChange={setQuery} count={resultCount} />
+                    <SearchBar value={search.typed} onChange={search.type} onSubmit={() => search.commit()} count={resultCount} />
                 </Reveal>
                 {offeringDoctors.length > 1 && (
                     <Reveal index={4}>
@@ -404,7 +404,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                 inert={picked === null || sheet}
                 className={cn(
                     'material fixed inset-x-0 bottom-0 z-50 border-t border-separator pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] transition-[translate] duration-[280ms] ease-(--ease-drawer)',
-                    'translate-y-full data-[shown=true]:translate-y-0',
+                    'translate-y-full data-[shown=true]:translate-y-0 sm:translate-y-[calc(100%+2rem)]',
                     'sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:w-[min(36rem,calc(100%-3rem))] sm:-translate-x-1/2 sm:rounded-full sm:border sm:py-2.5 sm:pb-2.5 sm:shadow-[var(--shadow-raised)]',
                     'motion-reduce:translate-y-0 motion-reduce:opacity-0 motion-reduce:transition-opacity motion-reduce:duration-[120ms] motion-reduce:data-[shown=true]:opacity-100',
                 )}
@@ -491,10 +491,10 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
     );
 }
 
-const factClass = 'pressable inline-flex h-10 items-center gap-2 rounded-full bg-surface px-4 text-[0.875rem] font-medium text-fg shadow-card [@media(hover:hover)and(pointer:fine)]:hover:bg-surface-2';
+const factRow = 'flex min-h-12 w-full items-center gap-3 border-t border-separator px-4 py-3 text-left text-[0.9375rem] font-medium text-fg transition-[background-color] duration-150 first:border-t-0 [@media(hover:hover)and(pointer:fine)]:hover:bg-surface-2';
 
-/** "Open now · until 19:00" or "Closed · opens Mon 10:00", from the opening hours and the clinic's own clock. */
-function StatusPill({ clinic }: { clinic: PublicClinic }) {
+/** "Open now · until 19:00" or "Closed · opens Mon 10:00", from the opening hours and the clinic's own clock; it opens the week's hours. */
+function StatusRow({ clinic, open, onToggle }: { clinic: PublicClinic; open: boolean; onToggle: () => void }) {
     const t = useT();
     const locale = useLocale();
     const [status, setStatus] = useState<ReturnType<typeof openStatus> | null>(null);
@@ -508,24 +508,26 @@ function StatusPill({ clinic }: { clinic: PublicClinic }) {
         return () => window.clearInterval(timer);
     }, [clinic.hours, clinic.timezone]);
 
-    if (!status || clinic.hours.length === 0) {
-        return null;
-    }
-
-    const name = status.open || status.weekday === null ? '' : WEEKDAYS[locale === 'ka' ? 'ka' : 'en'][status.weekday - 1].slice(0, 3);
-    const text = status.open
-        ? t('Open now · until :time', { time: status.until })
-        : status.weekday === null || status.time === null
-          ? t('Closed')
-          : status.today
-            ? t('Closed · opens :time', { time: status.time })
-            : t('Closed · opens :day :time', { day: name, time: status.time });
+    const name = !status || status.open || status.weekday === null ? '' : WEEKDAYS[locale === 'ka' ? 'ka' : 'en'][status.weekday - 1].slice(0, 3);
+    const text = !status
+        ? t('Hours')
+        : status.open
+          ? t('Open now · until :time', { time: status.until })
+          : status.weekday === null || status.time === null
+            ? t('Closed')
+            : status.today
+              ? t('Closed · opens :time', { time: status.time })
+              : t('Closed · opens :day :time', { day: name, time: status.time });
 
     return (
-        <span className="inline-flex h-10 items-center gap-2 rounded-full bg-surface px-4 text-[0.875rem] font-medium text-fg shadow-card">
-            <span aria-hidden="true" className={cn('size-2 rounded-full', status.open ? 'bg-success shadow-[0_0_0_3px_var(--success-soft)]' : 'bg-fg-3')} />
-            <span className="tabular-nums">{text}</span>
-        </span>
+        <button type="button" aria-expanded={open} aria-controls="clinic-hours" onClick={onToggle} className={factRow}>
+            <span className="flex size-[1.125rem] shrink-0 items-center justify-center" aria-hidden="true">
+                <span className={cn('size-2.5 rounded-full', status?.open ? 'bg-success shadow-[0_0_0_3px_var(--success-soft)]' : 'bg-fg-3')} />
+            </span>
+            <span className="min-w-0 flex-1 tabular-nums">{text}</span>
+            <span className="text-[0.8125rem] font-normal text-fg-3">{t('Hours')}</span>
+            <ChevronDown className={cn('size-4 shrink-0 text-fg-3 transition-[rotate] duration-200 ease-(--ease-out) motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
+        </button>
     );
 }
 
@@ -535,7 +537,7 @@ function HoursTable({ clinic }: { clinic: PublicClinic }) {
     const names = WEEKDAYS[locale === 'ka' ? 'ka' : 'en'];
 
     return (
-        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 rounded-2xl bg-surface p-4 text-[0.875rem] shadow-card">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 border-t border-separator bg-surface-2/60 px-4 py-3 pl-11 text-[0.875rem]">
             {names.map((name, index) => {
                 const ranges = clinic.hours
                     .filter((row) => row.weekday === index + 1)

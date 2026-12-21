@@ -25,6 +25,8 @@ use Illuminate\Support\Facades\Storage;
  * @property list<string> $headers
  * @property list<list<string>> $sample_rows
  * @property array<string, int|null>|null $mapping Field name → column index
+ * @property int $header_row The row of the file that holds the column names (rows above it, a title say, are skipped)
+ * @property list<string>|null $ai_notes What the AI noticed in the file, in the shop's language; null when it did not read it
  * @property ImportStatus $status
  * @property int $total_rows
  * @property int $created_count
@@ -35,7 +37,7 @@ use Illuminate\Support\Facades\Storage;
  * @property Carbon|null $finished_at
  * @property Carbon $created_at
  */
-#[Fillable(['shop_id', 'user_id', 'path', 'original_name', 'headers', 'sample_rows', 'mapping', 'status', 'total_rows', 'created_count', 'updated_count', 'failed_count', 'hidden_count', 'errors', 'finished_at'])]
+#[Fillable(['shop_id', 'user_id', 'path', 'original_name', 'headers', 'sample_rows', 'mapping', 'header_row', 'ai_notes', 'status', 'total_rows', 'created_count', 'updated_count', 'failed_count', 'hidden_count', 'errors', 'finished_at'])]
 class ProductImport extends Model
 {
     /** @use HasFactory<ProductImportFactory> */
@@ -46,7 +48,7 @@ class ProductImport extends Model
     /**
      * Fields a spreadsheet column can be mapped to. Only the name is required.
      */
-    public const FIELDS = ['name', 'sku', 'size', 'color', 'stock', 'sell_price', 'cost_price'];
+    public const FIELDS = ['name', 'sku', 'category', 'description', 'size', 'color', 'stock', 'sell_price', 'cost_price'];
 
     /**
      * @return array<string, string>
@@ -57,6 +59,7 @@ class ProductImport extends Model
             'headers' => 'array',
             'sample_rows' => 'array',
             'mapping' => 'array',
+            'ai_notes' => 'array',
             'errors' => 'array',
             'status' => ImportStatus::class,
             'finished_at' => 'datetime',

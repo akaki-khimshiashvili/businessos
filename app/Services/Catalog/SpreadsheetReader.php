@@ -16,16 +16,24 @@ use RuntimeException;
  */
 class SpreadsheetReader
 {
+    /** Rows looked at to find the header row (a file may start with a title and blank lines). */
+    private const LOOKAHEAD = 12;
+
     /**
-     * @return array{headers: list<string>, rows: list<list<string>>, total: int}
+     * @return array{headers: list<string>, rows: list<list<string>>, total: int, headerRow: int}
      */
     public function preview(string $path, string $extension, int $sampleSize = 5): array
     {
         $headers = null;
         $rows = [];
         $total = 0;
+        $headerRow = $this->headerRow($path, $extension);
 
-        foreach ($this->rows($path, $extension) as $row) {
+        foreach ($this->rows($path, $extension) as $number => $row) {
+            if ($number < $headerRow) {
+                continue;
+            }
+
             if ($headers === null) {
                 $headers = $row;
 
@@ -49,7 +57,43 @@ class SpreadsheetReader
             'headers' => array_map(fn (string $header, int $index): string => $header !== '' ? $header : '#'.($index + 1), $headers, array_keys($headers)),
             'rows' => array_map(fn (array $row): array => array_slice(array_pad($row, $width, ''), 0, $width), $rows),
             'total' => $total,
+            'headerRow' => $headerRow,
         ];
+    }
+
+    /**
+     * The number of the row that holds the column names. Files often start with a title or a date on a line of its own:
+     * the header is the first of the opening rows that is nearly as full as the fullest one.
+     */
+    public function headerRow(string $path, string $extension): int
+    {
+        $leading = [];
+
+        foreach ($this->rows($path, $extension) as $number => $cells) {
+            $leading[$number] = count(array_filter($cells, fn (string $cell): bool => $cell !== ''));
+
+            if (count($leading) >= self::LOOKAHEAD) {
+                break;
+            }
+        }
+
+        if ($leading === []) {
+            return 1;
+        }
+
+        $widest = max($leading);
+
+        if ($widest < 2) {
+            return (int) array_key_first($leading);
+        }
+
+        foreach ($leading as $number => $filled) {
+            if ($filled >= max(2, (int) ceil($widest * 0.6))) {
+                return $number;
+            }
+        }
+
+        return (int) array_key_first($leading);
     }
 
     /**

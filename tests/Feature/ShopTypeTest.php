@@ -182,3 +182,42 @@ it('shows the settings page what the products point to', function () {
         ->where('details.type', null)
         ->where('details.detectedType', 'clothing'));
 });
+
+it('treats a shop of clothes and shoes as one that sells both, with the same option names', function () {
+    [$owner, $shop] = ownerWithShop();
+    stockShop($shop, ['Summer dress' => ['S'], 'Linen shirt' => ['M'], 'Running sneakers' => ['40'], 'Leather boots' => ['41']]);
+    app(ShopTypeDetector::class)->refresh($shop);
+
+    expect(app(ShopTypeDetector::class)->detect($shop))->toBe(ShopType::Clothing)
+        ->and(app(ShopTypeDetector::class)->kinds($shop))->toBe([ShopType::Clothing, ShopType::Shoes]);
+
+    $this->actingAs($owner)->get('/products')->assertInertia(fn (Assert $page) => $page
+        ->where('catalog.options', [__('Size'), __('Color')])
+        ->has('catalog.quickGroups', 2)
+        ->where('catalog.quickGroups.0.values', ['XS', 'S', 'M', 'L', 'XL', 'XXL'])
+        ->where('catalog.quickGroups.1.values', ['36', '37', '38', '39', '40', '41', '42', '43', '44']));
+});
+
+it('keeps kinds with different option names apart', function () {
+    [, $shop] = ownerWithShop();
+    stockShop($shop, ['Summer dress' => [], 'Linen shirt' => [], 'Hand cream' => [], 'Face serum' => [], 'Mountain honey' => []]);
+
+    expect(app(ShopTypeDetector::class)->detect($shop))->toBeNull()
+        ->and(app(ShopTypeDetector::class)->kinds($shop))->toHaveCount(3);
+});
+
+it('lets the owner tick several kinds of goods', function () {
+    [$owner, $shop] = ownerWithShop();
+
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'type' => 'shoes', 'types' => ['shoes', 'clothing']])->assertSessionHasNoErrors();
+
+    expect($shop->fresh())
+        ->type()->toBe(ShopType::Shoes)
+        ->kinds()->toBe([ShopType::Shoes, ShopType::Clothing])
+        ->hasManualType()->toBeTrue();
+
+    $this->actingAs($owner)->get('/settings/shop')->assertInertia(fn (Assert $page) => $page
+        ->where('details.types', ['shoes', 'clothing']));
+
+    $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'type' => 'shoes', 'types' => ['spaceships']])->assertSessionHasErrors('types.0');
+});

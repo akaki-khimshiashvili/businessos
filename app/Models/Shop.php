@@ -206,6 +206,22 @@ class Shop extends Model
     }
 
     /**
+     * Every kind of goods the shop sells (dresses and shoes, say): the ones the owner ticked, or the ones its products point to.
+     * Always at least the main type; "something else" only when nothing is known.
+     *
+     * @return list<ShopType>
+     */
+    public function kinds(): array
+    {
+        $kinds = array_values(array_filter(
+            array_map(fn (mixed $value): ?ShopType => ShopType::tryFrom((string) $value), (array) ($this->settings['types'] ?? [])),
+            fn (?ShopType $kind): bool => $kind !== null,
+        ));
+
+        return $kinds !== [] ? $kinds : [$this->type()];
+    }
+
+    /**
      * What the owner told the marketing advisor: the goal (a MarketingGoal value), the monthly ad budget in GEL and a note.
      *
      * @return array{goal: string|null, budget: int|null, note: string|null}

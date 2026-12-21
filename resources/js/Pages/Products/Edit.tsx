@@ -14,6 +14,7 @@ import { PageHeader } from "@/Components/PageHeader";
 import { EnglishNameField } from "@/Components/products/EnglishNameField";
 import { PostThisProduct, WaitingBuyers, type WaitingBuyer } from "@/Components/products/ProductExtras";
 import { Button } from "@/Components/ui/Button";
+import { MenuSelect } from "@/Components/ui/MenuSelect";
 import { Stepper } from "@/Components/ui/Stepper";
 import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
@@ -256,21 +257,25 @@ export default function ProductEdit({
 
     const variantsEditor = (
         <>
-            <div
-                className="flex flex-wrap gap-2 empty:hidden"
-                role="group"
-                aria-label={t("Add :option", { option: catalog.first })}
-            >
-                {catalog.quickValues.map((size) => (
-                    <button
-                        key={size}
-                        type="button"
-                        disabled={usedSizes.has(size)}
-                        onClick={() => addVariant(size)}
-                        className="pressable h-9 min-w-11 rounded-full bg-surface-2 px-3.5 text-footnote font-semibold text-fg-2 hover:text-fg disabled:bg-accent-soft disabled:text-accent disabled:opacity-100"
-                    >
-                        {size}
-                    </button>
+            {/* A shop that sells several kinds of goods gets one named row per kind (clothes sizes, shoe sizes). */}
+            <div className="flex flex-col gap-3 empty:hidden" role="group" aria-label={t("Add :option", { option: catalog.first })}>
+                {catalog.quickGroups.map((group) => (
+                    <div key={group.label} className="flex flex-col gap-1.5">
+                        {catalog.quickGroups.length > 1 && <span className="px-1 text-caption font-medium text-fg-3">{group.label}</span>}
+                        <div className="flex flex-wrap gap-2">
+                            {group.values.map((size) => (
+                                <button
+                                    key={size}
+                                    type="button"
+                                    disabled={usedSizes.has(size)}
+                                    onClick={() => addVariant(size)}
+                                    className="pressable h-9 min-w-11 rounded-full bg-surface-2 px-3.5 text-footnote font-semibold text-fg-2 hover:text-fg disabled:bg-accent-soft disabled:text-accent disabled:opacity-100"
+                                >
+                                    {size}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                 ))}
             </div>
 
@@ -665,41 +670,55 @@ function Card({
  */
 function CategoryField({ value, onChange, suggestions, error }: { value: string; onChange: (value: string) => void; suggestions: string[]; error?: string }) {
     const t = useT();
-    const current = value.trim().toLocaleLowerCase();
+    const NEW = "__new__";
+    const trimmed = value.trim();
+    const known = suggestions.some((name) => name.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
+    // A category that is not among the suggestions (typed earlier, or by an import) is listed too, so it can be picked again.
+    const names = trimmed !== "" && !known ? [trimmed, ...suggestions] : suggestions;
+    const [adding, setAdding] = useState(false);
+    const selected = adding ? NEW : (names.find((name) => name.toLocaleLowerCase() === trimmed.toLocaleLowerCase()) ?? "");
 
     return (
         <div className="flex flex-col gap-3">
-            <TextField
+            <MenuSelect<string>
                 label={t("Category")}
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                error={error}
-                placeholder={t("e.g. Dresses")}
-                hint={t("Groups the product on your website. Left empty, it is guessed from the name.")}
-                maxLength={60}
-            />
-            {suggestions.length > 0 && (
-                <div className="flex flex-wrap gap-2" role="group" aria-label={t("Categories")}>
-                    {suggestions.slice(0, 14).map((name) => {
-                        const selected = name.toLocaleLowerCase() === current;
+                value={selected}
+                searchPlaceholder={t("Search categories")}
+                maxRows={5}
+                onChange={(next) => {
+                    if (next === NEW) {
+                        setAdding(true);
+                        onChange("");
 
-                        return (
-                            <button
-                                key={name}
-                                type="button"
-                                aria-pressed={selected}
-                                onClick={() => onChange(selected ? "" : name)}
-                                className={cn(
-                                    "pressable h-9 rounded-full px-3.5 text-footnote font-semibold",
-                                    selected ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2 hover:text-fg",
-                                )}
-                            >
-                                {name}
-                            </button>
-                        );
-                    })}
-                </div>
+                        return;
+                    }
+
+                    setAdding(false);
+                    onChange(next);
+                }}
+                groups={[
+                    { options: [{ value: "", label: t("No category (guessed from the name)") }] },
+                    ...(names.length > 0 ? [{ options: names.map((name) => ({ value: name, label: name })) }] : []),
+                    { options: [{ value: NEW, label: t("Add a new category"), icon: Plus }] },
+                ]}
+            />
+            {adding && (
+                <TextField
+                    label={t("New category")}
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    error={error}
+                    placeholder={t("e.g. Dresses")}
+                    maxLength={60}
+                    autoFocus
+                />
             )}
+            {!adding && error && (
+                <p role="alert" className="px-1 text-footnote text-danger">
+                    {error}
+                </p>
+            )}
+            <p className="-mt-1 px-1 text-footnote text-fg-3">{t("Groups the product on your website. Left empty, it is guessed from the name.")}</p>
         </div>
     );
 }

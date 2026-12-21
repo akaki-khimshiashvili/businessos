@@ -6,9 +6,6 @@ import { useT } from '@/lib/i18n';
 /** What the product does, in the words the sign-up page already uses. */
 const LEDGER = ['Your chats, clients and records in one place', 'AI answers your customers around the clock', 'Bookings, orders and sales, always in view'];
 
-/** The slash of the B (from the brand file): the diagonal the two bands meet on. */
-const CUT_PATH = 'M 288 600 L 648 448';
-
 /**
  * The left half of the sign-in pages (large screens): the monogram drawn in outline, a light that follows the pointer,
  * one line of promise and what is inside. Always dark, in both themes. Everything is on screen from the first frame
@@ -108,7 +105,7 @@ export function AuthStage() {
                         strokeWidth="2.2"
                         strokeLinejoin="round"
                     />
-                    <path className="auth-cut" d={CUT_PATH} pathLength={1} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" style={{ filter: 'drop-shadow(0 0 6px var(--accent))' }} />
+                    <path className="auth-cut" d={MONOGRAM_PATH} pathLength={1} fillRule="evenodd" strokeLinejoin="round" fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" style={{ filter: 'drop-shadow(0 0 6px var(--accent))' }} />
                 </svg>
             </div>
 

@@ -1,4 +1,4 @@
-import { Search, X } from 'lucide-react';
+import { Search, Users, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { PublicDoctor } from '@/lib/book';
 import { cn } from '@/lib/cn';
@@ -7,12 +7,17 @@ import { DoctorFace } from './DoctorFace';
 import { Indicator, prefersReducedMotion, useIndicator } from './kit';
 
 /** One input that searches services and doctors (in Latin or Georgian letters); Esc clears it. */
-export function SearchBar({ value, onChange, count }: { value: string; onChange: (value: string) => void; count: number | null }) {
+export function SearchBar({ value, onChange, onSubmit, count }: { value: string; onChange: (value: string) => void; onSubmit?: () => void; count: number | null }) {
     const t = useT();
     const input = useRef<HTMLInputElement>(null);
 
     return (
-        <form role="search" onSubmit={(event) => event.preventDefault()} className="relative">
+        <form role="search" onSubmit={(event) => {
+                event.preventDefault();
+                onSubmit?.();
+            }}
+            className="relative"
+        >
             <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-fg-3" aria-hidden="true" />
             <input
                 ref={input}
@@ -61,13 +66,20 @@ export function CategoryChips({ categories, active, onPick }: { categories: { id
         const element = active ? row.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(active)}"]`) : null;
 
         if (element && row.current) {
-            row.current.scrollTo({ left: element.offsetLeft - 16, behavior: seen.current && !prefersReducedMotion() ? 'smooth' : 'auto' });
+            const edge = row.current.getBoundingClientRect();
+            const chip = element.getBoundingClientRect();
+
+            // Only moves the row when the chip is cut off, and then leaves a 16px margin, so the first chip keeps its place.
+            if (chip.left < edge.left + 16 || chip.right > edge.right - 16) {
+                row.current.scrollTo({ left: row.current.scrollLeft + chip.left - edge.left - 16, behavior: seen.current && !prefersReducedMotion() ? 'smooth' : 'auto' });
+            }
+
             seen.current = true;
         }
     }, [active]);
 
     return (
-        <div ref={row} className="relative flex snap-x gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden" role="group">
+        <div ref={row} className="relative flex snap-x scroll-px-4 gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:scroll-px-3 sm:px-3 [&::-webkit-scrollbar]:hidden" role="group">
             <div className="relative flex gap-1">
                 <Indicator box={box} animate={seen.current} className="rounded-full bg-fg" />
                 {categories.map((category) => (
@@ -98,7 +110,7 @@ export function DoctorFilter({ doctors, active, onPick }: { doctors: PublicDocto
     return (
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden" role="group" aria-label={t('Choose doctor')}>
             <button type="button" aria-pressed={active === null} onClick={() => onPick(null)} className={chip(active === null)}>
-                <span className={cn('flex size-8 items-center justify-center rounded-full text-[0.6875rem] font-bold', active === null ? 'bg-accent-fg/20' : 'bg-accent-soft text-accent')}>{t('Any')}</span>
+                <span aria-hidden="true" className={cn('flex size-8 shrink-0 items-center justify-center rounded-full', active === null ? 'bg-accent-fg/20' : 'bg-accent-soft text-accent')}><Users className="size-4" /></span>
                 {t('Any doctor')}
             </button>
             {doctors.map((doctor) => (

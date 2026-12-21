@@ -37,7 +37,7 @@ class ProductImporter
     /** @var array<int, true> Saved hidden because the plan's product limit was full */
     private array $hiddenIds = [];
 
-    public function __construct(private SpreadsheetReader $reader, private ShopTypeDetector $shopType, private ProductCategories $categories) {}
+    public function __construct(private SpreadsheetReader $reader, private ShopTypeDetector $shopType, private ProductCategories $categories, private ImportAiAnalyzer $ai) {}
 
     public function run(ProductImport $import): void
     {
@@ -55,8 +55,8 @@ class ProductImporter
 
         try {
             foreach ($this->reader->rows($localCopy, pathinfo($import->path, PATHINFO_EXTENSION)) as $rowNumber => $cells) {
-                if ($rowNumber === 1) {
-                    continue; // header
+                if ($rowNumber <= ($import->header_row ?: 1)) {
+                    continue; // the header, and a title above it
                 }
 
                 $total++;
@@ -90,6 +90,7 @@ class ProductImporter
 
         if ($shop !== null) {
             $this->shopType->refresh($shop);
+            $this->sortNewProducts($shop->fresh() ?? $shop);
         }
 
         $disk->delete($import->path);
@@ -112,6 +113,11 @@ class ProductImporter
             return 'Product name is empty.';
         }
 
+        // A "Total" line at the foot of a stock list is not a product.
+        if (preg_match('/^(total|sum|subtotal|grand total|ჯამი|სულ|итого|всего)[\s:.]*$/iu', $name) === 1) {
+            return null;
+        }
+
         $sellPrice = $this->price($value('sell_price'));
         $costPrice = $this->price($value('cost_price'));
 
@@ -123,21 +129,21 @@ class ProductImporter
         $stock = null;
 
         if ($stockText !== null) {
-            $normalized = str_replace([' ', ','], ['', '.'], $stockText);
+            $stock = $this->stock($stockText);
 
-            if (! is_numeric($normalized) || (float) $normalized < 0) {
+            if ($stock === false) {
                 return 'Stock is not a whole number.';
             }
-
-            $stock = min((int) floor((float) $normalized), 1_000_000);
         }
 
+        $category = $value('category') !== null ? mb_substr($value('category'), 0, 60) : null;
+        $description = isset($mapping['description']) && trim((string) ($cells[$mapping['description']] ?? '')) !== '' ? mb_substr(trim($cells[$mapping['description']]), 0, 3000) : null;
         $sku = $value('sku') !== null ? mb_substr($value('sku'), 0, 64) : null;
         $size = $value('size') !== null ? mb_substr($value('size'), 0, 32) : null;
         $color = $value('color') !== null ? mb_substr($value('color'), 0, 48) : null;
 
-        DB::transaction(function () use ($name, $sku, $size, $color, $stock, $sellPrice, $costPrice): void {
-            $product = $this->findOrCreateProduct(mb_substr($name, 0, 160), $sku, $sellPrice, $costPrice);
+        DB::transaction(function () use ($name, $sku, $size, $color, $stock, $sellPrice, $costPrice, $category, $description): void {
+            $product = $this->findOrCreateProduct(mb_substr($name, 0, 160), $sku, $sellPrice, $costPrice, $category, $description);
 
             $variant = $product->variants->first(fn (ProductVariant $variant): bool => $variant->matches($size, $color));
 
@@ -154,7 +160,7 @@ class ProductImporter
         return null;
     }
 
-    private function findOrCreateProduct(string $name, ?string $sku, ?int $sellPrice, ?int $costPrice): Product
+    private function findOrCreateProduct(string $name, ?string $sku, ?int $sellPrice, ?int $costPrice, ?string $category, ?string $description): Product
     {
         $key = $sku !== null ? 'sku:'.mb_strtolower($sku) : 'name:'.mb_strtolower($name);
 
@@ -168,7 +174,9 @@ class ProductImporter
                 $type = app(CurrentShop::class)->get()?->type();
                 $existing = Product::create([
                     'name' => $name,
-                    'category' => $type !== null ? $this->categories->guess($name, $type) : null,
+                    // The file's own category first; else a keyword match, and after the import the AI sorts what is left.
+                    'category' => $category ?? ($type !== null ? $this->categories->guess($name, $type) : null),
+                    'description' => $description,
                     'sku' => $sku,
                     'sell_price' => $sellPrice ?? 0,
                     'cost_price' => $costPrice ?? 0,
@@ -188,6 +196,13 @@ class ProductImporter
         $product = $this->products[$key];
         $changes = array_filter(['sell_price' => $sellPrice, 'cost_price' => $costPrice], fn (?int $price): bool => $price !== null);
 
+        // An existing product keeps its own words; the file only fills what it has none of.
+        foreach (['category' => $category, 'description' => $description] as $field => $text) {
+            if ($text !== null && blank($product->{$field})) {
+                $changes[$field] = $text;
+            }
+        }
+
         if ($changes !== []) {
             $product->fill($changes);
 
@@ -197,6 +212,76 @@ class ProductImporter
         }
 
         return $product;
+    }
+
+    /**
+     * Products this import created that no category fits by keyword get one from the AI (reusing the shop's own categories).
+     */
+    private function sortNewProducts(Shop $shop): void
+    {
+        if ($this->createdIds === [] || ! $this->ai->available()) {
+            return;
+        }
+
+        $this->tidyWrittenCategories($shop);
+
+        $products = Product::query()
+            ->whereIn('id', array_keys($this->createdIds))
+            ->where(fn ($query) => $query->whereNull('category')->orWhere('category', ''))
+            ->get(['id', 'name', 'category']);
+
+        if ($products->isEmpty()) {
+            return;
+        }
+
+        $known = Product::query()->whereNotNull('category')->where('category', '!=', '')->distinct()->limit(60)->pluck('category')->all();
+        $sorted = $this->ai->categorize($shop, $products->pluck('name')->all(), $known);
+
+        foreach ($products as $product) {
+            if (isset($sorted[$product->name])) {
+                $product->forceFill(['category' => $sorted[$product->name]])->saveQuietly();
+            }
+        }
+    }
+
+    /**
+     * The categories the file wrote itself are made consistent: one name for "shirts" and "Shirts ", in the shop's language.
+     */
+    private function tidyWrittenCategories(Shop $shop): void
+    {
+        $written = Product::query()->whereIn('id', array_keys($this->createdIds))->whereNotNull('category')->where('category', '!=', '')->distinct()->pluck('category')->all();
+        $olderCategories = Product::query()->whereNotIn('id', array_keys($this->createdIds))->whereNotNull('category')->where('category', '!=', '')->distinct()->limit(60)->pluck('category')->all();
+        $clean = $this->ai->tidyCategories($shop, $written, $olderCategories);
+
+        foreach ($clean as $from => $to) {
+            if ($from !== $to) {
+                Product::query()->whereIn('id', array_keys($this->createdIds))->where('category', $from)->update(['category' => $to]);
+            }
+        }
+    }
+
+    /**
+     * "5", "5 pcs", "2 ც", "12.0" count as numbers; "out of stock", "none", "არ არის" as nothing left; null when it is neither.
+     *
+     * @return int|false Pieces, or false when unreadable.
+     */
+    private function stock(string $text): int|false
+    {
+        $normalized = str_replace([' ', ','], ['', '.'], $text);
+
+        if (is_numeric($normalized)) {
+            return (float) $normalized < 0 ? false : min((int) floor((float) $normalized), 1_000_000);
+        }
+
+        if (preg_match('/^(\d+(?:[.,]\d+)?)\s*(pcs?|pieces?|units?|ც|ცალი|шт|штук)\.?$/iu', trim($text), $match) === 1) {
+            return min((int) floor((float) str_replace(',', '.', $match[1])), 1_000_000);
+        }
+
+        if (preg_match('/^(out( of stock)?|none|no|sold( out)?|n\/a|-|—|არ არის|ამოიწურა|გაყიდულია|нет|нету|закончился)$/iu', trim($text)) === 1) {
+            return 0;
+        }
+
+        return false;
     }
 
     /**

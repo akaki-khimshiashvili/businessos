@@ -4475,5 +4475,11 @@
     "More doctors": "სხვა ექიმები",
     "Daily work": "ყოველდღიური მუშაობა",
     "Chats and AI": "ჩატები და AI",
-    "Help and settings": "დახმარება და პარამეტრები"
+    "Help and settings": "დახმარება და პარამეტრები",
+    "Search categories": "კატეგორიის ძებნა",
+    "No category (guessed from the name)": "კატეგორიის გარეშე (სახელიდან განისაზღვრება)",
+    "Add a new category": "ახალი კატეგორიის დამატება",
+    "Tick everything you sell, for example clothes and shoes.": "მონიშნეთ ყველაფერი, რასაც ყიდით, მაგალითად ტანსაცმელი და ფეხსაცმელი.",
+    "The AI read your file and matched the columns. Fix anything that looks wrong.": "AI-მ წაიკითხა თქვენი ფაილი და სვეტები დააკავშირა. შეასწორეთ, თუ რამე არასწორია.",
+    "What the AI noticed": "რა შენიშნა AI-მ"
 }

@@ -12,6 +12,7 @@ import { EmptyState } from '@/Components/ui/EmptyState';
 import { addDays, longDate, weekdayOf, WEEKDAYS } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
+import { useDebouncedSearch } from '@/lib/search';
 
 interface KeptChat {
     id: number;
@@ -54,7 +55,8 @@ const fold = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[\u
 export default function BookingChatsIndex({ chats, today, keptDays }: Props) {
     const t = useT();
     const locale = useLocale();
-    const [query, setQuery] = useState('');
+    const search = useDebouncedSearch();
+    const query = search.applied;
     const [day, setDay] = useState<string | null>(null);
 
     const needle = fold(query);
@@ -90,21 +92,28 @@ export default function BookingChatsIndex({ chats, today, keptDays }: Props) {
                 <EmptyState icon={<MessagesSquare />} title={t('No booking chats yet')} description={t('When the assistant books a visit in an Instagram, Facebook or WhatsApp chat, the chat is kept here until after the visit.')} />
             ) : (
                 <div className="flex flex-col gap-5">
-                    <form role="search" onSubmit={(event) => event.preventDefault()} className="relative">
+                    <form
+                        role="search"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            search.commit();
+                        }}
+                        className="relative"
+                    >
                         <Search className="pointer-events-none absolute top-1/2 left-4 size-[1.125rem] -translate-y-1/2 text-fg-3" aria-hidden="true" />
                         <input
                             type="search"
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                            onKeyDown={(event) => event.key === 'Escape' && setQuery('')}
+                            value={search.typed}
+                            onChange={(event) => search.type(event.target.value)}
+                            onKeyDown={(event) => event.key === 'Escape' && search.commit('')}
                             autoComplete="off"
                             spellCheck={false}
                             placeholder={t('Search by name, phone, service, doctor or message')}
                             aria-label={t('Search booking chats')}
                             className="h-12 w-full appearance-none rounded-2xl border border-transparent bg-surface pr-12 pl-11 text-callout text-fg shadow-card outline-none transition-[border-color,box-shadow] placeholder:text-fg-3 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] [&::-webkit-search-cancel-button]:hidden"
                         />
-                        {query && (
-                            <button type="button" aria-label={t('Clear')} onClick={() => setQuery('')} className="pressable absolute top-1/2 right-1.5 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-fg-3">
+                        {search.typed && (
+                            <button type="button" aria-label={t('Clear')} onClick={() => search.commit('')} className="pressable absolute top-1/2 right-1.5 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-fg-3">
                                 <span className="flex size-5 items-center justify-center rounded-full bg-fg-3/25">
                                     <X className="size-3" aria-hidden="true" />
                                 </span>
@@ -225,7 +234,7 @@ function PatientCard({ chat }: { chat: KeptChat }) {
                 </Badge>
             </div>
 
-            <dl className="flex flex-col gap-3 px-4 py-4">
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-3 px-4 py-4 min-[480px]:grid-cols-2">
                 <Detail icon={Clock} label={t('Time')}>
                     <span className="tabular-nums">
                         {chat.time} – {chat.endTime}

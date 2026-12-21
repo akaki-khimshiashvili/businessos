@@ -24,6 +24,12 @@ class ShopTypeDetector
     /** Share of all votes the leading kind needs. */
     private const DOMINANCE = 0.5;
 
+    /** Share of all votes a kind needs to count as something the shop sells (a shop of dresses and shoes sells both). */
+    private const MIN_SHARE = 0.2;
+
+    /** Most kinds a shop is shown as selling. */
+    private const MAX_KINDS = 4;
+
     /**
      * Word stems matched at the start of a word, so plurals and case endings still match ("კაბ" → "კაბები", "платье" → "платья").
      *
@@ -68,9 +74,69 @@ class ShopTypeDetector
     ];
 
     /**
-     * The kind of goods the catalog points to, or null when it is empty, mixed or unclear.
+     * The kind of goods the catalog points to, or null when it is empty or unclear. A catalog of several kinds counts
+     * as one when they call a product's options the same (dresses and shoes are both size and color); the leading kind is returned.
      */
     public function detect(Shop $shop): ?ShopType
+    {
+        $votes = $this->votes($shop);
+
+        if ($votes === []) {
+            return null;
+        }
+
+        $leader = array_key_first($votes);
+        $total = array_sum($votes);
+
+        if ($votes[$leader] / $total >= self::DOMINANCE) {
+            return ShopType::from($leader);
+        }
+
+        $kinds = $this->kindsFrom($votes);
+        $labels = array_unique(array_map(fn (ShopType $kind): string => implode('/', $kind->optionLabels()), $kinds));
+
+        return count($kinds) > 1 && count($labels) === 1 ? $kinds[0] : null;
+    }
+
+    /**
+     * Every kind of goods the catalog clearly contains, most products first (empty for an empty catalog).
+     *
+     * @return list<ShopType>
+     */
+    public function kinds(Shop $shop): array
+    {
+        return $this->kindsFrom($this->votes($shop));
+    }
+
+    /**
+     * @param  array<string, float>  $votes  Highest first.
+     * @return list<ShopType>
+     */
+    private function kindsFrom(array $votes): array
+    {
+        $total = array_sum($votes);
+
+        if ($total <= 0) {
+            return [];
+        }
+
+        $kinds = [];
+
+        foreach ($votes as $kind => $count) {
+            if ($count / $total >= self::MIN_SHARE && count($kinds) < self::MAX_KINDS) {
+                $kinds[] = ShopType::from($kind);
+            }
+        }
+
+        return $kinds;
+    }
+
+    /**
+     * What the newest products vote for, kinds with at least one vote only, highest first.
+     *
+     * @return array<string, float>
+     */
+    private function votes(Shop $shop): array
     {
         $products = DB::table('products')
             ->where('shop_id', $shop->id)
@@ -79,7 +145,7 @@ class ShopTypeDetector
             ->pluck('name', 'id');
 
         if ($products->isEmpty()) {
-            return null;
+            return [];
         }
 
         $values = DB::table('product_variants')
@@ -99,14 +165,8 @@ class ShopTypeDetector
         }
 
         arsort($votes);
-        $leader = array_key_first($votes);
-        $total = array_sum($votes);
 
-        if ($total <= 0 || $votes[$leader] / $total < self::DOMINANCE) {
-            return null;
-        }
-
-        return ShopType::from($leader);
+        return array_filter($votes, fn (float $count): bool => $count > 0);
     }
 
     /**
@@ -119,13 +179,14 @@ class ShopTypeDetector
         }
 
         $detected = $this->detect($shop)?->value;
+        $types = array_map(fn (ShopType $kind): string => $kind->value, $this->kinds($shop));
         $settings = $shop->settings ?? [];
 
-        if (($settings['type'] ?? null) === $detected) {
+        if (($settings['type'] ?? null) === $detected && ($settings['types'] ?? null) === $types) {
             return;
         }
 
-        $shop->forceFill(['settings' => [...$settings, 'type' => $detected, 'type_manual' => false]])->save();
+        $shop->forceFill(['settings' => [...$settings, 'type' => $detected, 'types' => $types, 'type_manual' => false]])->save();
     }
 
     /**

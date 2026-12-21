@@ -7,6 +7,7 @@ use App\Http\Requests\Products\StartImportRequest;
 use App\Http\Requests\Products\UploadImportRequest;
 use App\Jobs\ImportProducts;
 use App\Models\ProductImport;
+use App\Services\Catalog\ImportAiAnalyzer;
 use App\Services\Catalog\ImportColumnGuesser;
 use App\Services\Catalog\SpreadsheetReader;
 use App\Support\Tenancy\CurrentShop;
@@ -46,13 +47,25 @@ class ProductImportController extends Controller
         $extension = strtolower($file->getClientOriginalExtension());
 
         try {
-            $preview = $reader->preview($file->getRealPath(), $extension);
+            $preview = $reader->preview($file->getRealPath(), $extension, 20);
         } catch (Throwable) {
             throw ValidationException::withMessages(['file' => __('We could not read this file. Save it as .xlsx or .csv with a header row and try again.')]);
         }
 
         if ($preview['total'] === 0) {
             throw ValidationException::withMessages(['file' => __('The file has a header row but no products under it.')]);
+        }
+
+        $shop = $currentShop->get();
+        $mapping = app(ImportColumnGuesser::class)->guess($preview['headers'], $shop?->optionLabels() ?? []);
+        $notes = null;
+
+        // Claude reads the first rows like a person would; when it cannot, the column names above decide.
+        $read = $shop !== null ? app(ImportAiAnalyzer::class)->analyze($shop, $file->getClientOriginalName(), $preview['headers'], $preview['rows']) : null;
+
+        if ($read !== null) {
+            $mapping = $read['mapping'];
+            $notes = $read['notes'];
         }
 
         $path = $file->storeAs('imports/'.$currentShop->id(), Str::uuid()->toString().'.'.$extension, [
@@ -65,8 +78,10 @@ class ProductImportController extends Controller
             'path' => $path,
             'original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
             'headers' => $preview['headers'],
-            'sample_rows' => $preview['rows'],
-            'mapping' => app(ImportColumnGuesser::class)->guess($preview['headers'], $currentShop->get()?->optionLabels() ?? []),
+            'sample_rows' => array_slice($preview['rows'], 0, 5),
+            'mapping' => $mapping,
+            'header_row' => $preview['headerRow'],
+            'ai_notes' => $notes,
             'status' => ImportStatus::Uploaded,
             'total_rows' => $preview['total'],
         ]);
@@ -94,6 +109,8 @@ class ProductImportController extends Controller
                 'headers' => $import->headers,
                 'sampleRows' => $import->sample_rows,
                 'mapping' => $mapping,
+                // null: the AI did not read this file (no key, or it failed), the columns were matched by their names.
+                'aiNotes' => $import->ai_notes,
                 'totalRows' => $import->total_rows,
                 'createdCount' => $import->created_count,
                 'updatedCount' => $import->updated_count,

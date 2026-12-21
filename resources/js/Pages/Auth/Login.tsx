@@ -19,10 +19,7 @@ export default function Login() {
     return (
         <>
             <Head title={t("Log in")} />
-            <AuthHeading
-                title={t("Welcome back")}
-                subtitle={t("Log in to manage your orders.")}
-            />
+            <AuthHeading title={t("Welcome back")} />
 
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
                 <AuthField

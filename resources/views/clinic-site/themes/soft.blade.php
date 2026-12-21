@@ -45,6 +45,8 @@ html[data-theme="light"] { color-scheme: light; }
 .lead { margin-inline: auto; }
 .cta { justify-content: center; }
 .trust { justify-content: center; gap: 12px; padding: 0; border: 0; }
+.finder-box { margin-inline: auto; }
+.finder-count { text-align: center; }
 .trust span { padding: 10px 20px; border-radius: var(--r-pill); background: var(--t1); color: var(--ink); font-weight: 600; }
 .trust span:nth-child(2) { background: var(--t2); }
 .trust span:nth-child(3) { background: var(--t3); }

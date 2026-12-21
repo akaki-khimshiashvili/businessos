@@ -86,7 +86,7 @@ export interface SharedProps {
         manage_doctors: boolean;
     };
     /** What the shop sells and what a product's two options are called there. Null outside a shop. */
-    catalog: { type: ShopType; options: [string, string]; quickValues: string[] } | null;
+    catalog: { type: ShopType; options: [string, string]; quickValues: string[]; quickGroups: { label: string; values: string[] }[] } | null;
     /** Buyer chats not yet handled in the current shop. Null outside a shop. */
     openChats: number | null;
     /** The free trial, for the owner's banner; null once a plan is bought (and for staff). */
