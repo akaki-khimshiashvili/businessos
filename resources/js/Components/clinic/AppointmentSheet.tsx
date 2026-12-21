@@ -1,13 +1,14 @@
 import { router } from '@inertiajs/react';
-import { Bot, CalendarClock, MessageSquare, Phone, Shuffle } from 'lucide-react';
+import { Bot, CalendarClock, Check, Copy, MessageSquare, Phone, Shuffle, Stethoscope, UserRound } from 'lucide-react';
 import { useState } from 'react';
-import { DoctorDot, Notice, PatientContact, StatusBadge } from '@/Components/clinic/shared';
+import { Notice, PatientContact, StatusBadge } from '@/Components/clinic/shared';
 import { Button, LinkButton, buttonClasses } from '@/Components/ui/Button';
+import { copyDialog } from '@/Components/ui/Dialogs';
 import { Sheet } from '@/Components/ui/Sheet';
 import { Spinner } from '@/Components/ui/Spinner';
 import { TextArea } from '@/Components/ui/TextArea';
 import { TextField } from '@/Components/ui/TextField';
-import { longDate, STATUS, useJson, type Appointment, type AppointmentDetail, type BookableDoctor, type Status } from '@/lib/clinic';
+import { longDate, useJson, type Appointment, type AppointmentDetail, type BookableDoctor, type Status } from '@/lib/clinic';
 import { useLocale, useT } from '@/lib/i18n';
 import { formatMoney } from '@/lib/money';
 
@@ -38,7 +39,7 @@ export function AppointmentSheet({ id, known, doctors, onClose, onEdit, onReassi
     return (
         <Sheet open={id !== null} onOpenChange={(open) => !open && onClose()} title={shown?.patientName ?? t('Appointment')}>
             {id !== null && (
-                <div className="flex flex-col gap-5">
+                <div className="flex flex-col gap-4">
                     {shown && <Summary appointment={shown} doctor={doctors.find((one) => one.id === shown.doctorId)} doctorName={detail.data?.doctorName} />}
                     {detail.data ? (
                         <Detail key={id} appointment={detail.data} reload={detail.reload} onEdit={onEdit} onReassign={onReassign} />
@@ -77,11 +78,24 @@ function Summary({ appointment, doctor, doctorName }: { appointment: Appointment
                 <StatusBadge status={appointment.status} />
             </div>
             <p className="text-callout text-fg-2">{longDate(appointment.date, locale)}</p>
-            <p className="flex items-start gap-2 text-callout text-fg">
-                {doctor && <DoctorDot color={doctor.color} className="mt-1.5" />}
-                <span className="min-w-0">{[doctorName ?? doctor?.name, appointment.serviceName, appointment.price === null ? null : formatMoney(appointment.price, locale)].filter(Boolean).join(' · ')}</span>
-            </p>
-            {appointment.originalDoctorName && <p className="text-footnote text-fg-3">{t('Moved from :doctor', { doctor: appointment.originalDoctorName })}</p>}
+            {(doctorName ?? doctor?.name) && (
+                <p className="flex items-start gap-2 text-callout text-fg">
+                    <UserRound className="mt-0.5 size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                    <span className="min-w-0">{doctorName ?? doctor?.name}</span>
+                </p>
+            )}
+            {(appointment.serviceName || appointment.price !== null) && (
+                <p className="flex items-start gap-2 text-callout text-fg">
+                    <Stethoscope className="mt-0.5 size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                    <span className="min-w-0">{[appointment.serviceName, appointment.price === null ? null : formatMoney(appointment.price, locale).replace(/\s/g, '\u00A0')].filter(Boolean).join(' · ')}</span>
+                </p>
+            )}
+            {appointment.originalDoctorName && (
+                <p className="flex items-start gap-2 text-footnote text-fg-3">
+                    <UserRound className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0">{t('Moved from :doctor', { doctor: appointment.originalDoctorName })}</span>
+                </p>
+            )}
             {appointment.source !== 'staff' && (
                 <p className="flex items-center gap-1.5 text-footnote text-fg-3">
                     <Bot className="size-3.5" aria-hidden="true" />
@@ -117,7 +131,8 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
         router.patch(route('appointments.status', appointment.id), { status, force }, { ...options(status), onError: (errors) => setRefused({ status, errors }) });
     };
 
-    const statuses = appointment.allowedStatuses.filter((status) => status !== 'cancelled');
+    // "Arrived" is an optional waiting-room step: not offered before the visit, only kept as the way back from a finished one.
+    const statuses = appointment.allowedStatuses.filter((status) => status !== 'cancelled' && !(status === 'arrived' && ['pending', 'confirmed', 'no_show'].includes(appointment.status)));
     const cancellable = appointment.canCancel && appointment.allowedStatuses.includes('cancelled');
     const movable = appointment.canMove && ['pending', 'confirmed', 'arrived'].includes(appointment.status);
 
@@ -138,11 +153,14 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
             )}
 
             {statuses.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                    {statuses.map((status) => (
+                <div className="grid grid-cols-2 gap-2">
+                    {statuses.map((status, index) => (
                         <Button
                             key={status}
                             size="sm"
+                            fullWidth
+                            // An odd count would leave one button alone on the last row: the main action takes the first row whole.
+                            className={statuses.length % 2 === 1 && index === 0 ? 'col-span-2' : undefined}
                             variant={status === 'arrived' || (status === 'confirmed' && appointment.status === 'pending') ? 'primary' : status === 'completed' ? 'success-soft' : 'secondary'}
                             loading={busy === status}
                             onClick={() => setStatus(status)}
@@ -167,24 +185,27 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
                 </Notice>
             )}
 
-            <section className="flex flex-col gap-2">
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="text-callout text-fg tabular-nums">{appointment.patientPhone ?? t('No phone number')}</span>
+            <section className="mt-2 flex flex-col gap-2.5">
+                <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
+                    <span className="inline-flex items-center gap-1">
+                        <span className="text-callout font-semibold text-fg tabular-nums">{appointment.patientPhone ?? t('No phone number')}</span>
+                        {appointment.patientPhone && <CopyNumber number={appointment.patientPhone} />}
+                    </span>
                     {appointment.noShows > 0 && <span className="text-footnote font-semibold text-danger">{t('Did not come :count times before.', { count: appointment.noShows })}</span>}
                 </p>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-col gap-2">
                     {appointment.message ? (
-                        <PatientContact appointmentId={appointment.id} message={appointment.message} />
+                        <PatientContact appointmentId={appointment.id} message={appointment.message} stretch />
                     ) : (
                         appointment.patientPhone && (
-                            <a href={`tel:${appointment.patientPhone.replace(/\s/g, '')}`} className={buttonClasses('secondary', 'sm')}>
+                            <a href={`tel:${appointment.patientPhone.replace(/\s/g, '')}`} className={buttonClasses('secondary', 'sm', true)}>
                                 <Phone className="size-4" aria-hidden="true" />
                                 {t('Call')}
                             </a>
                         )
                     )}
                     {appointment.chatUrl && (
-                        <LinkButton href={appointment.chatUrl} size="sm" variant="secondary" icon={<MessageSquare className="size-4" />}>
+                        <LinkButton href={appointment.chatUrl} size="sm" variant="secondary" fullWidth icon={<MessageSquare className="size-4" />}>
                             {t('Open chat')}
                         </LinkButton>
                     )}
@@ -200,24 +221,6 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
                 )}
             </div>
 
-            {appointment.history.length > 0 && (
-                <section className="flex flex-col gap-2">
-                    <h3 className="px-1 text-footnote font-semibold text-fg-2">{t('Earlier and coming visits')}</h3>
-                    <ul className="divide-y divide-separator rounded-xl shadow-[inset_0_0_0_1px_var(--line)]">
-                        {appointment.history.map((visit) => (
-                            <li key={visit.id} className="flex flex-col gap-0.5 px-4 py-2.5">
-                                <span className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="text-footnote font-semibold text-fg tabular-nums">{visit.label}</span>
-                                    <span className="text-caption text-fg-3">{t(STATUS[visit.status].label)}</span>
-                                </span>
-                                <span className="text-footnote text-fg-2">{[visit.serviceName, visit.doctorName].filter(Boolean).join(' · ')}</span>
-                                {visit.note && <span className="text-footnote text-fg-3">{visit.note}</span>}
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            )}
-
             {cancelling ? (
                 <div className="flex flex-col gap-2.5">
                     <TextField label={t('Why is it cancelled? (optional)')} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} autoFocus />
@@ -232,14 +235,14 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
                 </div>
             ) : (
                 (movable || cancellable) && (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="mt-2 flex flex-col gap-2 border-t border-separator pt-5">
                         {movable && (
-                            <Button variant="secondary" className="flex-1" onClick={() => onEdit(appointment)} icon={<CalendarClock className="size-4.5" />}>
+                            <Button variant="secondary" fullWidth onClick={() => onEdit(appointment)} icon={<CalendarClock className="size-4.5" />}>
                                 {t('Move or change')}
                             </Button>
                         )}
                         {cancellable && (
-                            <Button variant="danger-soft" className="flex-1" onClick={() => setCancelling(true)}>
+                            <Button variant="danger-soft" fullWidth onClick={() => setCancelling(true)}>
                                 {t('Cancel the visit')}
                             </Button>
                         )}
@@ -247,5 +250,32 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
                 )
             )}
         </>
+    );
+}
+
+/** A small button beside the phone number that copies it. */
+function CopyNumber({ number }: { number: string }) {
+    const t = useT();
+    const [copied, setCopied] = useState(false);
+
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(number);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1800);
+        } catch {
+            void copyDialog({ title: t('Copy'), text: number });
+        }
+    };
+
+    return (
+        <button
+            type="button"
+            onClick={copy}
+            aria-label={copied ? t('Copied') : t('Copy')}
+            className="pressable flex size-8 shrink-0 items-center justify-center rounded-lg text-fg-3 hover:bg-fg/6 hover:text-fg"
+        >
+            {copied ? <Check className="size-4 text-success" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+        </button>
     );
 }

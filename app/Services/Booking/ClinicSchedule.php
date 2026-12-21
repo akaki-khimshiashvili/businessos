@@ -23,7 +23,7 @@ class ClinicSchedule
 
     private int $planned = 0;
 
-    /** @var array<int, list<array{id: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string, label: string|null, until: CarbonImmutable}>> doctor → holds placed by the team */
+    /** @var array<int, list<array{id: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string, label: string|null, until: CarbonImmutable, appointmentId: int|null}>> doctor → holds placed by the team */
     private array $holds = [];
 
     /** Whose holds do not count against them: the signed-in person's own. The website and the chat assistant have no one. */
@@ -85,6 +85,7 @@ class ClinicSchedule
                     'ref' => $hold->ref,
                     'label' => $hold->label,
                     'until' => CarbonImmutable::instance($hold->expires_at),
+                    'appointmentId' => $hold->appointment_id,
                 ];
             });
 
@@ -111,6 +112,8 @@ class ClinicSchedule
         $copy = new self($this->shop, $this->rules, $this->doctors->filter($keep), $this->timeOff);
         $copy->visits = $this->visits;
         $copy->planned = $this->planned;
+        $copy->holds = $this->holds;
+        $copy->viewer = $this->viewer;
 
         return $copy;
     }
@@ -211,7 +214,7 @@ class ClinicSchedule
      * Another person's hold on the doctor's time that overlaps these minutes, if any. For patients (the website, the chat) every
      * hold counts, even those of a team member who happens to be signed in on the same browser.
      *
-     * @return array{id: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string, label: string|null, until: CarbonImmutable}|null
+     * @return array{id: int, start: CarbonImmutable, end: CarbonImmutable, userId: int, by: string, ref: string, label: string|null, until: CarbonImmutable, appointmentId: int|null}|null
      */
     public function heldByOther(int $doctorId, CarbonImmutable $start, CarbonImmutable $end, bool $ownCounts = false): ?array
     {

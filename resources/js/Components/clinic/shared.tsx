@@ -1,6 +1,6 @@
 import { copyDialog } from '@/Components/ui/Dialogs';
 import { router } from '@inertiajs/react';
-import { Check, Copy, MessageCircle, Phone, Send, TriangleAlert } from 'lucide-react';
+import { Check, Copy, MessageCircle, Phone, Send, TriangleAlert, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Badge } from '@/Components/ui/Badge';
 import { Button, buttonClasses } from '@/Components/ui/Button';
@@ -9,8 +9,9 @@ import { STATUS, type PatientMessage, type Status } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 
-export function DoctorDot({ color, className }: { color: string; className?: string }) {
-    return <span data-doc={color} className={cn('inline-block size-2.5 shrink-0 rounded-full bg-(--doc)', className)} aria-hidden="true" />;
+/** Marks a doctor in a chip or a line of text. Deliberately one neutral colour: doctors are told apart by name, not by colour. */
+export function DoctorIcon({ className }: { className?: string }) {
+    return <UserRound className={cn('size-4 shrink-0', className)} aria-hidden="true" />;
 }
 
 export function DoctorAvatar({ name, color, className }: { name: string; color: string; className?: string }) {
@@ -68,7 +69,8 @@ export function FieldTitle({ children }: { children: ReactNode }) {
  * Telling a patient about their visit: a message into their chat when that is still possible (Meta's time window),
  * otherwise a call and the ready text to copy.
  */
-export function PatientContact({ appointmentId, message }: { appointmentId: number; message: PatientMessage }) {
+/** `stretch` is the visit sheet: equal-width columns, and no "copy the text" button (the phone number has its own copy icon there). */
+export function PatientContact({ appointmentId, message, stretch = false }: { appointmentId: number; message: PatientMessage; stretch?: boolean }) {
     const t = useT();
     const [writing, setWriting] = useState(false);
     const [text, setText] = useState(message.text);
@@ -122,19 +124,19 @@ export function PatientContact({ appointmentId, message }: { appointmentId: numb
     }
 
     return (
-        <div className="flex flex-wrap gap-2">
+        <div className={stretch ? 'grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2' : 'flex flex-wrap gap-2'}>
             {message.canSend && (
-                <Button size="sm" variant="secondary" onClick={() => setWriting(true)} icon={sent ? <Check className="size-4 text-success" /> : <MessageCircle className="size-4" />}>
+                <Button size="sm" variant="secondary" fullWidth={stretch} onClick={() => setWriting(true)} icon={sent ? <Check className="size-4 text-success" /> : <MessageCircle className="size-4" />}>
                     {sent ? t('Message sent') : t('Message patient')}
                 </Button>
             )}
             {message.tel && (
-                <a href={message.tel} className={buttonClasses('secondary', 'sm')}>
+                <a href={message.tel} className={buttonClasses('secondary', 'sm', stretch)}>
                     <Phone className="size-4" aria-hidden="true" />
                     {t('Call')}
                 </a>
             )}
-            {!message.canSend && (
+            {!message.canSend && !stretch && (
                 <Button size="sm" variant="ghost" onClick={copy} icon={copied ? <Check className="size-4" /> : <Copy className="size-4" />}>
                     {copied ? t('Copied') : t('Copy the text')}
                 </Button>

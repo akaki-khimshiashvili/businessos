@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { ArrowRight, CalendarCheck, CalendarSearch, Check, ChevronUp, Phone, Stethoscope } from 'lucide-react';
+import { ArrowRight, CalendarCheck, CalendarSearch, Check, ChevronUp, Phone, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { send } from '@/Components/posts/request';
 import { TimePicker } from '@/Components/book/TimePicker';
@@ -312,7 +312,7 @@ function VisitCard({ warning, original, item, pick, ticked, when, open, today, l
                             </span>
                             <span className="flex flex-wrap items-center gap-x-2 text-footnote text-fg-2">
                                 <span className="inline-flex items-center gap-1">
-                                    <Stethoscope className="size-3.5" aria-hidden="true" />
+                                    <UserRound className="size-3.5" aria-hidden="true" />
                                     {item.doctorName}
                                 </span>
                                 {!hand && label && (
@@ -349,7 +349,8 @@ function VisitCard({ warning, original, item, pick, ticked, when, open, today, l
                                     <span className="text-footnote font-semibold tabular-nums">
                                         {longDate(option.date, locale)} · {option.time}
                                     </span>
-                                    <span className={cn('text-caption', on ? 'text-accent-fg/80' : 'text-fg-3')}>
+                                    <span className={cn('inline-flex items-center gap-1 text-caption', on ? 'text-accent-fg/80' : 'text-fg-3')}>
+                                        <UserRound className="size-3 shrink-0" aria-hidden="true" />
                                         {option.doctorName} · {when(option.dayOffset)}
                                     </span>
                                 </button>

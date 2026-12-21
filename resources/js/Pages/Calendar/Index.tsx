@@ -1,12 +1,12 @@
 import { confirmDialog } from '@/Components/ui/Dialogs';
 import { Link, router, usePage } from '@inertiajs/react';
-import { CalendarDays, CalendarOff, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, Coffee, Plus, Stethoscope, TriangleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CalendarDays, CalendarOff, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, Coffee, Plus, Stethoscope, TriangleAlert, UserRound } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { send } from '@/Components/posts/request';
 import { AppointmentFormSheet, type AppointmentDraft } from '@/Components/clinic/AppointmentForm';
 import { AppointmentSheet } from '@/Components/clinic/AppointmentSheet';
 import { ReassignmentSheet, type ReassignmentScope } from '@/Components/clinic/ReassignmentSheet';
-import { chipClasses, DoctorAvatar, DoctorDot } from '@/Components/clinic/shared';
+import { DoctorAvatar, DoctorIcon } from '@/Components/clinic/shared';
 import { FreshVisitsProvider, useFreshVisitIds, useFreshVisits, useLiveVisits } from '@/lib/liveVisits';
 import { blockClasses, statusIcon, TimeGrid, type GridColumn, type HoldBlock } from '@/Components/clinic/TimeGrid';
 import { ClosedDaysSheet } from '@/Components/clinic/ClosedDaysSheet';
@@ -24,6 +24,7 @@ import {
     longDate,
     monthDay,
     STATUS,
+    toMinutes,
     useClinicNow,
     useMedia,
     type Appointment,
@@ -272,60 +273,55 @@ export default function CalendarIndex(props: Props) {
                             </ArrowButton>
                             <DatePicker toolbar className="ml-1.5" label={t('Pick a date')} today={today} value={date} onChange={(next) => visit({ date: next })} />
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+                        <div className="flex flex-wrap items-end gap-x-3 gap-y-2 max-sm:w-full">
                             {!isDoctor && myDoctorId !== null && (
-                                <SegmentedControl
-                                    label={t('Whose visits')}
-                                    className="max-sm:flex-1 sm:w-64"
-                                    value={mine ? 'mine' : 'all'}
-                                    onChange={(value) => visit({ mine: value === 'mine' })}
-                                    options={[
-                                        { value: 'all', label: t('All doctors') },
-                                        { value: 'mine', label: t('Mine') },
-                                    ]}
-                                />
+                                <Captioned caption={t('Whose visits')} className="max-sm:w-full">
+                                    <SegmentedControl
+                                        label={t('Whose visits')}
+                                        className="max-sm:w-full sm:w-64"
+                                        value={mine ? 'mine' : 'all'}
+                                        onChange={(value) => visit({ mine: value === 'mine' })}
+                                        options={[
+                                            { value: 'all', label: t('All doctors’ visits') },
+                                            { value: 'mine', label: t('Only mine') },
+                                        ]}
+                                    />
+                                </Captioned>
                             )}
                             {/* Always in place on a big screen (it only dims in the week view, where one doctor is shown anyway), so the row never jumps. */}
-                            <SegmentedControl
-                                label={t('Doctors shown')}
-                                className={cn('sm:w-60 max-lg:hidden', view === 'week' && 'pointer-events-none opacity-50')}
-                                value={focus}
-                                onChange={chooseFocus}
-                                options={[
-                                    { value: 'one', label: t('One doctor') },
-                                    { value: 'all', label: t('All doctors') },
-                                ]}
-                            />
-                            <SegmentedControl
-                                label={t('View')}
-                                className="max-sm:flex-1 sm:w-44"
-                                value={view}
-                                onChange={(value) => visit({ view: value })}
-                                options={[
-                                    { value: 'day', label: t('Day') },
-                                    { value: 'week', label: t('Week') },
-                                ]}
-                            />
+                            <Captioned caption={t('Doctors shown')} className={cn('max-lg:hidden', view === 'week' && 'pointer-events-none opacity-50')}>
+                                <SegmentedControl
+                                    label={t('Doctors shown')}
+                                    className="sm:w-60"
+                                    value={focus}
+                                    onChange={chooseFocus}
+                                    options={[
+                                        { value: 'one', label: t('One doctor') },
+                                        { value: 'all', label: t('All together') },
+                                    ]}
+                                />
+                            </Captioned>
+                            <Captioned caption={t('View')} className="max-sm:w-full">
+                                <SegmentedControl
+                                    label={t('View')}
+                                    className="max-sm:w-full sm:w-44"
+                                    value={view}
+                                    onChange={(value) => visit({ view: value })}
+                                    options={[
+                                        { value: 'day', label: t('Day') },
+                                        { value: 'week', label: t('Week') },
+                                    ]}
+                                />
+                            </Captioned>
                         </div>
                     </div>
 
                     <WeekStrip days={days} date={date} today={today} onPick={(next) => visit({ date: next })} />
 
                     {oneDoctor && doctors.length > 0 && (
-                        doctors.length > 6 ? (
-                            <div className="w-full sm:w-72">
-                                <MenuSelect<string> compact label={t('Doctor')} value={String(current?.id ?? '')} onChange={(id) => setPicked(Number(id))} groups={[{ options: doctors.map((doctor) => ({ value: String(doctor.id), label: doctor.name })) }]} />
-                            </div>
-                        ) : (
-                            <div role="group" aria-label={t('Doctor')} className="flex flex-wrap gap-2 py-0.5">
-                                {doctors.map((doctor) => (
-                                    <button key={doctor.id} type="button" aria-pressed={doctor.id === current?.id} onClick={() => setPicked(doctor.id)} className={cn(chipClasses(doctor.id === current?.id), 'shrink-0')}>
-                                        <DoctorDot color={doctor.color} />
-                                        {doctor.name}
-                                    </button>
-                                ))}
-                            </div>
-                        )
+                        <div className="w-full sm:w-72">
+                            <MenuSelect<string> compact searchPlaceholder={t('Search doctors')} maxRows={5} label={t('Doctor')} value={String(current?.id ?? '')} onChange={(id) => setPicked(Number(id))} groups={[{ options: doctors.map((doctor) => ({ value: String(doctor.id), label: doctor.name, icon: UserRound })) }]} />
+                        </div>
                     )}
                 </div>
 
@@ -350,7 +346,19 @@ export default function CalendarIndex(props: Props) {
                             onSlot={abilities.book ? (column, time) => book({ doctorId: column.doctorId, date: column.date, time }) : undefined}
                             onOpen={(one) => setOpenId(one.id)}
                             onTimeOff={setTimeOffShown}
-                            onReserved={(hold) => book({ doctorId: hold.doctorId, date: hold.date, time: hold.start, reservedRef: hold.ref, patientName: hold.label ?? undefined })}
+                            onReserved={(hold) => {
+                                const moving = hold.appointmentId === null ? undefined : appointments.find((one) => one.id === hold.appointmentId);
+                                const minutes = toMinutes(hold.end) - toMinutes(hold.start);
+
+                                // Reserved while changing a visit: the form opens on that visit again, not on a new one.
+                                if (moving) {
+                                    setDraft({ key: `edit-${moving.id}-${hold.ref}`, appointment: moving, doctorId: hold.doctorId, date: hold.date, time: hold.start, minutes, reservedRef: hold.ref });
+
+                                    return;
+                                }
+
+                                book({ doctorId: hold.doctorId, date: hold.date, time: hold.start, minutes, reservedRef: hold.ref, patientName: hold.label ?? undefined });
+                            }}
                             onReleaseHold={(hold) => {
                                 send('POST', route('appointments.holds.destroy'), { ref: hold.ref }).catch(() => undefined);
                             }}
@@ -435,10 +443,7 @@ function WeekStrip({ days, date, today, onPick }: { days: Props['days']; date: s
                                 {day.day}
                                 {day.date === today && <span className={cn('absolute top-1 -right-2 size-1.5 rounded-full', selected ? 'bg-accent-fg' : 'bg-accent')} aria-hidden="true" />}
                             </span>
-                            <span className={cn('mt-1 h-1 w-full max-w-14 overflow-hidden rounded-full', selected ? 'bg-accent-fg/30' : 'bg-surface-3')} aria-hidden="true">
-                                <span className={cn('block h-full rounded-full', selected ? 'bg-accent-fg' : 'bg-accent')} style={{ width: `${Math.round(day.load * 100)}%` }} />
-                            </span>
-                            <span className={cn('text-caption tabular-nums max-sm:hidden', selected ? 'opacity-80' : 'text-fg-3')}>{day.closed ? t('Day off') : day.count > 0 ? t(':count visits', { count: day.count }) : '–'}</span>
+                            <span className={cn('mt-0.5 text-caption tabular-nums max-sm:hidden', selected ? 'opacity-80' : 'text-fg-3')}>{day.closed ? t('Day off') : day.count > 0 ? t(':count visits', { count: day.count }) : '–'}</span>
                         </button>
                     </li>
                 );
@@ -565,7 +570,7 @@ function TimeOffInfo({ block, name, color, canRemove, onClose }: { block: TimeOf
                 <div className="flex flex-col gap-4">
                     <div className="flex flex-col gap-1 rounded-xl bg-surface-2 px-4 py-3.5">
                         <p className="flex items-center gap-2 text-callout font-semibold text-fg">
-                            {color && <DoctorDot color={color} />}
+                            {color && <DoctorIcon />}
                             {name}
                         </p>
                         <p className="text-callout text-fg-2 tabular-nums">
@@ -585,5 +590,15 @@ function TimeOffInfo({ block, name, color, canRemove, onClose }: { block: TimeOf
                 </div>
             )}
         </Sheet>
+    );
+}
+
+/** A control with a short visible name above it, so each choice in the toolbar says what it decides. */
+function Captioned({ caption, className, children }: { caption: string; className?: string; children: ReactNode }) {
+    return (
+        <div className={cn('flex flex-col gap-1.5', className)}>
+            <span className="px-1 text-footnote font-medium text-fg-2">{caption}</span>
+            {children}
+        </div>
     );
 }

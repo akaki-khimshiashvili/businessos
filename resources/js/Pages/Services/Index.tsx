@@ -195,7 +195,10 @@ export default function ServicesIndex({ services, doctors, canManage, profileDra
                 <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
                     {groups.map((group) => (
                         <section key={group.name ?? ''} className="flex min-w-0 flex-col gap-3">
-                            <h2 className="text-headline text-fg">{group.name ?? t('Other services')}</h2>
+                            <h2 className="flex items-baseline gap-2 px-1 text-headline text-fg">
+                                {group.name ?? t('Other services')}
+                                <span className="text-footnote font-normal text-fg-3 tabular-nums">{group.services.length}</span>
+                            </h2>
                             <ul className="divide-y divide-separator rounded-xl bg-surface shadow-card">
                                 {group.services.map((service) => (
                                     <ServiceRow key={service.id} service={service} canManage={canManage} isResponder={isResponder} onEdit={() => setEditing(toEditing(service))} />
@@ -218,38 +221,39 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
     const price = amount === null ? t('Price on request') : service.priceFrom ? t('from :price', { price: amount }) : amount;
 
     const body = (
-        <span className={cn('flex min-w-0 flex-1 flex-col gap-1 text-left', !service.isActive && 'opacity-55')}>
-            <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span className="min-w-0 text-callout font-semibold text-pretty break-words text-fg">{service.name}</span>
-                {!isResponder && <span className="text-callout font-semibold text-fg tabular-nums">{price}</span>}
+        <span className={cn('flex min-w-0 flex-1 items-start gap-4 text-left', !service.isActive && 'opacity-55')}>
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="text-callout font-semibold text-pretty break-words text-fg">{service.name}</span>
+                {service.description && <span className="line-clamp-2 text-footnote text-fg-2">{service.description}</span>}
+                {isResponder ? (
+                    !service.isActive && <span className="text-footnote text-fg-3">{t('Switched off')}</span>
+                ) : (
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-footnote text-fg-3">
+                        <Clock className="size-3.5" aria-hidden="true" />
+                        {t(':count min', { count: service.duration })}
+                        {!service.isActive && <span>· {t('Switched off')}</span>}
+                        {service.isActive && service.doctorsCount === 0 && <span className="text-warning">· {t('No doctor yet')}</span>}
+                    </span>
+                )}
             </span>
-            {service.description && <span className="line-clamp-2 text-footnote text-fg-2">{service.description}</span>}
-            {isResponder ? (
-                !service.isActive && <span className="text-footnote text-fg-3">{t('Switched off')}</span>
-            ) : (
-                <span className="flex items-center gap-1.5 text-footnote text-fg-3">
-                    <Clock className="size-3.5" aria-hidden="true" />
-                    {t(':count min', { count: service.duration })}
-                    {!service.isActive && <span>· {t('Switched off')}</span>}
-                    {service.isActive && service.doctorsCount === 0 && <span className="text-warning">· {t('No doctor yet')}</span>}
-                </span>
-            )}
+            {!isResponder && <span className="max-w-28 shrink-0 text-right text-callout font-semibold text-balance text-fg tabular-nums sm:max-w-none sm:whitespace-nowrap">{price}</span>}
         </span>
     );
 
     return (
-        <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
-            {!canManage && body}
+        <li className="relative min-h-[5.5rem] px-2 py-1">
+            {!canManage && <div className="flex min-w-0 px-3 py-3 sm:px-4">{body}</div>}
             {canManage && (
                 <>
-                    <button type="button" onClick={onEdit} className="pressable flex min-w-0 flex-1 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                    <button type="button" onClick={onEdit} className={cn('pressable flex w-full min-w-0 rounded-lg px-3 py-3 outline-none transition-colors duration-150 hover:bg-fg/[0.03] focus-visible:ring-2 focus-visible:ring-accent sm:px-4', isResponder && 'pr-16')}>
                         {body}
                     </button>
                     <Toggle
+                        compact
                         checked={service.isActive}
                         onChange={(active) => router.patch(route('services.toggle', service.id), { is_active: active }, { preserveScroll: true })}
                         label={<span className="sr-only">{t('Offer “:name”', { name: service.name })}</span>}
-                        className="shrink-0 gap-0"
+                        className="absolute right-4 bottom-3.5 sm:right-6 gap-0 min-h-0"
                     />
                 </>
             )}

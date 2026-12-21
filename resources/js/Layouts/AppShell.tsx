@@ -56,6 +56,30 @@ interface NavItem {
     badge?: number;
 }
 
+/** Sidebar sections, in order. A page not listed here sits in the last one. */
+const NAV_GROUPS = ["work", "chats", "manage", "support"] as const;
+type NavGroup = (typeof NAV_GROUPS)[number];
+
+const NAV_GROUP_OF: Record<string, NavGroup> = {
+    home: "work",
+    calendar: "work",
+    orders: "work",
+    products: "work",
+    customers: "work",
+    inbox: "chats",
+    "booking-chats": "chats",
+    knowledge: "chats",
+    ai: "chats",
+    services: "manage",
+    doctors: "manage",
+    schedule: "manage",
+    website: "manage",
+    marketing: "manage",
+    money: "manage",
+    posts: "manage",
+    team: "manage",
+};
+
 function useNavItems(): NavItem[] {
     const t = useT();
     const { can, openChats, shop } = usePage().props;
@@ -392,6 +416,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
     // Before the page renders: every formatMoney() on it shows the shop's currency.
     setMoneyCurrency(shop?.currency);
     const t = useT();
+    const groupLabels: Record<NavGroup, string> = {
+        work: t("Daily work"),
+        chats: t("Chats and AI"),
+        manage: t("Manage"),
+        support: t("Help and settings"),
+    };
+    const sidebarSections = NAV_GROUPS.map((group) => ({
+        group,
+        items: items.filter(
+            (item) => !item.primary && (NAV_GROUP_OF[item.key] ?? "support") === group,
+        ),
+    })).filter((section) => section.items.length > 0);
     useLiveNotifications();
     useChatSounds();
 
@@ -434,35 +470,40 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     className="scroll-area -mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1"
                     aria-label={t("Main")}
                 >
-                    {items
-                        .filter((item) => !item.primary)
-                        .map((item) => (
-                            <Link
-                                key={item.key}
-                                href={item.href}
-                                prefetch={["mount", "hover", "click"]}
-                                aria-current={item.active ? "page" : undefined}
-                                className={cn(
-                                    "flex h-10 shrink-0 items-center gap-3 rounded-lg border px-3 text-callout transition-colors duration-150",
-                                    item.active
-                                        ? "border-transparent bg-surface font-medium text-fg shadow-card"
-                                        : "border-transparent text-fg-2 hover:bg-fg/5 hover:text-fg",
-                                )}
-                            >
-                                <item.icon
-                                    className="size-4.5 shrink-0"
-                                    strokeWidth={1.7}
-                                    aria-hidden="true"
-                                />
-                                <span className="min-w-0 flex-1 truncate">
-                                    {item.label}
-                                </span>
-                                <ChatCountBadge
-                                    count={item.badge ?? 0}
-                                    className="shrink-0"
-                                />
-                            </Link>
-                        ))}
+                    {sidebarSections.map((section) => (
+                        <div key={section.group} className="flex flex-col gap-1">
+                            <p className="px-3 pt-3 pb-1 text-caption font-semibold tracking-wide text-fg-3 first:pt-0">
+                                {groupLabels[section.group]}
+                            </p>
+                            {section.items.map((item) => (
+                                <Link
+                                    key={item.key}
+                                    href={item.href}
+                                    prefetch={["mount", "hover", "click"]}
+                                    aria-current={item.active ? "page" : undefined}
+                                    className={cn(
+                                        "flex h-10 shrink-0 items-center gap-3 rounded-lg border px-3 text-callout transition-colors duration-150",
+                                        item.active
+                                            ? "border-transparent bg-surface font-medium text-fg shadow-card"
+                                            : "border-transparent text-fg-2 hover:bg-fg/5 hover:text-fg",
+                                    )}
+                                >
+                                    <item.icon
+                                        className="size-4.5 shrink-0"
+                                        strokeWidth={1.7}
+                                        aria-hidden="true"
+                                    />
+                                    <span className="min-w-0 flex-1 truncate">
+                                        {item.label}
+                                    </span>
+                                    <ChatCountBadge
+                                        count={item.badge ?? 0}
+                                        className="shrink-0"
+                                    />
+                                </Link>
+                            ))}
+                        </div>
+                    ))}
                 </nav>
                 <div className="flex items-center gap-2 border-t border-line pt-3">
                     <NotificationBell />

@@ -1,4 +1,4 @@
-import { Check, CircleDashed, LogIn, TriangleAlert, UserX, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, CircleDashed, LogIn, TriangleAlert, UserX, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useIsFreshVisit } from '@/lib/liveVisits';
 import { STATUS, toMinutes, toTime, type Appointment, type Range, type TimeOffBlock } from '@/lib/clinic';
@@ -33,6 +33,10 @@ export interface HoldBlock {
     label: string | null;
     /** When a reservation lapses. */
     until: string;
+    /** The same moment as `until`, in Unix seconds, so a lapsed reservation can be dropped without a reload. */
+    expiresAt: number;
+    /** The visit being moved, when the time was reserved while changing one. */
+    appointmentId: number | null;
 }
 
 interface Props {
@@ -54,6 +58,9 @@ interface Props {
 const PX_PER_MINUTE = 1.6;
 /** Room above the first hour and below the last, so their labels are not cut. */
 const PAD = 8;
+
+/** The narrowest a doctor's column gets (14rem): with more doctors than fit, the grid scrolls sideways instead of squeezing them. */
+const COLUMN_MIN_PX = 224;
 
 type Placed = { appointment: Appointment; lane: number; lanes: number };
 
@@ -94,7 +101,10 @@ function place(appointments: Appointment[]): Placed[] {
  * left however far you go.
  */
 export function TimeGrid({ columns, range, step, now, onSlot, onOpen, onTimeOff, onReserved, onReleaseHold, scrollKey }: Props) {
+    const t = useT();
     const scroller = useRef<HTMLDivElement>(null);
+    // Whether more columns lie out of sight on each side (many doctors side by side), for the arrow buttons.
+    const [more, setMore] = useState({ left: false, right: false });
     const from = Math.floor(toMinutes(range.start) / 60) * 60;
     const to = Math.max(from + 60, Math.ceil(toMinutes(range.end) / 60) * 60);
     const height = (to - from) * PX_PER_MINUTE + PAD * 2;
@@ -112,9 +122,56 @@ export function TimeGrid({ columns, range, step, now, onSlot, onOpen, onTimeOff,
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [scrollKey]);
 
+    useEffect(() => {
+        const node = scroller.current;
+
+        if (!node) {
+            return;
+        }
+
+        const measure = () => setMore({ left: node.scrollLeft > 4, right: node.scrollLeft + node.clientWidth < node.scrollWidth - 4 });
+
+        measure();
+        node.addEventListener('scroll', measure, { passive: true });
+
+        const observer = new ResizeObserver(measure);
+        observer.observe(node);
+
+        return () => {
+            node.removeEventListener('scroll', measure);
+            observer.disconnect();
+        };
+    }, [columns.length]);
+
+    const slide = (direction: -1 | 1) => {
+        const node = scroller.current;
+
+        if (node) {
+            node.scrollBy({ left: direction * Math.max(COLUMN_MIN_PX, node.clientWidth * 0.6), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        }
+    };
+
     return (
-        <div ref={scroller} className="scroll-area relative max-h-[max(26rem,calc(100dvh-10rem))] overflow-auto rounded-xl bg-surface shadow-card">
-            <div className="flex w-full">
+        <div className="relative rounded-xl bg-surface shadow-card">
+            {/* Desktop only: a touch screen or a trackpad swipes. They sit level with the doctors' names, clear of the visits. */}
+            {([-1, 1] as const).map((direction) =>
+                (direction === -1 ? more.left : more.right) ? (
+                    <button
+                        key={direction}
+                        type="button"
+                        onClick={() => slide(direction)}
+                        aria-label={direction === -1 ? t('Earlier doctors') : t('More doctors')}
+                        className={cn(
+                            'pressable absolute top-3 z-30 hidden size-9 items-center justify-center rounded-full bg-surface text-fg-2 shadow-[0_0_0_1px_var(--line),0_4px_12px_-2px_rgb(0_0_0/0.3)] hover:text-fg lg:flex',
+                            direction === -1 ? 'left-2' : 'right-2',
+                        )}
+                    >
+                        {direction === -1 ? <ChevronLeft className="size-5" aria-hidden="true" /> : <ChevronRight className="size-5" aria-hidden="true" />}
+                    </button>
+                ) : null,
+            )}
+            <div ref={scroller} className="scroll-area relative max-h-[max(26rem,calc(100dvh-10rem))] overflow-auto rounded-xl">
+                <div className="flex w-max min-w-full">
                 <div className="sticky left-0 z-20 w-13 shrink-0 border-r border-separator bg-surface">
                     <div className="sticky top-0 z-10 h-15 border-b border-separator bg-surface" />
                     <div className="relative" style={{ height }} aria-hidden="true">
@@ -133,6 +190,7 @@ export function TimeGrid({ columns, range, step, now, onSlot, onOpen, onTimeOff,
                 {columns.map((column) => (
                     <Column key={column.key} column={column} from={from} to={to} hours={hours} step={step} now={now} onSlot={onSlot} onOpen={onOpen} onTimeOff={onTimeOff} onReserved={onReserved} onReleaseHold={onReleaseHold} />
                 ))}
+                </div>
             </div>
         </div>
     );
@@ -166,7 +224,7 @@ function Column({
     const onEmpty = (event: MouseEvent) => !(event.target as HTMLElement).closest('button');
 
     return (
-        <div className="min-w-[9rem] flex-1 basis-0 border-r border-separator last:border-r-0">
+        <div className="min-w-[14rem] flex-1 basis-0 border-r border-separator last:border-r-0">
             <div className="sticky top-0 z-10 flex h-15 items-center justify-center border-b border-separator bg-surface px-2">{column.header}</div>
             <div
                 className={cn('relative bg-surface-2', onSlot && 'cursor-pointer')}
@@ -208,7 +266,8 @@ function Column({
                     const start = Math.max(from, toMinutes(hold.start));
                     const end = Math.min(to, toMinutes(hold.end));
 
-                    if (end <= start) {
+                    // A lapsed hold is gone on the server; the page only learns of it at its next reload or minute tick.
+                    if (end <= start || hold.expiresAt * 1000 <= Date.now()) {
                         return null;
                     }
 

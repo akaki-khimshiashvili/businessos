@@ -280,7 +280,7 @@ class CalendarController extends Controller
      *
      * @param  Collection<int, Doctor>  $doctors
      * @param  list<string>  $dates
-     * @return list<array{id: int, doctorId: int, date: string, start: string, end: string, by: string, mine: bool, ref: string, reserved: bool, label: string|null, until: string}>
+     * @return list<array{id: int, doctorId: int, date: string, start: string, end: string, by: string, mine: bool, ref: string, reserved: bool, label: string|null, until: string, expiresAt: int, appointmentId: int|null}>
      */
     private function holds(ClinicSchedule $schedule, Collection $doctors, array $dates): array
     {
@@ -300,6 +300,8 @@ class CalendarController extends Controller
                 'reserved' => str_starts_with($hold['ref'], SlotHold::RESERVED_PREFIX),
                 'label' => $hold['label'],
                 'until' => ClinicTime::local($shop, $hold['until'])->format('H:i'),
+                'expiresAt' => $hold['until']->getTimestamp(),
+                'appointmentId' => $hold['appointmentId'],
             ])
             ->values()
             ->all();

@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { Check, Copy, TriangleAlert } from 'lucide-react';
+import { Check, Copy, Info, TriangleAlert } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/Components/ui/Button';
@@ -12,6 +12,7 @@ import { spring } from '@/lib/motion';
  *
  *     if (await confirmDialog({ message: t('Delete “:name”?', { name }), confirmLabel: t('Delete') })) { ... }
  *     await copyDialog({ title: t('Copy the link'), text: url });
+ *     await infoDialog({ title: t('Information'), message: t('...') });
  *
  * <DialogHost /> is mounted once (app.tsx) and shows them one at a time.
  */
@@ -33,9 +34,16 @@ export interface CopyOptions {
     text: string;
 }
 
+export interface InfoOptions {
+    title: string;
+    /** The explanation, already translated. */
+    message: string;
+}
+
 type Request =
     | { id: number; kind: 'confirm'; options: ConfirmOptions; resolve: (accepted: boolean) => void }
-    | { id: number; kind: 'copy'; options: CopyOptions; resolve: () => void };
+    | { id: number; kind: 'copy'; options: CopyOptions; resolve: () => void }
+    | { id: number; kind: 'info'; options: InfoOptions; resolve: () => void };
 
 const EVENT = 'bos:dialog';
 let counter = 0;
@@ -53,6 +61,13 @@ export function confirmDialog(options: ConfirmOptions | string): Promise<boolean
 export function copyDialog(options: CopyOptions): Promise<void> {
     return new Promise((resolve) => {
         window.dispatchEvent(new CustomEvent<Request>(EVENT, { detail: { id: ++counter, kind: 'copy', options, resolve } }));
+    });
+}
+
+/** Explains something in a short popup with one Close button: the content behind a small (i) icon. */
+export function infoDialog(options: InfoOptions): Promise<void> {
+    return new Promise((resolve) => {
+        window.dispatchEvent(new CustomEvent<Request>(EVENT, { detail: { id: ++counter, kind: 'info', options, resolve } }));
     });
 }
 
@@ -98,7 +113,13 @@ export function DialogHost() {
                         <Dialog.Overlay asChild forceMount>
                             <motion.div className="fixed inset-0 z-[70] bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} />
                         </Dialog.Overlay>
-                        {current.kind === 'confirm' ? <ConfirmPanel key={current.id} options={current.options} onAnswer={finish} /> : <CopyPanel key={current.id} options={current.options} onDone={() => finish(true)} />}
+                        {current.kind === 'confirm' ? (
+                            <ConfirmPanel key={current.id} options={current.options} onAnswer={finish} />
+                        ) : current.kind === 'info' ? (
+                            <InfoPanel key={current.id} options={current.options} onDone={() => finish(true)} />
+                        ) : (
+                            <CopyPanel key={current.id} options={current.options} onDone={() => finish(true)} />
+                        )}
                     </Dialog.Portal>
                 )}
             </AnimatePresence>
@@ -150,6 +171,30 @@ function ConfirmPanel({ options, onAnswer }: { options: ConfirmOptions; onAnswer
                         {options.confirmLabel ?? t('Confirm')}
                     </Button>
                 </div>
+            </motion.div>
+        </Dialog.Content>
+    );
+}
+
+function InfoPanel({ options, onDone }: { options: InfoOptions; onDone: () => void }) {
+    const t = useT();
+    const motionProps = usePanelMotion();
+
+    return (
+        <Dialog.Content forceMount aria-describedby="dialog-info" className="pointer-events-none fixed inset-0 z-[70] flex items-end justify-center p-4 outline-none sm:items-center">
+            <motion.div {...motionProps} className="pointer-events-auto flex w-full max-w-sm flex-col items-center gap-5 rounded-2xl bg-surface p-6 pb-[max(1.5rem,var(--safe-bottom))] text-center shadow-sheet">
+                <span className="flex size-14 items-center justify-center rounded-full bg-surface-2 text-fg-2" aria-hidden="true">
+                    <Info className="size-7" />
+                </span>
+                <div className="flex flex-col gap-1.5">
+                    <Dialog.Title className="text-title text-fg">{options.title}</Dialog.Title>
+                    <Dialog.Description id="dialog-info" className="text-callout text-pretty break-words text-fg-2">
+                        {options.message}
+                    </Dialog.Description>
+                </div>
+                <Button variant="secondary" fullWidth onClick={onDone}>
+                    {t('Close')}
+                </Button>
             </motion.div>
         </Dialog.Content>
     );

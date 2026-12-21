@@ -3,7 +3,7 @@ import { router } from '@inertiajs/react';
 import { CalendarSearch, ChevronLeft, ChevronRight, Clock, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { AppointmentFormSheet, type AppointmentDraft } from '@/Components/clinic/AppointmentForm';
-import { chipClasses, DoctorAvatar, DoctorDot } from '@/Components/clinic/shared';
+import { chipClasses, DoctorAvatar, DoctorIcon } from '@/Components/clinic/shared';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button, LinkButton } from '@/Components/ui/Button';
@@ -98,7 +98,7 @@ export default function ServiceCalendar({ service, today, page, pages, windowDay
                                             <span className="text-footnote text-fg-2">{slot.date === today ? t('Today') : `${slot.weekday}, ${slot.label}`}</span>
                                             <span className="text-title text-fg tabular-nums">{slot.time}</span>
                                             <span className="flex max-w-full items-center gap-1.5 text-footnote text-fg-3">
-                                                <DoctorDot color={nameOf(slot.doctorId)?.color ?? 'blue'} />
+                                                <DoctorIcon />
                                                 <span className="truncate">{nameOf(slot.doctorId)?.name}</span>
                                             </span>
                                         </button>
@@ -193,7 +193,7 @@ export default function ServiceCalendar({ service, today, page, pages, windowDay
                     {selected && (
                         <section className="enter-fade flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card" aria-live="polite">
                             <h2 className="flex flex-wrap items-center gap-2 text-headline text-fg">
-                                <DoctorDot color={nameOf(selected.doctorId)?.color ?? 'blue'} />
+                                <DoctorIcon />
                                 {nameOf(selected.doctorId)?.name} · {selected.weekday}, {selected.label}
                             </h2>
                             {selected.slots.length === 0 ? (

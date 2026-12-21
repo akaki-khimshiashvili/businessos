@@ -1,8 +1,10 @@
 import { router, usePage } from '@inertiajs/react';
+import { Info, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { chipClasses, DoctorDot, FieldTitle, Notice } from '@/Components/clinic/shared';
+import { chipClasses, FieldTitle, Notice } from '@/Components/clinic/shared';
 import { send } from '@/Components/posts/request';
 import { Button } from '@/Components/ui/Button';
+import { infoDialog } from '@/Components/ui/Dialogs';
 import { MenuSelect } from '@/Components/ui/MenuSelect';
 import { Sheet } from '@/Components/ui/Sheet';
 import { Spinner } from '@/Components/ui/Spinner';
@@ -17,7 +19,7 @@ import { useIsDoctor, useIsGeorgian } from '@/lib/shop';
 import type { SharedProps } from '@/types/global';
 
 /** What the booking form opens with: a new visit (maybe at a clicked place) or one to change. */
-export type AppointmentDraft = { key: string; appointment?: Appointment; doctorId?: number; serviceId?: number; date: string; time?: string; chatId?: number; reservedRef?: string; patientName?: string };
+export type AppointmentDraft = { key: string; appointment?: Appointment; doctorId?: number; serviceId?: number; date: string; time?: string; chatId?: number; reservedRef?: string; patientName?: string; minutes?: number };
 
 interface Props {
     draft: AppointmentDraft | null;
@@ -80,14 +82,16 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
 
     const [data, setData] = useState(() => {
         const serviceId = editing ? editing.serviceId : (draft.serviceId ?? null);
-        const doctorId = editing?.doctorId ?? draft.doctorId ?? offering(serviceId)[0].id;
+        // Moving a visit from a reserved time: the reserved doctor, day, time and length win over the visit's own.
+        const fromReservation = editing !== undefined && draft.reservedRef !== undefined;
+        const doctorId = (fromReservation ? draft.doctorId : undefined) ?? editing?.doctorId ?? draft.doctorId ?? offering(serviceId)[0].id;
 
         return {
             serviceId,
             doctorId,
-            date: editing?.date ?? draft.date,
-            time: editing?.time ?? draft.time ?? '',
-            duration: String(editing?.durationMinutes ?? durationOf(serviceId, doctorId)),
+            date: (fromReservation ? draft.date : undefined) ?? editing?.date ?? draft.date,
+            time: (fromReservation ? draft.time : undefined) ?? editing?.time ?? draft.time ?? '',
+            duration: String(draft.minutes ?? editing?.durationMinutes ?? durationOf(serviceId, doctorId)),
             name: editing?.patientName ?? draft.patientName ?? '',
             phone: localPhone(editing?.patientPhone ?? null, phoneField.prefix),
             note: editing?.note ?? '',
@@ -326,21 +330,14 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
             />
 
             <div className="flex flex-col gap-1.5">
-                <FieldTitle>{t('Doctor')}</FieldTitle>
-                <div className="flex flex-wrap gap-2">
-                    {able.map((doctor) => (
-                        <button
-                            key={doctor.id}
-                            type="button"
-                            aria-pressed={doctor.id === data.doctorId}
-                            onClick={() => change({ doctorId: doctor.id, duration: String(durationOf(data.serviceId, doctor.id)) })}
-                            className={chipClasses(doctor.id === data.doctorId)}
-                        >
-                            <DoctorDot color={doctor.color} />
-                            {doctor.name}
-                        </button>
-                    ))}
-                </div>
+                <MenuSelect<string>
+                    label={t('Doctor')}
+                    searchPlaceholder={t('Search doctors')}
+                    maxRows={5}
+                    value={String(data.doctorId)}
+                    onChange={(id) => change({ doctorId: Number(id), duration: String(durationOf(data.serviceId, Number(id))) })}
+                    groups={[{ options: able.map((doctor) => ({ value: String(doctor.id), label: doctor.name, icon: UserRound })) }]}
+                />
                 {errors.doctor_id && (
                     <p role="alert" className="px-1 text-footnote text-danger">
                         {errors.doctor_id}
@@ -424,7 +421,8 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
                 )}
             </div>
 
-            <TextArea label={t('Note (optional)')} value={data.note} onChange={(event) => change({ note: event.target.value })} error={errors.note} maxLength={1000} rows={2} />
+            {/* Moving a visit leaves its note alone (it is written in the visit's own window). */}
+            {!editing && <TextArea label={t('Note (optional)')} value={data.note} onChange={(event) => change({ note: event.target.value })} error={errors.note} maxLength={1000} rows={2} />}
 
             {heldAgainst !== null && !errors.starts_at && <Notice tone="warning">{heldAgainst}</Notice>}
 
@@ -447,14 +445,17 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
                 (reservation ? (
                     <ReservationTimer remaining={remaining} total={RESERVE_MINUTES * 60_000} onRelease={release} />
                 ) : (
-                    <div className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-3">
+                    <div className="flex flex-col gap-2">
                         {expired && <Notice>{t('The reservation ended and the time is free again.')}</Notice>}
-                        <Button type="button" variant="secondary" fullWidth loading={reserving} onClick={reserve}>
-                            {t('Reserve for :minutes minutes', { minutes: RESERVE_MINUTES })}
-                        </Button>
-                        <p className="px-1 text-footnote text-fg-3">
-                            {t('This is not a booking. It only keeps this time free for a few minutes, so nobody else takes it while you ask the patient. It lapses by itself, and you can book it or release it from the calendar.')}
-                        </p>
+                        <div className="flex items-center gap-2">
+                            <Button type="button" variant="secondary" className="min-w-0 flex-1" loading={reserving} onClick={reserve}>
+                                {t('Reserve for :minutes minutes', { minutes: RESERVE_MINUTES })}
+                            </Button>
+                            <InfoButton
+                                title={t('Reserve for :minutes minutes', { minutes: RESERVE_MINUTES })}
+                                message={t('This is not a booking. It only keeps this time free for a few minutes, so nobody else takes it while you ask the patient. It lapses by itself, and you can book it or release it from the calendar.')}
+                            />
+                        </div>
                     </div>
                 ))}
 
@@ -563,7 +564,10 @@ function ReservationTimer({ remaining, total, onRelease }: { remaining: number; 
         <div role="timer" aria-label={t('Time reserved')} className="flex flex-col gap-3 rounded-2xl bg-accent-soft p-4">
             <div className="flex items-center justify-between gap-3">
                 <div className="flex flex-col">
-                    <span className="text-footnote font-semibold text-accent">{t('Time reserved')}</span>
+                    <span className="flex items-center gap-1 text-footnote font-semibold text-accent">
+                        {t('Time reserved')}
+                        <InfoButton title={t('Time reserved')} message={t('Nobody else can book this time until the timer ends. Book the visit here, or release the time if the patient says no.')} />
+                    </span>
                     <span className={`text-large-title font-semibold tabular-nums ${low ? 'text-danger' : 'text-fg'}`}>{clock}</span>
                 </div>
                 <Button type="button" size="sm" variant="danger-soft" onClick={onRelease}>
@@ -573,7 +577,22 @@ function ReservationTimer({ remaining, total, onRelease }: { remaining: number; 
             <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
                 <div className={`h-full rounded-full transition-[width] duration-1000 ease-linear ${low ? 'bg-danger' : 'bg-accent'}`} style={{ width: `${Math.min(100, (remaining / total) * 100)}%` }} />
             </div>
-            <p className="text-footnote text-fg-2">{t('Nobody else can book this time until the timer ends. Book the visit here, or release the time if the patient says no.')}</p>
         </div>
+    );
+}
+
+/** A small (i) that explains something in a popup, so the form itself stays free of paragraphs. */
+function InfoButton({ title, message }: { title: string; message: string }) {
+    const t = useT();
+
+    return (
+        <button
+            type="button"
+            onClick={() => void infoDialog({ title, message })}
+            aria-label={t('Information')}
+            className="pressable flex size-8 shrink-0 items-center justify-center rounded-full text-fg-3 hover:bg-fg/6 hover:text-fg"
+        >
+            <Info className="size-4.5" aria-hidden="true" />
+        </button>
     );
 }

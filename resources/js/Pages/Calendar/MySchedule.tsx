@@ -3,7 +3,7 @@ import { router } from '@inertiajs/react';
 import { CalendarClock, CalendarDays, Clock, Stethoscope, Trash2, TreePalm, UserRound, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { HoursEditor, RangeRows } from '@/Components/clinic/HoursEditor';
-import { DoctorDot, Notice } from '@/Components/clinic/shared';
+import { Notice } from '@/Components/clinic/shared';
 import { DoctorProfileSection, type DoctorProfile, type ProfileService } from '@/Components/clinic/DoctorProfile';
 import { DoctorServices, type ClinicServiceChoice, type DoctorServiceLink } from '@/Components/clinic/DoctorServices';
 import { TimeOffForm } from '@/Components/clinic/TimeOffSheet';
@@ -194,7 +194,6 @@ export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doc
                     {tab === 'hours' && (
                         <section className={card} aria-labelledby="week-title">
                             <h2 id="week-title" className="flex items-center gap-2 text-headline text-fg">
-                                <DoctorDot color={doctor.color} />
                                 {t('Working days and hours')}
                             </h2>
                             <Toggle

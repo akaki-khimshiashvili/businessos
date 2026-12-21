@@ -17,9 +17,9 @@ const section: HelpSection = {
         },
         {
             id: 'status',
-            q: { en: 'How do I mark that a patient arrived or did not come?', ka: 'როგორ მოვნიშნო, რომ პაციენტი მოვიდა ან არ მოვიდა?' },
+            q: { en: 'How do I mark that a visit is done or the patient did not come?', ka: 'როგორ მოვნიშნო, რომ ვიზიტი დასრულდა ან პაციენტი არ მოვიდა?' },
             forDoctors: true,
-            a: { en: 'Press the visit in {Calendar} and choose {Patient arrived}, {Visit done} or {Did not come}. You can also write a note on the visit.', ka: 'დააჭირეთ ვიზიტს გვერდზე {Calendar} და აირჩიეთ {Patient arrived}, {Visit done} ან {Did not come}. ვიზიტზე ჩანაწერის დამატებაც შეგიძლიათ.' },
+            a: { en: 'Press the visit in {Calendar} and choose {Visit done} or {Did not come}. You can also write a note on the visit.', ka: 'დააჭირეთ ვიზიტს გვერდზე {Calendar} და აირჩიეთ {Visit done} ან {Did not come}. ვიზიტზე ჩანაწერის დამატებაც შეგიძლიათ.' },
             link: { route: 'calendar.index', label: 'Calendar' },
         },
         {

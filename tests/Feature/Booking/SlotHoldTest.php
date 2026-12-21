@@ -203,3 +203,21 @@ it('shows a reservation on the calendar and lets the person release it', functio
     $this->actingAs($owner)->postJson(route('appointments.holds.destroy'), ['ref' => $ref])->assertOk();
     expect(inShop($shop, fn () => SlotHold::count()))->toBe(0);
 });
+
+it('hides a reserved time on the clinic page and offers it again once it is released', function () {
+    [$shop, $service, $doctor] = publicClinic();
+    $staff = colleague($shop);
+    $free = fn () => $this->getJson('/book/smile/availability?service_id='.$service->id.'&doctor_id='.$doctor->id.'&from=2026-12-15&to=2026-12-15')->assertOk()->json('slots.2026-12-15.*.time');
+
+    expect($free())->toContain('11:30');
+
+    $reserved = $this->actingAs($staff)->postJson(route('appointments.holds.reserve'), ['doctor_id' => $doctor->id, 'date' => '2026-12-15', 'time' => '11:30', 'service_id' => $service->id])->assertOk()->json();
+    auth()->logout();
+
+    expect($free())->not->toContain('11:30');
+
+    $this->actingAs($staff)->postJson(route('appointments.holds.destroy'), ['ref' => $reserved['ref']])->assertOk();
+    auth()->logout();
+
+    expect($free())->toContain('11:30');
+});

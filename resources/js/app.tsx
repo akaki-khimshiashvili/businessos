@@ -8,6 +8,7 @@ import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { echo } from '@inertiajs/react/echo';
 import { configureEcho } from '@laravel/echo-react';
+import type { ReactNode } from 'react';
 import { DialogHost } from '@/Components/ui/Dialogs';
 import { Toaster } from '@/Components/ui/Toaster';
 import { NavigationLoader } from '@/Components/NavigationLoader';
@@ -35,17 +36,29 @@ configureEcho({
 
 const AUTH_PAGES = ['Auth/', 'Invite/', 'NoShop'];
 
+/**
+ * The app's dialogs (confirm, copy, info) read the page's translations, so they must sit inside the Inertia tree: as the
+ * outermost layout, they stay mounted between screens and the layouts below can change freely.
+ */
+function DialogLayer({ children }: { children?: ReactNode }) {
+    return (
+        <>
+            {children}
+            <DialogHost />
+        </>
+    );
+}
+
 createInertiaApp({
     pages: './Pages',
     title: (title) => (title ? `${title} · BusinessOS` : 'BusinessOS'),
     // Persistent layouts: the tab bar / sidebar stay mounted between screens.
-    layout: (name) => ((name === 'Website/Studio' || name === 'Website/ClinicStudio') ? FocusLayout : name.startsWith('Admin/Login') ? AdminAuthLayout : name.startsWith('Admin/') ? AdminLayout : name.startsWith('Legal/') ? LegalLayout : name.startsWith('Book/') ? PublicBookingLayout : AUTH_PAGES.some((prefix) => name.startsWith(prefix)) ? AuthLayout : AppShell),
+    layout: (name) => [DialogLayer, (name === 'Website/Studio' || name === 'Website/ClinicStudio') ? FocusLayout : name.startsWith('Admin/Login') ? AdminAuthLayout : name.startsWith('Admin/') ? AdminLayout : name.startsWith('Legal/') ? LegalLayout : name.startsWith('Book/') ? PublicBookingLayout : AUTH_PAGES.some((prefix) => name.startsWith(prefix)) ? AuthLayout : AppShell],
     // The toaster lives outside the layouts so a toast survives a switch from auth screens to the app.
     withApp: (app) => (
         <>
             {app}
             <Toaster />
-            <DialogHost />
             <NavigationLoader />
         </>
     ),
