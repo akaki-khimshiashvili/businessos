@@ -11,14 +11,14 @@ const LEDGER = ['Your chats, clients and records in one place', 'AI answers your
  * one line of promise and what is inside. Always dark, in both themes. Everything is on screen from the first frame
  * and the motion is layered on top; with reduced motion nothing moves.
  */
-export function AuthStage() {
+export function AuthStage({ ready }: { ready: boolean }) {
     const t = useT();
     const root = useRef<HTMLElement>(null);
 
     useLayoutEffect(() => {
         const element = root.current;
 
-        if (!element) {
+        if (!element || !ready) {
             return;
         }
 
@@ -32,7 +32,9 @@ export function AuthStage() {
                 .from('[data-stage-fill]', { opacity: 0, duration: 1.4, ease: 'power1.out' }, 0.9)
                 .from('[data-stage-word]', { yPercent: 115, duration: 0.9, stagger: 0.06 }, 0.35)
                 .from('[data-stage-row]', { autoAlpha: 0, y: 14, duration: 0.7, stagger: 0.1 }, 0.9)
-                .from('[data-stage-brand]', { autoAlpha: 0, y: -8, duration: 0.6 }, 0.2);
+                .from('[data-stage-brand]', { autoAlpha: 0, y: -8, duration: 0.6 }, 0.2)
+                // The travelling light waits until the outline has been drawn, so it never runs along a line that is not there yet.
+                .from('.auth-cut', { opacity: 0, duration: 0.8, ease: 'power1.out' }, 2);
 
             const bounds = () => element.getBoundingClientRect();
             const rest = { x: bounds().width * 0.62, y: bounds().height * 0.38 };
@@ -80,7 +82,7 @@ export function AuthStage() {
         }, element);
 
         return () => media.revert();
-    }, []);
+    }, [ready]);
 
     const headline = t('Run your whole business from one place.').split(' ');
 

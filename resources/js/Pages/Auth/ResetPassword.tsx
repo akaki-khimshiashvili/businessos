@@ -61,6 +61,7 @@ export default function ResetPassword({
                     onChange={(e) => form.setData("password", e.target.value)}
                     error={form.errors.password}
                     autoFocus
+                    data-autofocus=""
                 />
                 <AuthPasswordField
                     label={t("Repeat password")}

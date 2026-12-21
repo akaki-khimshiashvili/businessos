@@ -47,6 +47,7 @@ export default function ForgotPassword() {
                     onChange={(e) => form.setData("identifier", e.target.value)}
                     error={form.errors.identifier}
                     autoFocus
+                    data-autofocus=""
                 />
                 <Button type="submit" fullWidth loading={form.processing}>
                     <span className="group inline-flex items-center gap-2">

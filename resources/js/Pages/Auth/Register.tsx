@@ -181,6 +181,7 @@ export default function Register({ trial, countries, businessType, signupTypes }
                     onChange={(e) => form.setData("shop_name", e.target.value)}
                     error={form.errors.shop_name}
                     autoFocus
+                    data-autofocus=""
                 />
                 <MenuSelect
                     label={isClinic ? t("Where is your clinic?") : isResponder ? t("Where is your business?") : t("Where is your shop?")}

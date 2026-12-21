@@ -1,10 +1,11 @@
 import { Link, usePage } from "@inertiajs/react";
 import { gsap } from "gsap";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AuthStage } from "@/Components/AuthStage";
-import { Logo } from "@/Components/Logo";
+import { Logo, LogoSymbol } from "@/Components/Logo";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
 import { useT } from "@/lib/i18n";
+import { pageIsReady, whenPageReady } from "@/lib/pageReady";
 
 /**
  * Sign-in, registration, codes and invites. On large screens the page splits: a dark brand stage on the left and the
@@ -14,13 +15,36 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
     const t = useT();
     const { url } = usePage();
     const body = useRef<HTMLDivElement>(null);
+    // The first sign-in screen of a visit waits behind the loader until fonts and files are in; only then do the entrances play.
+    const [ready, setReady] = useState(pageIsReady);
     const link = "hit-area text-footnote text-fg-3 transition-colors duration-100 hover:text-fg";
+
+    useEffect(() => {
+        if (!ready) {
+            void whenPageReady().then(() => setReady(true));
+
+            return;
+        }
+
+        // The page was inert behind the loader (so the browser's saved-accounts list could not pop up over it):
+        // the field that wants focus gets it now.
+        // The entrance keeps the form hidden for its first moments, and a hidden field cannot take focus.
+        const timer = window.setTimeout(() => {
+            const field = body.current?.querySelector<HTMLElement>("[data-autofocus]");
+
+            if (field && document.activeElement === document.body) {
+                field.focus({ preventScroll: true });
+            }
+        }, 450);
+
+        return () => window.clearTimeout(timer);
+    }, [ready]);
 
     // Each sign-in page plays its own entrance: the heading word by word, then the form's rows.
     useLayoutEffect(() => {
         const element = body.current;
 
-        if (!element) {
+        if (!element || !ready) {
             return;
         }
 
@@ -39,12 +63,20 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         }, element);
 
         return () => media.revert();
-    }, [url]);
+    }, [url, ready]);
 
     return (
-        <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-3 lg:p-3 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
+        <>
+        <div className="auth-loader" data-done={ready ? "" : undefined} role="status" aria-live="polite" aria-hidden={ready}>
+            <span className="boot-splash__mark">
+                <LogoSymbol animated className="size-[34px]" />
+            </span>
+            <span className="boot-splash__name">BusinessOS</span>
+            <span className="sr-only">{t("Loading…")}</span>
+        </div>
+        <div inert={!ready} className="min-h-dvh lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-3 lg:p-3 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
             <div className="hidden lg:sticky lg:top-3 lg:block lg:h-[calc(100dvh-1.5rem)]">
-                <AuthStage />
+                <AuthStage ready={ready} />
             </div>
             <div className="flex min-h-dvh flex-col lg:min-h-[calc(100dvh-1.5rem)]">
                 <header className="flex items-center justify-between gap-3 px-5 pt-[calc(var(--safe-top)+1.25rem)] sm:px-8 sm:pt-[calc(var(--safe-top)+1.75rem)] lg:justify-end lg:pt-5">
@@ -75,6 +107,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                 </footer>
             </div>
         </div>
+        </>
     );
 }
 

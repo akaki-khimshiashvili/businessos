@@ -35,6 +35,7 @@ export default function Login() {
                     onChange={(e) => form.setData("identifier", e.target.value)}
                     error={form.errors.identifier}
                     autoFocus
+                    data-autofocus=""
                 />
                 <AuthPasswordField
                     label={t("Password")}
