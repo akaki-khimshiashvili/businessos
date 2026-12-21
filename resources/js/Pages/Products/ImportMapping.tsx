@@ -19,7 +19,7 @@ import { useT } from "@/lib/i18n";
 import { useCatalog } from "@/lib/catalog";
 
 type Field =
-    "name" | "sku" | "category" | "description" | "size" | "color" | "stock" | "sell_price" | "cost_price";
+    "name" | "group" | "sku" | "category" | "description" | "size" | "color" | "stock" | "sell_price" | "cost_price";
 
 interface ImportData {
     id: number;
@@ -77,6 +77,7 @@ function useFieldLabels(): Record<Field, string> {
 
     return {
         name: t("Product name"),
+        group: t("Same product (handle or ID)"),
         sku: t("SKU"),
         category: t("Category"),
         description: t("Description"),

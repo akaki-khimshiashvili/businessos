@@ -14,6 +14,8 @@ class ImportColumnGuesser
      */
     private const KEYWORDS = [
         'cost_price' => ['cost', 'purchase', 'buy price', 'თვითღირ', 'შესყიდ', 'себестоим', 'закуп'],
+        // Shopify-style files: the same handle on every row of one product, the name only on the first.
+        'group' => ['handle', 'parent sku', 'parent id', 'product id', 'item group', 'group id'],
         'category' => ['category', 'categories', 'კატეგორ', 'категор', 'department', 'product type', 'ტიპი', 'группа', 'раздел'],
         'description' => ['description', 'details', 'about', 'აღწერ', 'описание'],
         'sku' => ['sku', 'article', 'barcode', 'code', 'არტიკ', 'კოდი', 'артикул', 'код'],

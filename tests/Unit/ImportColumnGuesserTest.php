@@ -5,6 +5,7 @@ use App\Services\Catalog\ImportColumnGuesser;
 it('maps English headers', function () {
     expect((new ImportColumnGuesser)->guess(['Product name', 'SKU', 'Size', 'Colour', 'Qty', 'Price', 'Cost price']))->toBe([
         'cost_price' => 6,
+        'group' => null,
         'category' => null,
         'description' => null,
         'sku' => 1,

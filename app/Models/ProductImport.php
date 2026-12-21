@@ -48,7 +48,7 @@ class ProductImport extends Model
     /**
      * Fields a spreadsheet column can be mapped to. Only the name is required.
      */
-    public const FIELDS = ['name', 'sku', 'category', 'description', 'size', 'color', 'stock', 'sell_price', 'cost_price'];
+    public const FIELDS = ['name', 'group', 'sku', 'category', 'description', 'size', 'color', 'stock', 'sell_price', 'cost_price'];
 
     /**
      * @return array<string, string>

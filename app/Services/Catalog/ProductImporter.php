@@ -28,6 +28,9 @@ class ProductImporter
     /** @var array<string, Product> */
     private array $products = [];
 
+    /** @var array<string, string> Product name of each group value (a handle), for rows that leave the name blank */
+    private array $groupNames = [];
+
     /** @var array<int, true> */
     private array $createdIds = [];
 
@@ -41,7 +44,7 @@ class ProductImporter
 
     public function run(ProductImport $import): void
     {
-        $this->products = $this->createdIds = $this->updatedIds = $this->hiddenIds = [];
+        $this->products = $this->createdIds = $this->updatedIds = $this->hiddenIds = $this->groupNames = [];
         $mapping = $import->mapping ?? [];
         $errors = [];
         $failed = 0;
@@ -108,9 +111,20 @@ class ProductImporter
             : null;
 
         $name = $value('name');
+        $group = $value('group');
+
+        // Shopify-style files name the product on its first row only; the group (handle) ties the other rows to it.
+        if ($group !== null) {
+            $name === null ? $name = $this->groupNames[$group] ?? null : $this->groupNames[$group] = $name;
+        }
 
         if ($name === null) {
             return 'Product name is empty.';
+        }
+
+        // A line of dashes, a section title or "last updated by…" has a name and nothing else, in a file that has prices.
+        if ($this->isHeadingRow($cells, $mapping, $name)) {
+            return null;
         }
 
         // A "Total" line at the foot of a stock list is not a product.
@@ -139,8 +153,10 @@ class ProductImporter
         $category = $value('category') !== null ? mb_substr($value('category'), 0, 60) : null;
         $description = isset($mapping['description']) && trim((string) ($cells[$mapping['description']] ?? '')) !== '' ? mb_substr(trim($cells[$mapping['description']]), 0, 3000) : null;
         $sku = $value('sku') !== null ? mb_substr($value('sku'), 0, 64) : null;
-        $size = $value('size') !== null ? mb_substr($value('size'), 0, 32) : null;
-        $color = $value('color') !== null ? mb_substr($value('color'), 0, 48) : null;
+        // Shopify writes "Default Title" for a product with a single variant.
+        $option = fn (string $field, int $max): ?string => $value($field) !== null && mb_strtolower($value($field)) !== 'default title' ? mb_substr($value($field), 0, $max) : null;
+        $size = $option('size', 32);
+        $color = $option('color', 48);
 
         DB::transaction(function () use ($name, $sku, $size, $color, $stock, $sellPrice, $costPrice, $category, $description): void {
             $product = $this->findOrCreateProduct(mb_substr($name, 0, 160), $sku, $sellPrice, $costPrice, $category, $description);
@@ -242,6 +258,32 @@ class ProductImporter
                 $product->forceFill(['category' => $sorted[$product->name]])->saveQuietly();
             }
         }
+    }
+
+    /**
+     * A row that carries a name and no other value (no price, stock, size, color or code) while the file has a price column:
+     * a section title ("--- Cakes ---"), a note or a footer, not a product.
+     *
+     * @param  list<string>  $cells
+     * @param  array<string, int|null>  $mapping
+     */
+    private function isHeadingRow(array $cells, array $mapping, string $name): bool
+    {
+        if (preg_match('/^[-=*_#~\s]{2,}.*[-=*_#~\s]{2,}$/u', $name) === 1) {
+            return true;
+        }
+
+        if (! isset($mapping['sell_price'])) {
+            return false;
+        }
+
+        foreach (['sku', 'size', 'color', 'stock', 'sell_price', 'cost_price'] as $field) {
+            if (isset($mapping[$field]) && trim((string) ($cells[$mapping[$field]] ?? '')) !== '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

@@ -283,6 +283,7 @@ class ImportAiAnalyzer
             You read a product spreadsheet uploaded by a small online shop in {$country} (it sells: {$kinds}) and say which column holds which product field. The columns are numbered from 0; you get each column's header and the first rows of the file. Headers may be in Georgian, English or Russian, or missing or meaningless: then judge from the values.
             Fields (answer the column number, or null when the file has no such column):
             - name: what the product is called. If one column mixes the name with size or color ("Dress black M"), still pick it.
+            - group: only when product names are written on the first row of a product and left blank on its other rows (Shopify exports, merged cells): the column that has the same value on every row of one product, such as a handle or product id. Otherwise null.
             - sku: a code, article or barcode.
             - category: a product group, department or type ("Dresses", "Shoes").
             - description: free text about the product (material, care, details); not the name.
@@ -292,7 +293,7 @@ class ImportAiAnalyzer
             - sell_price: the price buyers pay. Not the wholesale or purchase price, not a total, not a discount.
             - cost_price: what the shop paid; the wholesale or purchase price.
             Use each column for at most one field. Leave a field null rather than guess wildly.
-            "notes": up to 4 short sentences in {$language} for the owner, only about things worth checking: a column that could be read two ways, names that carry size or color inside them, prices that look like a total or in another currency, rows that look like headings or totals. Say nothing when the file is clear. Never repeat the mapping itself.
+            "notes": up to 3 short sentences for the owner, written in {$language} using that language's own script (Georgian in Georgian letters, never in Latin letters). Only things you are sure about and the owner should check: names that carry size or color inside them, prices in mixed currencies or words, rows that are headings, totals or comments, values in the stock column that are not numbers. Never describe the mapping, never guess about a column, say nothing when the file is clear.
             PROMPT;
     }
 
