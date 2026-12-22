@@ -24,15 +24,13 @@ enum BusinessType: string
     }
 
     /**
-     * The kinds a new owner can pick when signing up. Clinics are offered outside production only, while that
-     * vertical is still being built.
+     * The kinds a new owner can pick when signing up. Clinics are switched off for now (to bring them back, add
+     * self::Clinic after self::Shop); existing clinics keep working.
      *
      * @return list<self>
      */
     public static function signupChoices(): array
     {
-        return app()->isProduction()
-            ? [self::Shop, self::Responder]
-            : [self::Shop, self::Clinic, self::Appointments, self::Responder];
+        return [self::Shop, self::Appointments, self::Responder];
     }
 }

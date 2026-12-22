@@ -2,7 +2,6 @@
 
 use App\Enums\AuthCodePurpose;
 use App\Enums\AuthEventType;
-use App\Enums\BusinessType;
 use App\Enums\ShopRole;
 use App\Mail\AuthCodeMail;
 use App\Models\AuthEvent;
@@ -108,26 +107,13 @@ it('still checks a phone number when one is given', function () {
     $this->post('/register', registrationData(['phone' => '12345']))->assertSessionHasErrors('phone');
 });
 
-it('offers clinics at sign-up outside production and preselects them from the link', function () {
+it('does not offer clinics at sign-up and falls back to a shop when the link asks for one', function () {
     $this->get('/register?type=clinic')->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('signupTypes', ['shop', 'clinic', 'appointments', 'responder'])
-        ->where('businessType', 'clinic'));
-});
-
-it('registers a clinic outside production', function () {
-    $this->post('/register', registrationData(['business_type' => 'clinic', 'shop_name' => 'Smile Clinic']))
-        ->assertRedirect(route('verification.notice'));
-
-    expect(Shop::sole()->business_type)->toBe(BusinessType::Clinic);
-});
-
-it('does not offer or accept clinics in production', function () {
-    app()->detectEnvironment(fn () => 'production');
-
-    $this->get('/register?type=clinic')->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('signupTypes', ['shop', 'responder'])
+        ->where('signupTypes', ['shop', 'appointments', 'responder'])
         ->where('businessType', 'shop'));
+});
 
+it('does not accept a new clinic', function () {
     $this->withSession(['_token' => 'csrf'])->post('/register', registrationData(['business_type' => 'clinic', '_token' => 'csrf']))->assertSessionHasErrors('business_type');
     expect(Shop::count())->toBe(0);
 });
