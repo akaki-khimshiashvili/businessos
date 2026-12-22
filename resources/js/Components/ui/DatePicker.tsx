@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { addDays, longDate, monthName, weekdayOf } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
@@ -25,6 +25,8 @@ interface DatePickerProps {
     compact?: boolean;
     /** A small button for a toolbar, with no label above it. */
     toolbar?: boolean;
+    /** With `toolbar`: shows this as the button's text (a date title such as "Tue, 22 Dec") in place of the plain date. */
+    title?: string;
     /** Which edge of the field the calendar lines up with. */
     align?: 'start' | 'end';
     className?: string;
@@ -49,7 +51,7 @@ function shiftMonth(date: string, by: number): string {
  * A date field with its own calendar, in the app's look and language (the browser's own picker is neither). Monday first;
  * days outside min/max cannot be picked; arrow keys move between days, Enter picks, Escape closes.
  */
-export function DatePicker({ label, value, onChange, today, min, max, hint, error, hideLabel = false, compact = false, toolbar = false, align = 'start', className }: DatePickerProps) {
+export function DatePicker({ label, value, onChange, today, min, max, hint, error, hideLabel = false, compact = false, toolbar = false, title, align = 'start', className }: DatePickerProps) {
     const t = useT();
     const locale = useLocale();
     const id = useId();
@@ -163,7 +165,9 @@ export function DatePicker({ label, value, onChange, today, min, max, hint, erro
                     onClick={toggle}
                     className={cn(
                         'group flex w-full items-center gap-2.5 text-left text-fg outline-none',
-                        toolbar
+                        toolbar && title
+                            ? 'min-h-11 rounded-lg px-2.5 text-callout font-semibold hover:bg-fg/6 focus-visible:ring-2 focus-visible:ring-accent lg:min-h-9'
+                            : toolbar
                             ? 'h-9 rounded-lg bg-surface px-2.5 text-footnote font-semibold tabular-nums shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent'
                             : cn(
                                   compact ? 'h-10 px-3' : 'h-12 px-4',
@@ -174,10 +178,11 @@ export function DatePicker({ label, value, onChange, today, min, max, hint, erro
                               ),
                     )}
                 >
-                    <CalendarDays className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                    {!(toolbar && title) && <CalendarDays className="size-4 shrink-0 text-fg-3" aria-hidden="true" />}
                     <span id={`${id}-value`} className={cn('min-w-0 flex-1 truncate', !value && 'text-fg-3')}>
-                        {toolbar && value ? value.split('-').reverse().join('.') : shown}
+                        {toolbar && title ? title : toolbar && value ? value.split('-').reverse().join('.') : shown}
                     </span>
+                    {toolbar && title && <ChevronDown className="size-4 shrink-0 text-fg-3" aria-hidden="true" />}
                 </button>
 
                 {open && (

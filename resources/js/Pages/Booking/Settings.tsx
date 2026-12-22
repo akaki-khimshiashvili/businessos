@@ -1,7 +1,7 @@
 import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, useForm } from '@inertiajs/react';
 import { Check, Copy, ExternalLink, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { ClinicWebsiteCard, type ClinicWebsitePanel } from '@/Components/clinic/WebsiteCard';
 import { HoursEditor } from '@/Components/clinic/HoursEditor';
 import { Notice } from '@/Components/clinic/shared';
@@ -10,10 +10,9 @@ import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/Button';
 import { MenuSelect } from '@/Components/ui/MenuSelect';
-import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
 import type { TimeOffReason, WeekRange } from '@/lib/clinic';
-import { useT } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
 
 type Rules = {
     enabled: boolean;
@@ -70,6 +69,7 @@ function useDuration() {
 
 export default function BookingSettings({ rules, sms, page, clinicWebsite, today, holidays }: Props) {
     const t = useT();
+    const locale = useLocale();
     const duration = useDuration();
     const form = useForm<Rules & { booking_slug: string; booking_page_enabled: boolean }>({ ...rules, booking_slug: page.slug ?? '', booking_page_enabled: page.enabled });
     const [addingHoliday, setAddingHoliday] = useState(false);
@@ -81,17 +81,59 @@ export default function BookingSettings({ rules, sms, page, clinicWebsite, today
         form.put(route('booking.settings.update'), { preserveScroll: true, onSuccess: () => form.setDefaults() });
     };
 
-    const select = <K extends keyof Rules>(key: K, label: string, options: { value: Rules[K] & (string | number); label: string }[]) => (
-        <MenuSelect
-            label={label}
-            value={String(data[key])}
-            onChange={(value) => form.setData((current) => ({ ...current, [key]: typeof data[key] === 'number' ? Number(value) : value }))}
-            groups={[{ options: options.map((option) => ({ value: String(option.value), label: option.label })) }]}
-        />
+    const select = <K extends keyof Rules>(key: K, label: string, options: { value: Rules[K] & (string | number); label: string }[], hint?: string) => (
+        <div className="flex flex-col gap-2">
+            <MenuSelect
+                label={label}
+                value={String(data[key])}
+                onChange={(value) => form.setData((current) => ({ ...current, [key]: typeof data[key] === 'number' ? Number(value) : value }))}
+                groups={[{ options: options.map((option) => ({ value: String(option.value), label: option.label })) }]}
+            />
+            {hint && <p className="text-footnote text-pretty text-fg-3">{hint}</p>}
+        </div>
     );
 
+    const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    const exampleStarts = [0, 1, 2].map((index) => clock(600 + index * data.slot_step_minutes)).join(', ');
+    const exampleNext = clock(600 + Math.ceil((30 + data.buffer_minutes) / data.slot_step_minutes) * data.slot_step_minutes);
+    const ahead = (days: number): string =>
+        days === 0
+            ? t('Only today')
+            : days === 1
+              ? t('Until tomorrow')
+              : days % 30 === 0
+                ? (days === 30 ? t('1 month ahead') : t(':count months ahead', { count: days / 30 }))
+                : days % 7 === 0
+                  ? (days === 7 ? t('1 week ahead') : t(':count weeks ahead', { count: days / 7 }))
+                  : t(':count days ahead', { count: days });
+    const dayLabel = (offset: number): string => {
+        const day = new Date();
+        day.setDate(day.getDate() + offset);
+
+        // Browsers' Intl often lacks Georgian names, so they are written out.
+        if (locale === 'ka') {
+            const weekdays = ['კვირა', 'ორშაბათი', 'სამშაბათი', 'ოთხშაბათი', 'ხუთშაბათი', 'პარასკევი', 'შაბათი'];
+            const months = ['იანვარი', 'თებერვალი', 'მარტი', 'აპრილი', 'მაისი', 'ივნისი', 'ივლისი', 'აგვისტო', 'სექტემბერი', 'ოქტომბერი', 'ნოემბერი', 'დეკემბერი'];
+
+            return `${weekdays[day.getDay()]}, ${day.getDate()} ${months[day.getMonth()]}`;
+        }
+
+        return new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long' }).format(day);
+    };
+    const earliest = clock(600 + data.min_notice_minutes);
+    const cancelOffset = 900 - data.cancel_notice_hours * 60;
+    const cancelDays = cancelOffset >= 0 ? 0 : Math.ceil(-cancelOffset / 1440);
+    const cancelHint =
+        data.cancel_notice_hours === 0
+            ? t('They can cancel up to the last minute.')
+            : cancelDays === 0
+              ? t('For example: a visit at 15:00 can be cancelled until :time.', { time: clock(cancelOffset) })
+              : cancelDays === 1
+                ? t('For example: a visit at 15:00 can be cancelled until 15:00 the day before.')
+                : t('For example: a visit at 15:00 can be cancelled until 15:00, :count days before.', { count: cancelDays });
+    const assignmentHint = { least_busy: t('The patient gets the specialist with the fewest visits that day.'), earliest: t('The patient gets the specialist with the earliest free time.'), order: t('The patient gets the first free specialist in your list.') }[data.assignment];
     const notice = data.min_notice_minutes === 0 ? null : duration(data.min_notice_minutes);
-    const reach = data.days_ahead === 0 ? t('Patients can book today only') : data.days_ahead === 1 ? t('Patients can book today and tomorrow') : t('Patients can book today and the next :count days', { count: data.days_ahead });
+    const reach = data.days_ahead === 0 ? t('Patients can book today only') : data.days_ahead === 1 ? t('Patients can book today and tomorrow') : t('Patients can book up to :ahead', { ahead: ahead(data.days_ahead) });
     const summary = !data.enabled
         ? t('Patients cannot book through the AI assistant. Your team books every visit.')
         : [
@@ -99,6 +141,7 @@ export default function BookingSettings({ rules, sms, page, clinicWebsite, today
               data.confirmation === 'auto' ? t('A booking is confirmed at once.') : t('A booking waits until your team confirms it.'),
               data.cancel_notice_hours === 0 ? t('They can cancel at any time.') : t('They can cancel up to :notice before the visit.', { notice: duration(data.cancel_notice_hours * 60) }),
           ].join(' ');
+    const example = data.enabled ? t('For example: at 10:00 today the earliest time a patient can pick is :time, and the last day is :date.', { time: earliest, date: dayLabel(data.days_ahead) }) : null;
 
     return (
         <Page>
@@ -113,30 +156,29 @@ export default function BookingSettings({ rules, sms, page, clinicWebsite, today
                     <div className="flex min-w-0 flex-col gap-6">
                         <p aria-live="polite" className="rounded-xl bg-accent-soft px-5 py-4 text-headline leading-relaxed text-pretty text-fg">
                             {summary}
+                            {example && <span className="mt-2 block text-callout text-fg-2">{example}</span>}
                         </p>
 
                         <Card title={t('Patient bookings')} description={t('These limits are for patients. Your team can book any time.')}>
                             <Toggle checked={data.enabled} onChange={(enabled) => form.setData('enabled', enabled)} label={t('Patients can book')} description={t('Through the AI assistant in chats.')} />
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                {select('days_ahead', t('How far ahead'), withCurrent(DAYS, data.days_ahead).map((days) => ({ value: days, label: days === 0 ? t('Today only') : days === 1 ? t('1 day') : t(':count days', { count: days }) })))}
-                                {select('min_notice_minutes', t('Shortest notice'), withCurrent(NOTICE, data.min_notice_minutes).map((minutes) => ({ value: minutes, label: minutes === 0 ? t('No notice needed') : duration(minutes) })))}
+                            <div className="flex flex-col gap-6">
+                                {select('days_ahead', t('How far ahead can they book'), withCurrent(DAYS, data.days_ahead).map((days) => ({ value: days, label: ahead(days) })), t('The last day they can pick: :date', { date: dayLabel(data.days_ahead) }))}
+                                {select('min_notice_minutes', t('Shortest notice'), withCurrent(NOTICE, data.min_notice_minutes).map((minutes) => ({ value: minutes, label: minutes === 0 ? t('No notice needed') : duration(minutes) })), data.min_notice_minutes === 0 ? t('They can pick a time right away.') : t('For example: if it is 10:00 now, the earliest time they can pick is :time.', { time: earliest }))}
                                 {select('confirmation', t('Confirmation'), [
                                     { value: 'auto', label: t('Confirmed at once') },
                                     { value: 'manual', label: t('Your team confirms') },
-                                ])}
-                                {select('cancel_notice_hours', t('Cancel no later than'), withCurrent(CANCEL, data.cancel_notice_hours).map((hours) => ({ value: hours, label: hours === 0 ? t('Any time') : t(':notice before', { notice: duration(hours * 60) }) })))}
-                                {select('max_upcoming_per_patient', t('Coming visits per patient'), withCurrent(MAX_UPCOMING, data.max_upcoming_per_patient).map((count) => ({ value: count, label: String(count) })))}
-                                <div className="sm:col-span-2">
-                                    {select('assignment', t('When no doctor is asked for'), [
+                                ], data.confirmation === 'auto' ? t('The visit is booked as soon as the patient picks a time.') : t('The patient sees “waiting for confirmation” until your team confirms it.'))}
+                                {select('cancel_notice_hours', t('Cancel no later than'), withCurrent(CANCEL, data.cancel_notice_hours).map((hours) => ({ value: hours, label: hours === 0 ? t('Any time') : t(':notice before', { notice: duration(hours * 60) }) })), cancelHint)}
+                                {select('max_upcoming_per_patient', t('Coming visits per patient'), withCurrent(MAX_UPCOMING, data.max_upcoming_per_patient).map((count) => ({ value: count, label: String(count) })), t('For example: a patient who already has :count coming visits must cancel one or wait before booking another.', { count: data.max_upcoming_per_patient }))}
+                                {select('assignment', t('When no doctor is asked for'), [
                                     { value: 'least_busy', label: t('The least busy doctor') },
                                     { value: 'earliest', label: t('Whoever is free soonest') },
                                     { value: 'order', label: t('In the order of the list') },
-                                ])}
-                                </div>
+                                ], assignmentHint)}
                             </div>
                         </Card>
 
-                        <PageCard page={page} slug={data.booking_slug} enabled={data.booking_page_enabled} bookingOpen={data.enabled} error={(form.errors as Record<string, string>).booking_slug} onSlug={(value) => form.setData('booking_slug', value)} onEnabled={(value) => form.setData('booking_page_enabled', value)} />
+                        <PageCard page={page} slug={data.booking_slug} enabled={data.booking_page_enabled} bookingOpen={data.enabled} onEnabled={(value) => form.setData('booking_page_enabled', value)} />
 
                         {sms.available && (
                             <Card title={t('Text messages')}>
@@ -149,10 +191,20 @@ export default function BookingSettings({ rules, sms, page, clinicWebsite, today
                             <Toggle checked={data.doctors_set_prices} onChange={(on) => form.setData('doctors_set_prices', on)} label={t('Doctors set their own prices')} description={t('Off: only you set prices, a doctor chooses their services, time and note. On: a doctor may also set their own price for each service.')} />
                         </Card>
 
-                        <Card title={t('Times in the calendar')}>
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                {select('slot_step_minutes', t('Visits start every'), [5, 10, 15, 20, 30, 60].map((minutes) => ({ value: minutes, label: duration(minutes) })))}
-                                {select('buffer_minutes', t('Break after each visit'), withCurrent(BUFFERS, data.buffer_minutes).map((minutes) => ({ value: minutes, label: minutes === 0 ? t('No break') : duration(minutes) })))}
+                        <Card title={t('Times in the calendar')} description={t('Which times patients can pick, and how visits sit next to each other in your calendar.')}>
+                            <div className="grid gap-5 sm:grid-cols-2">
+                                <div className="flex flex-col gap-2">
+                                    {select('slot_step_minutes', t('How often a visit can start'), [5, 10, 15, 20, 30, 60].map((minutes) => ({ value: minutes, label: duration(minutes) })))}
+                                    <p className="text-footnote text-pretty text-fg-3">{t('For example: :times.', { times: exampleStarts })}</p>
+                                </div>
+                                <div className="flex flex-col gap-2">
+                                    {select('buffer_minutes', t('Break after each visit'), withCurrent(BUFFERS, data.buffer_minutes).map((minutes) => ({ value: minutes, label: minutes === 0 ? t('No break') : duration(minutes) })))}
+                                    <p className="text-footnote text-pretty text-fg-3">
+                                        {data.buffer_minutes === 0
+                                            ? t('For example: a 30-minute visit starts at 10:00 and ends at 10:30, so the next visit can start at :next.', { next: exampleNext })
+                                            : t('For example: a 30-minute visit starts at 10:00 and ends at 10:30. With a :break break the next visit can start at :next.', { break: duration(data.buffer_minutes), next: exampleNext })}
+                                    </p>
+                                </div>
                             </div>
                         </Card>
 
@@ -231,34 +283,12 @@ function Card({ title, description, children }: { title: string; description?: s
 /**
  * The public booking page: its address, a switch, and the link to share. The address is checked as it is typed.
  */
-function PageCard({ page, slug, enabled, bookingOpen, error, onSlug, onEnabled }: { page: PageSettings; slug: string; enabled: boolean; bookingOpen: boolean; error?: string; onSlug: (value: string) => void; onEnabled: (value: boolean) => void }) {
+function PageCard({ page, slug, enabled, bookingOpen, onEnabled }: { page: PageSettings; slug: string; enabled: boolean; bookingOpen: boolean; onEnabled: (value: boolean) => void }) {
     const t = useT();
-    const [problem, setProblem] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
     const shown = slug || page.suggestion;
     const link = `${page.base}${shown}`;
     const saved = page.slug !== null && page.slug === slug;
-
-    useEffect(() => {
-        if (!slug || slug === page.slug) {
-            setProblem(null);
-
-            return;
-        }
-
-        const controller = new AbortController();
-        const timer = window.setTimeout(() => {
-            fetch(`${route('booking.slug')}?slug=${encodeURIComponent(slug)}`, { headers: { Accept: 'application/json' }, signal: controller.signal })
-                .then((response) => response.json())
-                .then((data: { problem: string | null }) => setProblem(data.problem))
-                .catch(() => undefined);
-        }, 350);
-
-        return () => {
-            window.clearTimeout(timer);
-            controller.abort();
-        };
-    }, [slug, page.slug]);
 
     const copy = async () => {
         await navigator.clipboard?.writeText(link).catch(() => undefined);
@@ -275,19 +305,6 @@ function PageCard({ page, slug, enabled, bookingOpen, error, onSlug, onEnabled }
             )}
             <Toggle checked={enabled} onChange={onEnabled} label={t('Page is on')} description={enabled ? t('Anyone with the link can book.') : t('Off: the link shows nothing.')} />
             {!bookingOpen && enabled && <Notice>{t('Patient bookings are off above, so the page will say that booking is closed.')}</Notice>}
-            <TextField
-                label={t('Address')}
-                value={slug}
-                placeholder={page.suggestion}
-                onChange={(event) => onSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-                prefix={<span className="text-footnote">{page.base.replace(/^https?:\/\//, '')}</span>}
-                error={error ?? problem ?? undefined}
-                hint={slug === '' ? t('Made from your clinic’s name when you turn the page on.') : undefined}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                maxLength={40}
-            />
             {saved && page.url && enabled && (
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="min-w-0 flex-1 truncate text-footnote text-fg-2" dir="ltr">{page.url}</span>
@@ -300,7 +317,7 @@ function PageCard({ page, slug, enabled, bookingOpen, error, onSlug, onEnabled }
                     </a>
                 </div>
             )}
-            <p className="text-footnote text-pretty text-fg-3">{t('Save changes below to apply the address and the switch.')}</p>
+            <p className="text-footnote text-pretty text-fg-3">{t('Save changes below to apply the switch.')}</p>
         </Card>
     );
 }

@@ -107,10 +107,7 @@
           data-t-open="{{ __('Open now · until :time') }}"
           data-t-closed="{{ __('Closed') }}"
           data-t-opens="{{ __('Closed · opens :day :time') }}"
-          data-t-results="{{ __(':count results') }}"
-          data-t-services="{{ __(':count services') }}"
-          data-t-doctors="{{ $say(':count doctors') }}"
-          data-t-languages="{{ __(':count languages') }}">
+          data-t-results="{{ __(':count results') }}">
         <a class="skip" href="#main">{{ __('Skip to content') }}</a>
 
         <header class="nav" id="nav">
@@ -178,17 +175,6 @@
                         <div class="faces" id="faces" hidden></div>
                     </div>
 
-                    <p class="trust" id="trust">
-                        @if (($stats['services'] ?? 0) > 0 && ($preview || $sections['services']))
-                            <span data-trust="services" data-section-stat="services"{!! $off($sections['services']) !!}>{{ __(':count services', ['count' => $stats['services']]) }}</span>
-                        @endif
-                        @if (($stats['doctors'] ?? 0) > 0 && ($preview || $sections['doctors']))
-                            <span data-trust="doctors" data-section-stat="doctors"{!! $off($sections['doctors']) !!}>{{ $say(':count doctors', ['count' => $stats['doctors']]) }}</span>
-                        @endif
-                        @if (($stats['languages'] ?? 0) > 0)
-                            <span data-trust="languages">{{ __(':count languages', ['count' => $stats['languages']]) }}</span>
-                        @endif
-                    </p>
                 </div>
             </section>
 
@@ -420,17 +406,6 @@
                         document.getElementById('emptyClear').addEventListener('click', reset);
                     }
 
-                    /* Trust strip follows the live catalog */
-                    function trust() {
-                        var c = box.querySelector('.catalog');
-                        if (!c) { return; }
-                        [['services', 'tServices'], ['doctors', 'tDoctors'], ['languages', 'tLanguages']].forEach(function (p) {
-                            var el = document.querySelector('[data-trust="' + p[0] + '"]');
-                            var n = parseInt(c.dataset['count' + p[0].charAt(0).toUpperCase() + p[0].slice(1)], 10) || 0;
-                            if (el) { el.textContent = d[p[1]].replace(':count', n); el.hidden = n === 0; }
-                        });
-                    }
-
                     /* Doctors' real photos in the hero: only when there are any */
                     function faces() {
                         var el = document.getElementById('faces');
@@ -494,7 +469,7 @@
 
                     @include('clinic-site.booking-js')
 
-                    trust(); faces(); status(); reveal(document);
+                    faces(); status(); reveal(document);
                     if (input && input.value !== '') { filter(); }
 
                     @if ($liveUrl)
@@ -506,7 +481,7 @@
                                 if (html === null) { return; }
                                 box.innerHTML = html;
                                 root.classList.toggle('no-book', !!box.querySelector('.catalog[data-booking="off"]'));
-                                reveal(box); trust(); faces(); filter();
+                                reveal(box); faces(); filter();
                             })
                             .catch(function () {});
                     }

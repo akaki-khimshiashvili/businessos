@@ -8,6 +8,7 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Shop;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Facades\Hash;
 
 /**
  * @extends Factory<Appointment>
@@ -31,5 +32,19 @@ class AppointmentFactory extends Factory
             'status' => AppointmentStatus::Confirmed,
             'source' => AppointmentSource::Staff,
         ];
+    }
+
+    /**
+     * A website booking waiting for its code (the code is 123456).
+     */
+    public function awaitingVerification(int $minutes = 5): static
+    {
+        return $this->state(fn (): array => [
+            'status' => AppointmentStatus::Pending,
+            'source' => AppointmentSource::Online,
+            'verification_code_hash' => Hash::make('123456'),
+            'verification_expires_at' => now()->addMinutes($minutes),
+            'verification_sent_at' => now(),
+        ]);
     }
 }

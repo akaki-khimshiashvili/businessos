@@ -245,11 +245,11 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
     );
 
     return (
-        <li className="relative min-h-[5.5rem] px-2 py-1">
-            {!canManage && <div className="flex min-w-0 px-3 py-3 sm:px-4">{body}</div>}
+        <li className="relative min-h-[5.5rem]">
+            {!canManage && <div className="flex min-w-0 px-5 py-4">{body}</div>}
             {canManage && (
                 <>
-                    <button type="button" onClick={onEdit} className={cn('pressable flex w-full min-w-0 rounded-lg px-3 py-3 outline-none transition-colors duration-150 hover:bg-fg/[0.03] focus-visible:ring-2 focus-visible:ring-accent sm:px-4', isResponder && 'pr-16')}>
+                    <button type="button" onClick={onEdit} className={cn('pressable flex h-full min-h-[5.5rem] w-full min-w-0 px-5 py-4 outline-none transition-colors duration-150 hover:bg-fg/[0.04] focus-visible:bg-fg/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent', isResponder && 'pr-16')}>
                         {body}
                     </button>
                     <Toggle
@@ -257,7 +257,7 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
                         checked={service.isActive}
                         onChange={(active) => router.patch(route('services.toggle', service.id), { is_active: active }, { preserveScroll: true })}
                         label={<span className="sr-only">{t('Offer “:name”', { name: service.name })}</span>}
-                        className="absolute right-4 bottom-3.5 sm:right-6 gap-0 min-h-0"
+                        className="absolute right-5 bottom-4 gap-0 min-h-0"
                     />
                 </>
             )}

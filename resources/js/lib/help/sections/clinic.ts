@@ -34,8 +34,8 @@ const section: HelpSection = {
             q: { en: 'How do I add a doctor and set their hours?', ka: 'როგორ დავამატო ექიმი და მივუთითო მისი საათები?' },
             a: { en: 'Only the owner can do this. A doctor without hours of their own follows the clinic’s opening hours.', ka: 'ამის გაკეთება მხოლოდ მფლობელს შეუძლია. ექიმი, რომელსაც საკუთარი საათები არ აქვს, კლინიკის სამუშაო საათებით მუშაობს.' },
             steps: {
-                en: ['Open {Doctors} and press {Add a doctor}. Choose the services they do.', 'Press {Hours} for their week, single dates and time off.', 'Press {Give login} so they see their own calendar.'],
-                ka: ['გახსენით {Doctors} და დააჭირეთ {Add a doctor}. აირჩიეთ მისი მომსახურებები.', '{Hours} ღილაკზე მიუთითეთ კვირის საათები, ცალკეული თარიღები და გაცდენები.', 'დააჭირეთ {Give login}, რომ საკუთარი კალენდარი ნახოს.'],
+                en: ['Open {Doctors} and press {Invite a doctor}. They get their own login and calendar when they accept.', 'They choose their services, hours and photo when they set up their profile.', 'You can still change their {Hours} and time off here.'],
+                ka: ['გახსენით {Doctors} და დააჭირეთ {Invite a doctor}. მიღებისას მას საკუთარი შესვლა და კალენდარი ექნება.', 'სერვისებს, საათებსა და ფოტოს პროფილის მოწყობისას თავად აირჩევს.', 'მისი {Hours} და გაცდენების შეცვლა აქაც შეგიძლიათ.'],
             },
             link: { route: 'doctors.index', label: 'Doctors', can: 'manageShop' },
         },

@@ -25,7 +25,7 @@ class ClinicNotifier
 {
     public function __construct(private CurrentShop $currentShop, private AppointmentSms $sms) {}
 
-    public function booked(Appointment $appointment, ?User $actor): void
+    public function booked(Appointment $appointment, ?User $actor, bool $texted = true): void
     {
         $this->toDoctor($appointment->doctor_id, $appointment, 'new', $actor);
 
@@ -35,7 +35,7 @@ class ClinicNotifier
             default => null,
         };
 
-        $this->patientTold($appointment, $appointment->status === AppointmentStatus::Pending ? 'received' : 'confirmed');
+        $this->patientTold($appointment, $appointment->status === AppointmentStatus::Pending ? 'received' : 'confirmed', $texted);
     }
 
     /**
@@ -54,10 +54,13 @@ class ClinicNotifier
      * email to a patient who booked online and gave one. Never fails the booking: a problem is only logged.
      *
      * @param  string  $kind  One of PatientAppointmentMail::KINDS
+     * @param  bool  $texted  False when a text message already went out for this (the verification code)
      */
-    public function patientTold(Appointment $appointment, string $kind): void
+    public function patientTold(Appointment $appointment, string $kind, bool $texted = true): void
     {
-        $this->sms->told($appointment, $kind);
+        if ($texted) {
+            $this->sms->told($appointment, $kind);
+        }
 
         if ($appointment->source !== AppointmentSource::Online || $appointment->patient_email === null) {
             return;

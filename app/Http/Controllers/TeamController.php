@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AuthEventType;
+use App\Enums\ShopRole;
 use App\Enums\StaffPermission;
 use App\Http\Requests\Team\StoreInviteRequest;
 use App\Http\Requests\Team\UpdateMemberPermissionsRequest;
@@ -13,8 +14,10 @@ use App\Models\ShopMember;
 use App\Services\Auth\AuthEventLogger;
 use App\Services\Auth\InviteService;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Booking\ScheduleReview;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -66,13 +69,6 @@ class TeamController extends Controller
             'permissionList' => StaffPermission::listFor($shop, doctors: false),
             // A clinic's doctors have their own few switches: their visits, handing visits over, chats.
             'doctorPermissionList' => $shop->hasBookings() ? StaffPermission::listFor($shop, doctors: true) : [],
-            // Doctors who can still be given a login: the invite for a doctor is for one of them.
-            'invitableDoctors' => $shop->hasBookings()
-                ? Doctor::query()->where('is_active', true)->whereNull('user_id')
-                    ->whereNotIn('id', Invite::query()->pending()->whereNotNull('doctor_id')->select('doctor_id'))
-                    ->orderBy('position')->orderBy('id')->get(['id', 'name', 'specialty'])
-                    ->map(fn (Doctor $doctor): array => ['id' => $doctor->id, 'name' => $doctor->name, 'specialty' => $doctor->specialty])->all()
-                : [],
         ]);
     }
 
@@ -114,13 +110,22 @@ class TeamController extends Controller
         return back();
     }
 
-    public function destroyMember(ShopMember $member, AuthEventLogger $events): RedirectResponse
+    public function destroyMember(ShopMember $member, AuthEventLogger $events, ScheduleReview $review): RedirectResponse
     {
         Gate::authorize('delete', $member);
 
-        // A doctor stays on the calendar; only their login goes.
-        Doctor::query()->where('user_id', $member->user_id)->update(['user_id' => null]);
-        $member->delete();
+        DB::transaction(function () use ($member): void {
+            // A specialist who leaves the team is switched off, with their history kept; their login goes in every case.
+            Doctor::query()->where('user_id', $member->user_id)->update([
+                'user_id' => null,
+                ...($member->role === ShopRole::Doctor ? ['is_active' => false] : []),
+            ]);
+            $member->delete();
+        });
+        // Their coming visits are flagged for the reassignment plan, as when a specialist is deactivated.
+        if ($member->role === ShopRole::Doctor && $this->currentShop->get()->hasBookings()) {
+            $review->run(auth()->user());
+        }
         $events->log(AuthEventType::MemberRemoved, auth()->user(), null, ['user_id' => $member->user_id]);
 
         Inertia::flash('success', __('Removed from the team.'));

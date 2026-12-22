@@ -58,6 +58,54 @@ class AppointmentSms
     }
 
     /**
+     * Whether a booking on the website can be verified by a text message: the platform has a working SMS provider and
+     * the number is a Georgian mobile. Not up to the shop: the code is a platform-level anti-spam text, so the shop's own
+     * SMS switch, allowance and daytime rules do not apply. When this is false the booking is made at once.
+     */
+    public function canVerifyByText(?string $phone): bool
+    {
+        return $this->canSend() && SmsNumber::forGeorgia($phone) !== null;
+    }
+
+    /**
+     * Texts the booking's verification code right away. Recorded like any text message, but it does not count against the
+     * shop's allowance and is not held back by the shop's settings. Never fails the booking.
+     */
+    public function verification(Appointment $appointment, string $code): ?SmsMessage
+    {
+        try {
+            $shop = $this->currentShop->get();
+            $number = SmsNumber::forGeorgia($appointment->patient_phone);
+            $text = $this->texts->verification($appointment, $shop, $code);
+            $row = [
+                'shop_id' => $shop->id,
+                'appointment_id' => $appointment->id,
+                'kind' => 'verification',
+                'phone' => $number !== null ? (string) $number : null,
+                'text' => $text,
+                'length' => Segments::length($text),
+                'segments' => Segments::count($text),
+            ];
+
+            if ($number === null || ! $this->canSend()) {
+                return $this->store([...$row, 'text' => null, 'status' => $number === null ? 'skipped_number' : 'skipped_disabled', 'error' => null]);
+            }
+
+            $message = $this->store([...$row, 'status' => 'queued']);
+
+            if ($message !== null) {
+                SendSmsMessage::dispatch($message->id);
+            }
+
+            return $message;
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return null;
+        }
+    }
+
+    /**
      * Whether the shop's owner switched text messages on and the shop can have them at all.
      */
     public function isOnFor(Shop $shop): bool
@@ -223,6 +271,7 @@ class AppointmentSms
             'confirmed' => $appointment->status === AppointmentStatus::Confirmed && $appointment->ends_at->isFuture(),
             'moved' => $appointment->status !== AppointmentStatus::Cancelled && $appointment->ends_at->isFuture(),
             'cancelled' => $appointment->status === AppointmentStatus::Cancelled,
+            'verification' => $appointment->isAwaitingVerification() && ! $appointment->verificationHasExpired(),
             default => true,
         };
     }

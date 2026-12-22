@@ -11,6 +11,7 @@ use App\Models\Appointment;
 use App\Models\ChatConversation;
 use App\Models\Customer;
 use App\Models\Doctor;
+use App\Models\Scopes\VerifiedBookingScope;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Models\User;
@@ -35,7 +36,7 @@ class AppointmentService
     /**
      * Books a visit. Without a doctor, one is chosen by the clinic's assignment rule.
      *
-     * @param  array{doctor_id?: int|null, service_id?: int|null, starts_at: CarbonImmutable, duration_minutes?: int|null, patient_name: string, patient_phone?: string|null, customer_id?: int|null, note?: string|null, chat_conversation_id?: int|null, patient_email?: string|null, patient_locale?: string|null, public_token_hash?: string|null, idempotency_key?: string|null, companion?: bool}  $data
+     * @param  array{doctor_id?: int|null, service_id?: int|null, starts_at: CarbonImmutable, duration_minutes?: int|null, patient_name: string, patient_phone?: string|null, customer_id?: int|null, note?: string|null, chat_conversation_id?: int|null, patient_email?: string|null, patient_locale?: string|null, public_token_hash?: string|null, idempotency_key?: string|null, companion?: bool, verification?: array{code_hash: string, expires_at: CarbonImmutable}}  $data
      *
      * @throws BookingRefused
      */
@@ -51,12 +52,13 @@ class AppointmentService
         $start = $data['starts_at']->setTimezone((string) config('app.timezone'))->startOfMinute();
 
         $created = true;
+        $verification = $audience === BookingAudience::Patient ? ($data['verification'] ?? null) : null;
 
-        $appointment = DB::transaction(function () use ($data, $audience, $source, $actor, $force, $shop, $start, &$created): Appointment {
+        $appointment = DB::transaction(function () use ($data, $audience, $source, $actor, $force, $shop, $start, $verification, &$created): Appointment {
             $this->waitForTurn($shop);
 
             // A request sent twice (a double tap, a retry) waits behind the first and then gets that visit, not a "taken" refusal.
-            if (($data['idempotency_key'] ?? null) !== null && ($earlier = Appointment::query()->where('idempotency_key', $data['idempotency_key'])->first()) !== null) {
+            if (($data['idempotency_key'] ?? null) !== null && ($earlier = Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->where('idempotency_key', $data['idempotency_key'])->first()) !== null) {
                 $created = false;
 
                 return $earlier;
@@ -107,13 +109,13 @@ class AppointmentService
             }
 
             if ($audience === BookingAudience::Patient
-                && ($this->patientQuery($customer?->id, $phone)?->where('starts_at', '>', now())->whereIn('status', AppointmentStatus::upcoming())->count() ?? 0) >= $schedule->rules->maxUpcoming) {
+                && ($this->patientQuery($customer?->id, $phone, true)?->where('starts_at', '>', now())->whereIn('status', AppointmentStatus::upcoming())->holdingTime()->count() ?? 0) >= $schedule->rules->maxUpcoming) {
                 throw new BookingRefused('too_many');
             }
 
             // A clinic that confirms by hand is not flooded: one visit waiting for an answer per patient.
             if ($source === AppointmentSource::Online && $schedule->rules->confirmation === 'manual'
-                && ($this->patientQuery($customer?->id, $phone)?->where('starts_at', '>', now())->where('status', AppointmentStatus::Pending)->exists() ?? false)) {
+                && ($this->patientQuery($customer?->id, $phone, true)?->where('starts_at', '>', now())->where('status', AppointmentStatus::Pending)->holdingTime()->exists() ?? false)) {
                 throw new BookingRefused('pending_exists');
             }
 
@@ -131,7 +133,11 @@ class AppointmentService
                 'idempotency_key' => $data['idempotency_key'] ?? null,
                 'starts_at' => $start,
                 'ends_at' => $end,
-                'status' => $audience === BookingAudience::Patient && $schedule->rules->confirmation === 'manual' ? AppointmentStatus::Pending : AppointmentStatus::Confirmed,
+                // Waiting for the code texted to the patient: held as pending, and nobody is told until it is entered.
+                'status' => $verification !== null || ($audience === BookingAudience::Patient && $schedule->rules->confirmation === 'manual') ? AppointmentStatus::Pending : AppointmentStatus::Confirmed,
+                'verification_code_hash' => $verification['code_hash'] ?? null,
+                'verification_expires_at' => $verification['expires_at'] ?? null,
+                'verification_sent_at' => $verification !== null ? now() : null,
                 'source' => $source,
                 'chat_conversation_id' => $data['chat_conversation_id'] ?? null,
                 'note' => $data['note'] ?? null,
@@ -144,10 +150,12 @@ class AppointmentService
             return $appointment;
         }
 
-        $this->bookingChats->keep($appointment);
-        $this->notifier->booked($appointment, $actor);
-
-        AppointmentUpdated::dispatch($appointment->shop_id, $appointment->id);
+        // A booking waiting for its code is invisible to the venue: nobody is told, nothing is pushed.
+        if (! $appointment->isAwaitingVerification()) {
+            $this->bookingChats->keep($appointment);
+            $this->notifier->booked($appointment, $actor);
+            AppointmentUpdated::dispatch($appointment->shop_id, $appointment->id);
+        }
 
         return $appointment;
     }
@@ -247,7 +255,7 @@ class AppointmentService
      */
     public function cancel(Appointment $appointment, BookingAudience $audience = BookingAudience::Staff, ?User $actor = null, ?string $reason = null): Appointment
     {
-        $was = DB::transaction(function () use ($appointment, $audience, $reason): AppointmentStatus {
+        [$was, $quiet] = DB::transaction(function () use ($appointment, $audience, $reason): array {
             $this->waitForTurn($this->shop());
             $appointment->refresh();
 
@@ -260,10 +268,16 @@ class AppointmentService
             }
 
             $was = $appointment->status;
+            $quiet = $appointment->isAwaitingVerification();
             $appointment->update(['status' => AppointmentStatus::Cancelled, 'cancel_reason' => $reason, 'attention' => null]);
 
-            return $was;
+            return [$was, $quiet];
         });
+
+        // A booking that was never verified was never announced: nobody hears it is cancelled.
+        if ($quiet) {
+            return $appointment;
+        }
 
         $this->notifier->cancelled($appointment, $actor);
 
@@ -296,7 +310,7 @@ class AppointmentService
             $this->waitForTurn($shop);
             $appointment->refresh();
 
-            if (! $appointment->status->canBecome($status)) {
+            if (! $appointment->status->canBecome($status) || $appointment->isAwaitingVerification()) {
                 throw new BookingRefused('bad_status');
             }
 
@@ -339,13 +353,13 @@ class AppointmentService
      *
      * @return Builder<Appointment>|null
      */
-    public function patientQuery(?int $customerId, ?string $phone): ?Builder
+    public function patientQuery(?int $customerId, ?string $phone, bool $withHeld = false): ?Builder
     {
         if ($customerId === null && $phone === null) {
             return null;
         }
 
-        return Appointment::query()->where(function (Builder $query) use ($customerId, $phone): void {
+        return Appointment::query()->when($withHeld, fn (Builder $query) => $query->withoutGlobalScope(VerifiedBookingScope::class))->where(function (Builder $query) use ($customerId, $phone): void {
             if ($customerId !== null) {
                 $query->orWhere('customer_id', $customerId);
             }
@@ -361,12 +375,13 @@ class AppointmentService
      */
     private function patientIsBusy(?int $customerId, ?string $phone, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreId = null, ?string $sameName = null): bool
     {
-        return $this->patientQuery($customerId, $phone)
+        return $this->patientQuery($customerId, $phone, true)
             ?->when($ignoreId !== null, fn (Builder $query) => $query->whereKeyNot($ignoreId))
             ->when($sameName !== null, fn (Builder $query) => $query->whereRaw('lower(patient_name) = ?', [mb_strtolower((string) $sameName)]))
             ->where('starts_at', '<', $end)
             ->where('ends_at', '>', $start)
             ->whereIn('status', AppointmentStatus::active())
+            ->holdingTime()
             ->exists() ?? false;
     }
 

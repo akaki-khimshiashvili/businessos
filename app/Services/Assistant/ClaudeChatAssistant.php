@@ -478,6 +478,11 @@ class ClaudeChatAssistant implements ChatAssistant
             $note .= "\nA person from the {$who[0]} was answering this {$who[1]} until now (the {$who[0]}'s latest replies are theirs). Continue the chat: do not greet again, do not repeat what they already said, and answer only the messages after their last reply.";
         }
 
+        // A business that is not a clinic never answers a question that asks for health advice: the team does.
+        if ($shop->isAppointments() && HealthQuestion::asksForAdvice($this->latestBuyerText($conversation))) {
+            return AssistantDecision::handOff(HandoffReason::Unsure);
+        }
+
         $canBook = ! $responder && $this->booking->isOpen($shop);
         $locale = $this->patientLocale($conversation);
 

@@ -167,6 +167,28 @@ export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doc
                 }
             />
 
+            {doctor.isMe && (doctorServices.length === 0 || (doctor.hours.length === 0 && !doctor.usesClinicHours)) && (
+                <div className="mb-4">
+                    <Notice
+                        action={
+                            <div className="flex flex-wrap gap-2">
+                                <Button size="sm" variant="secondary" onClick={() => choose('services')}>
+                                    {t('Services')}
+                                </Button>
+                                <Button size="sm" variant="secondary" onClick={() => choose('hours')}>
+                                    {t('Hours')}
+                                </Button>
+                                <Button size="sm" variant="secondary" onClick={() => choose('profile')}>
+                                    {t('Profile')}
+                                </Button>
+                            </div>
+                        }
+                    >
+                        {t('Set up your profile: choose your services, working hours and photo. Until you have services, patients cannot book you.')}
+                    </Notice>
+                </div>
+            )}
+
             {/* The tabs stay under the top of the screen while the page scrolls. They share the width (two rows on a phone), so nothing scrolls sideways. */}
             <div className="sticky top-[calc(2.75rem+var(--safe-top))] z-20 -mx-4 mb-5 px-4 pt-1 pb-3 sm:-mx-6 sm:px-6 lg:top-3 lg:-mx-10 lg:px-10 lg:pt-2">
                 <div role="tablist" aria-label={t('Profile')} className="material grid grid-cols-3 gap-1 rounded-xl border border-line p-1 shadow-card sm:grid-cols-6">

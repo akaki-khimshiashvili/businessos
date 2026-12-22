@@ -10,6 +10,7 @@ use App\Models\Invite;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Models\User;
+use App\Support\Terms;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -51,6 +52,11 @@ class InviteService
                         'plan' => __($shop->plan()->label()),
                         'count' => (int) $shop->teamSeats(),
                     ])]);
+                }
+
+                // A new specialist takes a doctor seat once they join, so active doctors and open specialist invites share the plan's seats.
+                if ($role === ShopRole::Doctor && $doctorId === null && ! $this->hasFreeSpecialistSeat($shop)) {
+                    throw ValidationException::withMessages(['plan' => Terms::forShop($shop)->t('Your plan allows :count doctors. Choose a bigger plan to add more.', ['count' => (int) $shop->doctorSeats()])]);
                 }
 
                 return Invite::create([
@@ -120,6 +126,11 @@ class InviteService
                 }
             }
 
+            // A specialist's invite: the specialist is this person from now on, with no services or hours yet.
+            if ($locked->role === ShopRole::Doctor && $locked->doctor_id === null) {
+                $this->createSpecialist($locked->shop, $user);
+            }
+
             $locked->forceFill(['accepted_at' => now(), 'accepted_by' => $user->id])->save();
 
             return true;
@@ -130,5 +141,45 @@ class InviteService
         }
 
         return $accepted;
+    }
+
+    /**
+     * Creates the specialist record of a person who joined through a specialist invite (once per person and shop).
+     * When the plan's doctor seats are all taken by now, they still join, but their record waits switched off.
+     */
+    private function createSpecialist(Shop $shop, User $user): void
+    {
+        $doctors = Doctor::withoutGlobalScope(ShopScope::class)->where('shop_id', $shop->id);
+
+        if ((clone $doctors)->where('user_id', $user->id)->exists()) {
+            return;
+        }
+
+        $shop->underSeatLock(function () use ($shop, $user, $doctors): void {
+            Doctor::withoutGlobalScope(ShopScope::class)->create([
+                'shop_id' => $shop->id,
+                'user_id' => $user->id,
+                'name' => $user->name,
+                'color' => Doctor::COLORS[(clone $doctors)->count() % count(Doctor::COLORS)],
+                'position' => (int) (clone $doctors)->max('position') + 1,
+                'is_active' => $shop->hasFreeDoctorSeat(),
+            ]);
+        });
+    }
+
+    /**
+     * Whether a new specialist fits the plan: active doctors plus open specialist invites stay under the doctor seats.
+     */
+    private function hasFreeSpecialistSeat(Shop $shop): bool
+    {
+        $seats = $shop->doctorSeats();
+
+        if ($seats === null) {
+            return true;
+        }
+
+        $open = Invite::withoutGlobalScope(ShopScope::class)->where('shop_id', $shop->id)->pending()->where('role', ShopRole::Doctor)->whereNull('doctor_id')->count();
+
+        return $shop->activeDoctorCount() + $open < $seats;
     }
 }

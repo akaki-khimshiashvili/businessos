@@ -87,6 +87,8 @@ class InviteAcceptanceController extends Controller
         Inertia::flash('success', __('Welcome to :shop!', ['shop' => $invite->shop->name]));
 
         $start = match (true) {
+            // A new specialist starts by setting up their profile; a doctor who was already on the list goes home.
+            $invite->shop->hasBookings() && $invite->role === ShopRole::Doctor && $invite->doctor_id === null => 'my-schedule',
             $invite->shop->hasBookings() && $invite->role === ShopRole::Doctor => 'home',
             $invite->shop->hasBookings() => 'calendar.index',
             $invite->shop->isResponder() => 'inbox.index',

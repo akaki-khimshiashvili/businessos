@@ -1,5 +1,5 @@
 import { Bot, Check, ChevronLeft, ChevronRight, CircleDashed, LogIn, TriangleAlert, UserX, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useIsFreshVisit } from '@/lib/liveVisits';
 import { STATUS, toMinutes, toTime, type Appointment, type Range, type TimeOffBlock } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
@@ -117,7 +117,7 @@ export function TimeGrid({ columns, range, step, now, onSlot, onOpen, onTimeOff,
         const node = scroller.current;
 
         if (node) {
-            node.scrollTop = nowVisible ? Math.max(0, y(now.minutes) - 160) : 0;
+            node.scrollTop = nowVisible ? Math.max(0, y(now.minutes) - 60 * PX_PER_MINUTE) : 0;
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [scrollKey]);
@@ -152,7 +152,7 @@ export function TimeGrid({ columns, range, step, now, onSlot, onOpen, onTimeOff,
     };
 
     return (
-        <div className="relative rounded-xl bg-surface shadow-card">
+        <div className="relative rounded-xl border border-line bg-surface">
             {/* Desktop only: a touch screen or a trackpad swipes. They sit level with the doctors' names, clear of the visits. */}
             {([-1, 1] as const).map((direction) =>
                 (direction === -1 ? more.left : more.right) ? (
@@ -170,7 +170,7 @@ export function TimeGrid({ columns, range, step, now, onSlot, onOpen, onTimeOff,
                     </button>
                 ) : null,
             )}
-            <div ref={scroller} className="scroll-area relative max-h-[max(26rem,calc(100dvh-10rem))] overflow-auto rounded-xl">
+            <div ref={scroller} className="scroll-area relative max-h-[max(26rem,calc(100dvh-12rem))] overflow-auto rounded-xl">
                 <div className="flex w-max min-w-full">
                 <div className="sticky left-0 z-20 w-13 shrink-0 border-r border-separator bg-surface">
                     <div className="sticky top-0 z-10 h-15 border-b border-separator bg-surface" />
@@ -210,37 +210,51 @@ function Column({
     onReleaseHold,
 }: { column: GridColumn; from: number; to: number; hours: number[] } & Pick<Props, 'step' | 'now' | 'onSlot' | 'onOpen' | 'onTimeOff' | 'onReserved' | 'onReleaseHold'>) {
     const t = useT();
-    const [hover, setHover] = useState<number | null>(null);
     const y = (minutes: number) => (minutes - from) * PX_PER_MINUTE + PAD;
     const size = (minutes: number) => minutes * PX_PER_MINUTE;
+    const slots = onSlot ? Array.from({ length: Math.floor((to - from) / step) }, (_, index) => from + index * step) : [];
 
-    const minuteAt = (event: MouseEvent<HTMLDivElement>) => {
-        const offset = event.clientY - event.currentTarget.getBoundingClientRect().top - PAD;
-        const minutes = from + offset / PX_PER_MINUTE;
+    // Up and down move between the free times, so the keyboard does not tab through all of them.
+    const onSlotKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+        const delta = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
 
-        return Math.min(to - step, Math.max(from, Math.floor(minutes / step) * step));
+        if (delta !== 0) {
+            event.preventDefault();
+            const all = Array.from(event.currentTarget.closest('[data-column]')?.querySelectorAll<HTMLButtonElement>('[data-slot]') ?? []);
+            all[all.indexOf(event.currentTarget) + delta]?.focus();
+        }
     };
-    // Only the empty grid itself books; visits and time off handle their own clicks.
-    const onEmpty = (event: MouseEvent) => !(event.target as HTMLElement).closest('button');
 
     return (
         <div className="min-w-[14rem] flex-1 basis-0 border-r border-separator last:border-r-0">
-            <div className="sticky top-0 z-10 flex h-15 items-center justify-center border-b border-separator bg-surface px-2">{column.header}</div>
-            <div
-                className={cn('relative bg-surface-2', onSlot && 'cursor-pointer')}
-                style={{ height: size(to - from) + PAD * 2 }}
-                onClick={onSlot && ((event) => onEmpty(event) && onSlot(column, toTime(minuteAt(event))))}
-                onPointerMove={onSlot && ((event) => setHover(event.pointerType === 'mouse' && onEmpty(event) ? minuteAt(event) : null))}
-                onPointerLeave={() => setHover(null)}
-            >
+            <div className="sticky top-0 z-10 flex h-15 items-center justify-start border-b border-separator bg-surface px-3">{column.header}</div>
+            <div data-column className="relative bg-surface-2" style={{ height: size(to - from) + PAD * 2 }}>
+                {/* Outside working hours the day is dimmed and softly hatched. */}
+                <div className="hatched pointer-events-none absolute inset-0 opacity-50" aria-hidden="true" />
                 {/* Working hours are lit; the rest of the day stays dim. */}
                 {column.shifts.map((shift, index) => (
                     <div key={index} className="absolute inset-x-0 bg-surface" style={{ top: y(toMinutes(shift.start)), height: size(toMinutes(shift.end) - toMinutes(shift.start)) }} aria-hidden="true" />
                 ))}
                 {hours.map((minutes) => (
                     <div key={minutes} className="pointer-events-none absolute inset-x-0 border-t border-separator" style={{ top: y(minutes) }} aria-hidden="true">
-                        {minutes < to && <div className="border-t border-dashed border-line" style={{ marginTop: size(30) - 1 }} />}
+                        {minutes < to && <div className="border-t border-separator/45" style={{ marginTop: size(30) - 1 }} />}
                     </div>
+                ))}
+
+                {slots.map((minutes) => (
+                    <button
+                        key={minutes}
+                        type="button"
+                        data-slot
+                        tabIndex={minutes % 60 === 0 ? 0 : -1}
+                        aria-label={`${t('New appointment')} ${toTime(minutes)}`}
+                        onClick={() => onSlot?.(column, toTime(minutes))}
+                        onKeyDown={onSlotKey}
+                        className="absolute inset-x-1 flex cursor-pointer items-center rounded-md border border-dashed border-accent bg-accent-soft px-2 text-caption font-semibold text-accent tabular-nums opacity-0 transition-opacity duration-100 outline-none hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none"
+                        style={{ top: y(minutes), height: size(step) }}
+                    >
+                        + {toTime(minutes)}
+                    </button>
                 ))}
 
                 {column.timeOff.map((block) => {
@@ -305,16 +319,6 @@ function Column({
                     );
                 })}
 
-                {hover !== null && (
-                    <div
-                        className="pointer-events-none absolute inset-x-1 flex items-center rounded-lg border border-dashed border-accent bg-accent-soft px-2 text-caption font-semibold text-accent tabular-nums"
-                        style={{ top: y(hover), height: Math.max(22, size(step)) }}
-                        aria-hidden="true"
-                    >
-                        + {toTime(hover)}
-                    </div>
-                )}
-
                 {place(column.appointments).map(({ appointment, lane, lanes }) => (
                     <Block
                         key={appointment.id}
@@ -354,9 +358,9 @@ export function statusIcon(appointment: Appointment) {
     ) : null;
 }
 
-/** A visit's look in its doctor's colour (the element needs data-doc). */
+/** A visit's look in its doctor's colour (the element needs data-doc): a flat soft tint with a 3px bar at the left. */
 export function blockClasses(appointment: Appointment): string {
-    const faded = appointment.status === 'completed' || appointment.status === 'no_show';
+    const faded = appointment.status === 'completed' || appointment.status === 'no_show' || appointment.status === 'cancelled';
 
     return cn(
         'shadow-[inset_3px_0_0_var(--doc)] transition-colors duration-100',
@@ -370,8 +374,10 @@ export function blockClasses(appointment: Appointment): string {
 
 function Block({ appointment, color, onOpen, style }: { appointment: Appointment; color: string; onOpen: Props['onOpen']; style: CSSProperties }) {
     const t = useT();
-    const short = appointment.durationMinutes < 25;
+    const compact = appointment.durationMinutes <= 30;
     const fresh = useIsFreshVisit(appointment.id);
+    const struck = appointment.status === 'no_show' || appointment.status === 'cancelled';
+    const detail = [compact ? appointment.time : null, appointment.serviceName].filter(Boolean).join(' · ');
 
     return (
         <button
@@ -379,18 +385,32 @@ function Block({ appointment, color, onOpen, style }: { appointment: Appointment
             data-doc={color}
             onClick={() => onOpen(appointment)}
             title={[`${appointment.time}–${appointment.endTime}`, appointment.patientName, appointment.serviceName, t(STATUS[appointment.status].label), appointment.attentionLabel, appointment.source === 'assistant' ? t('Booked by assistant') : null].filter(Boolean).join(' · ')}
-            className={cn('absolute flex flex-col overflow-hidden rounded-lg pr-1.5 pl-2.5 text-left', short ? 'justify-center' : 'justify-start pt-1', blockClasses(appointment), fresh && 'visit-fresh z-10')}
+            className={cn(
+                'absolute flex flex-col overflow-hidden rounded-lg pr-1.5 pl-2.5 text-left pointer-coarse:min-h-11',
+                compact ? 'justify-center' : 'justify-start pt-1',
+                blockClasses(appointment),
+                appointment.status === 'cancelled' && 'opacity-60',
+                fresh && 'visit-fresh z-10',
+            )}
             style={style}
         >
-            <span className="flex min-w-0 shrink-0 items-center gap-1 text-caption leading-4 font-semibold">
-                {statusIcon(appointment)}
-                <span className={cn('truncate', appointment.status === 'no_show' && 'line-through')}>{appointment.patientName}</span>
-            </span>
-            {!short && (
-                <span className="shrink-0 truncate text-caption leading-4 text-fg-2 tabular-nums">
-                    {appointment.time}
-                    {appointment.serviceName && ` · ${appointment.serviceName}`}
+            {compact ? (
+                <span className="flex min-w-0 items-center gap-1 text-caption leading-4">
+                    {statusIcon(appointment)}
+                    <span className={cn('truncate font-semibold', struck && 'line-through')}>{appointment.patientName}</span>
+                    <span className="min-w-0 shrink-[2] truncate text-fg-2 tabular-nums">{detail}</span>
                 </span>
+            ) : (
+                <>
+                    <span className="flex min-w-0 shrink-0 items-center gap-1 text-caption leading-4 font-semibold">
+                        {statusIcon(appointment)}
+                        <span className={cn('truncate', struck && 'line-through')}>{appointment.patientName}</span>
+                    </span>
+                    <span className="shrink-0 truncate text-caption leading-4 text-fg-2 tabular-nums">
+                        {appointment.time}
+                        {appointment.serviceName && ` · ${appointment.serviceName}`}
+                    </span>
+                </>
             )}
             <span className="sr-only">
                 {appointment.time}, {t(STATUS[appointment.status].label)}

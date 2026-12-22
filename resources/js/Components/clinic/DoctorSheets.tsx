@@ -41,6 +41,8 @@ export interface Doctor {
     upcoming: number;
     needsAttention: number;
     canDelete: boolean;
+    /** Joined with their own login, but no services (or hours of their own) yet. */
+    needsSetup: boolean;
 }
 
 export interface ClinicService {
@@ -67,12 +69,12 @@ const COLOR_NAMES: Record<string, string> = {
     yellow: 'Yellow',
 };
 
-/** Add (doctor null) or edit. */
+/** Edit a doctor: their details, colour and services. New doctors join by invite. */
 export function DoctorFormSheet({ open, doctor, services, colors, nextColor, onClose }: { open: boolean; doctor: Doctor | null; services: ClinicService[]; colors: string[]; nextColor: string; onClose: () => void }) {
     const t = useT();
 
     return (
-        <Sheet open={open} onOpenChange={(next) => !next && onClose()} title={doctor ? t('Edit doctor') : t('Add a doctor')}>
+        <Sheet open={open} onOpenChange={(next) => !next && onClose()} title={t('Edit doctor')}>
             {open && <DoctorForm key={doctor?.id ?? 'new'} doctor={doctor} services={services} colors={colors} nextColor={nextColor} onClose={onClose} />}
         </Sheet>
     );
@@ -103,8 +105,6 @@ function DoctorForm({ doctor, services, colors, nextColor, onClose }: { doctor: 
 
         if (doctor) {
             form.put(route('doctors.update', doctor.id), options);
-        } else {
-            form.post(route('doctors.store'), options);
         }
     };
 
@@ -392,6 +392,56 @@ function OffTab({ doctor, today }: { doctor: Doctor; today: string }) {
             )}
             <TimeOffForm key={round} date={today} doctors={[]} doctorId={doctor.id} onDone={() => setRound((value) => value + 1)} />
         </div>
+    );
+}
+
+/** "Invite a doctor": a new person who joins as a doctor with their own login and calendar. The doctor appears on the list once they accept. */
+export function InviteSpecialistSheet({ open, list, onClose }: { open: boolean; list: PermissionInfo[]; onClose: () => void }) {
+    const t = useT();
+
+    return (
+        <Sheet open={open} onOpenChange={(next) => !next && onClose()} title={t('Invite a doctor')} description={t('They get their own login and calendar, and choose their services and hours when they set up their profile.')}>
+            {open && <InviteSpecialist list={list} onClose={onClose} />}
+        </Sheet>
+    );
+}
+
+function InviteSpecialist({ list, onClose }: { list: PermissionInfo[]; onClose: () => void }) {
+    const t = useT();
+    const { flash } = usePage();
+    const [url, setUrl] = useState<string | null>(null);
+    const chats = list.find((permission) => permission.key === 'chats');
+    const form = useForm<{ channel: 'email'; email: string; permissions: Permissions }>({ channel: 'email', email: '', permissions: { own_visits: true, hand_over: true, chats: false } });
+    const errors = form.errors as Record<string, string | undefined>;
+
+    // The raw invite link is shown once, right after it is created.
+    useEffect(() => {
+        if (flash.inviteUrl) {
+            setUrl(flash.inviteUrl);
+        }
+    }, [flash.inviteUrl]);
+
+    if (url) {
+        return <ShareInvite url={url} onDone={onClose} />;
+    }
+
+    return (
+        <form
+            noValidate
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.post(route('doctors.invite'), { preserveScroll: true, preserveState: true });
+            }}
+        >
+            <RoleGuide role="doctor" short />
+            {chats && <Toggle checked={Boolean(form.data.permissions.chats)} onChange={(value) => form.setData('permissions', { ...form.data.permissions, chats: value })} label={chats.label} description={chats.description} />}
+            <TextField label={t('Email')} type="email" inputMode="email" autoCapitalize="none" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} error={errors.email} hint={t('We email them the link.')} autoFocus />
+            {errors.plan && <PlanLimit message={errors.plan} />}
+            <Button type="submit" fullWidth loading={form.processing} disabled={form.data.email.trim() === ''} icon={<Send className="size-4.5" />}>
+                {t('Create invite')}
+            </Button>
+        </form>
     );
 }
 

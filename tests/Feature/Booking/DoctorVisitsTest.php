@@ -168,7 +168,7 @@ it('opens the chats to a doctor only when the owner switched them on', function 
     $this->get(route('team.index'))->assertForbidden();
 });
 
-it('invites a doctor from the team page with the chosen add-ons, and lists only doctors without a login', function () {
+it('gives a doctor without a login one, with the chosen add-ons', function () {
     Mail::fake();
     [$owner, $shop] = bookingClinic();
     $free = clinicDoctor($shop, []);
@@ -176,15 +176,11 @@ it('invites a doctor from the team page with the chosen add-ons, and lists only 
     doctorUser($linked);
     $this->actingAs($owner);
 
-    $this->get(route('team.index'))->assertInertia(fn (Assert $page) => $page
-        ->has('invitableDoctors', 1)->where('invitableDoctors.0.id', $free->id));
-
     $this->post(route('doctors.login.invite', $free), ['channel' => 'email', 'email' => 'new@example.com', 'permissions' => ['own_visits' => true, 'hand_over' => true, 'chats' => true]])
         ->assertSessionHasNoErrors();
 
     $invite = inShop($shop, fn () => Invite::query()->where('doctor_id', $free->id)->sole());
     expect($invite->permissions['chats'])->toBeTrue()->and($invite->permissions['own_visits'])->toBeTrue()->and($invite->permissions['money'])->toBeFalse();
-    $this->get(route('team.index'))->assertInertia(fn (Assert $page) => $page->has('invitableDoctors', 0));
 });
 
 it('gives a doctor a home with today’s own visits, the next one picked out, and a way to book', function () {

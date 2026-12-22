@@ -259,6 +259,13 @@ return [
         /* Most bookings made through a clinic's public page (or its website) in an hour; more are told to try later.
            Stops someone filling a calendar with fake bookings. */
         'public_per_hour' => (int) env('BOOKING_PUBLIC_PER_HOUR', 40),
+
+        /* A booking made on a website or the booking page is not real until the patient enters the code texted to their
+           number. Until then its time is held; after this many minutes it is cancelled and the time is free again. */
+        'verification_minutes' => (int) env('BOOKING_VERIFICATION_MINUTES', 5),
+        'verification_max_attempts' => 5,
+        'verification_max_resends' => 2,
+        'verification_resend_seconds' => 60,
     ],
 
     'stock' => [

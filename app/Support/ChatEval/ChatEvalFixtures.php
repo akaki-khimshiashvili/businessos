@@ -49,7 +49,11 @@ final class ChatEvalFixtures
      */
     public static function businesses(): array
     {
-        return ['clinic', 'shop', 'responder', ...array_map(fn (AppointmentKind $kind): string => 'appointments:'.$kind->value, AppointmentKind::cases())];
+        return [
+            'clinic', 'shop', 'responder',
+            ...array_map(fn (AppointmentKind $kind): string => 'appointments:'.$kind->value, AppointmentKind::cases()),
+            ...array_map(fn (AppointmentKind $kind): string => 'appointments:ka-'.$kind->value, AppointmentKind::cases()),
+        ];
     }
 
     /**
@@ -61,6 +65,7 @@ final class ChatEvalFixtures
             $business === 'clinic' => $this->clinic(),
             $business === 'shop' => $this->shop(),
             $business === 'responder' => $this->responder(),
+            str_starts_with($business, 'appointments:ka-') => $this->appointments(AppointmentKind::from(substr($business, 16)), georgian: true),
             str_starts_with($business, 'appointments:') => $this->appointments(AppointmentKind::from(substr($business, 13))),
             default => throw new \InvalidArgumentException("Unknown business {$business}"),
         };
@@ -222,14 +227,24 @@ final class ChatEvalFixtures
     /**
      * @return array{shop: Shop, connection: ChannelConnection}
      */
-    private function appointments(AppointmentKind $kind): array
+    private function appointments(AppointmentKind $kind, bool $georgian = false): array
     {
-        $made = $this->create($kind->value, $kind->value, [...$this->bookingSettings('19:00'), 'appointment_kind' => $kind->value]);
-        $services = array_map(fn (array $service): array => ['name' => $service['name'], 'category' => $service['category'], 'price' => $service['price'] * 100, 'minutes' => $service['duration']], $kind->exampleServices());
+        $made = $this->create(($georgian ? 'ka-' : '').$kind->value, $kind->value, [...$this->bookingSettings('19:00'), 'appointment_kind' => $kind->value]);
+        $translate = fn (string $text): string => $georgian ? trans($text, [], 'ka') : $text;
+        $services = array_map(fn (array $service): array => ['name' => $translate($service['name']), 'category' => $translate($service['category']), 'price' => $service['price'] * 100, 'minutes' => $service['duration']], $kind->exampleServices());
 
-        if ($kind === AppointmentKind::Auto) {
+        if ($kind === AppointmentKind::Auto && ! $georgian) {
             $services[] = ['name' => 'Oil change', 'category' => 'Service', 'price' => 4000, 'minutes' => 30];
             $services[] = ['name' => 'Tyre swap', 'category' => 'Service', 'price' => 3000, 'minutes' => 45];
+        }
+
+        if ($georgian) {
+            $this->fillBookings($made['shop'], $services, [['ნიკა ბერიძე', 'უფროსი სპეციალისტი'], ['თამარ კაპანაძე', 'სპეციალისტი']], [
+                'სამუშაო საათები და მისამართი|ვმუშაობთ ორშაბათიდან შაბათამდე 10:00-დან 19:00-მდე. კვირა დასვენების დღეა. მისამართია ჭავჭავაძის გამზირი 37, მეორე სართული.',
+                'გადახდა და გაუქმება|გადახდა შეგიძლიათ ნაღდი ფულით ან ბარათით. ჩაწერის გაუქმება ან გადატანა გთხოვთ მინიმუმ 12 საათით ადრე გვაცნობოთ.',
+            ]);
+
+            return $made;
         }
 
         $this->fillBookings($made['shop'], $services, [['Nika Beridze', 'Senior specialist'], ['Tamar Kapanadze', 'Specialist']], [

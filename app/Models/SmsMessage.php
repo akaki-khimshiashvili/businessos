@@ -18,7 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $shop_id
  * @property int|null $appointment_id
- * @property string $kind confirmed | moved | cancelled | test
+ * @property string $kind confirmed | moved | cancelled | verification | test
  * @property string|null $phone
  * @property string|null $text Only until the message has gone out; not kept after that
  * @property int $length
@@ -35,7 +35,7 @@ class SmsMessage extends Model
     /** @use HasFactory<SmsMessageFactory> */
     use BelongsToShop, HasFactory, MassPrunable;
 
-    public const KINDS = ['confirmed', 'moved', 'cancelled', 'test'];
+    public const KINDS = ['confirmed', 'moved', 'cancelled', 'verification', 'test'];
 
     /** Raw report words (lower case) that mean the phone got it. */
     public const DELIVERED_WORDS = ['delivered', 'delivrd', 'success', 'ok'];

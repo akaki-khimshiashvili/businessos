@@ -462,6 +462,7 @@
     }
     function handleReply(r) {
         var j = r.json || {};
+        if ((r.status === 201 || r.status === 200) && j.awaitingVerification && j.manageUrl) { window.location.assign(j.manageUrl); return; }
         if (r.status === 201 || r.status === 200) { S.key = null; S.done = j; S.step = 5; S.stack = []; render5(); return; }
         resetCaptcha();
         setBusy(false);

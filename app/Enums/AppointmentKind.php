@@ -132,6 +132,7 @@ enum AppointmentKind: string
      */
     public static function choices(): array
     {
-        return self::cases();
+        // Tattoo and piercing is switched off for now (shops that already chose it keep working): not offered at signup or in settings.
+        return array_values(array_filter(self::cases(), fn (self $kind): bool => $kind !== self::Tattoo));
     }
 }

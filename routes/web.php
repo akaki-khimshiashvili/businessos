@@ -123,6 +123,8 @@ Route::get('/data-deletion', [LegalController::class, 'dataDeletion'])->middlewa
 Route::prefix('c/{token}')->where(['token' => '[a-f0-9]{10}[a-z0-9]{1,10}'])->middleware(['throttle:30,1,sms-manage', PrivatePublicPage::class])->controller(ManageBookingController::class)->name('sms.manage')->group(function (): void {
     Route::get('/', 'show');
     Route::post('/cancel', 'cancel')->middleware('throttle:10,1,sms-manage-cancel')->name('.cancel');
+    Route::post('/verify', 'verify')->middleware('throttle:15,1,sms-manage-verify')->name('.verify');
+    Route::post('/resend', 'resend')->middleware('throttle:6,1,sms-manage-resend')->name('.resend');
 });
 
 /* A clinic's public booking page: no sign-in; the clinic is found by its address. */
@@ -138,6 +140,8 @@ Route::prefix('book/{slug}')->where(['slug' => '[a-z0-9-]+', 'token' => '[A-Za-z
         Route::get('/availability', 'visitAvailability')->middleware('throttle:60,1,book-visit-times')->name('.availability');
         Route::post('/cancel', 'cancel')->middleware('throttle:20,1,book-visit-change')->name('.cancel');
         Route::post('/reschedule', 'reschedule')->middleware('throttle:20,1,book-visit-change')->name('.reschedule');
+        Route::post('/verify', 'verify')->middleware('throttle:15,1,book-visit-verify')->name('.verify');
+        Route::post('/resend', 'resend')->middleware('throttle:6,1,book-visit-resend')->name('.resend');
         Route::get('/calendar.ics', 'ics')->name('.ics');
     });
 });
@@ -287,7 +291,7 @@ Route::middleware('auth')->group(function (): void {
 
                 Route::controller(DoctorController::class)->prefix('doctors')->name('doctors.')->group(function (): void {
                     Route::get('/', 'index')->name('index');
-                    Route::post('/', 'store')->name('store');
+                    Route::post('/invite', 'inviteSpecialist')->middleware('throttle:20,1')->name('invite');
                     Route::post('/me', 'me')->name('me');
                     Route::put('/{doctor}', 'update')->whereNumber('doctor')->name('update');
                     Route::patch('/{doctor}/active', 'active')->whereNumber('doctor')->name('active');

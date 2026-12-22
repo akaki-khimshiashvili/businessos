@@ -64,6 +64,16 @@ export interface Availability {
     timezone: string;
 }
 
+/** A website booking that waits for the code texted to the patient (see VerificationPanel). */
+export interface Verification {
+    expiresAt: string;
+    resendAt: string;
+    resendsLeft: number;
+    attemptsLeft: number;
+    phoneEnd: string;
+    minutes: number;
+}
+
 export interface PublicVisit {
     status: 'pending' | 'confirmed' | 'arrived' | 'completed' | 'cancelled' | 'no_show';
     serviceName: string | null;
@@ -75,12 +85,13 @@ export interface PublicVisit {
     patientName: string;
     canChange: boolean;
     isPast: boolean;
+    verification: Verification | null;
 }
 
 export interface Reply<T> {
     ok: boolean;
     status: number;
-    data: (T & { message?: string; reason?: string; refresh?: boolean; errors?: Record<string, string[]> }) | null;
+    data: (T & { message?: string; reason?: string; refresh?: boolean; verification?: Verification | null; errors?: Record<string, string[]> }) | null;
 }
 
 /** A JSON call to the public booking routes; never throws, so the page can explain a refusal. */

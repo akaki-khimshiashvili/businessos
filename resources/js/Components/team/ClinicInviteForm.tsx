@@ -1,7 +1,7 @@
-import { Link, router } from "@inertiajs/react";
+import { router } from "@inertiajs/react";
 import { Send } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { chipClasses, Notice } from "@/Components/clinic/shared";
+import { PlanLimit } from "@/Components/clinic/PlanLimit";
 import { RoleGuide, type GuideRole } from "@/Components/team/RoleGuide";
 import type { PermissionInfo, Permissions } from "@/Components/team/PermissionSwitches";
 import { Button } from "@/Components/ui/Button";
@@ -9,12 +9,6 @@ import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { TextField } from "@/Components/ui/TextField";
 import { Toggle } from "@/Components/ui/Toggle";
 import { useT } from "@/lib/i18n";
-
-export interface InvitableDoctor {
-    id: number;
-    name: string;
-    specialty: string | null;
-}
 
 /**
  * Each role comes with its own access. Only these switches are the owner's to add on top; everything else is fixed
@@ -27,19 +21,16 @@ const ROLES: Record<GuideRole, { included: Permissions; addons: string[] }> = {
 
 /**
  * Inviting someone to a clinic: choose a role (operator or doctor), read what it includes, switch on any add-ons, and
- * send the invite. A doctor's invite is for one doctor on the clinic's list, so the invite links their login to that
- * doctor's calendar.
+ * send the invite. A doctor's invite makes a new doctor, with their own login and calendar, once they accept.
  */
 export function ClinicInviteForm({
     operatorList,
     doctorList,
-    doctors,
     operatorSeatFree,
     full,
 }: {
     operatorList: PermissionInfo[];
     doctorList: PermissionInfo[];
-    doctors: InvitableDoctor[];
     operatorSeatFree: boolean;
     /** Shown when the plan has no seat left for an operator. */
     full: React.ReactNode;
@@ -47,14 +38,12 @@ export function ClinicInviteForm({
     const t = useT();
     const [role, setRole] = useState<GuideRole>("operator");
     const [email, setEmail] = useState("");
-    const [doctorId, setDoctorId] = useState<number | null>(doctors[0]?.id ?? null);
     const [addons, setAddons] = useState<Record<string, boolean>>({});
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [sending, setSending] = useState(false);
 
     const list = role === "operator" ? operatorList : doctorList;
     const addonList = ROLES[role].addons.map((key) => list.find((permission) => permission.key === key)).filter((permission): permission is PermissionInfo => permission !== undefined);
-    const noDoctor = role === "doctor" && doctors.length === 0;
     const noSeat = role === "operator" && !operatorSeatFree;
 
     const chooseRole = (next: GuideRole) => {
@@ -67,7 +56,7 @@ export function ClinicInviteForm({
         event.preventDefault();
 
         const permissions = { ...ROLES[role].included, ...Object.fromEntries(ROLES[role].addons.map((key) => [key, Boolean(addons[key])])) };
-        const url = role === "doctor" ? route("doctors.login.invite", doctorId ?? 0) : route("team.invites.store");
+        const url = role === "doctor" ? route("doctors.invite") : route("team.invites.store");
 
         router.post(
             url,
@@ -99,16 +88,6 @@ export function ClinicInviteForm({
 
             {noSeat ? (
                 full
-            ) : noDoctor ? (
-                <Notice
-                    action={
-                        <Link href={route("doctors.index")} className="text-callout font-semibold text-accent">
-                            {t("Add a doctor")}
-                        </Link>
-                    }
-                >
-                    {t("Every doctor already has a login or an open invite. Add a doctor on the Doctors page first.")}
-                </Notice>
             ) : (
                 <>
                     {addonList.length > 0 && (
@@ -129,25 +108,7 @@ export function ClinicInviteForm({
                         </section>
                     )}
 
-                    {role === "doctor" && (
-                        <div className="flex flex-col gap-1.5">
-                            <h3 className="px-1 text-footnote font-semibold text-fg-2">{t("Which doctor?")}</h3>
-                            <div className="flex flex-wrap gap-2">
-                                {doctors.map((doctor) => (
-                                    <button
-                                        key={doctor.id}
-                                        type="button"
-                                        aria-pressed={doctor.id === doctorId}
-                                        onClick={() => setDoctorId(doctor.id)}
-                                        className={chipClasses(doctor.id === doctorId)}
-                                    >
-                                        {doctor.name}
-                                    </button>
-                                ))}
-                            </div>
-                            <p className="px-1 text-footnote text-fg-3">{t("Their login is linked to this doctor’s calendar.")}</p>
-                        </div>
-                    )}
+                    {role === "doctor" && <p className="px-1 text-footnote text-fg-3">{t("They get their own login and calendar, and choose their services and hours when they set up their profile.")}</p>}
 
                     <TextField
                         label={t("Email")}
@@ -162,7 +123,8 @@ export function ClinicInviteForm({
                         error={errors.email}
                         hint={t("We email them the link.")}
                     />
-                    <Button type="submit" fullWidth loading={sending} disabled={email.trim() === "" || (role === "doctor" && doctorId === null)} icon={<Send className="size-4.5" />}>
+                    {errors.plan && <PlanLimit message={errors.plan} />}
+                    <Button type="submit" fullWidth loading={sending} disabled={email.trim() === ""} icon={<Send className="size-4.5" />}>
                         {t("Create invite")}
                     </Button>
                 </>

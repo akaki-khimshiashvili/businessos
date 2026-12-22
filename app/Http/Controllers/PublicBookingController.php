@@ -5,13 +5,16 @@ namespace App\Http\Controllers;
 use App\Enums\AppointmentStatus;
 use App\Enums\BusinessType;
 use App\Exceptions\BookingRefused;
+use App\Exceptions\VerificationRefused;
 use App\Models\Appointment;
 use App\Models\Doctor;
+use App\Models\Scopes\VerifiedBookingScope;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Rules\MobileNumber;
 use App\Rules\NoMarkup;
 use App\Services\Booking\ClinicTime;
+use App\Services\Booking\PhoneVerification;
 use App\Services\Booking\PublicBooking;
 use App\Support\BookingFormToken;
 use App\Support\BookingRules;
@@ -35,7 +38,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class PublicBookingController extends Controller
 {
-    public function __construct(protected CurrentShop $currentShop, protected PublicBooking $booking) {}
+    public function __construct(protected CurrentShop $currentShop, protected PublicBooking $booking, protected PhoneVerification $verification) {}
 
     public function show(string $slug): InertiaResponse
     {
@@ -137,7 +140,7 @@ class PublicBookingController extends Controller
      */
     protected function captchaRefusal(Request $request, Shop $shop, string $idempotencyKey): ?JsonResponse
     {
-        if (! Turnstile::enabled() || Appointment::query()->where('idempotency_key', $idempotencyKey)->exists()) {
+        if (! Turnstile::enabled() || Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->where('idempotency_key', $idempotencyKey)->exists()) {
             return null;
         }
 
@@ -168,6 +171,43 @@ class PublicBookingController extends Controller
             }
 
             return $this->freeTimes($shop, [...$data, 'service_id' => $visit->service_id, 'doctor_id' => $visit->doctor_id], $visit);
+        });
+    }
+
+    /**
+     * The code texted to the patient: the right one makes the booking real.
+     */
+    public function verify(Request $request, string $slug, string $token): JsonResponse
+    {
+        return $this->inClinic($slug, function (Shop $shop) use ($request, $token): JsonResponse {
+            $visit = $this->visitFor($token);
+            $data = $request->validate(['code' => ['required', 'string', 'regex:/^\s*\d{6}\s*$/']], ['code.regex' => __('Enter the 6-digit code.')]);
+
+            try {
+                $visit = $this->verification->verify($visit, $data['code']);
+            } catch (VerificationRefused $refusal) {
+                return $this->verificationRefused($visit, $refusal);
+            }
+
+            return response()->json(['visit' => $this->visitData($shop, $visit)]);
+        });
+    }
+
+    /**
+     * A new code for a booking still waiting for one.
+     */
+    public function resend(string $slug, string $token): JsonResponse
+    {
+        return $this->inClinic($slug, function (Shop $shop) use ($token): JsonResponse {
+            $visit = $this->visitFor($token);
+
+            try {
+                $visit = $this->verification->resend($visit);
+            } catch (VerificationRefused $refusal) {
+                return $this->verificationRefused($visit, $refusal);
+            }
+
+            return response()->json(['visit' => $this->visitData($shop, $visit)]);
         });
     }
 
@@ -390,6 +430,8 @@ class PublicBookingController extends Controller
             'manageUrl' => route('book.visit', [$shop->booking_slug, $token]),
             'icsUrl' => route('book.visit.ics', [$shop->booking_slug, $token]),
             'needsConfirmation' => $appointment->status === AppointmentStatus::Pending,
+            'awaitingVerification' => $appointment->isAwaitingVerification(),
+            'links' => $this->verificationLinks($shop, $token),
         ];
     }
 
@@ -407,6 +449,7 @@ class PublicBookingController extends Controller
                 'availability' => route('book.visit.availability', [$shop->booking_slug, $token]),
                 'cancel' => route('book.visit.cancel', [$shop->booking_slug, $token]),
                 'reschedule' => route('book.visit.reschedule', [$shop->booking_slug, $token]),
+                ...$this->verificationLinks($shop, $token),
                 'ics' => route('book.visit.ics', [$shop->booking_slug, $token]),
                 'book' => route('book.show', $shop->booking_slug),
             ],
@@ -434,7 +477,32 @@ class PublicBookingController extends Controller
             'patientName' => $appointment->patient_name,
             'canChange' => $this->booking->mayChange($shop, $appointment),
             'isPast' => $appointment->ends_at->isPast(),
+            'verification' => $this->verification->state($appointment),
         ];
+    }
+
+    /**
+     * @return array{verify: string, resend: string}
+     */
+    private function verificationLinks(Shop $shop, string $token): array
+    {
+        return [
+            'verify' => route('book.visit.verify', [$shop->booking_slug, $token]),
+            'resend' => route('book.visit.resend', [$shop->booking_slug, $token]),
+        ];
+    }
+
+    /**
+     * A wrong, late or too frequent code as the page needs it: the 422 with the reason and what is left to try.
+     */
+    protected function verificationRefused(Appointment $visit, VerificationRefused $refusal): JsonResponse
+    {
+        return response()->json([
+            'message' => $refusal->getMessage(),
+            'reason' => $refusal->reason,
+            'secondsLeft' => $refusal->secondsLeft,
+            'verification' => $this->verification->state($visit->refresh()),
+        ], 422);
     }
 
     protected function closed(Shop $shop): JsonResponse

@@ -8,9 +8,11 @@ use App\Enums\BookingAudience;
 use App\Exceptions\BookingRefused;
 use App\Models\Appointment;
 use App\Models\Doctor;
+use App\Models\Scopes\VerifiedBookingScope;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Sms\AppointmentSms;
 use App\Support\BookingRules;
 use App\Support\Terms;
 use Carbon\CarbonImmutable;
@@ -39,6 +41,7 @@ class PublicBooking
         private AppointmentService $appointments,
         private SlotFinder $slots,
         private ClinicNotifier $notifier,
+        private AppointmentSms $sms,
     ) {}
 
     /**
@@ -65,7 +68,7 @@ class PublicBooking
         }
 
         $hash = self::hash($token);
-        $appointment = Appointment::query()->where('public_token_hash', $hash)->first();
+        $appointment = Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->where('public_token_hash', $hash)->first();
 
         if ($appointment === null || ! hash_equals((string) $appointment->public_token_hash, $hash)) {
             return null;
@@ -230,7 +233,7 @@ class PublicBooking
             throw ValidationException::withMessages(['phone' => __('Enter a Georgian mobile number, for example 555 12 34 56.')]);
         }
 
-        $existing = Appointment::query()->where('idempotency_key', $input['idempotency_key'])->first();
+        $existing = Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->where('idempotency_key', $input['idempotency_key'])->first();
 
         if ($existing !== null) {
             return $this->sameRequest($existing, $phone);
@@ -258,6 +261,10 @@ class PublicBooking
             throw new BookingRefused('service_gone');
         }
 
+        // Always on for a booking made online: it is not real until the code texted to the number is entered (unless the
+        // platform cannot send texts at all, then it is made at once).
+        $code = $this->sms->canVerifyByText($phone) ? PhoneVerification::newCode() : null;
+
         try {
             $appointment = $this->appointments->book([
                 'doctor_id' => $input['doctor_id'] ?? null,
@@ -270,9 +277,10 @@ class PublicBooking
                 'note' => $input['note'] ?? null,
                 'public_token_hash' => self::hash(self::tokenFor($shop->id, $input['idempotency_key'])),
                 'idempotency_key' => $input['idempotency_key'],
+                'verification' => $code !== null ? ['code_hash' => $code['code_hash'], 'expires_at' => $code['expires_at']] : null,
             ], BookingAudience::Patient, AppointmentSource::Online);
         } catch (UniqueConstraintViolationException) {
-            return $this->sameRequest(Appointment::query()->where('idempotency_key', $input['idempotency_key'])->firstOrFail(), $phone);
+            return $this->sameRequest(Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->where('idempotency_key', $input['idempotency_key'])->firstOrFail(), $phone);
         }
 
         // Sent twice at once: the second waited its turn and got the first one's visit.
@@ -283,6 +291,10 @@ class PublicBooking
         RateLimiter::hit($limit, 86400);
         RateLimiter::hit($shopLimit, 3600);
         $this->forgetCached($shop);
+
+        if ($code !== null && $appointment->isAwaitingVerification()) {
+            $this->sms->verification($appointment, $code['code']);
+        }
 
         return $appointment;
     }
@@ -299,8 +311,13 @@ class PublicBooking
         }
 
         $this->assertChangeable($appointment);
+        $unannounced = $appointment->isAwaitingVerification();
         $this->appointments->cancel($appointment, BookingAudience::Patient, null, Terms::current()->t('Cancelled by the patient online'));
-        $this->notifier->patientChanged($appointment, 'patient_cancelled');
+
+        if (! $unannounced) {
+            $this->notifier->patientChanged($appointment, 'patient_cancelled');
+        }
+
         $this->forgetCached($shop);
 
         return $appointment;
@@ -315,6 +332,10 @@ class PublicBooking
     public function reschedule(Shop $shop, Appointment $appointment, CarbonImmutable $start): Appointment
     {
         $this->assertChangeable($appointment);
+
+        if ($appointment->isAwaitingVerification()) {
+            throw new BookingRefused('bad_status');
+        }
 
         if ($appointment->starts_at->equalTo($start)) {
             return $appointment;
@@ -344,6 +365,7 @@ class PublicBooking
     public function mayChange(Shop $shop, Appointment $appointment): bool
     {
         return in_array($appointment->status, AppointmentStatus::upcoming(), true)
+            && ! $appointment->isAwaitingVerification()
             && $appointment->starts_at->gte(now()->addHours(BookingRules::for($shop)->cancelNoticeHours));
     }
 

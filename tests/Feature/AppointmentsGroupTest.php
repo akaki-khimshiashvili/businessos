@@ -223,3 +223,13 @@ it('does not pick a time for a plain yes when several were offered', function ()
     expect(groupVisits($shop))->toHaveCount(0)
         ->and($outcome['feedback'])->toContain('Free times for Haircut');
 });
+
+it('keeps the service the times were offered for when the model leaves it empty on the name and number turn', function () {
+    [$shop, $chat, $action] = groupOffered(['11:30', '15:00'], 'the 11:30 one');
+
+    $outcome = groupPerform($shop, $chat, [...$action, 'service' => '']);
+
+    expect(groupVisits($shop))->toHaveCount(1)
+        ->and(groupTimeOf($shop, groupVisits($shop)->first()))->toBe('11:30')
+        ->and($outcome['feedback'])->toBeNull();
+});

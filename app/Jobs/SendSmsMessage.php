@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Appointment;
+use App\Models\Scopes\VerifiedBookingScope;
 use App\Models\Shop;
 use App\Models\SmsMessage;
 use App\Models\SmsUsage;
@@ -52,19 +53,27 @@ class SendSmsMessage implements ShouldBeUnique, ShouldQueue
 
         $currentShop->runAs($shop, function () use ($message, $provider, $texts, $shop): void {
             $month = SmsUsage::monthOf($shop, $message->created_at);
-            $appointment = $message->appointment_id !== null ? Appointment::query()->find($message->appointment_id) : null;
+            // The verification code is a platform text: its words were made with the code (which is not kept), and it never touches the shop's usage.
+            $counted = $message->kind !== 'verification';
+            $appointment = $message->appointment_id !== null ? Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->find($message->appointment_id) : null;
 
             if ($appointment === null || ! AppointmentSms::stillWanted($appointment, $message->kind)) {
                 $message->update(['status' => 'skipped_stale', 'text' => null]);
-                SmsUsage::adjust($shop->id, $month, -$message->segments, -1);
+
+                if ($counted) {
+                    SmsUsage::adjust($shop->id, $month, -$message->segments, -1);
+                }
 
                 return;
             }
 
-            $text = $texts->for($appointment, $shop, $message->kind);
+            $text = $counted ? $texts->for($appointment, $shop, $message->kind) : (string) $message->text;
             $segments = Segments::count($text);
-            SmsUsage::adjust($shop->id, $month, $segments - $message->segments, 0);
-            $message->update(['length' => Segments::length($text), 'segments' => $segments]);
+
+            if ($counted) {
+                SmsUsage::adjust($shop->id, $month, $segments - $message->segments, 0);
+                $message->update(['length' => Segments::length($text), 'segments' => $segments]);
+            }
 
             try {
                 $result = $provider->send($message->phone, $text);
@@ -78,7 +87,7 @@ class SendSmsMessage implements ShouldBeUnique, ShouldQueue
                 ? ['status' => 'sent', 'text' => null, 'provider_id' => $result->providerId !== null ? Str::limit($result->providerId, 80, '') : null, 'sent_at' => now()]
                 : ['status' => 'failed', 'text' => null, 'error' => Str::limit((string) $result->error, 240, '')]);
 
-            if (! $result->accepted) {
+            if (! $result->accepted && $counted) {
                 SmsUsage::adjust($shop->id, $month, -$message->segments, -1);
             }
         });

@@ -2,7 +2,6 @@
 
 use App\Mail\InviteMail;
 use App\Mail\PatientAppointmentMail;
-use App\Models\Doctor;
 use App\Models\Invite;
 use App\Models\User;
 use App\Services\Auth\InviteService;
@@ -10,6 +9,7 @@ use App\Services\Booking\PublicBooking;
 use App\Support\MailText;
 use App\Support\Redactor;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 it('shows a name made of markdown as plain text in the patient email', function () {
@@ -60,11 +60,11 @@ it('stops the plan seat limit for doctors and keeps the seat lock working', func
     expect($shop->fresh()->doctorSeats())->toBe(1);
 
     $this->actingAs($owner);
-    $payload = ['name' => 'Dr A', 'color' => Doctor::COLORS[0]];
-    $this->post(route('doctors.store'), $payload)->assertSessionHasNoErrors();
-    $this->post(route('doctors.store'), [...$payload, 'name' => 'Dr B'])->assertSessionHasErrors('plan');
+    Mail::fake();
+    $this->post(route('doctors.invite'), ['channel' => 'email', 'email' => 'a@example.com'])->assertSessionHasNoErrors();
+    $this->post(route('doctors.invite'), ['channel' => 'email', 'email' => 'b@example.com'])->assertSessionHasErrors('plan');
 
-    expect(inShop($shop, fn () => Doctor::query()->where('is_active', true)->count()))->toBe(1);
+    expect(inShop($shop, fn () => Invite::query()->pending()->count()))->toBe(1);
 });
 
 it('refuses an invite past the team seats inside the seat lock', function () {

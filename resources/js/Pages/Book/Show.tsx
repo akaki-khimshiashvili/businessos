@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { BookingSheet } from '@/Components/book/BookingSheet';
 import { CategoryChips, DoctorFilter, DoctorResults, SearchBar } from '@/Components/book/Browse';
 import { TurnstileWidget } from '@/Components/book/TurnstileWidget';
+import { VerificationPanel } from '@/Components/book/VerificationPanel';
 import { Field, Reveal, prefersReducedMotion } from '@/Components/book/kit';
 import { ServiceRow, type Hints } from '@/Components/book/ServiceRow';
 import { Notice } from '@/Components/clinic/shared';
@@ -25,7 +26,7 @@ interface Props {
     links: { availability: string; nextFree: string; store: string; terms: string; privacy: string };
 }
 
-type Done = { visit: PublicVisit; manageUrl: string; icsUrl: string; needsConfirmation: boolean };
+type Done = { visit: PublicVisit; manageUrl: string; icsUrl: string; needsConfirmation: boolean; awaitingVerification: boolean; links: { verify: string; resend: string } };
 type Details = { name: string; phone: string; email: string; note: string; consent: boolean; website: string };
 type Picked = { service: PublicService; doctorId: number | null; date: string; slot: FreeSlot };
 
@@ -583,7 +584,9 @@ function Confirmation({ done, clinic, onClose }: { done: Done; clinic: PublicCli
     const locale = useLocale();
     const [copied, setCopied] = useState(false);
     const [drawn, setDrawn] = useState(false);
-    const { visit } = done;
+    const [visit, setVisit] = useState(done.visit);
+    const waiting = visit.verification !== null && visit.status === 'pending';
+    const needsConfirmation = visit.status === 'pending' && !waiting;
 
     useEffect(() => {
         const frame = window.requestAnimationFrame(() => setDrawn(true));
@@ -599,13 +602,13 @@ function Confirmation({ done, clinic, onClose }: { done: Done; clinic: PublicCli
 
     return (
         <section className="flex flex-col items-center gap-5 pt-2 text-center" aria-live="polite">
-            <svg viewBox="0 0 64 64" className={cn('size-16 text-success transition-transform duration-300 ease-(--ease-out)', drawn ? 'scale-100' : 'scale-90')} fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {!waiting && <svg viewBox="0 0 64 64" className={cn('size-16 text-success transition-transform duration-300 ease-(--ease-out)', drawn ? 'scale-100' : 'scale-90')} fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="32" cy="32" r="28" pathLength={1} strokeDasharray={1} strokeDashoffset={drawn ? 0 : 1} style={{ transition: 'stroke-dashoffset 400ms var(--ease-out)' }} className="motion-reduce:!transition-none" />
                 <path d="M20 33 L28.5 41.5 L44.5 24" pathLength={1} strokeDasharray={1} strokeDashoffset={drawn ? 0 : 1} style={{ transition: 'stroke-dashoffset 400ms var(--ease-out) 160ms' }} className="motion-reduce:!transition-none" />
-            </svg>
+            </svg>}
             <div className="flex flex-col gap-1">
-                <h2 className="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] text-fg">{done.needsConfirmation ? t('Request sent') : t('You’re booked')}</h2>
-                <p className="text-[0.9375rem] text-pretty text-fg-2">{done.needsConfirmation ? t('The clinic will confirm your visit soon. Keep the link below to see or change it.') : t('We look forward to seeing you.')}</p>
+                <h2 className="text-[1.75rem] leading-tight font-bold tracking-[-0.02em] text-fg">{waiting ? t('One more step') : needsConfirmation ? t('Request sent') : t('You’re booked')}</h2>
+                <p className="text-[0.9375rem] text-pretty text-fg-2">{waiting ? t('Your time is held for :minutes minutes. Enter the code to finish booking.', { minutes: visit.verification?.minutes ?? 5 }) : needsConfirmation ? t('The clinic will confirm your visit soon. Keep the link below to see or change it.') : t('We look forward to seeing you.')}</p>
             </div>
             <dl className="grid w-full gap-3 rounded-2xl bg-surface-2 p-4 text-left text-[0.9375rem]">
                 <Row label={t('Service')}>{visit.serviceName}</Row>
@@ -614,6 +617,10 @@ function Confirmation({ done, clinic, onClose }: { done: Done; clinic: PublicCli
                 <Row label={t('Price')}>{priceText(t, locale, visit.price, false, clinic.currency)}</Row>
                 <Row label={t('Where')}>{[clinic.name, clinic.address, clinic.city].filter(Boolean).join(', ')}</Row>
             </dl>
+            {waiting && visit.verification && (
+                <VerificationPanel verification={visit.verification} verifyUrl={done.links.verify} resendUrl={done.links.resend} bookUrl={clinic.url} onChange={(next: PublicVisit) => setVisit(next)} />
+            )}
+            {!waiting && (<>
             <div className="flex w-full flex-col gap-2">
                 <a href={done.icsUrl} className={actionClass}><CalendarPlus className="size-5" aria-hidden="true" />{t('Add to calendar')}</a>
                 <a href={done.manageUrl} className={actionClass}><ExternalLink className="size-5" aria-hidden="true" />{t('Manage your visit')}</a>
@@ -623,6 +630,7 @@ function Confirmation({ done, clinic, onClose }: { done: Done; clinic: PublicCli
                 </button>
             </div>
             <p className="text-[0.75rem] text-fg-3">{t('Your link to see, move or cancel the visit. Keep it private.')}</p>
+            </>)}
             <button type="button" onClick={onClose} data-autofocus className="pressable h-12 w-full rounded-full bg-accent text-[1rem] font-semibold text-accent-fg">{t('Done')}</button>
         </section>
     );

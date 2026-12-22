@@ -30,7 +30,6 @@ import { NotificationBell } from "@/Components/notifications/NotificationBell";
 import { useChatSounds } from "@/Components/notifications/useChatSounds";
 import { useLiveNotifications } from "@/Components/notifications/useLiveNotifications";
 import type { GlossTone } from "@/Components/ui/Glass";
-import { TrialBanner } from "@/Components/plan/TrialBanner";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 import { useServiceIcon } from "@/lib/shop";
@@ -516,9 +515,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
             <main className="min-w-0 flex-1 pb-[calc(var(--tabbar-height)+var(--safe-bottom)+2.75rem)] lg:py-3 lg:pr-3 lg:pb-3">
                 <div className="min-h-dvh lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-2xl lg:border lg:border-line lg:bg-canvas lg:shadow-[0_1px_2px_rgb(16_20_28/0.06),0_12px_32px_-18px_rgb(16_20_28/0.25)]">
-                    {/* The trial banner follows a narrow page, so both end on the same edge. */}
-                    <div className="mx-auto w-full max-w-7xl px-4 pb-14 sm:px-6 lg:px-10 [&:has([data-narrow])>[data-banner]]:max-w-3xl">
-                        <TrialBanner />
+                    <div className="mx-auto w-full max-w-7xl px-4 pb-14 sm:px-6 lg:px-10">
                         {/* A short fade-and-rise when the page changes (not when the same page reloads its data). */}
                         <div key={component} className="page-enter">
                             {children}

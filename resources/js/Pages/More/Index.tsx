@@ -74,7 +74,6 @@ export default function MoreIndex() {
                         icon={<CalendarClock />}
                         iconTint="bg-[#0ea5a4]"
                         label={t("Profile")}
-                        detail={t("Working days, hours and how patients book you")}
                         href={route("my-schedule")}
                     />
                 </Group>
@@ -86,7 +85,6 @@ export default function MoreIndex() {
                         <Row
                             icon={<UserRound />}
                             label={t("Doctors")}
-                            detail={t("Hours, time off and logins")}
                             href={route("doctors.index")}
                         />
                     )}
@@ -94,14 +92,12 @@ export default function MoreIndex() {
                         <Row
                             icon={<History />}
                             label={t("Booking chats")}
-                            detail={t("Chats visits were booked in, to write back if something changes")}
                             href={route("booking-chats.index")}
                         />
                     )}
                     <Row
                         icon={<BookOpen />}
                         label={t("AI knowledge")}
-                        detail={t("What you want patients to be told")}
                         href={route("knowledge.index")}
                     />
                 </Group>
@@ -112,7 +108,6 @@ export default function MoreIndex() {
                         icon={<Megaphone />}
                         iconTint="bg-[#e0457b]"
                         label={t("Posts")}
-                        detail={t("Publish on Instagram and Facebook, and see how posts did")}
                         href={route("posts.index")}
                     />
                 </Group>
@@ -124,7 +119,6 @@ export default function MoreIndex() {
                             icon={<MessagesSquare />}
                             iconTint="bg-[#7088b0]"
                             label={t("Chats")}
-                            detail={t("Messages from Instagram and Facebook")}
                             href={route("inbox.index")}
                         />
                     )}
@@ -140,9 +134,6 @@ export default function MoreIndex() {
                         icon={<Megaphone />}
                         iconTint="bg-[#e0457b]"
                         label={t("Marketing")}
-                        detail={t(
-                            "Posts, promotions and your website",
-                        )}
                         href={route("marketing")}
                     />
                     {can.viewFinancials && (
@@ -150,7 +141,6 @@ export default function MoreIndex() {
                             icon={<Wallet />}
                             iconTint="bg-[#30a46c]"
                             label={t("Money")}
-                            detail={t("Income, profit and expenses")}
                             href={route("money.index")}
                         />
                     )}
@@ -164,7 +154,6 @@ export default function MoreIndex() {
                                 icon={<ListChecks />}
                                 iconTint="bg-[#34c759]"
                                 label={t("First steps")}
-                                detail={t("Show the setup checklist again")}
                                 href={route("start.restart")}
                                 method="post"
                             />
@@ -173,7 +162,6 @@ export default function MoreIndex() {
                             <Row
                                 icon={<CalendarCog />}
                                 label={t("Booking settings")}
-                                detail={t("Opening hours, holidays and booking rules")}
                                 href={route("booking.settings")}
                             />
                         )}
@@ -182,7 +170,6 @@ export default function MoreIndex() {
                                 icon={<Globe />}
                                 iconTint="bg-[#0a84ff]"
                                 label={t("Website")}
-                                detail={t("Your clinic’s own page with a Book button")}
                                 href={route("clinic-website.index")}
                             />
                         )}
@@ -190,7 +177,6 @@ export default function MoreIndex() {
                             <Row
                                 icon={<Bot />}
                                 label={t("AI assistant")}
-                                detail={t("Switch it on or off, see its limits and set what it says.")}
                                 href={route("settings.ai")}
                             />
                         )}
@@ -207,9 +193,6 @@ export default function MoreIndex() {
                                 icon={<Plug />}
                                 iconTint="bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)]"
                                 label={t("Connected accounts")}
-                                detail={t(
-                                    "Instagram and Facebook messages arrive by themselves",
-                                )}
                                 href={route("settings.channels")}
                             />
                         )}
@@ -219,7 +202,6 @@ export default function MoreIndex() {
                                 icon={<Truck />}
                                 iconTint="bg-[#0ea5a4]"
                                 label={t("Delivery")}
-                                detail={t("Couriers and how orders reach your buyers")}
                                 href={route("settings.delivery")}
                             />
                         )}
@@ -228,9 +210,6 @@ export default function MoreIndex() {
                                 icon={<Sparkles />}
                                 iconTint="bg-[#7c5cff]"
                                 label={t("Plan")}
-                                detail={t(
-                                    "Your plan and payments",
-                                )}
                                 href={route("settings.plan")}
                             />
                         )}
@@ -239,7 +218,6 @@ export default function MoreIndex() {
                                 icon={<Users />}
                                 iconTint="bg-[#30b0c7]"
                                 label={t("Team")}
-                                detail={t("Invite staff, manage access")}
                                 href={route("team.index")}
                             />
                         )}
@@ -252,7 +230,6 @@ export default function MoreIndex() {
                             icon={<Gauge />}
                             iconTint="bg-[#1c1c1e]"
                             label="Admin panel"
-                            detail="Shops, payments and website health"
                             href={route("admin.overview")}
                         />
                     </Group>
@@ -276,7 +253,6 @@ export default function MoreIndex() {
                     <Row
                         icon={<CircleHelp />}
                         label={t("Help center")}
-                        detail={t("Answers to common questions, step by step.")}
                         href={route("help.index")}
                     />
                     {!isDoctor && (
@@ -285,18 +261,12 @@ export default function MoreIndex() {
                         icon={<BookOpen />}
                         iconTint="bg-[#34c759]"
                         label={t("Setup guide")}
-                        detail={t(
-                            "Connect Instagram and Facebook, step by step",
-                        )}
                         href={route("guide")}
                     />
                     <Row
                         icon={<LifeBuoy />}
                         iconTint="bg-[#0a84ff]"
                         label={t("Help and ideas")}
-                        detail={t(
-                            "Ask for help, report a problem or suggest a feature",
-                        )}
                         href={route("support.index")}
                     />
                     </>
@@ -314,9 +284,6 @@ export default function MoreIndex() {
                         icon={<FileText />}
                         iconTint="bg-[#8e8e93]"
                         label={t("Terms of Service")}
-                        detail={t(
-                            "Terms, data processing agreement, data deletion",
-                        )}
                         href={route("legal.terms")}
                     />
                 </Group>
@@ -326,7 +293,6 @@ export default function MoreIndex() {
                         icon={<ShieldCheck />}
                         iconTint="bg-[#34c759]"
                         label={t("Account and security")}
-                        detail={auth.user?.email}
                         href={route("account")}
                     />
                     <Row

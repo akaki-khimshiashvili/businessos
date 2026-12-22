@@ -93,6 +93,7 @@ body { font-size: 1.0625rem; }
     #services > .wrap { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; align-items: start; }
     #services .section-title { grid-column: 1 / 5; grid-row: 1; }
     #services .group { grid-column: 5 / -1; }
+    #services .doctor-filter { grid-column: 5 / -1; grid-row: 1; }
 }
 
 /* Doctors: tall portrait cards in a hairline frame, the middle column set lower */

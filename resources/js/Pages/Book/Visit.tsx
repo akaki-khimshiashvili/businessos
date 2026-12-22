@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BookingSheet } from '@/Components/book/BookingSheet';
 import { DayTimes } from '@/Components/book/DayTimes';
 import { Reveal } from '@/Components/book/kit';
+import { VerificationPanel } from '@/Components/book/VerificationPanel';
 import { Notice } from '@/Components/clinic/shared';
 import { Spinner } from '@/Components/ui/Spinner';
 import { call, priceText, startsWithinHours, type FreeSlot, type PublicClinic, type PublicVisit } from '@/lib/book';
@@ -16,7 +17,7 @@ interface Props {
     visit: PublicVisit;
     today: string;
     rules: { daysAhead: number; confirmation: 'auto' | 'manual'; cancelNoticeHours: number };
-    links: { availability: string; cancel: string; reschedule: string; ics: string; book: string };
+    links: { availability: string; cancel: string; reschedule: string; ics: string; book: string; verify: string; resend: string };
 }
 
 type Sheet = 'move' | 'cancel' | null;
@@ -41,6 +42,8 @@ export default function Visit({ clinic, visit: first, today, rules, links }: Pro
     const [message, setMessage] = useState<string | null>(null);
     const [version, setVersion] = useState(0);
     const [notice, setNotice] = useState<string | null>(null);
+    const [lapsed, setLapsed] = useState(false);
+    const waiting = visit.verification !== null && visit.status === 'pending';
     const cancelled = visit.status === 'cancelled';
     const over = cancelled || visit.isPast || visit.status === 'completed' || visit.status === 'no_show';
 
@@ -59,6 +62,10 @@ export default function Visit({ clinic, visit: first, today, rules, links }: Pro
 
         if (visit.isPast || visit.status === 'completed') {
             return { label: t('Past visit'), tone: 'neutral' };
+        }
+
+        if (waiting) {
+            return { label: t('Waiting for verification'), tone: 'warning' };
         }
 
         return visit.status === 'pending' ? { label: t('Waiting for confirmation'), tone: 'warning' } : { label: t('Confirmed'), tone: 'success' };
@@ -147,8 +154,24 @@ export default function Visit({ clinic, visit: first, today, rules, links }: Pro
                             </div>
                         )}
 
-                        {visit.status === 'pending' && !over && <p className="text-[0.875rem] text-fg-2">{t('Waiting for the clinic to confirm.')}</p>}
+                        {visit.status === 'pending' && !over && !waiting && <p className="text-[0.875rem] text-fg-2">{t('Waiting for the clinic to confirm.')}</p>}
                     </div>
+
+                    {waiting && visit.verification && (
+                        <div className="px-5 pb-5 sm:px-6 sm:pb-6">
+                            <VerificationPanel
+                                verification={visit.verification}
+                                verifyUrl={links.verify}
+                                resendUrl={links.resend}
+                                bookUrl={links.book}
+                                onChange={(next: PublicVisit) => setVisit(next)}
+                                onExpired={() => {
+                                    setLapsed(true);
+                                    setVisit((current) => ({ ...current, status: 'cancelled', verification: null }));
+                                }}
+                            />
+                        </div>
+                    )}
 
                     {(address || phone) && (
                         <div className="flex flex-col border-t border-separator">
@@ -173,7 +196,7 @@ export default function Visit({ clinic, visit: first, today, rules, links }: Pro
 
             <Reveal index={2}>
                 <div className="flex flex-col gap-3">
-                    {!over && (
+                    {!over && !waiting && (
                         <ul className="overflow-hidden rounded-3xl bg-surface shadow-card">
                             <li>
                                 <a href={links.ics} className={cn(rowClass, 'px-5')}>
@@ -202,7 +225,7 @@ export default function Visit({ clinic, visit: first, today, rules, links }: Pro
                         </ul>
                     )}
 
-                    {!over && !visit.canChange && (
+                    {!over && !waiting && !visit.canChange && (
                         <p className="px-2 text-[0.875rem] text-pretty text-fg-2">
                             {t('It is too close to the visit to change it online. Please call the clinic.')}
                             {phone && (
@@ -216,7 +239,7 @@ export default function Visit({ clinic, visit: first, today, rules, links }: Pro
 
                     {over && (
                         <>
-                            <p className="px-2 text-[0.9375rem] text-pretty text-fg-2">{cancelled ? t('This visit was cancelled.') : t('This visit is over.')}</p>
+                            <p className="px-2 text-[0.9375rem] text-pretty text-fg-2">{lapsed ? t('The code was not entered in time, so the booking was cancelled.') : cancelled ? t('This visit was cancelled.') : t('This visit is over.')}</p>
                             <a href={links.book} className="pressable sheen flex h-14 w-full items-center justify-center rounded-full bg-accent text-[1.0625rem] font-semibold text-accent-fg">{t('Book another visit')}</a>
                         </>
                     )}

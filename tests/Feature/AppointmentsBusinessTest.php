@@ -73,7 +73,7 @@ it('requires a kind for an appointments business at sign-up and refuses an unkno
 it('gives the sign-up page the kinds and the appointments trial plan', function () {
     $this->get('/register?type=appointments')->assertInertia(fn (Assert $page) => $page->component('Auth/Register')
         ->where('businessType', 'appointments')
-        ->has('appointmentKinds', count(AppointmentKind::cases()))
+        ->has('appointmentKinds', count(AppointmentKind::choices()))
         ->where('appointmentKinds.0.value', 'barbershop')
         ->where('trial.appointmentsPlan', 'Studio'));
 });
@@ -140,7 +140,7 @@ it('limits the specialists by the appointments plans', function () {
     clinicDoctor($shop, []);
     $this->actingAs($owner);
 
-    $this->post(route('doctors.store'), ['name' => 'One more', 'color' => 'blue'])->assertSessionHasErrors('plan');
+    $this->post(route('doctors.invite'), ['channel' => 'email', 'email' => 'one@example.com'])->assertSessionHasErrors('plan');
 });
 
 it('never lets an appointments business buy a clinic plan, nor a clinic an appointments one', function () {

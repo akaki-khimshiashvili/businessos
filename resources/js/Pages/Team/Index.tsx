@@ -1,5 +1,5 @@
 import { confirmDialog } from "@/Components/ui/Dialogs";
-import { router, useForm, usePage } from "@inertiajs/react";
+import { Link, router, useForm, usePage } from "@inertiajs/react";
 import { ArrowUpRight, ChevronRight, Mail, Phone, Send, UserPlus, Users } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Page } from "@/Components/Page";
@@ -10,7 +10,7 @@ import { Group, Row } from "@/Components/ui/Group";
 import { Sheet } from "@/Components/ui/Sheet";
 import { TextField } from "@/Components/ui/TextField";
 import { PermissionSwitches, accessSummary, type PermissionInfo, type Permissions } from "@/Components/team/PermissionSwitches";
-import { ClinicInviteForm, type InvitableDoctor } from "@/Components/team/ClinicInviteForm";
+import { ClinicInviteForm } from "@/Components/team/ClinicInviteForm";
 import { MemberAccessSheet } from "@/Components/team/MemberAccessSheet";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
@@ -30,6 +30,7 @@ interface Member {
 
 interface PendingInvite {
     id: number;
+    role: "staff" | "doctor";
     contact: string;
     channel: "email" | "phone";
     expiresOn: string;
@@ -53,11 +54,9 @@ interface Props {
     permissionList: PermissionInfo[];
     /** A clinic doctor's own switches: chats, their own visits, handing visits over. */
     doctorPermissionList: PermissionInfo[];
-    /** Doctors who can still be given a login. */
-    invitableDoctors: InvitableDoctor[];
 }
 
-export default function TeamIndex({ members, invites, inviteTtlDays, seats, permissionList, doctorPermissionList, invitableDoctors }: Props) {
+export default function TeamIndex({ members, invites, inviteTtlDays, seats, permissionList, doctorPermissionList }: Props) {
     const t = useT();
     const isClinic = useHasBookings();
     const isFull = seats.limit !== null && seats.taken >= seats.limit;
@@ -134,6 +133,11 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                                 <span className="flex flex-wrap items-center gap-x-2">
                                     {member.name}
                                     {member.isYou && <span className="text-fg-3">({t("you")})</span>}
+                                    {member.role === "doctor" && (
+                                        <Link href={route("doctors.index")} onClick={(event) => event.stopPropagation()} className="text-footnote font-semibold text-accent">
+                                            {t("See on the Doctors page")}
+                                        </Link>
+                                    )}
                                 </span>
                             }
                             detail={
@@ -171,9 +175,7 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                                 }
                                 iconTint="bg-fg-3"
                                 label={invite.contact}
-                                detail={t("Expires :date", {
-                                    date: invite.expiresOn,
-                                })}
+                                detail={[invite.role === "doctor" ? t("Doctor") : null, t("Expires :date", { date: invite.expiresOn })].filter(Boolean).join(" · ")}
                                 trailing={
                                     <Button
                                         variant="danger-soft"
@@ -218,7 +220,6 @@ export default function TeamIndex({ members, invites, inviteTtlDays, seats, perm
                     <ClinicInviteForm
                         operatorList={permissionList}
                         doctorList={doctorPermissionList}
-                        doctors={invitableDoctors}
                         operatorSeatFree={!isFull}
                         full={<TeamFull seats={seats} onDone={() => closeInvite(false)} />}
                     />

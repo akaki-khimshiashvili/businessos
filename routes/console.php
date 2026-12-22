@@ -71,3 +71,6 @@ Schedule::call(function (): void {
 /* Text messages: the provider's delivery reports, and the balance check. */
 Schedule::command('sms:sync-reports')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('sms:check-balance')->hourly()->withoutOverlapping();
+
+/* Website bookings not verified by their text message code in time are cancelled and their time is free again. */
+Schedule::command('bookings:expire-unverified')->everyMinute()->withoutOverlapping();

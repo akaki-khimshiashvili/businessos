@@ -37,7 +37,7 @@ class RegisterRequest extends FormRequest
             /* An online shop (the default) or an AI responder: clinics are not offered at sign-up for now. */
             'business_type' => ['nullable', Rule::enum(BusinessType::class)->only(BusinessType::signupChoices())],
             /* What an appointments business does: picked at sign-up, other when missing. */
-            'appointment_kind' => [Rule::requiredIf(fn (): bool => $this->input('business_type') === BusinessType::Appointments->value), 'nullable', Rule::enum(AppointmentKind::class)],
+            'appointment_kind' => [Rule::requiredIf(fn (): bool => $this->input('business_type') === BusinessType::Appointments->value), 'nullable', Rule::in(array_map(fn (AppointmentKind $kind): string => $kind->value, AppointmentKind::choices()))],
             'name' => ['required', 'string', new NoMarkup, 'max:120'],
             'shop_name' => ['required', 'string', new NoMarkup, 'max:120'],
             'email' => ['required', 'string', 'email:rfc', 'max:255', Rule::unique('users', 'email')],

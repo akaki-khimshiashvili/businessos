@@ -4,7 +4,6 @@ use App\Enums\AppointmentSource;
 use App\Enums\AppointmentStatus;
 use App\Enums\ShopRole;
 use App\Jobs\SendSmsMessage;
-use App\Mail\PatientAppointmentMail;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\OpsAlert;
@@ -279,7 +278,7 @@ it('does not send a delayed message about a visit that was cancelled meanwhile',
     expect($message->refresh()->status)->toBe('skipped_stale');
 });
 
-it('texts a patient who books on the public page, and still emails them', function () {
+it('texts a patient who books on the public page the code that makes it real, and emails them once it is verified', function () {
     Bus::fake();
     Mail::fake();
     config(['services.sms.enabled' => true]);
@@ -287,9 +286,9 @@ it('texts a patient who books on the public page, and still emails them', functi
 
     $this->postJson('/book/smile/appointments', bookingPayload($service, ['email' => 'nino@example.com']))->assertCreated();
 
-    expect(smsRows($shop)->pluck('kind', 'status')->all())->toBe(['queued' => 'confirmed']);
+    expect(smsRows($shop)->pluck('kind', 'status')->all())->toBe(['queued' => 'verification']);
     Bus::assertDispatched(SendSmsMessage::class);
-    Mail::assertQueued(PatientAppointmentMail::class);
+    Mail::assertNothingQueued();
 });
 
 it('texts a client when the team moves or cancels their visit, and not when it is switched off', function () {

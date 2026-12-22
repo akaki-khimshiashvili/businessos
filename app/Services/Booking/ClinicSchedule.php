@@ -64,6 +64,7 @@ class ClinicSchedule
 
         Appointment::query()
             ->whereIn('status', AppointmentStatus::active())
+            ->holdingTime()
             ->where('starts_at', '<', $end)
             ->where('ends_at', '>', $start)
             ->get(['id', 'doctor_id', 'starts_at', 'ends_at'])

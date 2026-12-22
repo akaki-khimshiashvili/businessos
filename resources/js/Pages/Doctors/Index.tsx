@@ -1,10 +1,10 @@
 import { confirmDialog } from '@/Components/ui/Dialogs';
 import { useLiveVisits } from '@/lib/liveVisits';
 import { router, usePage } from '@inertiajs/react';
-import { CalendarClock, ChevronRight, KeyRound, Pencil, Plus, Trash2, TriangleAlert, UserRound } from 'lucide-react';
+import { CalendarClock, ChevronRight, KeyRound, Mail, Pencil, Send, Trash2, TriangleAlert, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import type { PermissionInfo } from '@/Components/team/PermissionSwitches';
-import { AddMeSheet, DoctorFormSheet, LoginSheet, ScheduleSheet, type ClinicService, type Doctor, type ScheduleTab } from '@/Components/clinic/DoctorSheets';
+import { AddMeSheet, DoctorFormSheet, InviteSpecialistSheet, LoginSheet, ScheduleSheet, type ClinicService, type Doctor, type ScheduleTab } from '@/Components/clinic/DoctorSheets';
 import { DoctorProfileSection } from '@/Components/clinic/DoctorProfile';
 import { PlanLimit } from '@/Components/clinic/PlanLimit';
 import { ReassignmentSheet, type ReassignmentScope } from '@/Components/clinic/ReassignmentSheet';
@@ -21,19 +21,26 @@ import { useLocale, useT } from '@/lib/i18n';
 import { useServiceIcon } from '@/lib/shop';
 import { formatMoney } from '@/lib/money';
 
+interface InvitedSpecialist {
+    id: number;
+    contact: string;
+    expiresOn: string;
+}
+
 interface Props {
     doctors: Doctor[];
     services: ClinicService[];
     colors: string[];
     clinicHours: WeekRange[];
-    seats: { limit: number | null; active: number };
+    seats: { limit: number | null; active: number; invited: number };
+    invitedSpecialists: InvitedSpecialist[];
     canAddSelf: boolean;
     canChange: boolean;
     canManageDoctors: boolean;
     doctorPermissionList: PermissionInfo[];
 }
 
-export default function DoctorsIndex({ doctors, services, colors, clinicHours, seats, canAddSelf, canChange, canManageDoctors, doctorPermissionList }: Props) {
+export default function DoctorsIndex({ doctors, services, colors, clinicHours, seats, invitedSpecialists, canAddSelf, canChange, canManageDoctors, doctorPermissionList }: Props) {
     const t = useT();
     const ServiceIcon = useServiceIcon();
     useLiveVisits(['doctors']);
@@ -46,12 +53,12 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
     const [profile, setProfile] = useState<number | null>(null);
     const [details, setDetails] = useState<number | null>(null);
     const [addingMe, setAddingMe] = useState(false);
+    const [inviting, setInviting] = useState(false);
     const [reassign, setReassign] = useState<ReassignmentScope | null>(null);
     const [planError, setPlanError] = useState<string>();
     const find = (id: number | null) => doctors.find((doctor) => doctor.id === id) ?? null;
     const full = seats.limit !== null && seats.active >= seats.limit;
-    // The first colour nobody has yet.
-    const nextColor = colors.find((color) => !doctors.some((doctor) => doctor.color === color)) ?? colors[doctors.length % colors.length];
+    const nextColor = colors[0];
 
     const setActive = async (doctor: Doctor, active: boolean) => {
         const question = active ? null : doctor.upcoming > 0 ? t(':name has :count coming visits. They are kept, and you choose what happens to each. Deactivate?', { name: doctor.name, count: doctor.upcoming }) : t('Deactivate :name? They can be switched on again.', { name: doctor.name });
@@ -79,6 +86,12 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
         );
     };
 
+    const cancelInvite = async (invite: InvitedSpecialist) => {
+        if (await confirmDialog({ message: t('Cancel the invite for :contact? The link stops working.', { contact: invite.contact }), confirmLabel: t('Yes, cancel it'), cancelLabel: t('No, keep it') })) {
+            router.delete(route('team.invites.destroy', invite.id), { preserveScroll: true });
+        }
+    };
+
     const remove = async (doctor: Doctor) => {
         if (await confirmDialog({ message: t('Delete “:name”?', { name: doctor.name }), confirmLabel: t('Delete') })) {
             router.delete(route('doctors.destroy', doctor.id), { preserveScroll: true });
@@ -98,8 +111,8 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                                 {t('I am a doctor too')}
                             </Button>
                         )}
-                        <Button onClick={() => setForm({ doctor: null })} icon={<Plus className="size-4.5" />}>
-                            {t('Add a doctor')}
+                        <Button onClick={() => setInviting(true)} icon={<Send className="size-4.5" />}>
+                            {t('Invite a doctor')}
                         </Button>
                     </>
                 }
@@ -116,15 +129,15 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                     </p>
                 )}
 
-                {doctors.length === 0 ? (
+                {doctors.length === 0 && invitedSpecialists.length === 0 ? (
                     <EmptyState
                         icon={<ServiceIcon />}
                         title={t('No doctors yet')}
-                        description={t('Add who sees patients. Then choose their services and working hours.')}
+                        description={t('Invite who sees patients. They get their own login and calendar, and choose their services and hours when they set up their profile.')}
                         action={
                             !canManageDoctors ? undefined : <div className="flex flex-wrap justify-center gap-2.5">
-                                <Button onClick={() => setForm({ doctor: null })} icon={<Plus className="size-4.5" />}>
-                                    {t('Add a doctor')}
+                                <Button onClick={() => setInviting(true)} icon={<Send className="size-4.5" />}>
+                                    {t('Invite a doctor')}
                                 </Button>
                                 {canAddSelf && (
                                     <Button variant="secondary" onClick={() => setAddingMe(true)}>
@@ -136,6 +149,11 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                     />
                 ) : (
                     <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                        {invitedSpecialists.map((invite) => (
+                            <li key={`invite-${invite.id}`} className="flex">
+                                <InvitedCard invite={invite} canCancel={canManageDoctors} onCancel={() => cancelInvite(invite)} />
+                            </li>
+                        ))}
                         {doctors.map((doctor) => (
                             <li key={doctor.id} className="flex">
                                 <DoctorCard doctor={doctor} onOpen={() => setDetails(doctor.id)} onReassign={() => setReassign({ doctor: doctor.id })} />
@@ -207,6 +225,7 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                     />
                 )}
             </Sheet>
+            <InviteSpecialistSheet open={inviting} list={doctorPermissionList} onClose={() => setInviting(false)} />
             <LoginSheet doctor={find(login)} list={doctorPermissionList} onClose={() => setLogin(null)} />
             <AddMeSheet open={addingMe} unlinked={doctors.filter((doctor) => doctor.login.status === 'none')} onClose={() => setAddingMe(false)} />
             <ReassignmentSheet scope={reassign} onClose={() => setReassign(null)} />
@@ -263,6 +282,7 @@ function DoctorCard({ doctor, onOpen, onReassign }: { doctor: Doctor; onOpen: ()
                 </div>
                 {status}
             </div>
+            {doctor.needsSetup && <p className="text-footnote text-fg-3">{t('Setting up: add services and working hours')}</p>}
             <div className="flex items-center gap-2 text-footnote whitespace-nowrap text-fg-2">
                 <span>{t(':count services', { count: doctor.services.length })}</span>
                 <span aria-hidden="true" className="text-fg-3">·</span>
@@ -279,6 +299,33 @@ function DoctorCard({ doctor, onOpen, onReassign }: { doctor: Doctor; onOpen: ()
                 {t('See more')}
                 <ChevronRight className="size-4" aria-hidden="true" />
             </button>
+        </article>
+    );
+}
+
+/** A person invited as a doctor who has not joined yet. */
+function InvitedCard({ invite, canCancel, onCancel }: { invite: InvitedSpecialist; canCancel: boolean; onCancel: () => void }) {
+    const t = useT();
+
+    return (
+        <article className="flex w-full flex-col gap-3 rounded-xl bg-surface p-3.5 opacity-80 shadow-card">
+            <div className="flex items-center gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-fg-3">
+                    <Mail className="size-4.5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-callout font-semibold text-fg">{invite.contact}</h2>
+                    <p className="truncate text-footnote text-fg-3">{t('Invited · waiting to join')}</p>
+                </div>
+            </div>
+            <div className="mt-auto flex items-center justify-between gap-2 text-footnote text-fg-2">
+                <span>{t('Expires :date', { date: invite.expiresOn })}</span>
+                {canCancel && (
+                    <Button size="sm" variant="danger-soft" onClick={onCancel}>
+                        {t('Cancel')}
+                    </Button>
+                )}
+            </div>
         </article>
     );
 }

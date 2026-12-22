@@ -18,7 +18,7 @@ it('keeps a doctor out of every chat, customer and settings screen', function (s
     ['GET', 'inbox.index'], ['POST', 'inbox.store'], ['GET', 'inbox.import.index'], ['POST', 'saved-replies.store'],
     ['GET', 'customers.index'], ['GET', 'customers.lookup'], ['GET', 'knowledge.index'], ['GET', 'team.index'],
     ['GET', 'settings.plan'], ['GET', 'settings.channels'], ['GET', 'booking.settings'], ['GET', 'services.index'],
-    ['GET', 'doctors.index'], ['POST', 'doctors.store'], ['POST', 'services.store'],
+    ['GET', 'doctors.index'], ['POST', 'doctors.invite'], ['POST', 'services.store'],
 ]);
 
 it('keeps a doctor out of a chat and out of messaging a patient', function () {
@@ -93,7 +93,7 @@ it('lets reception without the doctors right read the doctors and services pages
     $this->get(route('doctors.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('canChange', false)->where('canManageDoctors', false)->where('canAddSelf', false));
     $this->get(route('services.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('canManage', false));
     $this->put(route('doctors.update', $doctor), ['name' => 'Hacked', 'color' => 'blue'])->assertForbidden();
-    $this->post(route('doctors.store'), ['name' => 'New', 'color' => 'blue'])->assertForbidden();
+    $this->post(route('doctors.invite'), ['channel' => 'email', 'email' => 'new@example.com'])->assertForbidden();
     $this->post(route('doctors.profile', $doctor), ['bio' => 'x'])->assertForbidden();
     $this->put(route('doctors.schedule', $doctor), ['uses_clinic_hours' => true])->assertForbidden();
     $this->put(route('doctors.services', $doctor), ['services' => []])->assertForbidden();
@@ -134,7 +134,7 @@ it('lets reception change doctors once the owner switched on Doctors and service
     $this->put(route('doctors.services', $doctor), ['services' => [['id' => $service->id, 'duration_minutes' => 20, 'note' => 'Short']]])->assertSessionHasNoErrors();
     $this->post(route('doctors.login.invite', $doctor), ['email' => 'x@example.com'])->assertForbidden();
     $this->delete(route('doctors.destroy', $doctor))->assertForbidden();
-    $this->post(route('doctors.store'), ['name' => 'New', 'color' => 'blue'])->assertForbidden();
+    $this->post(route('doctors.invite'), ['channel' => 'email', 'email' => 'new@example.com'])->assertForbidden();
 
     $fresh = inShop($shop, fn () => $doctor->fresh());
     expect($fresh->name)->toBe('Renamed')->and($fresh->bio)->toBe('Hello');

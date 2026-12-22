@@ -423,6 +423,13 @@ class ClinicBooking
             ? Service::query()->find($visit->service_id)
             : $this->named(Service::query()->where('is_active', true)->get()->toBase(), $this->field($action, 'service'));
 
+        // The model sometimes leaves the service empty once the patient has moved on to their name and number: the service the
+        // times were offered for is still the one they mean.
+        if (! $service instanceof Service && $this->field($action, 'service') === '') {
+            $offered = Cache::get($this->offerKey($conversation));
+            $service = is_array($offered) && isset($offered['service']) ? Service::query()->where('is_active', true)->find($offered['service']) : null;
+        }
+
         if (! $service instanceof Service) {
             return $this->retry('Nothing was done: no service has that name. Ask which service they want, using the names in the list.', $this->say('which_service', $locale));
         }
@@ -1718,7 +1725,17 @@ class ClinicBooking
 
     private function day(string $date, string $locale): string
     {
-        return CarbonImmutable::parse($date, 'UTC')->locale($locale)->translatedFormat('l, j F');
+        $day = CarbonImmutable::parse($date, 'UTC')->locale($locale);
+
+        // Georgian says "ოთხშაბათს 10 თებერვალს": the weekday and the month in the dative, no comma, so that a reply stays light on commas.
+        if ($locale === 'ka') {
+            $weekdays = [1 => 'ორშაბათს', 'სამშაბათს', 'ოთხშაბათს', 'ხუთშაბათს', 'პარასკევს', 'შაბათს', 'კვირას'];
+            $months = [1 => 'იანვარს', 'თებერვალს', 'მარტს', 'აპრილს', 'მაისს', 'ივნისს', 'ივლისს', 'აგვისტოს', 'სექტემბერს', 'ოქტომბერს', 'ნოემბერს', 'დეკემბერს'];
+
+            return $weekdays[$day->dayOfWeekIso].' '.$day->day.' '.$months[$day->month];
+        }
+
+        return $day->translatedFormat('l, j F');
     }
 
     /**
@@ -1778,6 +1795,7 @@ class ClinicBooking
     {
         $minutes = (string) max(1, (int) $appointment->starts_at->diffInMinutes($appointment->ends_at, true));
         $price = Money::format((int) $appointment->price, $locale === 'ka' ? 'ka' : 'en', $shop->currency());
+        $price = $locale === 'ka' ? str_replace("\u{20BE}", 'ლარი', $price) : $price;
 
         return __('Price: :price, about :minutes minutes, under the name :name. Tell me if anything is wrong and I will change it.', ['price' => $price, 'minutes' => $minutes, 'name' => (string) $appointment->patient_name], $locale);
     }

@@ -9,6 +9,7 @@ use App\Enums\StaffPermission;
 use App\Events\AppointmentUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Clinic\InviteDoctorRequest;
+use App\Http\Requests\Clinic\InviteSpecialistRequest;
 use App\Http\Requests\Clinic\SaveDoctorProfileRequest;
 use App\Http\Requests\Clinic\SaveDoctorRequest;
 use App\Http\Requests\Clinic\SaveHoursRequest;
@@ -116,7 +117,15 @@ class DoctorController extends Controller
                 'upcoming' => (int) $doctor->getAttribute('upcoming_count'),
                 'needsAttention' => (int) $doctor->getAttribute('attention_count'),
                 'canDelete' => (int) $doctor->getAttribute('appointments_count') === 0,
+                // A joined specialist is still setting up while they offer no service, or work by hours they have not given.
+                'needsSetup' => $doctor->user_id !== null && ($doctor->services->isEmpty() || ($doctor->hours->isEmpty() && ! $doctor->uses_clinic_hours)),
             ])->values(),
+            // People invited as specialists who have not joined yet.
+            'invitedSpecialists' => $isOwner ? Invite::query()->pending()->where('role', ShopRole::Doctor)->whereNull('doctor_id')->latest('id')->get()->map(fn (Invite $invite): array => [
+                'id' => $invite->id,
+                'contact' => $invite->email ?? PhoneNormalizer::format($invite->phone),
+                'expiresOn' => $invite->expires_at->locale(app()->getLocale())->translatedFormat('j F'),
+            ])->values() : [],
             'services' => Service::query()->orderBy('name')->get()->map(fn (Service $service): array => [
                 'id' => $service->id,
                 'name' => $service->name,
@@ -128,27 +137,13 @@ class DoctorController extends Controller
             ]),
             'colors' => Doctor::COLORS,
             'clinicHours' => BookingRules::for($shop)->hours,
-            'seats' => ['limit' => $this->seatLimit(), 'active' => $doctors->where('is_active', true)->count()],
+            'seats' => ['limit' => $this->seatLimit(), 'active' => $doctors->where('is_active', true)->count(), 'invited' => $isOwner ? Invite::query()->pending()->where('role', ShopRole::Doctor)->whereNull('doctor_id')->count() : 0],
             'canAddSelf' => $isOwner && ! $doctors->contains('user_id', $request->user()->id),
             // Reception sees everything; changing it is the owner's, or reception's with "Doctors and services" on.
             'canChange' => $isOwner || $this->currentShop->allows(StaffPermission::ManageDoctors),
             'canManageDoctors' => $isOwner,
             'doctorPermissionList' => $isOwner ? StaffPermission::listFor($shop, doctors: true) : [],
         ]);
-    }
-
-    public function store(SaveDoctorRequest $request): RedirectResponse
-    {
-        $this->currentShop->get()->underSeatLock(function () use ($request): void {
-            $this->assertSeatFree();
-
-            $doctor = Doctor::create([...$request->doctorAttributes(), 'position' => $this->nextPosition()]);
-            $doctor->services()->sync($request->services());
-        });
-
-        Inertia::flash('success', Terms::current()->t('Doctor saved.'));
-
-        return back();
     }
 
     public function update(SaveDoctorRequest $request, Doctor $doctor): RedirectResponse
@@ -327,6 +322,29 @@ class DoctorController extends Controller
             ShopRole::Doctor,
             permissions: $request->permissions(),
             doctorId: $doctor->id,
+        );
+
+        // The raw link exists only now; hand it to the owner once so they can share it.
+        Inertia::flash('inviteUrl', $url);
+        Inertia::flash('success', __('Invite sent to :email.', ['email' => $email]));
+
+        return back();
+    }
+
+    /**
+     * "Invite a specialist": the person gets their own login and calendar; the specialist record appears when they accept.
+     */
+    public function inviteSpecialist(InviteSpecialistRequest $request, InviteService $invites): RedirectResponse
+    {
+        $email = $request->validated('email');
+
+        ['url' => $url] = $invites->create(
+            $this->currentShop->get(),
+            $request->user(),
+            $email,
+            null,
+            ShopRole::Doctor,
+            permissions: $request->permissions(),
         );
 
         // The raw link exists only now; hand it to the owner once so they can share it.

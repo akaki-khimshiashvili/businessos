@@ -6,8 +6,12 @@ use App\Enums\AppointmentSource;
 use App\Enums\AppointmentStatus;
 use App\Enums\AttentionReason;
 use App\Models\Concerns\BelongsToShop;
+use App\Models\Scopes\VerifiedBookingScope;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,13 +45,21 @@ use Illuminate\Support\Carbon;
  * @property string|null $idempotency_key
  * @property string|null $patient_email
  * @property string|null $patient_locale
+ * @property Carbon|null $phone_verified_at
+ * @property string|null $verification_code_hash
+ * @property Carbon|null $verification_expires_at Set only while a website booking waits for its code
+ * @property int $verification_attempts
+ * @property int $verification_resends
+ * @property Carbon|null $verification_sent_at
  * @property Carbon $created_at
  */
 #[Fillable([
     'shop_id', 'doctor_id', 'service_id', 'service_name', 'price', 'customer_id', 'patient_name', 'patient_phone', 'starts_at', 'ends_at',
     'status', 'source', 'chat_conversation_id', 'note', 'attention', 'is_forced', 'original_doctor_id', 'cancel_reason', 'created_by',
     'public_token_hash', 'idempotency_key', 'patient_email', 'patient_locale',
+    'phone_verified_at', 'verification_code_hash', 'verification_expires_at', 'verification_attempts', 'verification_resends', 'verification_sent_at',
 ])]
+#[ScopedBy(VerifiedBookingScope::class)]
 class Appointment extends Model
 {
     /** @use HasFactory<AppointmentFactory> */
@@ -78,7 +90,40 @@ class Appointment extends Model
             'source' => AppointmentSource::class,
             'attention' => AttentionReason::class,
             'is_forced' => 'boolean',
+            'phone_verified_at' => 'datetime',
+            'verification_expires_at' => 'datetime',
+            'verification_sent_at' => 'datetime',
+            'verification_attempts' => 'integer',
+            'verification_resends' => 'integer',
         ];
+    }
+
+    /**
+     * A website booking whose phone number is not yet proven: the time is held, nobody is told, until the code is entered.
+     */
+    public function isAwaitingVerification(): bool
+    {
+        return $this->verification_expires_at !== null && $this->phone_verified_at === null && $this->status === AppointmentStatus::Pending;
+    }
+
+    /**
+     * Awaiting verification and past its window: it no longer holds the time, whether or not the command has cancelled it yet.
+     */
+    public function verificationHasExpired(): bool
+    {
+        return $this->isAwaitingVerification() && $this->verification_expires_at->isPast();
+    }
+
+    /**
+     * Visits that still hold their time, for availability and overlap checks: this includes a booking waiting for its code
+     * (hidden from the venue everywhere else, see VerifiedBookingScope), but not one past its window.
+     *
+     * @param  Builder<Appointment>  $query
+     */
+    #[Scope]
+    protected function holdingTime(Builder $query): void
+    {
+        $query->withoutGlobalScope(VerifiedBookingScope::class)->where(fn (Builder $inner) => $inner->whereNull('verification_expires_at')->orWhere('verification_expires_at', '>', now()));
     }
 
     public function durationMinutes(): int

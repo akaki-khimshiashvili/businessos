@@ -1,6 +1,6 @@
 {{--
     SOFT ('clinic-soft'): friendly pastels, very round (28-36px cards, pill buttons and chips), violet accent, a centred
-    hero, tinted service cards per category, big rounded doctor cards, rounded system type. Ignores the clinic's accent.
+    hero, white service cards with soft shadows, big rounded doctor cards, rounded system type. Ignores the clinic's accent.
 --}}
 @php
     $softDark = <<<'CSS'
@@ -10,17 +10,17 @@
 --accent: #b8aaff; --accent-ink: #b8aaff; --on-accent: #17141f; --btn-bg: #b8aaff; --btn-ink: #17141f;
 --ok: #6ee7b7; --danger: #ff9a9a;
 --band: #2d2646; --on-band: #f1edff;
---t1: #2a2545; --t2: #3a2b34; --t3: #1f3430; --t4: #1f3041;
+--t1: #2a2545; --t2: #292a38; --t3: #1f3430; --t4: #292a38;
 CSS;
 @endphp
 :root {
-    --bg: #fbf7f4; --surface: #f5eee9; --card: #fff; --ink: #231f2e; --muted: #625b6e;
-    --line: rgb(35 31 46 / .1); --rule: rgb(35 31 46 / .2); --tint: rgb(109 91 208 / .09);
-    --glass: rgb(251 247 244 / .8); --shadow: 0 1px 2px rgb(60 40 90 / .04), 0 12px 32px rgb(60 40 90 / .07); --scrim: rgb(35 31 46 / .4);
+    --bg: #f7f7fa; --surface: #eeeff4; --card: #fff; --ink: #1f1d2b; --muted: #5f5d70;
+    --line: rgb(31 29 43 / .1); --rule: rgb(31 29 43 / .2); --tint: rgb(109 91 208 / .09);
+    --glass: rgb(247 247 250 / .8); --shadow: 0 1px 2px rgb(30 30 60 / .04), 0 12px 32px rgb(30 30 60 / .08); --scrim: rgb(31 29 43 / .4);
     --accent: #6d5bd0; --accent-ink: #5b49c0; --on-accent: #fff; --btn-bg: #6d5bd0; --btn-ink: #fff;
     --ok: #1d7a4d; --danger: #b3342a;
     --band: #ece8fb; --on-band: #2b2160;
-    --t1: #ece8fb; --t2: #fde9de; --t3: #def3ea; --t4: #e0eefa;
+    --t1: #ece8fb; --t2: #eceef4; --t3: #def3ea; --t4: #eceef4;
     --font-body: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Georgian", "BPG Nino Mtavruli", Arial, sans-serif;
     --font-display: var(--font-body);
     --r-sm: 16px; --r-md: 20px; --r-lg: 28px; --r-xl: 32px; --r-pill: 999px;
@@ -57,30 +57,24 @@ html[data-theme="light"] { color-scheme: light; }
 .section-title { font-weight: 700; }
 .group-title { display: inline-block; padding: 6px 14px; border-radius: var(--r-pill); background: var(--tc, var(--t1)); color: var(--ink); margin: 0 0 16px; letter-spacing: .04em; }
 
-/* Services: tinted cards, a tint per category */
-.group { --tc: var(--t1); }
-.group:nth-of-type(4n + 2) { --tc: var(--t2); }
-.group:nth-of-type(4n + 3) { --tc: var(--t3); }
-.group:nth-of-type(4n + 4) { --tc: var(--t4); }
-.list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; background: transparent; border: 0; border-radius: 0; overflow: visible; }
-.list > li, .list > li + li { background: var(--tc); border: 0; border-radius: var(--r-lg); overflow: hidden; }
+/* Services: white cards lifted by soft layered shadows, no colour per category */
+.group-title { background: var(--surface); }
+.list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; background: transparent; border: 0; border-radius: 0; overflow: visible; padding: 4px 2px 12px; }
+.list > li, .list > li + li { background: var(--card); border: 0; border-radius: var(--r-lg); overflow: hidden; box-shadow: 0 1px 2px rgb(30 30 60 / .06), 0 8px 24px -6px rgb(30 30 60 / .14), 0 24px 48px -16px rgb(30 30 60 / .12); transition: box-shadow 200ms var(--ease), transform 200ms var(--ease); }
 .row { flex-direction: column; align-items: stretch; justify-content: space-between; gap: 20px; padding: 24px; height: 100%; border-radius: inherit; }
 .row-title { font-size: 1.1875rem; }
-.row-text, .row-meta { color: color-mix(in srgb, var(--ink) 72%, transparent); }
+.row-text, .row-meta { color: var(--muted); }
 .row-side { justify-content: flex-start; }
-.row-price { background: var(--card); color: var(--ink); padding: 6px 16px; border-radius: var(--r-pill); }
+.row-price { background: var(--tint); color: var(--accent-ink); padding: 6px 16px; border-radius: var(--r-pill); font-weight: 700; }
 .row-side:not(:has(.row-price)) { display: none; }
 .chev { display: none; }
-@media (hover: hover) and (pointer: fine) { .row:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); } }
-.row:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+@media (hover: hover) and (pointer: fine) { .list > li:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgb(30 30 60 / .06), 0 14px 32px -6px rgb(30 30 60 / .2), 0 32px 56px -18px rgb(30 30 60 / .16); } }
+.row:active { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 @media (min-width: 720px) { .list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Doctors: large rounded cards */
 .doctor { background: var(--card); border-radius: var(--r-xl); padding: 12px; box-shadow: var(--shadow); }
-.portrait { border-radius: var(--r-xl); background: var(--t1); }
-.doctor:nth-child(4n + 2) .portrait { background: var(--t2); }
-.doctor:nth-child(4n + 3) .portrait { background: var(--t3); }
-.doctor:nth-child(4n + 4) .portrait { background: var(--t4); }
+.portrait { border-radius: var(--r-xl); background: var(--surface); }
 .initial { font-family: var(--font-body); font-weight: 600; color: var(--ink); opacity: .55; }
 .doctor-body { padding: 18px 12px 10px; }
 .doctor-specialty { color: var(--accent-ink); }

@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { CalendarDays, ChevronDown, Clock, MessagesSquare, Phone, Search, UserRound, X, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PatientContact } from '@/Components/clinic/shared';
 import { ChannelIcon } from '@/Components/orders/shared';
 import type { ChatChannel } from '@/Components/inbox/shared';
@@ -59,9 +59,10 @@ export default function BookingChatsIndex({ chats, today, keptDays }: Props) {
     const search = useDebouncedSearch();
     const query = search.applied;
     const [day, setDay] = useState<string | null>(null);
+    const [status, setStatus] = useState<string | null>(null);
 
     const needle = fold(query);
-    const found = useMemo(
+    const searched = useMemo(
         () =>
             chats.filter(
                 (chat) =>
@@ -70,6 +71,19 @@ export default function BookingChatsIndex({ chats, today, keptDays }: Props) {
             ),
         [chats, needle],
     );
+
+    // The status pills show only statuses that exist in the search result, each with its count.
+    const statusCounts = useMemo(() => {
+        const counts = new Map<string, number>();
+
+        for (const chat of searched) {
+            counts.set(chat.status, (counts.get(chat.status) ?? 0) + 1);
+        }
+
+        return Object.keys(STATUSES).filter((key) => counts.has(key)).map((key) => ({ key, count: counts.get(key) ?? 0 }));
+    }, [searched]);
+    const activeStatus = status !== null && statusCounts.some((entry) => entry.key === status) ? status : null;
+    const found = useMemo(() => (activeStatus === null ? searched : searched.filter((chat) => chat.status === activeStatus)), [searched, activeStatus]);
 
     // The days that have a booking (after the search), in order; each day lists its patients by time.
     const days = useMemo(() => {
@@ -125,6 +139,29 @@ export default function BookingChatsIndex({ chats, today, keptDays }: Props) {
                         </p>
                     </form>
 
+                    {statusCounts.length > 1 && (
+                        <div role="group" aria-label={t('Status')} className="flex flex-wrap gap-2">
+                            {[{ key: null as string | null, label: t('All'), count: searched.length }, ...statusCounts.map((entry) => ({ key: entry.key as string | null, label: t(STATUSES[entry.key].label), count: entry.count }))].map((pill) => (
+                                <button
+                                    key={pill.key ?? 'all'}
+                                    type="button"
+                                    aria-pressed={activeStatus === pill.key}
+                                    onClick={() => {
+                                        setStatus(pill.key);
+                                        setDay(null);
+                                    }}
+                                    className={cn(
+                                        'pressable inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-footnote font-semibold transition-colors duration-150',
+                                        activeStatus === pill.key ? 'bg-accent text-accent-fg' : 'bg-surface text-fg-2 shadow-card hover:text-fg',
+                                    )}
+                                >
+                                    {pill.label}
+                                    <span className={cn('tabular-nums', activeStatus === pill.key ? 'text-accent-fg/80' : 'text-fg-3')}>{pill.count}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                     {days.length > 0 && (
                         <div role="group" aria-label={t('Days')} className="-mx-2 flex gap-2.5 overflow-x-auto px-2 pt-2.5 pb-1.5">
                             <DayChip active={day === null} onClick={() => setDay(null)} top={t('All')} big={String(found.length)} />
@@ -155,7 +192,7 @@ export default function BookingChatsIndex({ chats, today, keptDays }: Props) {
                                     {relative(entry.date) && <Badge tone={entry.date === today ? 'success' : 'neutral'}>{relative(entry.date)}</Badge>}
                                     <span className="ml-auto text-footnote text-fg-3">{t(':count patients', { count: entry.list.length })}</span>
                                 </div>
-                                <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                                <ul className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
                                     {entry.list.map((chat) => (
                                         <PatientCard key={chat.id} chat={chat} />
                                     ))}
@@ -212,10 +249,32 @@ function PatientCard({ chat }: { chat: KeptChat }) {
     const t = useT();
     const ServiceIcon = useServiceIcon();
     const [open, setOpen] = useState(false);
+    const card = useRef<HTMLLIElement>(null);
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+
+        const close = (event: Event) => {
+            if (event instanceof KeyboardEvent ? event.key === 'Escape' : !card.current?.contains(event.target as Node)) {
+                setOpen(false);
+            }
+        };
+
+        document.addEventListener('keydown', close);
+        document.addEventListener('pointerdown', close);
+
+        return () => {
+            document.removeEventListener('keydown', close);
+            document.removeEventListener('pointerdown', close);
+        };
+    }, [open]);
     const status = STATUSES[chat.status] ?? { label: chat.status, tone: 'neutral' as const };
 
     return (
-        <li className={cn('flex flex-col overflow-hidden rounded-2xl bg-surface shadow-card', chat.isOver && 'opacity-75')}>
+        <li ref={card} className={cn('relative self-start', open ? 'z-30' : 'z-0')}>
+            <div className={cn('flex flex-col overflow-hidden rounded-2xl bg-surface shadow-card', chat.isOver && 'opacity-75', open && 'ring-1 ring-accent/40')}>
             <div className="flex items-center gap-3 px-4 pt-4">
                 <span className="relative shrink-0">
                     <span className="flex size-12 items-center justify-center rounded-full bg-accent-soft text-headline font-semibold text-accent" aria-hidden="true">
@@ -273,8 +332,11 @@ function PatientCard({ chat }: { chat: KeptChat }) {
                 <ChevronDown className={cn('size-4.5 text-fg-3 transition-transform', open && 'rotate-180')} aria-hidden="true" />
             </button>
 
+            </div>
+
+            {/* The conversation floats over the cards below it, so the list never changes height. */}
             {open && (
-                <div className="flex flex-col gap-4 border-t border-separator bg-surface-2/40 p-4">
+                <div className="absolute inset-x-0 top-full z-30 mt-2 flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-[0_18px_48px_-12px_rgb(0_0_0/0.45)]">
                     {chat.messagesTotal > chat.messages.length && <p className="text-footnote text-fg-3">{t('Showing the last :count messages.', { count: chat.messages.length })}</p>}
                     <ol className="flex max-h-96 flex-col gap-1.5 overflow-y-auto">
                         {chat.messages.map((message, index) => (

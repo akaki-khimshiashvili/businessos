@@ -1860,7 +1860,7 @@ it('offers free times and books the one the patient agrees to, writing the confi
         ->and($visit->patient_phone)->toBe('+995555123456')
         ->and($visit->starts_at->setTimezone('Asia/Tbilisi')->format('Y-m-d H:i'))->toBe('2026-12-15 10:00')
         ->and($visit->chat_conversation_id)->toBe(inShop($shop, fn () => ChatConversation::sole())->id)
-        ->and(repliesSent()[1])->toContain('ჩაგწერეთ')->toContain('ნინო ბერიძე')->toContain('10:00')->toContain('15 დეკემბერი')
+        ->and(repliesSent()[1])->toContain('ჩაგწერეთ')->toContain('ნინო ბერიძე')->toContain('10:00')->toContain('15 დეკემბერს')
         ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
 });
 

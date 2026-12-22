@@ -15,12 +15,13 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 
-it('adds doctors with their own times, and keeps those with appointments', function () {
+it('edits a doctor’s own times, and keeps those with appointments', function () {
     [$owner, $shop] = bookingClinic();
     $service = clinicService($shop);
     $this->actingAs($owner);
 
-    $this->post(route('doctors.store'), ['name' => 'Dr A', 'color' => 'green', 'daily_limit' => 8, 'services' => [['id' => $service->id, 'duration_minutes' => 45]]])
+    $doctor = clinicDoctor($shop, []);
+    $this->put(route('doctors.update', $doctor), ['name' => 'Dr A', 'color' => 'green', 'daily_limit' => 8, 'services' => [['id' => $service->id, 'duration_minutes' => 45]]])
         ->assertSessionHasNoErrors();
     $doctor = inShop($shop, fn () => Doctor::with('services')->sole());
     expect($doctor->durationFor($service))->toBe(45);
@@ -42,7 +43,7 @@ it('stops at the plan’s number of doctors', function () {
     }
     $this->actingAs($owner);
 
-    $this->post(route('doctors.store'), ['name' => 'One more', 'color' => 'blue'])->assertSessionHasErrors('plan');
+    $this->post(route('doctors.invite'), ['channel' => 'email', 'email' => 'one@example.com'])->assertSessionHasErrors('plan');
     $this->post(route('doctors.me'))->assertSessionHasErrors('plan');
 });
 

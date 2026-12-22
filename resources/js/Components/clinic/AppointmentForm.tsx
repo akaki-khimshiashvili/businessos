@@ -391,7 +391,8 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
             <div className="flex flex-col gap-1.5">
                 <FieldTitle>{t('Duration, minutes')}</FieldTitle>
                 <div className="flex flex-wrap items-center gap-2">
-                    {DURATIONS.map((minutes) => (
+                    {/* The chosen service's own length is always one of the chips, so it shows as picked. */}
+                    {[...new Set([...DURATIONS, ...(service ? [durationOf(data.serviceId, data.doctorId)] : [])])].sort((a, b) => a - b).map((minutes) => (
                         <button key={minutes} type="button" aria-pressed={data.duration === String(minutes)} onClick={() => change({ duration: String(minutes) })} className={chipClasses(data.duration === String(minutes))}>
                             {minutes}
                         </button>

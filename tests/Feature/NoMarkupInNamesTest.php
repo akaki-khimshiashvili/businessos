@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\Customer;
-use App\Models\Doctor;
 use App\Models\KnowledgeEntry;
 use App\Models\Product;
 use App\Models\Service;
@@ -31,12 +30,13 @@ it('refuses markup in a specialist name and specialty', function () {
     [$owner, $shop] = bookingClinic();
     $this->actingAs($owner);
 
-    $this->post(route('doctors.store'), ['name' => MARKUP_PAYLOAD, 'color' => 'green'])->assertSessionHasErrors('name');
-    $this->post(route('doctors.store'), ['name' => 'Dr A', 'specialty' => '<i>x</i>', 'color' => 'green'])->assertSessionHasErrors('specialty');
-    expect(inShop($shop, fn () => Doctor::query()->count()))->toBe(0);
+    $doctor = clinicDoctor($shop, []);
 
-    $this->post(route('doctors.store'), ['name' => 'დოქტორი ნინო', 'color' => 'green'])->assertSessionHasNoErrors();
-    expect(inShop($shop, fn () => Doctor::query()->count()))->toBe(1);
+    $this->put(route('doctors.update', $doctor), ['name' => MARKUP_PAYLOAD, 'color' => 'green'])->assertSessionHasErrors('name');
+    $this->put(route('doctors.update', $doctor), ['name' => 'Dr A', 'specialty' => '<i>x</i>', 'color' => 'green'])->assertSessionHasErrors('specialty');
+
+    $this->put(route('doctors.update', $doctor), ['name' => 'დოქტორი ნინო', 'color' => 'green'])->assertSessionHasNoErrors();
+    expect(inShop($shop, fn () => $doctor->fresh()->name))->toBe('დოქტორი ნინო');
 });
 
 it('refuses markup in a client name, and keeps it as a note', function () {
