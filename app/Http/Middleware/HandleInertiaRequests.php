@@ -14,6 +14,7 @@ use App\Notifications\ShopNotification;
 use App\Services\Assistant\AssistantAllowance;
 use App\Services\Billing\FlittClient;
 use App\Services\Booking\DailyGreeting;
+use App\Services\Catalog\OptionLists;
 use App\Services\Help\AppAssistant;
 use App\Services\Notifications\NotificationPresenter;
 use App\Support\Tenancy\CurrentShop;
@@ -97,10 +98,10 @@ class HandleInertiaRequests extends Middleware
             'catalog' => $shop === null || ! $shop->isShop() ? null : fn (): array => [
                 'type' => $shop->type()->value,
                 'options' => $shop->optionLabels(),
-                'quickValues' => array_values(array_unique(array_merge(...array_map(fn (ShopType $kind): array => $kind->quickValues(), $shop->kinds())))),
+                'quickValues' => array_values(array_unique(array_merge(...array_map(fn (ShopType $kind): array => OptionLists::localize($kind->quickValues(), $shop), $shop->kinds())))),
                 // One row of one-tap values per kind the shop sells (clothes sizes, shoe sizes), named so the form can tell them apart.
                 'quickGroups' => array_values(array_filter(
-                    array_map(fn (ShopType $kind): array => ['label' => __($kind->label()), 'values' => $kind->quickValues()], $shop->kinds()),
+                    array_map(fn (ShopType $kind): array => ['label' => __($kind->label()), 'values' => OptionLists::localize($kind->quickValues(), $shop)], $shop->kinds()),
                     fn (array $group): bool => $group['values'] !== [],
                 )),
             ],
@@ -108,8 +109,9 @@ class HandleInertiaRequests extends Middleware
                 'manageShop' => $isOwner,
                 'manageTeam' => $isOwner,
                 // What this person may do (Team → their switches); owners may do everything. A clinic or responder has no shop-only
-                // sections, so for them nobody "may": every screen and link that asks hides itself (a responder keeps Posts and Customers).
-                'viewFinancials' => $shop !== null && $shop->isShop() && $currentShop->allows(StaffPermission::Money),
+                // sections, so for them nobody "may": every screen and link that asks hides itself (a clinic keeps Money, a responder
+                // Posts and Customers).
+                'viewFinancials' => $shop !== null && ! $shop->isResponder() && $currentShop->allows(StaffPermission::Money),
                 ...collect(StaffPermission::cases())->mapWithKeys(fn (StaffPermission $permission): array => [
                     $permission->value => $shop !== null && $permission->existsFor($shop) && ($shop->isShop() || $permission->appliesToClinic() || ($shop->isResponder() && in_array($permission, [StaffPermission::Posts, StaffPermission::Customers], true))) && $currentShop->allows($permission),
                 ])->all(),

@@ -56,6 +56,7 @@ class ExpenseSchedule
                 'amount' => $amount ?? $schedule->amount,
                 'note' => $schedule->name,
                 'created_by' => $by?->id,
+                'doctor_id' => $schedule->doctor_id,
             ]);
 
             $this->advance($schedule);

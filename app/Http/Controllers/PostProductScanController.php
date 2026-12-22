@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\ProductImport;
 use App\Models\ProductPhoto;
 use App\Services\Catalog\CatalogTranslator;
+use App\Services\Catalog\OptionLists;
 use App\Services\Catalog\ProductService;
 use App\Services\Posts\PostCatalog;
 use App\Services\Website\ProductPhotos;
@@ -106,6 +107,7 @@ class PostProductScanController extends Controller
         $items = $scan->items ?? [];
         $added = 0;
         $needsTranslation = false;
+        $options = $this->optionLists();
 
         foreach ($request->products() as $chosen) {
             $index = array_search($chosen['baseKey'], array_column($items, 'key'), true);
@@ -131,7 +133,7 @@ class PostProductScanController extends Controller
                     'is_active' => true,
                     'image_path' => $this->copyPhoto($paths[0] ?? null, $scan->shop_id),
                 ],
-                $this->variants($chosen['sizes'], $chosen['colors'], $chosen['stock']),
+                $this->variants($options?->canonicalAll(0, $chosen['sizes']) ?? $chosen['sizes'], $options?->canonicalAll(1, $chosen['colors']) ?? $chosen['colors'], $chosen['stock']),
             );
 
             $position = 0;
@@ -185,6 +187,7 @@ class PostProductScanController extends Controller
                 'isDemo' => $connection->is_demo,
             ])->all(),
             'scan' => $scan !== null ? $this->present($scan) : null,
+            'optionLists' => $this->optionLists()?->toArray(),
             'recent' => $recent !== null ? [
                 'id' => $recent->id,
                 'accountName' => $this->accountName($recent->channelConnection),
@@ -201,6 +204,7 @@ class PostProductScanController extends Controller
     private function present(PostProductScan $scan): array
     {
         $scan->loadMissing('channelConnection');
+        $options = $this->optionLists();
 
         return [
             'id' => $scan->id,
@@ -212,7 +216,7 @@ class PostProductScanController extends Controller
             'limit' => $scan->post_ids !== null ? count($scan->post_ids) : PostProductScan::POST_LIMIT,
             'byAi' => $scan->by_ai,
             'error' => $scan->error,
-            'items' => array_map(function (array $item) use ($scan): array {
+            'items' => array_map(function (array $item) use ($scan, $options): array {
                 $existing = $item['existingProductId'] !== null ? Product::query()->find($item['existingProductId'], ['id', 'name']) : null;
 
                 return [
@@ -226,8 +230,8 @@ class PostProductScanController extends Controller
                     'chosenOrder' => $item['photos'],
                     'name' => $item['name'],
                     'price' => $item['price'] !== null ? Money::toInput($item['price']) : null,
-                    'sizes' => $item['sizes'],
-                    'colors' => $item['colors'],
+                    'sizes' => $options?->canonicalAll(0, $item['sizes']) ?? $item['sizes'],
+                    'colors' => $options?->canonicalAll(1, $item['colors']) ?? $item['colors'],
                     'category' => $item['category'],
                     'description' => $item['description'],
                     'existingProduct' => $existing !== null ? ['id' => $existing->id, 'name' => $existing->name] : null,
@@ -256,6 +260,14 @@ class PostProductScanController extends Controller
         $copy = "products/{$shopId}/".Str::uuid()->toString().'.jpg';
 
         return $disk->copy($path, $copy) ? $copy : null;
+    }
+
+    /** The ready sizes and colors of the shop, for picking instead of typing. */
+    private function optionLists(): ?OptionLists
+    {
+        $shop = app(CurrentShop::class)->get();
+
+        return $shop !== null ? new OptionLists($shop) : null;
     }
 
     /**

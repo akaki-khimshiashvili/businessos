@@ -182,7 +182,8 @@ class AppAssistant
     private function pages(Shop $shop): array
     {
         if ($this->currentShop->role() === ShopRole::Doctor) {
-            return ['Calendar' => 'calendar.index', 'Help' => 'help.index', 'Account' => 'account'];
+            return ['Calendar' => 'calendar.index', 'Help' => 'help.index', 'Account' => 'account']
+                + ($this->currentShop->allows(StaffPermission::OwnMoney) ? ['My finances' => 'money.mine'] : []);
         }
 
         $allows = fn (StaffPermission $permission): bool => $this->currentShop->allows($permission);
@@ -192,6 +193,7 @@ class AppAssistant
             ? ['What the AI knows' => 'knowledge.index'] + ($allows(StaffPermission::Customers) ? ['Customers' => 'customers.index'] : [])
             : ($shop->hasBookings()
             ? ['Calendar' => 'calendar.index', 'Services' => 'services.index', 'AI knowledge' => 'knowledge.index'] + ($owner ? ['Doctors' => 'doctors.index'] : [])
+                + ($allows(StaffPermission::Money) ? ['Money' => 'money.index', 'Expenses' => 'money.expenses'] : [])
             : ($owner ? ['Home' => 'home'] : [])
                 + ['Products' => 'products.index']
                 + ($allows(StaffPermission::Orders) ? ['Orders' => 'orders.index', 'New order' => 'orders.create'] : [])

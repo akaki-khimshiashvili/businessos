@@ -22,8 +22,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $note
  * @property int|null $recurring_expense_id
  * @property int|null $created_by
+ * @property int|null $doctor_id
  */
-#[Fillable(['shop_id', 'date', 'category', 'amount', 'note', 'recurring_expense_id', 'created_by'])]
+#[Fillable(['shop_id', 'date', 'category', 'amount', 'note', 'recurring_expense_id', 'created_by', 'doctor_id'])]
 class Expense extends Model
 {
     /** @use HasFactory<ExpenseFactory> */
@@ -38,6 +39,7 @@ class Expense extends Model
             'date' => 'date',
             'category' => ExpenseCategory::class,
             'amount' => 'integer',
+            'doctor_id' => 'integer',
         ];
     }
 
@@ -47,5 +49,15 @@ class Expense extends Model
     public function recurring(): BelongsTo
     {
         return $this->belongsTo(RecurringExpense::class, 'recurring_expense_id');
+    }
+
+    /**
+     * The doctor or specialist the cost belongs to; null: the whole business.
+     *
+     * @return BelongsTo<Doctor, $this>
+     */
+    public function doctor(): BelongsTo
+    {
+        return $this->belongsTo(Doctor::class);
     }
 }

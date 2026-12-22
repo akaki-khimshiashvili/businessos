@@ -76,6 +76,13 @@ export default function MoreIndex() {
                         label={t("Profile")}
                         href={route("my-schedule")}
                     />
+                    {(can.own_money || (can.viewFinancials && shop?.doctorId != null)) && (
+                        <Row
+                            icon={<Wallet />}
+                            label={t("My finances")}
+                            href={route("money.mine")}
+                        />
+                    )}
                 </Group>
                 )}
                 {/* The sections that are in the desktop sidebar but not in the phone tab bar. */}
@@ -93,6 +100,13 @@ export default function MoreIndex() {
                             icon={<History />}
                             label={t("Booking chats")}
                             href={route("booking-chats.index")}
+                        />
+                    )}
+                    {can.viewFinancials && (
+                        <Row
+                            icon={<Wallet />}
+                            label={t("Money")}
+                            href={route("money.index")}
                         />
                     )}
                     <Row

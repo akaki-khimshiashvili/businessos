@@ -4,6 +4,8 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/noto-sans-georgian';
 import '@fontsource-variable/noto-serif-georgian';
 import '../css/app.css';
+// Before Inertia starts: see the file.
+import '@/lib/backButton';
 
 import { createInertiaApp, router } from '@inertiajs/react';
 import { echo } from '@inertiajs/react/echo';

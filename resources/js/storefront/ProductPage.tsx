@@ -1,14 +1,17 @@
-import { Check, Expand, Link2, Share2, ShoppingBag } from 'lucide-react';
+import { Check, Expand, Link2, Ruler, Share2, ShoppingBag } from 'lucide-react';
 import { trackView } from './track';
 import { useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { sortSizes } from './colors';
+import { useMyAdvice } from './fit';
 import { LangContext, money, usePaymentName, useT } from './i18n';
 import { copy, deliveryText, openChat, orderMessage, productLink } from './order';
 import { Link, type Router } from './router';
+import { SizeAdvisor, type AdvisorTab } from './SizeAdvisor';
+import { productSizing } from './sizing';
 import { addToBag, notify, recent, rememberViewed, useStore } from './store';
 import type { Catalog, Channel, Product } from './types';
 import { Lightbox } from './Lightbox';
-import { Badges, Breadcrumbs, ChannelIcon, Chip, ColorDot, EmptyState, Price, ProductGrid, ProductPhoto, QuantityStepper, SaveButton, SectionHeader } from './ui';
+import { Badges, Breadcrumbs, ChannelIcon, Chip, ColorDot, EmptyState, KeepHyphens, Price, ProductGrid, ProductPhoto, QuantityStepper, SaveButton, SectionHeader } from './ui';
 
 const CHANNELS: Channel[] = ['instagram', 'messenger', 'whatsapp'];
 
@@ -63,6 +66,11 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
     const sizePicker = useRef<HTMLFieldSetElement>(null);
     const colorPicker = useRef<HTMLFieldSetElement>(null);
     const showBar = useStickyBar(addButton);
+    // Clothes in sizes the advisor knows: it helps pick one (null: shoes, rings, one size…).
+    const sizing = useMemo(() => productSizing(product, catalog.shop.type), [product, catalog.shop.type]);
+    const [advisorTab, setAdvisorTab] = useState<AdvisorTab>('find');
+    const advice = useMyAdvice(product);
+    const mySize = advice?.size ?? advice?.chartSize ?? null;
 
     const [firstLabel, secondLabel] = catalog.shop.options;
     const available = (candidateSize: string | null, candidateColor: string | null) =>
@@ -164,7 +172,7 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                         )}
                     </button>
                     {photos.length > 1 && (
-                        <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="group" aria-label={t('Photos')}>
+                        <div className="no-scrollbar -mx-1 mt-2 flex gap-2.5 overflow-x-auto overscroll-x-contain p-1" role="group" aria-label={t('Photos')}>
                             {photos.map((item, index) => (
                                 <button
                                     key={item.image}
@@ -172,7 +180,7 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                                     onClick={() => setShownPhoto(index)}
                                     aria-label={t('Photo :number', { number: String(index + 1) })}
                                     aria-pressed={shownPhoto === index}
-                                    className={`press focus-ring relative size-16 shrink-0 overflow-hidden bg-tint transition-opacity duration-150 sm:size-20 ${shownPhoto === index ? 'opacity-100 outline-2 outline-offset-2 outline-ink' : 'opacity-60 hover:opacity-100'}`}
+                                    className={`press focus-ring rounded-inner relative size-16 shrink-0 overflow-hidden bg-tint sm:size-20 ${shownPhoto === index ? 'opacity-100 outline-2 outline-offset-2 outline-ink' : 'opacity-60 hover:opacity-100'}`}
                                 >
                                     <img src={item.image} srcSet={item.srcset ?? undefined} sizes="80px" alt="" loading="lazy" decoding="async" draggable={false} className="size-full object-cover" />
                                 </button>
@@ -184,7 +192,9 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                 <div className="flex min-w-0 flex-col gap-7">
                     <header className="flex flex-col gap-3">
                         {product.category && <p className="text-sm text-muted">{product.category}</p>}
-                        <h1 className="display wrap-any text-[clamp(1.9rem,5vw,3.25rem)]">{product.name}</h1>
+                        <h1 className="display wrap-any text-[clamp(1.9rem,4.2vw,3.25rem)]">
+                            <KeepHyphens text={product.name} />
+                        </h1>
                         <Price product={product} large />
                         {product.sale && product.regularPrice !== null && <p className="text-sm font-medium text-sale">{product.sale}</p>}
                         <Availability product={product} />
@@ -213,6 +223,25 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                                 <p id="pick-size" className="mt-2.5 text-sm font-medium text-sale" role="alert">
                                     {t('Pick :option', { option: firstLabel.toLocaleLowerCase() })}
                                 </p>
+                            )}
+                            {sizing && (
+                                <div className="mt-2 flex flex-wrap gap-x-5">
+                                    {(['find', 'chart'] as const).map((tab) => (
+                                        <button
+                                            key={tab}
+                                            type="button"
+                                            aria-haspopup="dialog"
+                                            onClick={() => {
+                                                setAdvisorTab(tab);
+                                                nav.open('size');
+                                            }}
+                                            className="press focus-ring flex min-h-11 items-center gap-2 rounded text-sm font-medium underline decoration-ink/30 underline-offset-4 hover:decoration-ink"
+                                        >
+                                            {tab === 'find' && <Ruler className="size-4 shrink-0" aria-hidden="true" />}
+                                            {tab === 'chart' ? t('Size chart') : mySize ? t(advice?.size ? 'Your size is :size' : 'Your size is :size, not in this item', { size: mySize }) : t('Find my size')}
+                                        </button>
+                                    ))}
+                                </div>
                             )}
                         </fieldset>
                     )}
@@ -348,6 +377,22 @@ function Details({ catalog, product, router }: { catalog: Catalog; product: Prod
                         </button>
                     </div>
                 </div>
+            )}
+
+            {sizing && (
+                <SizeAdvisor
+                    product={product}
+                    sizing={sizing}
+                    open={router.overlay === 'size'}
+                    tab={advisorTab}
+                    onTab={setAdvisorTab}
+                    onClose={nav.close}
+                    isAvailable={(candidate) => available(candidate, color)}
+                    onChoose={(chosen) => {
+                        pick('size', chosen);
+                        nav.close();
+                    }}
+                />
             )}
 
             {product.image && <Lightbox key={shown.image} product={shown} open={router.overlay === 'photo'} onClose={nav.close} origin={photo} />}

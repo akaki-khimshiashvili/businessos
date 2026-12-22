@@ -23,6 +23,7 @@ const GUIDES: Record<GuideRole, Guide> = {
             "See every doctor’s calendar and every visit, with patients’ names and phones",
             "Book, move (also to a later day) and cancel visits",
             "Mark visits as arrived, done or missed",
+            "Set what a visit cost",
             "Read and answer patients’ chats",
             "Add time off for any doctor",
             "Change doctors’ profiles, services, prices and working hours",
@@ -32,7 +33,7 @@ const GUIDES: Record<GuideRole, Guide> = {
             "Change the AI assistant or what it knows",
             "Change clinic details, connected accounts, the team or the plan",
         ],
-        extras: "You can switch on: deleting chats.",
+        extras: "You can switch on: deleting chats, and the clinic’s finances.",
     },
     doctor: {
         summary: "Works in their own calendar and sees only their own patients.",
@@ -41,13 +42,14 @@ const GUIDES: Record<GuideRole, Guide> = {
             "Mark visits, write notes, book, move and cancel their own visits",
             "Hand a visit to a colleague and see when colleagues are free",
             "Set their own working hours, services and time off",
+            "See the income from their own visits",
         ],
         cannot: [
             "See colleagues’ patients or visits",
-            "See prices or money",
+            "See colleagues’ income or the clinic’s expenses and profit",
             "Open chats, the AI assistant, the team or clinic settings",
         ],
-        extras: "You can switch on chats, or switch off booking and handing over visits.",
+        extras: "You can switch on chats, or switch off booking, handing over visits and their own finances.",
     },
 };
 

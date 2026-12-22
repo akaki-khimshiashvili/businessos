@@ -56,6 +56,23 @@ const section: HelpSection = {
             link: { route: 'booking.settings', label: 'Booking settings', can: 'manageShop' },
         },
         {
+            id: 'finances',
+            q: { en: 'How are income and profit counted?', ka: 'როგორ ითვლება შემოსავალი და მოგება?' },
+            a: { en: 'Income is the price of visits marked {Visit done}, on the day of the visit. Cancelled visits and people who did not come are not income. Profit is income minus the expenses you add. {Money} shows the whole clinic; choose a doctor there to see only theirs. If a visit cost a different amount, open it in the calendar and change {Price of the visit}.', ka: 'შემოსავალი არის იმ ვიზიტების ფასი, რომლებიც მონიშნულია როგორც {Visit done}, ვიზიტის დღით. გაუქმებული და გაცდენილი ვიზიტები შემოსავალში არ ითვლება. მოგება არის შემოსავალს მინუს თქვენი დამატებული ხარჯები. {Money} მთელ კლინიკას აჩვენებს; იქვე აირჩიეთ ექიმი, რომ მხოლოდ მისი მონაცემები ნახოთ. თუ ვიზიტი სხვა თანხა დაჯდა, გახსენით ის კალენდარში და შეცვალეთ {Price of the visit}.' },
+            steps: {
+                en: ['After each visit press {Visit done} or {Did not come}.', 'Open {Money}, then {Expenses}, and add rent, salaries and other costs.', 'For one doctor’s cost, choose them under {Whose cost}.'],
+                ka: ['ყოველი ვიზიტის შემდეგ დააჭირეთ {Visit done} ან {Did not come}.', 'გახსენით {Money}, შემდეგ {Expenses} და დაამატეთ ქირა, ხელფასები და სხვა ხარჯები.', 'ერთი ექიმის ხარჯისთვის აირჩიეთ ის ველში {Whose cost}.'],
+            },
+            link: { route: 'money.index', label: 'Money', can: 'viewFinancials' },
+        },
+        {
+            id: 'own-finances',
+            q: { en: 'Can a doctor see their own income?', ka: 'შეუძლია ექიმს საკუთარი შემოსავლის ნახვა?' },
+            forDoctors: true,
+            a: { en: 'Yes, on {My finances}: the income from their own visits, how many were done and who did not come. They never see colleagues’ numbers, expenses or profit. The owner can switch this off for a doctor in {Team}, with {Own finances}.', ka: 'დიახ, გვერდზე {My finances}: საკუთარი ვიზიტების შემოსავალი, დასრულებული ვიზიტების რაოდენობა და ვინ არ მოვიდა. კოლეგების მონაცემებს, ხარჯებსა და მოგებას ვერ ხედავს. მფლობელს შეუძლია ეს ექიმს გამოურთოს გვერდზე {Team}, ჩამრთველით {Own finances}.' },
+            link: { route: 'money.mine', label: 'My finances' },
+        },
+        {
             id: 'plans',
             q: { en: 'How do clinic plans differ?', ka: 'რით განსხვავდება კლინიკის ტარიფები?' },
             a: { en: 'Every plan has the whole app. They differ in the number of active doctors, team seats and AI replies a month. A doctor’s own login never takes a team seat. The price is agreed with you: write to us from {Help and ideas}.', ka: 'ყველა ტარიფში მთელი აპია. განსხვავდება აქტიური ექიმების რაოდენობა, გუნდის ადგილები და თვიური AI პასუხები. ექიმის საკუთარი შესვლა გუნდის ადგილს არ იკავებს. ფასზე ვთანხმდებით თქვენთან: მოგვწერეთ გვერდიდან {Help and ideas}.' },

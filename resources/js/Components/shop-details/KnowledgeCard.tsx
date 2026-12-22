@@ -3,7 +3,7 @@ import { useT } from "@/lib/i18n";
 
 /** Something a buyer may ask about, and whether the shop has told the assistant. */
 export interface Topic {
-    /** The field to scroll to is the element with id "topic-{id}". */
+    /** The field it is filled in at; its element has the id "topic-{id}". */
     id: string;
     label: string;
     known: boolean;
@@ -19,11 +19,12 @@ export function showField(id: string) {
 
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     target.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
-    target.querySelector<HTMLElement>("input, textarea")?.focus({ preventScroll: true });
+    const field = target.matches("input, textarea") ? target : target.querySelector<HTMLElement>("input, textarea");
+    field?.focus({ preventScroll: true });
 }
 
 /** How much of what buyers ask the assistant can already answer, with a way to each missing fact. */
-export function KnowledgeCard({ topics }: { topics: Topic[] }) {
+export function KnowledgeCard({ topics, onPick }: { topics: Topic[]; onPick: (id: string) => void }) {
     const t = useT();
     const known = topics.filter((topic) => topic.known).length;
     const missing = topics.filter((topic) => !topic.known);
@@ -48,7 +49,7 @@ export function KnowledgeCard({ topics }: { topics: Topic[] }) {
                         <li key={topic.id}>
                             <button
                                 type="button"
-                                onClick={() => showField(`topic-${topic.id}`)}
+                                onClick={() => onPick(topic.id)}
                                 className="pressable flex h-9 items-center gap-1 rounded-full bg-surface-2 pr-3.5 pl-2.5 text-footnote font-semibold text-fg-2 hover:text-fg"
                             >
                                 <Plus className="size-3.5 shrink-0 text-accent" aria-hidden="true" />

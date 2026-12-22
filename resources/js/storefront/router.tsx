@@ -8,7 +8,7 @@ import { jumpTo } from './motion';
  * how much of a long list was drawn) is remembered per key, so the page is drawn as tall as it was before scrolling
  * back. Panels (the bag, search, filters, a photo) are history entries too, so the phone's Back button closes them.
  */
-export type Overlay = 'bag' | 'search' | 'filters' | 'photo' | 'menu';
+export type Overlay = 'bag' | 'search' | 'filters' | 'photo' | 'menu' | 'categories' | 'size';
 
 export interface Location {
     /** The path inside the site: "" home, "shop", "p/2-kaba", "saved". */

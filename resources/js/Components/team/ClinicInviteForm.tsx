@@ -15,8 +15,8 @@ import { useT } from "@/lib/i18n";
  * for the role (and can still be changed later from the person's row).
  */
 const ROLES: Record<GuideRole, { included: Permissions; addons: string[] }> = {
-    operator: { included: { chats: true, manage_doctors: true }, addons: ["delete"] },
-    doctor: { included: { own_visits: true, hand_over: true }, addons: ["chats"] },
+    operator: { included: { chats: true, manage_doctors: true }, addons: ["delete", "money"] },
+    doctor: { included: { own_visits: true, hand_over: true, own_money: true }, addons: ["chats"] },
 };
 
 /**

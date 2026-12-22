@@ -58,9 +58,9 @@ const section: HelpSection = {
         },
         {
             id: 'morning-summary',
-            q: { en: 'What is the morning summary and how do I turn it off?', ka: 'რა არის დილის შეჯამება და როგორ გავთიშო?' },
-            a: { en: 'At 9:00 it tells you the day at a glance: orders to confirm and send, waiting chats, low and sold-out items and payments due.', ka: '9:00 საათზე მოკლედ გაჩვენებთ დღეს: დასადასტურებელ და გასაგზავნ შეკვეთებს, მომლოდინე ჩატებს, ამოწურვად და გაყიდულ ნივთებს და გადასახდელებს.' },
-            steps: { en: ['Open {Shop details}.', 'Switch {Morning summary} on or off.', 'Press {Save}.'], ka: ['გახსენით {Shop details}.', 'ჩართეთ ან გათიშეთ {Morning summary}.', 'დააჭირეთ {Save}.'] },
+            q: { en: 'What is the morning summary and how do I change it or turn it off?', ka: 'რა არის დილის შეჯამება და როგორ შევცვალო ან გავთიშო?' },
+            a: { en: 'It is your day at a glance: orders to confirm and send, waiting chats, low and sold-out items and payments due. You see it on the Shop details page any time, and in the app’s notifications at the hour you pick (9:00 unless you change it). It is not emailed.', ka: 'ის მოკლედ გაჩვენებთ დღეს: დასადასტურებელ და გასაგზავნ შეკვეთებს, მომლოდინე ჩატებს, ამოწურვად და გაყიდულ ნივთებს და გადასახდელებს. ნახავთ ნებისმიერ დროს მაღაზიის მონაცემების გვერდზე, ხოლო არჩეულ საათზე (თავიდან 9:00) აპის შეტყობინებებშიც მოვა. ელფოსტაზე არ იგზავნება.' },
+            steps: { en: ['Open {Shop details}.', 'In {Summary and data}, switch {Show me the morning summary} on or off, pick the time and {What to show}.', 'Press {Save}.'], ka: ['გახსენით {Shop details}.', 'განყოფილებაში {Summary and data} ჩართეთ ან გათიშეთ {Show me the morning summary}, აირჩიეთ დრო და {What to show}.', 'დააჭირეთ {Save}.'] },
             link: { route: 'settings.shop', label: 'Shop details', can: 'manageShop' },
         },
         {
@@ -85,8 +85,8 @@ const section: HelpSection = {
             q: { en: 'The assistant keeps passing chats to us. What should I tell it?', ka: 'ასისტენტი ხშირად გადმოგვცემს ჩატებს. რა ვუთხრა?' },
             a: { en: 'It hands a chat over when it lacks a fact. Write the facts once in Shop details: opening hours, delivery times, warranty, sizes, gift wrapping and so on. Questions it could not answer are listed there too, waiting for your answer.', ka: 'ის ჩატს მაშინ გადმოგცემთ, როცა ინფორმაცია აკლია. ერთხელ ჩაწერეთ გვერდზე „მაღაზიის მონაცემები“: სამუშაო საათები, მიწოდების ვადები, გარანტია, ზომები, სასაჩუქრე შეფუთვა და სხვა. იქვე ჩანს კითხვები, რომლებზეც ვერ უპასუხა და თქვენს პასუხს ელოდება.' },
             steps: {
-                en: ['Open {Shop details}.', 'Fill in the empty topics shown at the top.', 'Press {Save}.', 'Under {Questions the assistant could not answer}, write an answer and press {Save answer}.'],
-                ka: ['გახსენით {Shop details}.', 'შეავსეთ ზემოთ ნაჩვენები ცარიელი თემები.', 'დააჭირეთ {Save}.', 'განყოფილებაში {Questions the assistant could not answer} ჩაწერეთ პასუხი და დააჭირეთ {Save answer}.'],
+                en: ['Open {Shop details}.', 'In {AI assistant}, tap an empty topic and fill it in.', 'Press {Save}.', 'In {Common questions}, under {Questions the assistant could not answer}, write an answer and press {Save answer}.'],
+                ka: ['გახსენით {Shop details}.', 'განყოფილებაში {AI assistant} დააჭირეთ ცარიელ თემას და შეავსეთ.', 'დააჭირეთ {Save}.', 'განყოფილებაში {Common questions}, ბლოკში {Questions the assistant could not answer}, ჩაწერეთ პასუხი და დააჭირეთ {Save answer}.'],
             },
             link: { route: 'settings.shop', label: 'Shop details', can: 'manageShop' },
         },

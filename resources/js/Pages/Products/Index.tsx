@@ -11,7 +11,9 @@ import {
     ScanSearch,
     Plus,
     SearchX,
+    Tag,
     Tags,
+    CircleCheck,
     type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
@@ -20,6 +22,7 @@ import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
 import { SearchField } from "@/Components/SearchField";
+import { AssignBar, UncategorizedIntro, UncategorizedRow } from "@/Components/products/UncategorizedList";
 import { Badge } from "@/Components/ui/Badge";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
@@ -54,8 +57,13 @@ type StockFilter = "low" | "out";
 
 interface Props {
     products: { data: ProductListItem[] };
-    filters: { q: string; stock: StockFilter | null };
+    filters: { q: string; stock: StockFilter | null; category: "none" | null };
     counts: { all: number; low: number; out: number };
+    /** Products without a category (within the search). */
+    uncategorized: number;
+    /** Categories to give them; filled only while that list is open. */
+    categoryNames: string[];
+    canAutoSort: boolean;
     total: number;
     /** A size at or below this many counts as running low. */
     lowThreshold: number;
@@ -83,6 +91,9 @@ export default function ProductsIndex({
     products,
     filters,
     counts,
+    uncategorized,
+    categoryNames,
+    canAutoSort,
     total,
     lowThreshold,
     productLimit,
@@ -98,15 +109,22 @@ export default function ProductsIndex({
     const t = useT();
     const catalog = useCatalog();
     const [translating, setTranslating] = useState(false);
+    // Products ticked in the "without a category" list.
+    const [selected, setSelected] = useState<number[]>([]);
+    const sortingOut = filters.category === "none" && canManageCategories;
+    // With no categories at all the page offers to make them instead (below).
+    const showUncategorized = filters.category === "none" || (hasCategories && uncategorized > 0);
 
     const visit = (next: Partial<Props["filters"]>) => {
         const merged = { ...filters, ...next };
+        setSelected([]);
 
         router.get(
             route("products.index"),
             {
                 ...(merged.q ? { q: merged.q } : {}),
                 ...(merged.stock ? { stock: merged.stock } : {}),
+                ...(merged.category ? { category: merged.category } : {}),
             },
             {
                 preserveState: true,
@@ -118,6 +136,8 @@ export default function ProductsIndex({
                     "productLimit",
                     "filters",
                     "counts",
+                    "uncategorized",
+                    "categoryNames",
                     "total",
                     "hasAnyProducts",
                 ],
@@ -263,14 +283,14 @@ export default function ProductsIndex({
             <SectionTabs section="products" />
 
             {/* Stock at a glance; each tile filters the list (tap again to show everything). */}
-            <div className="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
+            <div className={cn("mb-6 grid gap-3 sm:gap-4", showUncategorized ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-3")}>
                 <StockTile
                     icon={Boxes}
                     tone="steel"
                     label={t("All products")}
                     count={counts.all}
-                    selected={filters.stock === null}
-                    onClick={() => visit({ stock: null })}
+                    selected={filters.stock === null && filters.category === null}
+                    onClick={() => visit({ stock: null, category: null })}
                 />
                 <StockTile
                     icon={PackageMinus}
@@ -280,7 +300,7 @@ export default function ProductsIndex({
                     selected={filters.stock === "low"}
                     alert={counts.low > 0}
                     onClick={() =>
-                        visit({ stock: filters.stock === "low" ? null : "low" })
+                        visit({ stock: filters.stock === "low" ? null : "low", category: null })
                     }
                 />
                 <StockTile
@@ -291,12 +311,23 @@ export default function ProductsIndex({
                     selected={filters.stock === "out"}
                     alert={counts.out > 0}
                     onClick={() =>
-                        visit({ stock: filters.stock === "out" ? null : "out" })
+                        visit({ stock: filters.stock === "out" ? null : "out", category: null })
                     }
                 />
+                {showUncategorized && (
+                    <StockTile
+                        icon={Tag}
+                        tone="amber"
+                        label={t("Without a category")}
+                        count={uncategorized}
+                        selected={filters.category === "none"}
+                        alert={uncategorized > 0}
+                        onClick={() => visit({ stock: null, category: filters.category === "none" ? null : "none" })}
+                    />
+                )}
             </div>
 
-            {waitingCount > 0 && (
+            {waitingCount > 0 && !sortingOut && (
                 <Link
                     prefetch
                     href={route("customers.waiting")}
@@ -354,7 +385,7 @@ export default function ProductsIndex({
                 </div>
             )}
 
-            {canTranslate && missingEnglish > 0 && (
+            {canTranslate && missingEnglish > 0 && !sortingOut && (
                 <div className="mb-6 flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
                     <span className="flex min-w-0 items-start gap-3">
                         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg icon-tile">
@@ -397,6 +428,8 @@ export default function ProductsIndex({
                 </div>
             )}
 
+            {sortingOut && uncategorized > 0 && <UncategorizedIntro count={uncategorized} canAutoSort={canAutoSort} />}
+
             <SearchField
                 value={filters.q}
                 onSearch={(q) => visit({ q })}
@@ -404,7 +437,17 @@ export default function ProductsIndex({
                 className="mb-4 lg:max-w-md"
             />
 
-            {products.data.length === 0 ? (
+            {products.data.length === 0 && filters.category === "none" && filters.q === "" ? (
+                <EmptyState
+                    icon={<CircleCheck />}
+                    title={t("Every product has a category")}
+                    action={
+                        <Button variant="secondary" onClick={() => visit({ category: null })}>
+                            {t("Show all products")}
+                        </Button>
+                    }
+                />
+            ) : products.data.length === 0 ? (
                 <EmptyState
                     icon={<SearchX />}
                     title={t("Nothing found")}
@@ -418,7 +461,7 @@ export default function ProductsIndex({
                 <div className="overflow-hidden rounded-xl bg-surface shadow-card">
                     <div
                         aria-hidden="true"
-                        className={cn("table-head hidden px-5 py-3", COLUMNS)}
+                        className={cn("table-head hidden px-5 py-3", sortingOut ? "md:hidden" : COLUMNS)}
                     >
                         <span className="pl-15">{t("Product")}</span>
                         <span>
@@ -442,7 +485,16 @@ export default function ProductsIndex({
                             id="product-rows"
                             className="[&>*+*]:border-t [&>*+*]:border-separator"
                         >
-                            {products.data.map((product) => (
+                            {products.data.map((product) => sortingOut ? (
+                                <UncategorizedRow
+                                    key={product.id}
+                                    product={product}
+                                    names={categoryNames}
+                                    search={filters.q}
+                                    selected={selected.includes(product.id)}
+                                    onSelect={(on) => setSelected((current) => [...current.filter((id) => id !== product.id), ...(on ? [product.id] : [])])}
+                                />
+                            ) : (
                                 <ProductRow
                                     key={product.id}
                                     product={product}
@@ -454,6 +506,8 @@ export default function ProductsIndex({
                     </InfiniteScroll>
                 </div>
             )}
+
+            {sortingOut && selected.length > 0 && <AssignBar ids={selected} names={categoryNames} search={filters.q} onDone={() => setSelected([])} />}
 
             {products.data.length > 0 && (
                 <p className="mt-3 px-1 text-footnote text-fg-3 tabular-nums">
@@ -581,7 +635,7 @@ function ProductRow({
                         </span>
                         <span className="truncate text-footnote text-fg-3">
                             {/* A missing SKU is the norm for small shops: saying so on every row was noise. */}
-                            {[product.category, product.sku]
+                            {[product.category || t("Without a category"), product.sku]
                                 .filter(Boolean)
                                 .join(" · ")}
                         </span>

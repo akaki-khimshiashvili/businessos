@@ -3,12 +3,22 @@ import {
     ArrowDownUp,
     Ban,
     ChevronDown,
+    Flame,
+    Heart,
     MessageCircle,
     Phone,
     Plus,
+    Repeat,
     SearchX,
+    ShoppingBag,
+    Sparkles,
+    Sun,
+    TrendingDown,
     TriangleAlert,
+    UserPlus,
+    UserX,
     Users,
+    type LucideIcon,
 } from "lucide-react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
@@ -18,7 +28,7 @@ import { SearchField } from "@/Components/SearchField";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { EmptyState } from "@/Components/ui/EmptyState";
 import { FilterMenu } from "@/Components/ui/FilterMenu";
-import { ToneDot } from "@/Components/ui/Glass";
+import { ChannelMark } from "@/Components/icons/ChannelMark";
 import { SEGMENTS, type Segment } from "@/Components/insights/Reports";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
@@ -86,13 +96,12 @@ interface Props {
     hasAnyCustomers: boolean;
 }
 
-/** The dot beside a channel's name, in the network's own color. */
-const CHANNEL_DOTS: Record<string, string> = {
-    instagram: "bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)]",
-    facebook: "bg-[#1877f2]",
-    whatsapp: "bg-[#25d366]",
-    viber: "bg-[#7360f2]",
-    shopify: "bg-[#95bf47]",
+const SEGMENT_ICONS: Record<Segment, LucideIcon> = {
+    new: Sparkles,
+    returning: Repeat,
+    loyal: Heart,
+    slipping: TrendingDown,
+    lost: UserX,
 };
 
 export default function CustomersIndex({
@@ -205,12 +214,12 @@ export default function CustomersIndex({
         );
     }
 
-    const totals: { value: Show; label: string; count: number }[] = [
-        { value: "all", label: t("All customers"), count: allCount },
-        { value: "buyers", label: t("Have bought"), count: buyerCount },
-        { value: "leads", label: t("Potential"), count: leadCount },
-        { value: "risky", label: t("Often refuse"), count: riskyCount },
-        { value: "blacklist", label: t("Blacklist"), count: blacklistCount },
+    const totals: { value: Show; label: string; count: number; icon: LucideIcon }[] = [
+        { value: "all", label: t("All customers"), count: allCount, icon: Users },
+        { value: "buyers", label: t("Have bought"), count: buyerCount, icon: ShoppingBag },
+        { value: "leads", label: t("Potential"), count: leadCount, icon: UserPlus },
+        { value: "risky", label: t("Often refuse"), count: riskyCount, icon: TriangleAlert },
+        { value: "blacklist", label: t("Blacklist"), count: blacklistCount, icon: Ban },
     ];
 
     return (
@@ -249,12 +258,13 @@ export default function CustomersIndex({
                             </span>
                             <span
                                 className={cn(
-                                    "text-footnote text-pretty group-hover:text-fg",
+                                    "flex items-center gap-1.5 text-footnote text-pretty group-hover:text-fg",
                                     active
                                         ? "font-semibold text-fg"
                                         : "text-fg-2",
                                 )}
                             >
+                                <option.icon className="size-4 shrink-0" aria-hidden="true" />
                                 {option.label}
                             </span>
                             <span
@@ -272,10 +282,10 @@ export default function CustomersIndex({
             <div role="group" aria-label={t("Leads")} className="mb-4 flex flex-wrap gap-1.5">
                 {(
                     [
-                        { value: "hot", label: t("Hot"), count: hotCount },
-                        { value: "warm", label: t("Warm"), count: warmCount },
-                        { value: "write", label: t("Write to them"), count: writeCount },
-                    ] as { value: LeadFilter; label: string; count: number }[]
+                        { value: "hot", label: t("Hot"), count: hotCount, icon: Flame },
+                        { value: "warm", label: t("Warm"), count: warmCount, icon: Sun },
+                        { value: "write", label: t("Write to them"), count: writeCount, icon: MessageCircle },
+                    ] as { value: LeadFilter; label: string; count: number; icon: LucideIcon }[]
                 ).map((option) => (
                     <button
                         key={option.value}
@@ -289,6 +299,7 @@ export default function CustomersIndex({
                                 : "bg-surface text-fg-2 ring-separator hover:text-fg",
                         )}
                     >
+                        <option.icon className="size-4 shrink-0" aria-hidden="true" />
                         <span className="truncate">{option.label}</span>
                         <span className="tabular-nums opacity-70">{option.count}</span>
                     </button>
@@ -311,7 +322,7 @@ export default function CustomersIndex({
                         options={channels.map((channel) => ({
                             value: channel.value,
                             label: channel.label,
-                            mark: <ChannelDot channel={channel.value} />,
+                            mark: <ChannelMark channel={channel.value} />,
                             trailing: (
                                 <span className="text-footnote text-fg-3 tabular-nums">
                                     {channel.count}
@@ -325,11 +336,15 @@ export default function CustomersIndex({
                         value={filters.segment}
                         active={filters.segment !== null}
                         onChange={(segment) => visit({ show: "all", segment })}
-                        options={segments.map((segment) => ({
-                            value: segment,
-                            label: t(SEGMENTS[segment].label),
-                            mark: <ToneDot tone={SEGMENTS[segment].tone} />,
-                        }))}
+                        options={segments.map((segment) => {
+                            const Icon = SEGMENT_ICONS[segment];
+
+                            return {
+                                value: segment,
+                                label: t(SEGMENTS[segment].label),
+                                mark: <Icon className="size-4 shrink-0 text-fg-2" aria-hidden="true" />,
+                            };
+                        })}
                     />
                     <FilterMenu<Sort>
                         quiet
@@ -454,18 +469,6 @@ export default function CustomersIndex({
     );
 }
 
-function ChannelDot({ channel }: { channel: string }) {
-    return (
-        <span
-            className={cn(
-                "size-2 shrink-0 rounded-full",
-                CHANNEL_DOTS[channel] ?? "bg-fg-3",
-            )}
-            aria-hidden="true"
-        />
-    );
-}
-
 /** The whole row opens the customer; the phone number and the chat button on it work on their own. */
 function Row({ customer }: { customer: CustomerListItem }) {
     const t = useT();
@@ -510,7 +513,7 @@ function Row({ customer }: { customer: CustomerListItem }) {
                         )}
                         {/* Phones: the other columns, in a line under the name. */}
                         <span className="flex flex-wrap items-center gap-x-1.5 text-footnote text-fg-2 md:hidden">
-                            <ChannelDot channel={customer.channel} />
+                            <ChannelMark channel={customer.channel} />
                             {customer.channelLabel}
                             {customer.phone && (
                                 <span className="tabular-nums">
@@ -528,13 +531,13 @@ function Row({ customer }: { customer: CustomerListItem }) {
             </th>
             <td className="px-3 py-3 max-md:hidden">
                 <span className="flex items-center gap-2 text-callout text-fg">
-                    <ChannelDot channel={customer.channel} />
+                    <ChannelMark channel={customer.channel} />
                     <span className="min-w-0 text-pretty">
                         {customer.channelLabel}
                     </span>
                 </span>
                 {handle && (
-                    <span className="block truncate pl-4 text-footnote text-fg-3">
+                    <span className="block truncate pl-6 text-footnote text-fg-3">
                         {handle}
                     </span>
                 )}
@@ -644,11 +647,8 @@ export function LeadBadge() {
     const t = useT();
 
     return (
-        <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2 text-caption font-semibold text-fg-2 ring-1 ring-separator ring-inset">
-            <span
-                className="size-1.5 rounded-full bg-[#7088b0]"
-                aria-hidden="true"
-            />
+        <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-caption font-semibold text-fg-2 ring-1 ring-separator ring-inset">
+            <UserPlus className="size-3.5" aria-hidden="true" />
             {t("Potential")}
         </span>
     );

@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { useT } from './i18n';
 import { prefersReducedMotion } from './motion';
 
@@ -13,8 +13,11 @@ const FLICK_MS = 220;
  * A row that slides sideways. Touch screens and trackpads scroll it natively (their own momentum, snapping to each
  * item); a mouse can drag and flick it, and the arrows move it a screenful. The arrows and the position bar appear only
  * when there is more than fits. Children are the <li> items, each with its own width.
+ *
+ * "slim": a row of small buttons instead of photos. No position bar; its ends fade where there is more, and on wider
+ * screens a small arrow sits on each. "keepInView" is the item to bring into view whenever "viewKey" changes.
  */
-export function Slider({ label, children }: { label: string; children: ReactNode }) {
+export function Slider({ label, children, slim = false, keepInView, viewKey }: { label: string; children: ReactNode; slim?: boolean; keepInView?: RefObject<HTMLElement | null>; viewKey?: string }) {
     const t = useT();
     const track = useRef<HTMLUListElement>(null);
     const bar = useRef<HTMLSpanElement>(null);
@@ -64,6 +67,16 @@ export function Slider({ label, children }: { label: string; children: ReactNode
     // The bar appears with the first overflow: place it once it is there.
     useEffect(measure, [measure, overflows]);
 
+    useEffect(() => {
+        const element = track.current;
+        const item = keepInView?.current;
+
+        if (element && item) {
+            const offset = item.getBoundingClientRect().left - element.getBoundingClientRect().left + element.scrollLeft;
+            element.scrollTo({ left: offset - (element.clientWidth - item.offsetWidth) / 2, behavior: 'auto' });
+        }
+    }, [keepInView, viewKey]);
+
     const page = (direction: -1 | 1) => {
         const element = track.current;
         element?.scrollBy({ left: direction * element.clientWidth * 0.85, behavior: behavior() });
@@ -110,6 +123,14 @@ export function Slider({ label, children }: { label: string; children: ReactNode
             // Held still before letting go: no flick.
             const carried = next.timeStamp - last.time > 80 ? 0 : speed * FLICK_MS;
             const aim = element.scrollLeft - carried;
+
+            if (slim) {
+                element.scrollTo({ left: aim, behavior: behavior() });
+                window.setTimeout(() => (dragged.current = false), 0);
+
+                return;
+            }
+
             const items = Array.from(element.children) as HTMLElement[];
             const offsets = items.map((item) => item.offsetLeft - items[0].offsetLeft);
             const target = offsets.reduce((best, offset) => (Math.abs(offset - aim) < Math.abs(best - aim) ? offset : best), 0);
@@ -142,8 +163,19 @@ export function Slider({ label, children }: { label: string; children: ReactNode
 
     const arrow = 'press focus-ring flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink hover:border-ink/40 disabled:pointer-events-none disabled:opacity-35';
 
+    const slimArrow = (direction: -1 | 1) => (
+        <button
+            type="button"
+            onClick={() => page(direction)}
+            aria-label={direction < 0 ? t('Previous') : t('Next')}
+            className={`press focus-ring absolute top-1/2 z-10 -mt-4 hidden size-8 items-center justify-center rounded-full border border-line bg-surface text-ink shadow-sm hover:border-ink/40 pointer-fine:flex ${direction < 0 ? 'left-0' : 'right-0'}`}
+        >
+            {direction < 0 ? <ChevronLeft className="size-4" aria-hidden="true" /> : <ChevronRight className="size-4" aria-hidden="true" />}
+        </button>
+    );
+
     return (
-        <div>
+        <div className={slim ? 'relative' : undefined}>
             <ul
                 ref={track}
                 aria-label={label}
@@ -157,11 +189,17 @@ export function Slider({ label, children }: { label: string; children: ReactNode
                         event.stopPropagation();
                     }
                 }}
-                className={`-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 py-1 select-none [scrollbar-width:none] sm:-mx-1 sm:scroll-px-1 sm:gap-4 sm:px-1 [&::-webkit-scrollbar]:hidden ${overflows ? 'cursor-grab' : ''}`}
+                data-fade-start={!edges.start || undefined}
+                data-fade-end={!edges.end || undefined}
+                className={`no-scrollbar flex overflow-x-auto overscroll-x-contain select-none ${
+                    slim ? 'row-fade -m-1 gap-2 p-1' : '-mx-4 snap-x snap-mandatory scroll-px-4 gap-3 px-4 py-1 sm:-mx-1 sm:scroll-px-1 sm:gap-4 sm:px-1'
+                } ${overflows ? 'cursor-grab' : ''}`}
             >
                 {children}
             </ul>
-            {overflows && (
+            {slim && !edges.start && slimArrow(-1)}
+            {slim && !edges.end && slimArrow(1)}
+            {overflows && !slim && (
                 <div className="mt-5 flex items-center gap-4">
                     <span className="h-0.5 min-w-0 flex-1 overflow-hidden rounded-full bg-line" aria-hidden="true">
                         <span ref={bar} className="block h-full rounded-full bg-ink" />

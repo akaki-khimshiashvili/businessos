@@ -6,6 +6,7 @@ use App\Enums\ExpenseCategory;
 use App\Enums\ExpenseFrequency;
 use App\Http\Requests\Concerns\AuthorizesFinancials;
 use App\Rules\NoMarkup;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,10 @@ class SaveRecurringExpenseRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->convertAmountToTetri();
+
+        if ($this->input('doctor_id') === '') {
+            $this->merge(['doctor_id' => null]);
+        }
 
         if ($this->input('ends_on') === '') {
             $this->merge(['ends_on' => null]);
@@ -39,6 +44,7 @@ class SaveRecurringExpenseRequest extends FormRequest
             'starts_on' => ['required', 'date', 'after:2000-01-01', 'before_or_equal:'.now()->addYears(2)->toDateString()],
             'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
             'note' => ['nullable', 'string', 'max:1000'],
+            'doctor_id' => ['bail', 'nullable', 'integer', Rule::exists('doctors', 'id')->where('shop_id', app(CurrentShop::class)->id())],
         ];
     }
 

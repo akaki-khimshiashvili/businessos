@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { ChevronLeft } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ChatsShortcut } from '@/Components/inbox/ChatsShortcut';
 import { NotificationBell } from '@/Components/notifications/NotificationBell';
 import { cn } from '@/lib/cn';
@@ -12,6 +12,8 @@ export interface BackLink {
     label: string;
     /** Only on phones: for pages that are in the desktop sidebar but sit under "More" on phones. */
     mobileOnly?: boolean;
+    /** For a step back inside the same page: call `preventDefault` to stay on it. */
+    onClick?: (event: MouseEvent) => void;
 }
 
 /**
@@ -52,8 +54,9 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                 <div className="grid h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                     <div className="min-w-0">
                         {back && (
-                            <Link prefetch
+                            <Link prefetch={!back.onClick}
                                 href={back.href}
+                                onClick={back.onClick}
                                 className="pressable -ml-2 flex h-11 max-w-full items-center gap-0.5 rounded-lg pr-2 text-callout font-medium text-fg-2"
                             >
                                 <ChevronLeft className="size-6 shrink-0" strokeWidth={2.2} aria-hidden="true" />

@@ -10,8 +10,8 @@ import { TextArea } from '@/Components/ui/TextArea';
 import { TextField } from '@/Components/ui/TextField';
 import { longDate, useJson, type Appointment, type AppointmentDetail, type BookableDoctor, type Status } from '@/lib/clinic';
 import { useLocale, useT } from '@/lib/i18n';
-import { useServiceIcon } from '@/lib/shop';
-import { formatMoney } from '@/lib/money';
+import { useMoneyAdornment, useServiceIcon } from '@/lib/shop';
+import { formatMoney, parseMoney } from '@/lib/money';
 
 /** What the status buttons say: the action, not the state it leads to. */
 function actionLabel(status: Status, from: Status): string {
@@ -220,6 +220,9 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
                 </div>
             </section>
 
+            {/* What the visit cost in the end: the finances count this price once the visit is done. */}
+            {appointment.canEdit && appointment.status !== 'cancelled' && <PriceField appointment={appointment} busy={busy === 'price'} save={(price, onError) => router.patch(route('appointments.price', appointment.id), { price }, { ...options('price'), onError })} />}
+
             <div className="flex flex-col gap-2">
                 <TextArea label={t('Visit note')} value={note} onChange={(event) => setNote(event.target.value)} maxLength={1000} rows={2} />
                 {note !== (appointment.note ?? '') && (
@@ -258,6 +261,38 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
                 )
             )}
         </>
+    );
+}
+
+/** The visit's price, with a save button once it is changed. */
+function PriceField({ appointment, busy, save }: { appointment: AppointmentDetail; busy: boolean; save: (price: string, onError: (errors: Record<string, string>) => void) => void }) {
+    const t = useT();
+    const adornment = useMoneyAdornment();
+    const saved = appointment.price === null ? '' : String(appointment.price / 100);
+    const [price, setPrice] = useState(saved);
+    const [error, setError] = useState<string>();
+    const changed = price.trim() === '' ? appointment.price !== null : parseMoney(price) !== appointment.price;
+
+    return (
+        <div className="flex flex-col gap-2">
+            <TextField
+                label={t('Price of the visit')}
+                inputMode="decimal"
+                value={price}
+                onChange={(event) => {
+                    setPrice(event.target.value);
+                    setError(undefined);
+                }}
+                error={error}
+                placeholder="0"
+                {...adornment}
+            />
+            {changed && (
+                <Button size="sm" className="self-start" loading={busy} onClick={() => save(price, (errors) => setError(errors.price))}>
+                    {t('Save price')}
+                </Button>
+            )}
+        </div>
     );
 }
 

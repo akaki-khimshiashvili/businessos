@@ -10,6 +10,7 @@ use App\Models\Shop;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Admin\AdminShopDirectory;
+use App\Services\Booking\BookingStats;
 use App\Services\Health\HealthMonitor;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -20,7 +21,7 @@ use Inertia\Response;
  */
 class AdminOverviewController extends Controller
 {
-    public function __invoke(AdminShopDirectory $directory, HealthMonitor $health): Response
+    public function __invoke(AdminShopDirectory $directory, HealthMonitor $health, BookingStats $bookings): Response
     {
         $checks = $health->checks();
         $paying = Subscription::query()->whereIn('status', [SubscriptionStatus::Active, SubscriptionStatus::PastDue]);
@@ -39,6 +40,7 @@ class AdminOverviewController extends Controller
                 'revenueMonth' => AdminPaymentController::sumByCurrency(Payment::query()->where('status', ChargeStatus::Approved)->where('paid_at', '>=', now()->startOfMonth())),
                 'failedPayments30d' => Payment::query()->whereIn('status', [ChargeStatus::Declined, ChargeStatus::Expired])->where('created_at', '>=', now()->subDays(30))->count(),
             ],
+            'bookings' => $bookings->acrossShops(),
             'planMix' => (clone $paying)->select('plan', DB::raw('count(*) as total'))->groupBy('plan')->pluck('total', 'plan'),
             'daily' => $this->daily(),
             'recentShops' => $directory->rows(Shop::query()->with(['subscription', 'members.user'])->latest()->limit(6)->get()),

@@ -1,12 +1,17 @@
 import { Check, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { sortSizes } from './colors';
+import { CategoryRow } from './Categories';
 import { activeFilterCount, applyFilters, EMPTY_FILTERS, facets, isFiltered, type Filters, type SortKey } from './filters';
 import { storeCurrencySymbol, useT } from './i18n';
 import { jumpTo } from './motion';
 import type { Router } from './router';
 import type { Catalog } from './types';
-import { Breadcrumbs, ColorDot, Dropdown, EmptyState, ProductGrid, Sheet } from './ui';
+import { Breadcrumbs, ColorDot, Dropdown, EmptyState, FoldButton, ProductGrid, Sheet, useFold } from './ui';
+
+/** How much of each long list the Filters panel shows before "all". */
+const CATEGORIES_SHOWN = 7;
+const SIZES_SHOWN = 16;
+const COLORS_SHOWN = 10;
 
 interface Props {
     catalog: Catalog;
@@ -19,7 +24,8 @@ interface Props {
  * The shop: every product, narrowed by category, search, sizes, colors and price, in the chosen order. All of it lives
  * in the address (?c=…&size=…), so a filtered list can be shared and Back returns to it.
  *
- * The page itself holds only search, Filters and Sort, in one slim bar that stays under the header while scrolling. Every
+ * The page itself holds the categories in one sideways row, then search, Filters and Sort in a slim bar that stays under
+ * the header while scrolling. Every
  * filter (categories, sizes, colors, price, sale, stock) is in the Filters panel, so the products start high up.
  */
 export function Listing({ catalog, filters, onFilters: change, router }: Props) {
@@ -51,16 +57,20 @@ export function Listing({ catalog, filters, onFilters: change, router }: Props) 
         <>
             <header className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
                 <Breadcrumbs nav={router.nav} items={[{ label: t('Home'), to: '' }, { label: category ?? t('Shop') }]} />
-                <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                <div className="mt-4 flex items-baseline justify-between gap-4 sm:gap-6">
                     <h1 className="display wrap-any min-w-0 text-[clamp(1.9rem,5vw,3.25rem)]">{title}</h1>
-                    <p className="text-sm text-muted tabular-nums" aria-live="polite">
+                    <p className="shrink-0 text-sm text-muted tabular-nums" aria-live="polite">
                         {t(':count items', { count: products.length })}
                     </p>
+                </div>
+                <div className="mt-5">
+                    {/* Sizes and colors belong to a category: another one starts without them. */}
+                    <CategoryRow catalog={catalog} nav={router.nav} current={category} onPick={(name) => update({ category: name, sizes: [], colors: [] })} />
                 </div>
             </header>
 
             {/* Search, Filters and Sort, always within reach. */}
-            <div className="filter-bar sticky top-16 z-30 mt-4 bg-bg/90 backdrop-blur-xl">
+            <div className="filter-bar sticky top-16 z-30 mt-3 bg-bg/90 backdrop-blur-xl">
                 <div className="mx-auto flex max-w-7xl gap-2 px-4 py-2.5 sm:gap-3 sm:px-6 lg:px-8">
                     <div className="hidden min-w-0 flex-1 sm:flex">
                         <SearchBox value={current.query} onChange={(value) => update({ query: value })} />
@@ -83,7 +93,7 @@ export function Listing({ catalog, filters, onFilters: change, router }: Props) 
                     <SearchBox value={current.query} onChange={(value) => update({ query: value })} />
                 </div>
 
-                <ActiveFilters filters={current} onFilters={onFilters} onClear={clearAll} />
+                <ActiveFilters filters={current} onFilters={onFilters} onClear={clearAll} withCategory={catalog.categories.length < 2} />
 
                 <div className="mt-6">
                     {products.length === 0 ? (
@@ -131,6 +141,13 @@ function FilterPanel({ catalog, value, onChange }: { catalog: Catalog; value: Fi
     const { sizes, colors, maxPrice } = useMemo(() => facets(catalog.products, value.category), [catalog.products, value.category]);
     const [first, second] = catalog.shop.options;
     const hasSale = catalog.products.some((product) => product.regularPrice !== null);
+    const categories = useFold(
+        [{ name: null as string | null, label: t('All products'), count: catalog.products.length }, ...catalog.categories.map((item) => ({ name: item.name as string | null, label: item.name, count: item.count }))],
+        CATEGORIES_SHOWN,
+        (item) => item.name === value.category,
+    );
+    const sizeFold = useFold(sizes, SIZES_SHOWN, (size) => value.sizes.includes(size));
+    const colorFold = useFold(colors, COLORS_SHOWN, (color) => value.colors.includes(color));
     const toggle = (list: string[], item: string) => (list.includes(item) ? list.filter((entry) => entry !== item) : [...list, item]);
 
     return (
@@ -138,7 +155,7 @@ function FilterPanel({ catalog, value, onChange }: { catalog: Catalog; value: Fi
             {catalog.categories.length > 0 && (
                 <Group title={t('Category')}>
                     <ul className="-mx-2 flex flex-col">
-                        {[{ name: null, label: t('All products'), count: catalog.products.length }, ...catalog.categories.map((item) => ({ name: item.name, label: item.name, count: item.count }))].map((item) => {
+                        {categories.shown.map((item) => {
                             const selected = value.category === item.name;
 
                             return (
@@ -160,13 +177,14 @@ function FilterPanel({ catalog, value, onChange }: { catalog: Catalog; value: Fi
                             );
                         })}
                     </ul>
+                    {categories.folds && <FoldButton open={categories.open} onClick={categories.toggle} label={t('All categories (:count)', { count: catalog.categories.length })} />}
                 </Group>
             )}
 
             {sizes.length > 0 && (
                 <Group title={first}>
                     <div className="flex flex-wrap gap-1.5">
-                        {sortSizes(sizes).map((size) => {
+                        {sizeFold.shown.map((size) => {
                             const selected = value.sizes.includes(size);
 
                             return (
@@ -184,13 +202,14 @@ function FilterPanel({ catalog, value, onChange }: { catalog: Catalog; value: Fi
                             );
                         })}
                     </div>
+                    {sizeFold.folds && <FoldButton open={sizeFold.open} onClick={sizeFold.toggle} label={t('See all :count', { count: sizes.length })} className="mt-1" />}
                 </Group>
             )}
 
             {colors.length > 0 && (
                 <Group title={second}>
                     <ul className="-mx-2 grid grid-cols-2 gap-x-1">
-                        {colors.map((color) => {
+                        {colorFold.shown.map((color) => {
                             const selected = value.colors.includes(color);
 
                             return (
@@ -211,6 +230,7 @@ function FilterPanel({ catalog, value, onChange }: { catalog: Catalog; value: Fi
                             );
                         })}
                     </ul>
+                    {colorFold.folds && <FoldButton open={colorFold.open} onClick={colorFold.toggle} label={t('See all :count', { count: colors.length })} />}
                 </Group>
             )}
 
@@ -343,10 +363,10 @@ function SortMenu({ value, onChange, className = '' }: { value: SortKey; onChang
     );
 }
 
-function ActiveFilters({ filters, onFilters, onClear }: { filters: Filters; onFilters: (filters: Filters) => void; onClear: () => void }) {
+function ActiveFilters({ filters, onFilters, onClear, withCategory }: { filters: Filters; onFilters: (filters: Filters) => void; onClear: () => void; /** The row of categories above already marks the current one. */ withCategory: boolean }) {
     const t = useT();
     const chips: { key: string; label: string; remove: () => void }[] = [
-        ...(filters.category ? [{ key: 'category', label: filters.category, remove: () => onFilters({ ...filters, category: null, sizes: [], colors: [] }) }] : []),
+        ...(withCategory && filters.category ? [{ key: 'category', label: filters.category, remove: () => onFilters({ ...filters, category: null, sizes: [], colors: [] }) }] : []),
         ...(filters.sale ? [{ key: 'sale', label: t('On sale'), remove: () => onFilters({ ...filters, sale: false }) }] : []),
         ...filters.sizes.map((size) => ({ key: `s-${size}`, label: size, remove: () => onFilters({ ...filters, sizes: filters.sizes.filter((item) => item !== size) }) })),
         ...filters.colors.map((color) => ({ key: `c-${color}`, label: color, remove: () => onFilters({ ...filters, colors: filters.colors.filter((item) => item !== color) }) })),

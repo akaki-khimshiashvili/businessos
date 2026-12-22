@@ -1,10 +1,11 @@
 import { Link, router, usePoll } from "@inertiajs/react";
 import { Check, ChevronDown, CircleAlert, ExternalLink, FileSpreadsheet, ImageIcon, Images, LoaderCircle, Play, Plug, Plus, RotateCcw, ScanSearch, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { BrandIcon } from "@/Components/icons/BrandIcon";
 import type { FeedPost } from "@/Components/posts/AccountFeed";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
+import { OptionChips } from "@/Components/products/OptionPicker";
 import { Badge } from "@/Components/ui/Badge";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
@@ -17,6 +18,7 @@ import { Toggle } from "@/Components/ui/Toggle";
 import { useCatalog } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
+import { useOptionLists } from "@/lib/optionLists";
 import { currencySymbol, symbolFirst } from "@/lib/money";
 import { useMoneyAdornment } from "@/lib/shop";
 
@@ -1003,6 +1005,7 @@ interface EditorProps {
 
 /** Every field of one product, shown inside the sheet. Edits go straight into the page's drafts. */
 function ProductEditor({ item, extra, draft, checked, onToggle, onChange, onAddExtra, onRemove, onDone, canAddExtra, errors, showMissing, categories, firstLabel, secondLabel }: EditorProps) {
+    const [firstList, secondList] = useOptionLists();
     const t = useT();
     const moneyField = useMoneyAdornment();
     const [more, setMore] = useState(draft.description.trim() !== "");
@@ -1115,8 +1118,8 @@ function ProductEditor({ item, extra, draft, checked, onToggle, onChange, onAddE
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
-                    <ChipEditor label={firstLabel} values={draft.sizes} onChange={(sizes) => onChange({ sizes })} error={errors?.sizes} />
-                    <ChipEditor label={secondLabel} values={draft.colors} onChange={(colors) => onChange({ colors })} error={errors?.colors} />
+                    <OptionChips label={firstLabel} list={firstList} maxLength={32} values={draft.sizes} onChange={(sizes) => onChange({ sizes })} error={errors?.sizes} />
+                    <OptionChips label={secondLabel} list={secondList} maxLength={48} values={draft.colors} onChange={(colors) => onChange({ colors })} error={errors?.colors} />
                 </div>
 
                 <div className="flex flex-col gap-2">
@@ -1195,79 +1198,6 @@ function ProductEditor({ item, extra, draft, checked, onToggle, onChange, onAddE
             <Button fullWidth onClick={onDone}>
                 {t("Done")}
             </Button>
-        </div>
-    );
-}
-
-/** Small tags with a remove cross and one tiny input: Enter or a comma adds what was typed. */
-function ChipEditor({ label, values, onChange, error }: { label: string; values: string[]; onChange: (values: string[]) => void; error?: string }) {
-    const t = useT();
-    const [text, setText] = useState("");
-    const input = useRef<HTMLInputElement>(null);
-
-    const add = (raw: string) => {
-        const additions = raw
-            .split(",")
-            .map((part) => part.trim())
-            .filter((part) => part !== "" && !values.some((value) => value.toLocaleLowerCase() === part.toLocaleLowerCase()));
-
-        if (additions.length > 0) {
-            onChange([...values, ...additions]);
-        }
-
-        setText("");
-    };
-
-    const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === "Enter" || event.key === ",") {
-            event.preventDefault();
-            add(text);
-        } else if (event.key === "Backspace" && text === "" && values.length > 0) {
-            onChange(values.slice(0, -1));
-        }
-    };
-
-    return (
-        <div className="flex flex-col gap-1.5">
-            <span className="px-1 text-footnote font-medium text-fg-2">{label}</span>
-            <div
-                onClick={() => input.current?.focus()}
-                className={cn(
-                    "flex min-h-12 flex-wrap items-center gap-1.5 rounded-lg border bg-surface-2 p-1.5 transition-[border-color,background-color,box-shadow] duration-150 ease-out",
-                    "focus-within:border-accent focus-within:bg-surface focus-within:shadow-[0_0_0_4px_var(--accent-soft)]",
-                    error ? "border-danger" : "border-transparent",
-                )}
-            >
-                {values.map((value) => (
-                    <span key={value} className="flex min-h-8 items-center gap-1 rounded-lg bg-surface py-1 pr-1 pl-2.5 text-footnote font-semibold text-fg shadow-[inset_0_0_0_1px_var(--line)]">
-                        <span className="text-pretty">{value}</span>
-                        <button
-                            type="button"
-                            onClick={() => onChange(values.filter((item) => item !== value))}
-                            aria-label={t("Remove :name", { name: value })}
-                            className="pressable flex size-6 items-center justify-center rounded-md text-fg-3 hover:text-danger"
-                        >
-                            <X className="size-3.5" aria-hidden="true" />
-                        </button>
-                    </span>
-                ))}
-                <input
-                    ref={input}
-                    value={text}
-                    onChange={(event) => setText(event.target.value)}
-                    onKeyDown={onKeyDown}
-                    onBlur={() => add(text)}
-                    aria-label={t("Add :option", { option: label })}
-                    placeholder={values.length === 0 ? t("Type and press Enter") : ""}
-                    enterKeyHint="done"
-                    className="h-8 min-w-24 flex-1 bg-transparent px-2 text-body text-fg outline-none placeholder:text-fg-3"
-                />
-            </div>
-            {error && (
-                <p role="alert" className="px-1 text-footnote text-danger">
-                    {error}
-                </p>
-            )}
         </div>
     );
 }

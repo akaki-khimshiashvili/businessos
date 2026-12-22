@@ -80,8 +80,8 @@ it('gives a doctor a login that costs no team seat, and takes it back without lo
     $membership = $user->memberships()->sole();
     expect($membership->role)->toBe(ShopRole::Doctor)
         ->and(inShop($shop, fn () => $doctor->fresh()->user_id))->toBe($user->id)
-        // Their own visits and handing visits over are on from the start; chats and every shop switch are off.
-        ->and(collect(StaffPermission::cases())->filter(fn (StaffPermission $permission): bool => $membership->allows($permission))->map->value->values()->all())->toBe(['own_visits', 'hand_over']);
+        // Their own visits, handing visits over and their own finances are on from the start; chats and every shop switch are off.
+        ->and(collect(StaffPermission::cases())->filter(fn (StaffPermission $permission): bool => $membership->allows($permission))->map->value->values()->all())->toBe(['own_visits', 'hand_over', 'own_money']);
 
     $this->actingAs($owner)->delete(route('team.members.destroy', $membership))->assertSessionHasNoErrors();
 

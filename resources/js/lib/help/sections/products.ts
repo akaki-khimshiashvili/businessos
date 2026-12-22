@@ -10,7 +10,7 @@ const section: HelpSection = {
             q: { en: 'How do I add a product with sizes and colors?', ka: 'როგორ დავამატო პროდუქტი ზომებითა და ფერებით?' },
             a: { en: 'Each size and color pair is a variant with its own stock. Up to 100 variants per product.', ka: 'ზომისა და ფერის ყოველი წყვილი ცალკე ვარიანტია საკუთარი მარაგით. ერთ პროდუქტს მაქსიმუმ 100 ვარიანტი აქვს.' },
             steps: {
-                en: ['Open {Products} and press {Add}.', 'Fill in {Product name} and {Selling price}; add {Cost price} to see profit.', 'Add a photo.', 'Press {Add variant} for each size and color, and type the stock of each.', 'Press {Save}.'],
+                en: ['Open {Products} and press {Add}.', 'Fill in {Product name} and {Selling price}; add {Cost price} to see profit.', 'Add a photo.', 'Press {Add variant} for each size and color, and set the stock of each.', 'Press {Save}.'],
                 ka: ['გახსენით {Products} და დააჭირეთ {Add}.', 'შეავსეთ {Product name} და {Selling price}; მოგების სანახავად დაამატეთ {Cost price}.', 'დაამატეთ ფოტო.', 'თითო ზომისა და ფერისთვის დააჭირეთ {Add variant} და ჩაწერეთ მარაგი.', 'დააჭირეთ {Save}.'],
             },
             link: { route: 'products.create', label: 'Add product' },

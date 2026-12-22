@@ -86,7 +86,7 @@ it('switches periods and steps back in time', function () {
     $this->actingAs($owner)->get('/money?range=week&offset=-5')->assertInertia(fn (Assert $page) => $page->where('report.offset', 0)->has('report.series', 7));
 });
 
-it('tracks cash on delivery still with couriers and the yearly turnover', function () {
+it('tracks cash on delivery still with couriers', function () {
     [$owner, $shop] = ownerWithShop();
     deliveredOrder($shop, '2026-11-18 14:00', 10000, 4000, 1, ['payment_type' => PaymentType::Cod, 'payment_status' => PaymentStatus::CodCollectedByCourier]);
     deliveredOrder($shop, '2026-03-01 14:00', 20000, 4000, 1, ['payment_type' => PaymentType::Cod, 'payment_status' => PaymentStatus::CodReceived]);
@@ -96,8 +96,7 @@ it('tracks cash on delivery still with couriers and the yearly turnover', functi
         ->where('report.cod.withCouriers', 10600)
         ->where('report.cod.withCouriersOrders', 1)
         ->where('report.cod.inTransit', 4500)
-        ->where('report.turnover.amount', 10600 + 20600)
-        ->where('report.turnover.limit', 500_000_00)
+        ->missing('report.turnover')
         ->where('report.pipeline.sent', 1));
 });
 
@@ -119,7 +118,6 @@ it('only counts the current shop', function () {
 
     $this->actingAs($owner)->get('/money')->assertInertia(fn (Assert $page) => $page
         ->where('report.summary.revenue', 0)
-        ->where('report.turnover.amount', 0)
         ->has('report.channels', 0));
 });
 

@@ -91,6 +91,11 @@
     --safe-top: env(safe-area-inset-top, 0px);
 }
 
+/* The floating help button never covers a page's save bar: it steps aside while there is something to save. */
+:root:has([data-save-bar]) [data-help-button] {
+    display: none;
+}
+
 :root[data-theme='dark'] {
     color-scheme: dark;
 

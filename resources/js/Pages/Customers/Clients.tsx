@@ -1,6 +1,7 @@
 import { InfiniteScroll, Link, router } from "@inertiajs/react";
 import { ChevronDown, MessageCircle, Phone, Plus, SearchX, Users } from "lucide-react";
 import { LeadStatusBadge, type LeadStatus } from "@/Components/inbox/leads";
+import { ChannelMark } from "@/Components/icons/ChannelMark";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SearchField } from "@/Components/SearchField";
@@ -189,6 +190,7 @@ export default function ClientsIndex({
                     options={channels.map((channel) => ({
                         value: channel.value,
                         label: channel.label,
+                        mark: <ChannelMark channel={channel.value} />,
                         trailing: (
                             <span className="text-footnote text-fg-3 tabular-nums">{channel.count}</span>
                         ),
@@ -279,7 +281,10 @@ function PersonRow({ person }: { person: Person }) {
                     </span>
                 )}
                 <span className="flex max-w-full flex-wrap items-center gap-x-1.5 text-footnote text-fg-3">
-                    <span>{person.channelLabel}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                        <ChannelMark channel={person.channel} className="size-3.5" />
+                        {person.channelLabel}
+                    </span>
                     {person.lastActivity && <span>· {person.lastActivity}</span>}
                     {person.phone && (
                         <a

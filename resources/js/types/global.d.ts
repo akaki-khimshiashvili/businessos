@@ -79,6 +79,8 @@ export interface SharedProps {
         posts: boolean;
         own_visits: boolean;
         hand_over: boolean;
+        /** A doctor may see the income from their own visits. */
+        own_money: boolean;
         sales: boolean;
         ads: boolean;
         money: boolean;

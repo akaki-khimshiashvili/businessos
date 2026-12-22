@@ -43,7 +43,8 @@ export function startSmoothScroll(): () => void {
 
     instance.on('scroll', ScrollTrigger.update);
     gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
+    // A long hitch (a slow phone still loading) counts as one short frame, so an entrance is never skipped to its end.
+    gsap.ticker.lagSmoothing(120, 33);
     lenis = instance;
 
     // Late fonts and photos change the page's height: measure again once they are in.

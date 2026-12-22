@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { CalendarCheck, CalendarClock, CalendarDays, Coffee, ListChecks, Plus, Sparkles, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CalendarDays, Coffee, ListChecks, Plus, Sparkles, Wallet, type LucideIcon } from 'lucide-react';
 import { StatusBadge } from '@/Components/clinic/shared';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
@@ -34,7 +34,7 @@ interface Props {
 export default function DoctorHome({ today, canBook }: Props) {
     const t = useT();
     const locale = useLocale();
-    const { auth } = usePage().props;
+    const { auth, can } = usePage().props;
     useLiveVisits(['today']);
 
     const firstName = auth.user?.name?.split(/\s+/)[0];
@@ -88,9 +88,16 @@ export default function DoctorHome({ today, canBook }: Props) {
                         </section>
                     )}
 
-                    <LinkButton href={route('calendar.index')} variant="secondary" icon={<CalendarDays className="size-4.5" />} className="self-start">
-                        {t('Open the calendar')}
-                    </LinkButton>
+                    <div className="flex flex-wrap gap-2">
+                        <LinkButton href={route('calendar.index')} variant="secondary" icon={<CalendarDays className="size-4.5" />}>
+                            {t('Open the calendar')}
+                        </LinkButton>
+                        {can.own_money && (
+                            <LinkButton href={route('money.mine')} variant="secondary" icon={<Wallet className="size-4.5" />}>
+                                {t('My finances')}
+                            </LinkButton>
+                        )}
+                    </div>
                 </div>
             )}
         </Page>

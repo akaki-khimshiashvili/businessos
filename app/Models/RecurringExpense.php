@@ -10,6 +10,7 @@ use Database\Factories\RecurringExpenseFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -27,8 +28,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $ends_on
  * @property bool $is_active
  * @property string|null $note
+ * @property int|null $doctor_id
  */
-#[Fillable(['shop_id', 'name', 'category', 'amount', 'frequency', 'starts_on', 'next_due_on', 'ends_on', 'is_active', 'note'])]
+#[Fillable(['shop_id', 'name', 'category', 'amount', 'frequency', 'starts_on', 'next_due_on', 'ends_on', 'is_active', 'note', 'doctor_id'])]
 class RecurringExpense extends Model
 {
     /** @use HasFactory<RecurringExpenseFactory> */
@@ -43,6 +45,7 @@ class RecurringExpense extends Model
             'category' => ExpenseCategory::class,
             'frequency' => ExpenseFrequency::class,
             'amount' => 'integer',
+            'doctor_id' => 'integer',
             'starts_on' => 'immutable_date',
             'next_due_on' => 'immutable_date',
             'due_notified_on' => 'immutable_date',
@@ -105,5 +108,15 @@ class RecurringExpense extends Model
         }
 
         return $dates;
+    }
+
+    /**
+     * The doctor or specialist the cost belongs to; null: the whole business.
+     *
+     * @return BelongsTo<Doctor, $this>
+     */
+    public function doctor(): BelongsTo
+    {
+        return $this->belongsTo(Doctor::class);
     }
 }

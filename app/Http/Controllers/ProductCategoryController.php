@@ -84,6 +84,27 @@ class ProductCategoryController extends Controller
         return back();
     }
 
+    /**
+     * Puts products on a category straight from the products list (the ones without a category). A new name makes it.
+     */
+    public function assign(SaveProductCategoryRequest $request): RedirectResponse
+    {
+        $name = $request->validated('name');
+        $shop = $this->currentShop->get();
+        $isNew = Product::query()->where('category', $name)->doesntExist();
+
+        $moved = Product::query()->whereKey($request->productIds())->update(['category' => $name]);
+
+        if ($isNew && $moved > 0) {
+            $this->categories->saveOrder($shop, [...$this->categories->ownOrder($shop), $name]);
+        }
+
+        Inertia::flash('success', trans_choice('{1} 1 product moved to “:name”.|[2,*] :count products moved to “:name”.', max(1, $moved), ['count' => $moved, 'name' => $name]));
+
+        // Not back(): the list may have scrolled on to a later page, and it starts over without the moved ones.
+        return redirect()->route('products.index', array_filter(['q' => $request->string('q')->toString(), 'category' => 'none']));
+    }
+
     public function store(SaveProductCategoryRequest $request): RedirectResponse
     {
         $name = $request->validated('name');

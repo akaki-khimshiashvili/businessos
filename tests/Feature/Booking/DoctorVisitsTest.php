@@ -143,7 +143,7 @@ it('gives the owner a list of doctor switches, and saves them for one doctor', f
     $member = ShopMember::query()->where('user_id', $user->id)->sole();
 
     $this->actingAs($owner)->get(route('team.index'))->assertInertia(fn (Assert $page) => $page
-        ->has('doctorPermissionList', 3)->where('doctorPermissionList.0.key', 'chats')->where('doctorPermissionList.1.key', 'own_visits')->where('doctorPermissionList.2.key', 'hand_over')
+        ->has('doctorPermissionList', 4)->where('doctorPermissionList.0.key', 'chats')->where('doctorPermissionList.1.key', 'own_visits')->where('doctorPermissionList.2.key', 'hand_over')->where('doctorPermissionList.3.key', 'own_money')
         ->where('members.1.permissions.own_visits', true)
         ->where('members.1.permissions.chats', false));
 

@@ -212,7 +212,7 @@ Route::middleware('auth')->group(function (): void {
 
         Route::middleware('shop')->group(function (): void {
             Route::get('/', HomeController::class)->name('home');
-            // An online shop only: a clinic has no orders, catalog, website, marketing or money screens (404 there).
+            // An online shop only: a clinic has no orders, catalog, website or marketing screens (404 there).
             Route::middleware('business:shop')->group(function (): void {
                 Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
                 Route::get('/orders/new', [OrderController::class, 'create'])->name('orders.create');
@@ -257,6 +257,9 @@ Route::middleware('auth')->group(function (): void {
             // A clinic or an appointments business only: its calendar, doctors, services and what its AI assistant should know.
             Route::middleware('business:clinic,appointments')->group(function (): void {
                 Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
+                // One specialist's finances, and the signed-in specialist's own.
+                Route::get('/money/doctors/{doctor}', [MoneyController::class, 'doctor'])->whereNumber('doctor')->name('money.doctor');
+                Route::get('/my-money', [MoneyController::class, 'mine'])->name('money.mine');
                 Route::get('/booking-chats', [BookingChatController::class, 'index'])->name('booking-chats.index');
                 Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
                 Route::post('/services', [ServiceController::class, 'store'])->name('services.store');
@@ -277,6 +280,7 @@ Route::middleware('auth')->group(function (): void {
                     Route::put('/{appointment}', 'update')->whereNumber('appointment')->name('update');
                     Route::patch('/{appointment}/status', 'status')->whereNumber('appointment')->name('status');
                     Route::patch('/{appointment}/note', 'note')->whereNumber('appointment')->name('note');
+                    Route::patch('/{appointment}/price', 'price')->whereNumber('appointment')->name('price');
                     Route::post('/{appointment}/cancel', 'cancel')->whereNumber('appointment')->name('cancel');
                     Route::post('/{appointment}/message', 'message')->whereNumber('appointment')->middleware('throttle:30,1')->name('message');
                 });
@@ -400,6 +404,7 @@ Route::middleware('auth')->group(function (): void {
                 Route::put('/products/categories', [ProductCategoryController::class, 'update'])->name('products.categories.update');
                 Route::delete('/products/categories', [ProductCategoryController::class, 'destroy'])->name('products.categories.destroy');
                 Route::put('/products/categories/order', [ProductCategoryController::class, 'order'])->name('products.categories.order');
+                Route::put('/products/categories/assign', [ProductCategoryController::class, 'assign'])->name('products.categories.assign');
                 Route::post('/products/categories/sort', [ProductCategoryController::class, 'sort'])->middleware('throttle:10,1')->name('products.categories.sort');
                 Route::put('/posts/feed/product', [PostController::class, 'product'])->middleware('throttle:60,1')->name('posts.product');
                 Route::post('/posts/caption', [PostController::class, 'caption'])->middleware(['throttle:20,1', 'throttle:ai-hourly'])->name('posts.caption');
@@ -456,8 +461,12 @@ Route::middleware('auth')->group(function (): void {
                 Route::get('/insights/customers', fn (Request $request) => redirect()->route('customers.analytics', $request->query()));
                 Route::get('/insights/ads', fn (Request $request) => redirect()->route('marketing.ads', $request->query()));
                 Route::get('/products/waiting', fn (Request $request) => redirect()->route('customers.waiting', $request->query()));
-                Route::get('/money', [MoneyController::class, 'index'])->name('money.index');
                 Route::get('/money/export', [ExportController::class, 'money'])->middleware('throttle:10,1')->name('money.export');
+            });
+
+            // Money: a shop's and a booking business's. The export is the shop's only (above).
+            Route::middleware('business:shop,clinic,appointments')->group(function (): void {
+                Route::get('/money', [MoneyController::class, 'index'])->name('money.index');
                 Route::get('/money/expenses', [ExpenseController::class, 'index'])->name('money.expenses');
                 Route::post('/money/expenses', [ExpenseController::class, 'store'])->name('money.expenses.store');
                 Route::put('/money/expenses/{expense}', [ExpenseController::class, 'update'])->name('money.expenses.update');

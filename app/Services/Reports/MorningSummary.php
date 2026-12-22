@@ -19,6 +19,20 @@ use Carbon\CarbonImmutable;
 class MorningSummary
 {
     /**
+     * What the owner can pick for the summary, with the figures each part is made of.
+     *
+     * @var array<string, list<string>>
+     */
+    public const TOPICS = [
+        'chats' => ['chatsWaiting'],
+        'orders' => ['toConfirm', 'toSend'],
+        'courier' => ['withCourier'],
+        'stock' => ['soldOut', 'lowStock'],
+        'payments' => ['paymentsDue', 'paymentsDueAmount'],
+        'yesterday' => ['yesterdayOrders', 'yesterdayRevenue'],
+    ];
+
+    /**
      * @return array{yesterdayOrders: int, yesterdayRevenue: int, toConfirm: int, toSend: int, withCourier: int, chatsWaiting: int, lowStock: int, soldOut: int, paymentsDue: int, paymentsDueAmount: int}
      */
     public function for(Shop $shop): array
@@ -57,7 +71,19 @@ class MorningSummary
     }
 
     /**
-     * Whether there is anything to tell: a shop with no orders, chats or stock yet gets no email.
+     * Only the figures of the parts the owner picked.
+     *
+     * @param  array<string, int>  $summary
+     * @param  list<string>  $topics
+     * @return array<string, int>
+     */
+    public static function only(array $summary, array $topics): array
+    {
+        return array_intersect_key($summary, array_flip(array_merge(...array_values(array_intersect_key(self::TOPICS, array_flip($topics))))));
+    }
+
+    /**
+     * Whether there is anything to tell: a shop with no orders, chats or stock yet gets no notification.
      *
      * @param  array<string, int>  $summary
      */

@@ -33,12 +33,6 @@ const section: HelpSection = {
             link: { route: 'money.expenses', label: 'Expenses', can: 'viewFinancials' },
         },
         {
-            id: 'tax',
-            q: { en: 'What is the turnover and 1% tax limit tile?', ka: 'რას აჩვენებს ბრუნვისა და 1%-იანი გადასახადის ზღვრის ბლოკი?' },
-            a: { en: 'It adds up everything buyers paid on delivered orders this calendar year against the yearly limit (500,000 GEL) and warns you when you get close. It is a guide, not tax advice: check with your accountant.', ka: 'ის აჯამებს კალენდარულ წელს მიწოდებულ შეკვეთებზე მყიდველების გადახდილ თანხას წლიურ ზღვართან (500 000 ₾) და გაფრთხილებთ, როცა უახლოვდებით. ეს საორიენტაციოა და საგადასახადო კონსულტაციას არ ცვლის: ჰკითხეთ ბუღალტერს.' },
-            link: { route: 'money.index', label: 'Money', can: 'viewFinancials' },
-        },
-        {
             id: 'export',
             q: { en: 'How do I send my figures to an accountant?', ka: 'როგორ გავუგზავნო მონაცემები ბუღალტერს?' },
             a: { en: 'Download the period as an Excel file.', ka: 'ჩამოტვირთეთ პერიოდი Excel ფაილად.' },

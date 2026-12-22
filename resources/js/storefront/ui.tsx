@@ -1,11 +1,55 @@
-import { Check, ChevronDown, ChevronRight, Heart, Minus, Plus, X, Moon, Sun } from 'lucide-react';
-import { memo, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { sortSizes, swatch } from './colors';
+import { Check, ChevronDown, ChevronRight, Heart, Minus, Plus, X, Moon, Ruler, Sun } from 'lucide-react';
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { sortSizes, swatch, swatchFill } from './colors';
+import { useMyAdvice } from './fit';
 import { money, useT } from './i18n';
 import { Link, rememberCount, rememberedCount, type Nav } from './router';
 import { holdToast, saved, toast, toggleSaved, useStore, notify, MAX_QTY } from './store';
 import { useTemplate } from './themes';
 import type { Channel, Product, ShopLogo } from './types';
+
+/* Text ---------------------------------------------------------------------------------------------------------- */
+
+/** A name whose short hyphenated words ("15-ის") stay on one line: browsers would otherwise break them at the hyphen. */
+export function KeepHyphens({ text }: { text: string }) {
+    if (!text.includes('-')) {
+        return <>{text}</>;
+    }
+
+    return (
+        <>
+            {text.split(/(\s+)/).map((word, index) =>
+                word.includes('-') && word.length <= 12 ? (
+                    <span key={index} className="whitespace-nowrap">
+                        {word}
+                    </span>
+                ) : (
+                    word
+                ),
+            )}
+        </>
+    );
+}
+
+/** A long list folded to its first items, with a button that shows the rest (none when nearly all of it fits anyway). */
+export function useFold<T>(items: T[], limit: number, keep?: (item: T) => boolean): { shown: T[]; folds: boolean; open: boolean; toggle: () => void } {
+    const [open, setOpen] = useState(false);
+    const folds = items.length > limit + 2;
+    const shown = !folds || open ? items : items.filter((item, index) => index < limit || keep?.(item));
+
+    return { shown, folds, open, toggle: () => setOpen((current) => !current) };
+}
+
+export function FoldButton({ open, onClick, label, className = '' }: { open: boolean; onClick: () => void; label: string; className?: string }) {
+    const t = useT();
+
+    return (
+        <button type="button" onClick={onClick} aria-expanded={open} className={`press focus-ring flex min-h-11 w-fit items-center gap-1.5 rounded-lg text-sm font-semibold ${className}`}>
+            {open ? t('Show less') : label}
+            <ChevronDown className={`size-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+    );
+}
 
 /* Photos ------------------------------------------------------------------------------------------------------- */
 
@@ -68,7 +112,7 @@ export function ProductPhoto({ product, sizes, eager = false, large = false, pla
             role="img"
             aria-label={product.name}
             className="card-photo relative flex size-full items-center justify-center overflow-hidden"
-            style={color ? { backgroundImage: `radial-gradient(120% 90% at 30% 15%, color-mix(in oklab, ${color} 30%, transparent), transparent 70%)` } : undefined}
+            style={color ? { backgroundImage: `radial-gradient(120% 90% at 30% 15%, color-mix(in oklab, ${color} 16%, transparent), transparent 70%)` } : undefined}
         >
             {/* "plain": under text of its own (a category tile), so no letter competes with it. */}
             {!plain && (
@@ -77,7 +121,7 @@ export function ProductPhoto({ product, sizes, eager = false, large = false, pla
                 </span>
             )}
             {!plain && product.colors.length > 0 && (
-                <span className="absolute bottom-3 left-3 flex gap-1" aria-hidden="true">
+                <span className="absolute right-3 bottom-3 flex gap-1 max-sm:hidden" aria-hidden="true">
                     {product.colors.slice(0, 5).map((name) => (
                         <ColorDot key={name} name={name} className="size-3" />
                     ))}
@@ -88,13 +132,13 @@ export function ProductPhoto({ product, sizes, eager = false, large = false, pla
 }
 
 export function ColorDot({ name, className = 'size-4' }: { name: string; className?: string }) {
-    const color = swatch(name);
+    const fill = swatchFill(name);
 
-    if (!color) {
+    if (!fill) {
         return null;
     }
 
-    return <span className={`inline-block shrink-0 rounded-full ring-1 ring-ink/15 ${className}`} style={{ backgroundColor: color }} />;
+    return <span className={`inline-block shrink-0 rounded-full ring-1 ring-ink/15 ${className}`} style={{ background: fill }} />;
 }
 
 export function Price({ product, large = false }: { product: Product; large?: boolean }) {
@@ -126,7 +170,7 @@ export function Badges({ product }: { product: Product }) {
     }
 
     return (
-        <span className="flex flex-wrap gap-1.5">
+        <span className="flex min-w-0 flex-wrap gap-1.5">
             {product.regularPrice !== null && <span className="badge max-w-40 truncate bg-sale text-white">{product.sale ?? t('Sale')}</span>}
             {product.fewLeft && <span className="badge bg-surface/90 text-ink">{t('Few left')}</span>}
         </span>
@@ -142,23 +186,34 @@ function photoSizes(columns: 3 | 4): string {
 
 export const ProductCard = memo(function ProductCard({ product, nav, eager = false }: { product: Product; nav: Nav; eager?: boolean }) {
     const { card, columns } = useTemplate();
+    const t = useT();
     const raised = card === 'raised';
     const sizes = sortSizes(product.sizes);
+    // The buyer's own size (from the size advisor), only while this item has it in stock.
+    const suggested = useMyAdvice(product)?.size ?? null;
+    const mySize = suggested !== null && product.variants.some((variant) => variant.available && variant.size === suggested) ? suggested : null;
     const sizeSummary = sizes.length > 3 ? `${sizes[0]}–${sizes[sizes.length - 1]}` : sizes.join(', ');
 
     return (
         <div className={`card group relative flex h-full flex-col gap-3 ${raised ? 'rounded-theme bg-surface p-2 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.12)]' : ''}`}>
             <div className={`photo relative overflow-hidden bg-tint ${product.available ? '' : 'sold-out'}`}>
                 <ProductPhoto product={product} eager={eager} sizes={photoSizes(columns)} />
-                <span className="pointer-events-none absolute top-2.5 left-2.5 right-12">
+                <span className={`pointer-events-none absolute bottom-2.5 left-2.5 flex sm:top-2.5 sm:right-12 sm:bottom-auto ${mySize ? 'right-18' : 'right-2.5'}`}>
                     <Badges product={product} />
                 </span>
+                {mySize && (
+                    <span className="badge pointer-events-none absolute right-2.5 bottom-2.5 inline-flex! max-w-[calc(100%-1.25rem)] items-center gap-1.5 bg-ink text-bg" data-my-size={mySize}>
+                        <Ruler className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="max-sm:sr-only">{t('Your size')}:</span>
+                        <span className="truncate">{mySize}</span>
+                    </span>
+                )}
             </div>
             <div className={`flex min-w-0 flex-1 flex-col gap-1 ${raised ? 'px-1.5 pb-2' : ''}`}>
                 <h3 className="line-clamp-2 text-[0.875rem] leading-snug text-pretty [overflow-wrap:break-word] min-[380px]:text-[0.95rem]">
                     {/* The whole card is the link (the heart sits above it). */}
                     <Link nav={nav} to={`p/${product.slug}`} onIntent={() => preloadPhoto(product)} className="focus-ring after:absolute after:inset-0 after:content-['']">
-                        {product.name}
+                        <KeepHyphens text={product.name} />
                     </Link>
                 </h3>
                 <Price product={product} />
@@ -222,10 +277,16 @@ export function ProductGrid({
         return () => observer.disconnect();
     }, [hasMore, shown]);
 
+    // A shortened list ("See all" leads to the rest) shows whole rows only, at every width: 2, 3 or 4 to a row.
+    const cut = limit !== undefined && products.length > limit;
+    const whole = (perRow: number) => Math.max(perRow, Math.floor(total / perRow) * perRow);
+    const visibility = (index: number) =>
+        cut ? `${index < whole(2) ? 'block' : 'hidden'} ${index < whole(3) ? 'md:block' : 'md:hidden'} ${columns === 4 ? (index < whole(4) ? 'lg:block' : 'lg:hidden') : ''}` : '';
+
     return (
         <ul className={`grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 md:grid-cols-3 ${columns === 4 ? 'lg:grid-cols-4' : 'lg:gap-x-8'}`}>
             {products.slice(0, Math.min(shown, total)).map((product, index) => (
-                <li key={product.id} className="min-w-0">
+                <li key={product.id} className={`min-w-0 ${visibility(index)}`}>
                     <ProductCard product={product} nav={nav} eager={index < columns} />
                 </li>
             ))}
@@ -347,6 +408,9 @@ export function Dropdown<T extends string>({
     const [active, setActive] = useState(value);
     const root = useRef<HTMLDivElement>(null);
     const button = useRef<HTMLButtonElement>(null);
+    const list = useRef<HTMLUListElement>(null);
+    const id = useId();
+    const { up, room } = useListRoom(open, button, list);
     const current = options.find((option) => option.value === value) ?? options[0];
 
     useEffect(() => {
@@ -360,6 +424,12 @@ export function Dropdown<T extends string>({
 
         return () => document.removeEventListener('pointerdown', onPointer);
     }, [open, value]);
+
+    useEffect(() => {
+        if (open) {
+            list.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [open, active]);
 
     const pick = (next: T) => {
         onChange(next);
@@ -405,6 +475,8 @@ export function Dropdown<T extends string>({
                 onClick={() => setOpen((shown) => !shown)}
                 aria-haspopup="listbox"
                 aria-expanded={open}
+                aria-controls={id}
+                aria-activedescendant={open ? `${id}-${active}` : undefined}
                 aria-label={`${label}: ${current.label}`}
                 className="press focus-ring rounded-button flex h-11 w-full min-w-0 items-center justify-between gap-2 border border-line bg-surface pr-3 pl-4 text-sm font-semibold hover:border-ink/40"
             >
@@ -412,11 +484,15 @@ export function Dropdown<T extends string>({
                 <ChevronDown className={`size-4 shrink-0 text-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
             <ul
+                ref={list}
+                id={id}
                 role="listbox"
                 aria-label={label}
                 data-open={open}
                 inert={!open}
-                className={`dropdown rounded-theme absolute top-full z-40 mt-2 min-w-full overflow-hidden border border-line bg-surface p-1.5 shadow-[0_18px_40px_-18px_rgb(0_0_0/0.35)] ${align === 'right' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'}`}
+                data-up={up || undefined}
+                style={{ maxHeight: room }}
+                className={`${DROPDOWN_LIST} w-max max-w-[min(20rem,calc(100vw-2rem))] min-w-full ${align === 'right' ? 'right-0' : 'left-0'} ${up ? 'bottom-full mb-2' : 'top-full mt-2'} ${up ? (align === 'right' ? 'origin-bottom-right' : 'origin-bottom-left') : align === 'right' ? 'origin-top-right' : 'origin-top-left'}`}
             >
                 {options.map((option) => {
                     const selected = option.value === value;
@@ -424,17 +500,153 @@ export function Dropdown<T extends string>({
                     return (
                         <li
                             key={option.value}
+                            id={`${id}-${option.value}`}
                             role="option"
+                            data-active={active === option.value || undefined}
                             aria-selected={selected}
                             onPointerEnter={() => setActive(option.value)}
                             onClick={() => pick(option.value)}
-                            className={`flex min-h-11 cursor-pointer items-center justify-between gap-6 rounded-[calc(var(--radius)*0.6)] px-3 text-sm whitespace-nowrap ${active === option.value ? 'bg-tint' : ''} ${selected ? 'font-semibold text-ink' : 'text-muted'}`}
+                            className={`flex min-h-11 cursor-pointer items-center justify-between gap-6 rounded-inner px-3 py-2 text-sm ${active === option.value ? 'bg-tint' : ''} ${selected ? 'font-semibold text-ink' : 'text-muted'}`}
                         >
-                            {option.label}
+                            <span className="wrap-any min-w-0">{option.label}</span>
                             {selected && <Check className="size-4 shrink-0 text-accent" strokeWidth={2.5} aria-hidden="true" />}
                         </li>
                     );
                 })}
+            </ul>
+        </div>
+    );
+}
+
+/** The open list of a dropdown: the shop's surface and corners, and its own scrolling when it is long. */
+const DROPDOWN_LIST = 'dropdown rounded-panel absolute z-40 overflow-y-auto overscroll-contain border border-line bg-surface p-1.5 shadow-[0_18px_40px_-18px_rgb(0_0_0/0.35)]';
+
+/** The tallest an open list gets, and the least it is still useful at. */
+const LIST_HEIGHT = 320;
+const LIST_LEAST = 150;
+
+/** Where a list opens, under its field or above it, and how tall it can be there (measured as it opens). */
+function useListRoom(open: boolean, field: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>): { up: boolean; room: number } {
+    const [place, setPlace] = useState({ up: false, room: LIST_HEIGHT });
+
+    useLayoutEffect(() => {
+        if (!open || !field.current || !list.current) {
+            return;
+        }
+
+        const box = field.current.getBoundingClientRect();
+        // Inside a panel, the panel's scrolling part is all the room there is.
+        const area = field.current.closest('[data-sheet-body]')?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+        const below = area.bottom - box.bottom - 16;
+        const above = box.top - area.top - 16;
+        const up = below < Math.min(LIST_LEAST, list.current.scrollHeight) && above > below;
+        setPlace({ up, room: Math.max(LIST_LEAST, Math.min(LIST_HEIGHT, up ? above : below)) });
+    }, [open, field, list]);
+
+    return place;
+}
+
+/**
+ * A text field with suggestions in the shop's own style (the browser's own list looks different in every browser). Any
+ * other text can be typed too: arrow keys move, Enter or a tap picks, Escape closes only the list.
+ */
+export function SuggestField({
+    value,
+    onChange,
+    suggestions,
+    input,
+}: {
+    value: string;
+    onChange: (value: string) => void;
+    /** What to offer, and the other words that find it ("Tbilisi" for "თბილისი"). */
+    suggestions: { value: string; also?: string }[];
+    input: Record<string, unknown> & { id: string };
+}) {
+    const [open, setOpen] = useState(false);
+    const [active, setActive] = useState(-1);
+    const root = useRef<HTMLDivElement>(null);
+    const box = useRef<HTMLInputElement>(null);
+    const list = useRef<HTMLUListElement>(null);
+    const typed = value.trim().toLocaleLowerCase();
+    const exact = suggestions.some((item) => item.value.toLocaleLowerCase() === typed);
+    const matches = typed === '' || exact ? suggestions : suggestions.filter((item) => `${item.value} ${item.also ?? ''}`.toLocaleLowerCase().includes(typed));
+    const shown = open && matches.length > 0;
+    const { up, room } = useListRoom(shown, box, list);
+    const listId = `${input.id}-list`;
+
+    useEffect(() => {
+        list.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' });
+    }, [active, shown]);
+
+    const pick = (next: string) => {
+        onChange(next);
+        setOpen(false);
+        setActive(-1);
+    };
+
+    const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            setOpen(true);
+            setActive((index) => Math.min(matches.length - 1, Math.max(0, index + (event.key === 'ArrowDown' ? 1 : -1))));
+        } else if (event.key === 'Enter' && shown && matches[active]) {
+            event.preventDefault();
+            pick(matches[active].value);
+        } else if (event.key === 'Escape' && shown) {
+            // Only the list: the panel around it stays.
+            event.nativeEvent.stopImmediatePropagation();
+            event.stopPropagation();
+            setOpen(false);
+        }
+    };
+
+    return (
+        <div ref={root} className="relative" onBlur={(event) => !root.current?.contains(event.relatedTarget as Node | null) && setOpen(false)}>
+            <input
+                {...input}
+                ref={box}
+                role="combobox"
+                aria-expanded={shown}
+                aria-controls={listId}
+                aria-autocomplete="list"
+                aria-activedescendant={shown && active >= 0 ? `${listId}-${active}` : undefined}
+                autoComplete="off"
+                value={value}
+                onClick={() => setOpen(true)}
+                onChange={(event) => {
+                    onChange(event.target.value);
+                    setOpen(true);
+                    setActive(-1);
+                }}
+                onKeyDown={onKeyDown}
+            />
+            <ul
+                ref={list}
+                id={listId}
+                role="listbox"
+                data-open={shown}
+                data-up={up || undefined}
+                inert={!shown}
+                style={{ maxHeight: room }}
+                // The field keeps the focus (and the phone its keyboard) while a suggestion is tapped.
+                onMouseDown={(event) => event.preventDefault()}
+                className={`${DROPDOWN_LIST} inset-x-0 ${up ? 'bottom-full mb-2 origin-bottom' : 'top-full mt-2 origin-top'}`}
+            >
+                {matches.map((item, index) => (
+                    <li
+                        key={item.value}
+                        id={`${listId}-${index}`}
+                        role="option"
+                        aria-selected={item.value === value}
+                        data-active={index === active || undefined}
+                        onPointerEnter={() => setActive(index)}
+                        onClick={() => pick(item.value)}
+                        className={`rounded-inner flex min-h-11 cursor-pointer items-center justify-between gap-4 px-3 text-[0.95rem] ${index === active ? 'bg-tint' : ''} ${item.value === value ? 'font-semibold' : ''}`}
+                    >
+                        {item.value}
+                        {item.value === value && <Check className="size-4 shrink-0 text-accent" strokeWidth={2.5} aria-hidden="true" />}
+                    </li>
+                ))}
             </ul>
         </div>
     );
@@ -508,6 +720,7 @@ export function Sheet({
     placement = 'side',
     initialFocus,
     hideTitle = false,
+    toolbar,
 }: {
     open: boolean;
     onClose: () => void;
@@ -517,6 +730,8 @@ export function Sheet({
     placement?: 'side' | 'top' | 'left' | 'right';
     initialFocus?: RefObject<HTMLElement | null>;
     hideTitle?: boolean;
+    /** Stays under the title while the contents scroll (a search field). */
+    toolbar?: ReactNode;
 }) {
     const t = useT();
     const panel = useRef<HTMLDivElement>(null);
@@ -524,6 +739,7 @@ export function Sheet({
     // The latest handler without re-running the focus effect on every render (which would steal focus from inputs).
     const closeRef = useRef(onClose);
     closeRef.current = onClose;
+    const dragHandle = useSheetDrag(panel, () => closeRef.current(), placement === 'side');
 
     useEffect(() => {
         if (open) {
@@ -569,28 +785,97 @@ export function Sheet({
                 data-placement={placement}
                 className={`sheet absolute flex flex-col bg-surface shadow-2xl outline-none ${
                     placement === 'top'
-                        ? 'inset-x-0 top-0 max-h-[92dvh] rounded-b-3xl'
+                        ? 'inset-x-0 top-0 max-h-[92dvh] rounded-b-(--sheet-radius)'
                         : placement === 'left'
-                          ? 'inset-y-0 left-0 w-[min(88vw,24rem)] rounded-r-3xl'
+                          ? 'inset-y-0 left-0 w-[min(88vw,24rem)] rounded-r-(--sheet-radius)'
                           : placement === 'right'
-                            ? 'inset-y-0 right-0 w-[min(88vw,24rem)] rounded-l-3xl'
-                            : 'inset-x-0 bottom-0 max-h-[92dvh] rounded-t-3xl md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[28rem] md:rounded-none'
+                            ? 'inset-y-0 right-0 w-[min(88vw,24rem)] rounded-l-(--sheet-radius)'
+                            : 'inset-x-0 bottom-0 max-h-[92dvh] rounded-t-(--sheet-radius) md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:w-[28rem] md:rounded-none'
                 }`}
             >
                 {!hideTitle && (
-                    <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-5 py-3.5">
-                        <h2 className="min-w-0 truncate text-lg font-semibold">{title}</h2>
-                        <button type="button" onClick={onClose} className="press focus-ring -mr-2 flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-tint" aria-label={t('Close')}>
-                            <X className="size-5" />
-                        </button>
+                    <div className={`relative shrink-0 border-b border-line ${placement === 'side' ? 'max-md:cursor-grab max-md:touch-none' : ''}`} {...dragHandle}>
+                        {placement === 'side' && <span className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-ink/15 md:hidden" aria-hidden="true" />}
+                        {/* From the top, the title lines up with the page's own edges. */}
+                        <div className={`flex items-center justify-between gap-4 px-5 py-3.5 ${placement === 'top' ? 'mx-auto max-w-7xl lg:px-8' : ''}`}>
+                            <h2 className="min-w-0 truncate text-lg font-semibold">{title}</h2>
+                            <button type="button" onClick={onClose} className="press focus-ring -mr-2 flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-tint" aria-label={t('Close')}>
+                                <X className="size-5" />
+                            </button>
+                        </div>
                     </div>
                 )}
+                {toolbar && (open || mounted) && <div className="shrink-0 border-b border-line px-5 py-3">{toolbar}</div>}
                 {/* Drawn as soon as it opens (so focus can land inside), and kept while it slides away. */}
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{open || mounted ? children : null}</div>
+                <div className="scroll-fade min-h-0 flex-1 overflow-y-auto overscroll-contain" data-sheet-body>{open || mounted ? children : null}</div>
                 {footer && (open || mounted) && <div className="shrink-0 border-t border-line px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</div>}
             </div>
         </div>
     );
+}
+
+/**
+ * On phones, a bottom sheet is pulled down by its title to close: it follows the finger, resists being pulled up, and
+ * a quick flick is enough. Anything less and it springs back.
+ */
+function useSheetDrag(panel: RefObject<HTMLElement | null>, close: () => void, enabled: boolean) {
+    const drag = useRef<{ id: number; y: number; at: number; lastY: number; speed: number; moved: number } | null>(null);
+
+    if (!enabled) {
+        return {};
+    }
+
+    const end = (event: ReactPointerEvent<HTMLElement>) => {
+        const current = drag.current;
+        const element = panel.current;
+
+        if (!current || !element || event.pointerId !== current.id) {
+            return;
+        }
+
+        drag.current = null;
+        // Held still before letting go is not a flick.
+        const speed = event.timeStamp - current.at > 80 ? 0 : current.speed;
+        // The sheet's own transition takes over from where the finger left it.
+        element.style.transition = '';
+
+        if (event.type === 'pointerup' && (speed > 0.5 || (current.moved > element.offsetHeight * 0.3 && speed > -0.2))) {
+            // Straight on down: closing goes through the history, a moment later.
+            element.style.transform = 'translateY(100%)';
+            window.setTimeout(() => (element.style.transform = ''), 380);
+            close();
+        } else {
+            element.style.transform = '';
+        }
+    };
+
+    return {
+        onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+            if (drag.current || event.pointerType === 'mouse' || window.innerWidth >= 768 || (event.target as HTMLElement).closest('button')) {
+                return;
+            }
+
+            event.currentTarget.setPointerCapture(event.pointerId);
+            drag.current = { id: event.pointerId, y: event.clientY, at: event.timeStamp, lastY: event.clientY, speed: 0, moved: 0 };
+        },
+        onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
+            const current = drag.current;
+
+            if (!current || !panel.current || event.pointerId !== current.id) {
+                return;
+            }
+
+            const moved = event.clientY - current.y;
+            current.speed = (event.clientY - current.lastY) / Math.max(1, event.timeStamp - current.at);
+            current.lastY = event.clientY;
+            current.at = event.timeStamp;
+            current.moved = moved;
+            panel.current.style.transition = 'none';
+            panel.current.style.transform = `translateY(${moved > 0 ? moved : moved * 0.12}px)`;
+        },
+        onPointerUp: end,
+        onPointerCancel: end,
+    };
 }
 
 /** The one message at the bottom of the screen ("Added to bag · View bag"). */
@@ -612,7 +897,7 @@ export function Toaster() {
             data-show={current !== null}
             onPointerEnter={() => holdToast(true)}
             onPointerLeave={() => holdToast(false)}
-            className="toast fixed left-1/2 z-[60] flex w-[min(92vw,26rem)] -translate-x-1/2 items-center justify-between gap-3 rounded-2xl bg-ink py-2 pr-2 pl-5 text-sm font-medium text-bg shadow-2xl"
+            className="toast fixed left-1/2 z-[60] flex w-[min(92vw,26rem)] -translate-x-1/2 items-center justify-between gap-3 rounded-panel bg-ink py-2 pr-2 pl-5 text-sm font-medium text-bg shadow-2xl"
         >
             <span className="min-w-0 py-1.5 text-pretty">{last?.message}</span>
             {last?.action ? (
@@ -622,7 +907,7 @@ export function Toaster() {
                         last.action?.run();
                         toast.set(null);
                     }}
-                    className="press focus-ring shrink-0 rounded-xl bg-bg/15 px-3.5 py-2 font-semibold"
+                    className="press focus-ring rounded-inner shrink-0 bg-bg/15 px-3.5 py-2 font-semibold"
                 >
                     {last.action.label}
                 </button>

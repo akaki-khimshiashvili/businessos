@@ -4,7 +4,9 @@ namespace App\Http\Requests\Products;
 
 use App\Models\Product;
 use App\Models\ProductPhoto;
+use App\Models\ProductVariant;
 use App\Rules\NoMarkup;
+use App\Services\Catalog\OptionLists;
 use App\Services\Catalog\ProductLimit;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
@@ -54,7 +56,7 @@ class SaveProductRequest extends FormRequest
                 ...$variant,
                 'size' => self::blankToNull($variant['size'] ?? null),
                 'color' => self::blankToNull($variant['color'] ?? null),
-            ] : $variant, array_values($variants));
+            ] : $variant, $this->withKnownNames(array_values($variants)));
         }
 
         $this->merge($merge);
@@ -212,6 +214,45 @@ class SaveProductRequest extends FormRequest
     public function removedPhotoIds(): array
     {
         return array_values(array_map('intval', array_filter((array) $this->input('remove_photos', []), 'is_numeric')));
+    }
+
+    /**
+     * Sizes and colors spelled as in the ready lists ("black" → "შავი"). A name that came from Shopify and was not changed
+     * stays as it is: Shopify knows the variant by it.
+     *
+     * @param  list<mixed>  $variants
+     * @return list<mixed>
+     */
+    private function withKnownNames(array $variants): array
+    {
+        $shop = app(CurrentShop::class)->get();
+        $product = $this->route('product');
+
+        if ($shop === null) {
+            return $variants;
+        }
+
+        $options = new OptionLists($shop);
+        $fromShopify = $product instanceof Product ? $product->variants()->whereNotNull('shopify_id')->get()->keyBy('id') : collect();
+
+        return array_map(function (mixed $variant) use ($options, $fromShopify): mixed {
+            if (! is_array($variant)) {
+                return $variant;
+            }
+
+            $id = $variant['id'] ?? null;
+            $saved = is_numeric($id) ? $fromShopify->get((int) $id) : null;
+
+            foreach (['size', 'color'] as $option => $field) {
+                $value = $variant[$field] ?? null;
+
+                if (is_string($value) && ! ($saved instanceof ProductVariant && $saved->{$field} === trim($value))) {
+                    $variant[$field] = $options->canonical($option, $value);
+                }
+            }
+
+            return $variant;
+        }, $variants);
     }
 
     private static function blankToNull(mixed $value): ?string

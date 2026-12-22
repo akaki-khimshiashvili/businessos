@@ -137,7 +137,7 @@ class WebsiteController extends Controller
                 'categories' => Product::query()->where('is_active', true)->whereNotNull('category')
                     ->selectRaw('category, count(*) as products')->groupBy('category')->orderByDesc('products')->get()
                     ->map(fn (Product $row): array => ['name' => (string) $row->category, 'count' => (int) $row->getAttribute('products')])->all(),
-                'uncategorized' => Product::query()->where('is_active', true)->whereNull('category')->count(),
+                'uncategorized' => Product::query()->where('is_active', true)->uncategorized()->count(),
                 'products' => Product::query()->where('is_active', true)->count(),
             ],
             // Changes the owner made in the editor and left without saving, to pick up where they stopped.

@@ -19,6 +19,16 @@ export const CATEGORIES: Record<ExpenseCategory, { label: string; icon: LucideIc
 
 export const CATEGORY_ORDER: ExpenseCategory[] = ['ads', 'packaging', 'rent', 'salaries', 'delivery', 'subscriptions', 'utilities', 'taxes', 'other'];
 
+/** The categories a business can choose from: one that takes bookings delivers nothing. */
+export function categoriesFor(hasBookings: boolean): ExpenseCategory[] {
+    return hasBookings ? CATEGORY_ORDER.filter((category) => category !== 'delivery') : CATEGORY_ORDER;
+}
+
+/** A category's name (English key for t()): what a shop spends on packaging, a salon or a clinic spends on supplies. */
+export function categoryLabel(category: ExpenseCategory, hasBookings: boolean): string {
+    return hasBookings && category === 'packaging' ? 'Supplies' : CATEGORIES[category].label;
+}
+
 export const FREQUENCIES: Record<ExpenseFrequency, { label: string; per: string; monthlyFactor: number }> = {
     weekly: { label: 'Every week', per: 'week', monthlyFactor: 52 / 12 },
     monthly: { label: 'Every month', per: 'month', monthlyFactor: 1 },

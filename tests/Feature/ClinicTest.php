@@ -38,7 +38,7 @@ it('keeps a clinic out of the online shop’s screens and sends it to its calend
     [$owner] = ownerWithClinic();
     $this->actingAs($owner);
 
-    foreach (['orders.index', 'products.index', 'customers.index', 'money.index', 'sales.index', 'marketing'] as $route) {
+    foreach (['orders.index', 'products.index', 'customers.index', 'sales.index', 'marketing', 'money.export'] as $route) {
         $this->get(route($route))->assertNotFound();
     }
 
@@ -46,6 +46,7 @@ it('keeps a clinic out of the online shop’s screens and sends it to its calend
         ->where('shop.businessType', 'clinic')
         ->where('can.orders', false));
     $this->get(route('knowledge.index'))->assertOk();
+    $this->get(route('money.index'))->assertOk();
     $this->get(route('inbox.index'))->assertOk();
     $this->get(route('settings.shop'))->assertOk();
     $this->get('/login')->assertRedirect(route('calendar.index'));

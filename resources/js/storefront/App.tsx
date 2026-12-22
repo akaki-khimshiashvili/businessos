@@ -1,6 +1,8 @@
-import { MessageCircle, RotateCcw, Truck, Wallet, type LucideIcon } from 'lucide-react';
+import { MessageCircle, Plus, RotateCcw, Truck, Wallet, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bag } from './Bag';
+import { CategoriesSheet } from './Categories';
+import { ShopTypeContext } from './fit';
 import { loadFonts } from './fonts';
 import { Header } from './Header';
 import { readFilters, writeFilters, type Filters } from './filters';
@@ -165,7 +167,14 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
 
     // A panel is open: the page under it stays still (the reserved scrollbar space keeps the layout from shifting).
     useEffect(() => {
-        document.documentElement.toggleAttribute('data-locked', router.overlay !== null);
+        const page = document.documentElement;
+
+        // How wide the scrollbar's room is (from the body: clientWidth can leave the reserved room out): the page keeps that room while it is locked, and the dimming covers it.
+        if (router.overlay !== null && !page.hasAttribute('data-locked')) {
+            page.style.setProperty('--scrollbar', `${window.innerWidth - document.body.getBoundingClientRect().width}px`);
+        }
+
+        page.toggleAttribute('data-locked', router.overlay !== null);
         holdScroll(router.overlay !== null);
 
         // A message about the page under it would only cover the panel's buttons.
@@ -189,6 +198,7 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
     return (
         <TemplateContext.Provider value={template}>
         <LangContext.Provider value={lang}>
+        <ShopTypeContext.Provider value={shown.shop.type}>
             <a href="#main" className="skip-link">
                 {translate(lang, 'Skip to content')}
             </a>
@@ -215,9 +225,11 @@ export function App({ snapshot, config }: { snapshot: Catalog; config: StoreConf
                 <>
                     <Bag catalog={shown} router={router} />
                     <Search catalog={shown} router={router} />
+                    <CategoriesSheet catalog={shown} router={router} />
                 </>
             )}
             <Toaster />
+        </ShopTypeContext.Provider>
         </LangContext.Provider>
         </TemplateContext.Provider>
     );
@@ -329,6 +341,11 @@ function Footer({ catalog, router, lang, onLang, dark, onMode }: { catalog: Cata
                                 {category.name}
                             </Link>
                         ))}
+                        {catalog.categories.length > 8 && (
+                            <button type="button" onClick={() => router.nav.open('categories')} className="press focus-ring w-fit rounded text-left text-[0.95rem] font-semibold underline-offset-4 hover:underline">
+                                {t('All categories (:count)', { count: catalog.categories.length })}
+                            </button>
+                        )}
                     </nav>
                 )}
 
@@ -417,19 +434,17 @@ function ShopFaq({ shop }: { shop: Catalog['shop'] }) {
 
     return (
         <section className="border-b border-line" aria-labelledby="shop-faq">
-            <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
+            <div className="mx-auto grid max-w-7xl gap-5 px-4 py-12 sm:px-6 md:grid-cols-[1fr_2fr] md:gap-12 lg:px-8">
                 <h2 id="shop-faq" className="display text-2xl">
                     {t('Questions and answers')}
                 </h2>
-                <div className="mt-5 divide-y divide-line border-y border-line">
+                <div className="divide-y divide-line border-y border-line">
                     {items.map(({ question, answer }, index) =>
                         question ? (
-                            <details key={index} className="group">
+                            <details key={index} className="faq group">
                                 <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 py-3 text-[0.95rem] font-medium">
                                     <span className="min-w-0 text-pretty wrap-any">{question}</span>
-                                    <span className="shrink-0 text-muted transition-transform duration-200 group-open:rotate-45" aria-hidden="true">
-                                        +
-                                    </span>
+                                    <Plus className="size-4.5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-45" aria-hidden="true" />
                                 </summary>
                                 <p className="pb-4 text-[0.95rem] text-pretty whitespace-pre-line text-muted wrap-any">{answer}</p>
                             </details>

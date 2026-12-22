@@ -13,6 +13,7 @@ use App\Models\ProductVariant;
 use App\Models\ShopifyStore;
 use App\Models\StockRequest;
 use App\Services\Catalog\CatalogTranslator;
+use App\Services\Catalog\OptionLists;
 use App\Services\Catalog\ProductCategories;
 use App\Services\Catalog\ProductLimit;
 use App\Services\Catalog\ProductService;
@@ -42,9 +43,12 @@ class ProductController extends Controller
 
         $search = trim($request->string('q')->toString());
         $stockFilter = in_array($request->string('stock')->toString(), self::STOCK_FILTERS, true) ? $request->string('stock')->toString() : null;
+        $uncategorizedOnly = $request->string('category')->toString() === 'none';
+        $canManageCategories = $request->user()?->can('create', Product::class) ?? false;
         $showCost = $this->canSeeCost($request);
 
         $products = $this->withStockFilter(Product::query()->search($search), $stockFilter)
+            ->when($uncategorizedOnly, fn (Builder $query) => $query->uncategorized())
             ->with('variants:id,product_id,size,color,stock_qty')
             ->withSum('variants', 'stock_qty')
             ->orderByDesc('is_active')
@@ -56,22 +60,26 @@ class ProductController extends Controller
 
         return Inertia::render('Products/Index', [
             'products' => Inertia::scroll($products),
-            'filters' => ['q' => $search, 'stock' => $stockFilter],
+            'filters' => ['q' => $search, 'stock' => $stockFilter, 'category' => $uncategorizedOnly ? 'none' : null],
             // The stock tiles: all products, those with a size running low, those with a size sold out (within the search).
             'counts' => [
                 'all' => Product::query()->search($search)->count(),
                 'low' => $this->withStockFilter(Product::query()->search($search), 'low')->count(),
                 'out' => $this->withStockFilter(Product::query()->search($search), 'out')->count(),
             ],
+            // Products no category was found for: their tile, and the categories to give them right in the list.
+            'uncategorized' => Product::query()->search($search)->uncategorized()->count(),
+            'categoryNames' => $uncategorizedOnly && $canManageCategories ? $this->categorySuggestions() : [],
+            'canAutoSort' => $canManageCategories && $this->currentShop->get()?->type() !== ShopType::Other,
             'total' => $products->total(),
             'lowThreshold' => (int) config('businessos.stock.low_threshold'),
             // "42 of 150 for sale" on plans with a product limit.
             'productLimit' => $this->productLimit(),
             'canImport' => $request->user()?->can('create', ProductImport::class) ?? false,
-            'hasAnyProducts' => $search === '' && $stockFilter === null ? $products->total() > 0 : Product::query()->exists(),
+            'hasAnyProducts' => $search === '' && $stockFilter === null && ! $uncategorizedOnly ? $products->total() > 0 : Product::query()->exists(),
             // No categories yet: the page offers to make them (the owner decides when).
             'hasCategories' => Product::query()->whereNotNull('category')->where('category', '!=', '')->exists(),
-            'canManageCategories' => $request->user()?->can('create', Product::class) ?? false,
+            'canManageCategories' => $canManageCategories,
             // Products without an English name (the website's English version), and whether AI can fill them in.
             'missingEnglish' => Product::query()->where(fn (Builder $query) => $query->whereNull('name_en')->orWhere('name_en', ''))->count(),
             'canTranslate' => app(CatalogTranslator::class)->available() && ($request->user()?->can('create', Product::class) ?? false),
@@ -142,9 +150,22 @@ class ProductController extends Controller
             'product' => null,
             'showCost' => $this->canSeeCost($request),
             'categories' => $this->categorySuggestions(),
+            'optionLists' => $this->optionLists(),
             'canTranslate' => app(CatalogTranslator::class)->available(),
             'otherNames' => $this->otherNames(),
         ]);
+    }
+
+    /**
+     * The ready sizes and colors (volumes, materials…) of this shop, for picking instead of typing.
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    private function optionLists(): ?array
+    {
+        $shop = $this->currentShop->get();
+
+        return $shop !== null ? (new OptionLists($shop))->toArray() : null;
     }
 
     public function store(SaveProductRequest $request, ProductService $products): RedirectResponse
@@ -197,6 +218,7 @@ class ProductController extends Controller
             ],
             'showCost' => $showCost,
             'categories' => $this->categorySuggestions(),
+            'optionLists' => $this->optionLists(),
             'canTranslate' => app(CatalogTranslator::class)->available(),
             'canDelete' => $request->user()?->can('delete', $product) ?? false,
             'otherNames' => $this->otherNames($product),
@@ -323,7 +345,7 @@ class ProductController extends Controller
      */
     private function categorySuggestions(): array
     {
-        $used = Product::query()->whereNotNull('category')->selectRaw('category, count(*) as uses')->groupBy('category')
+        $used = Product::query()->whereNotNull('category')->where('category', '!=', '')->selectRaw('category, count(*) as uses')->groupBy('category')
             ->orderByDesc('uses')->limit(30)->pluck('category')->map(fn (mixed $name): string => (string) $name);
         $type = $this->currentShop->get()?->type() ?? ShopType::Other;
         $suggested = collect(app(ProductCategories::class)->suggestions($type))->map(fn (string $key): string => __($key));

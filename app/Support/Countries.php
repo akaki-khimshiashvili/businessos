@@ -7,7 +7,7 @@ use DateTimeZone;
 
 /**
  * The countries a shop can sell from, asked at sign-up. Georgia gets everything built for Georgia (lari, +995 mobiles,
- * Georgian couriers, the 1% small-business tax, Georgian holidays); every other country sells in dollars or euros
+ * Georgian couriers, Georgian holidays); every other country sells in dollars or euros
  * with international phone numbers.
  */
 class Countries

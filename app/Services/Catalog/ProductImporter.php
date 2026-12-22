@@ -26,6 +26,9 @@ class ProductImporter
 {
     private const MAX_REPORTED_ERRORS = 50;
 
+    /** Ready option values of the shop, so "black" and "BLACK" in the file become one color. */
+    private ?OptionLists $options = null;
+
     /** @var array<string, Product> */
     private array $products = [];
 
@@ -46,6 +49,8 @@ class ProductImporter
     public function run(ProductImport $import): void
     {
         $this->products = $this->createdIds = $this->updatedIds = $this->hiddenIds = $this->groupNames = [];
+        $owner = Shop::query()->find($import->shop_id);
+        $this->options = $owner !== null ? new OptionLists($owner) : null;
         $mapping = $import->mapping ?? [];
         $errors = [];
         $failed = 0;
@@ -165,13 +170,13 @@ class ProductImporter
         $sku = $value('sku') !== null ? mb_substr($value('sku'), 0, 64) : null;
         // Shopify writes "Default Title" for a product with a single variant.
         $option = fn (string $field, int $max): ?string => $value($field) !== null && mb_strtolower($value($field)) !== 'default title' ? mb_substr($value($field), 0, $max) : null;
-        $size = $option('size', 32);
-        $color = $option('color', 48);
+        $size = $this->canonical(0, $option('size', 32));
+        $color = $this->canonical(1, $option('color', 48));
 
         DB::transaction(function () use ($name, $sku, $size, $color, $stock, $sellPrice, $costPrice, $category, $description): void {
             $product = $this->findOrCreateProduct(mb_substr($name, 0, 160), $sku, $sellPrice, $costPrice, $category, $description);
 
-            $variant = $product->variants->first(fn (ProductVariant $variant): bool => $variant->matches($size, $color));
+            $variant = $product->variants->first(fn (ProductVariant $variant): bool => $this->options?->matches($variant, $size, $color) ?? $variant->matches($size, $color));
 
             if ($variant === null) {
                 $variant = $product->variants()->create(['size' => $size, 'color' => $color, 'stock_qty' => $stock ?? 0]);
@@ -346,5 +351,10 @@ class ProductImporter
         }
 
         return Money::parse($text) ?? false;
+    }
+
+    private function canonical(int $option, ?string $value): ?string
+    {
+        return $this->options !== null ? $this->options->canonical($option, $value) : $value;
     }
 }

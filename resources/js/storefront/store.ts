@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isFitProfile, type FitProfile } from './sizing';
 
 /**
  * What a buyer keeps on this device: the bag, saved items, recently viewed ones and their delivery details (so the
@@ -157,6 +158,22 @@ function withDefaults(value: Buyer): Buyer {
 
     return lastFilled;
 }
+
+/* The size advisor --------------------------------------------------------------------------------------------- */
+
+/** What the buyer told the size advisor (null: never used it). It never leaves the device. */
+export const fitProfile = createStore<FitProfile | null>('fit', null, (value): value is FitProfile | null => value === null || isFitProfile(value));
+
+export interface FitUnits {
+    height: 'cm' | 'ft';
+    weight: 'kg' | 'lb';
+}
+
+export const fitUnits = createStore<FitUnits>(
+    'fit-units',
+    { height: 'cm', weight: 'kg' },
+    (value): value is FitUnits => typeof value === 'object' && value !== null && ['cm', 'ft'].includes((value as FitUnits).height) && ['kg', 'lb'].includes((value as FitUnits).weight),
+);
 
 /* Toasts ------------------------------------------------------------------------------------------------------- */
 

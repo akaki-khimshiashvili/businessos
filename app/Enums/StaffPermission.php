@@ -26,6 +26,7 @@ enum StaffPermission: string
     case ManageDoctors = 'manage_doctors';
     case OwnVisits = 'own_visits';
     case Handover = 'hand_over';
+    case OwnMoney = 'own_money';
 
     /**
      * Where it applies: in the shop app, or on the shop's public website.
@@ -41,11 +42,12 @@ enum StaffPermission: string
     }
 
     /**
-     * Whether the switch is one of a clinic doctor's: their own visits, handing visits over, and (as an extra) chats.
+     * Whether the switch is one of a clinic doctor's: their own visits, handing visits over, their own
+     * finances, and (as an extra) chats.
      */
     public function isDoctorSwitch(): bool
     {
-        return in_array($this, [self::Chats, self::OwnVisits, self::Handover], true);
+        return in_array($this, [self::Chats, self::OwnVisits, self::Handover, self::OwnMoney], true);
     }
 
     /**
@@ -53,7 +55,7 @@ enum StaffPermission: string
      */
     public function isDoctorOnly(): bool
     {
-        return $this === self::OwnVisits || $this === self::Handover;
+        return in_array($this, [self::OwnVisits, self::Handover, self::OwnMoney], true);
     }
 
     /**
@@ -61,23 +63,29 @@ enum StaffPermission: string
      */
     public function isOnByDefaultFor(ShopRole $role): bool
     {
-        return $role === ShopRole::Doctor ? in_array($this, [self::OwnVisits, self::Handover], true) : $this->isOnByDefault();
+        return $role === ShopRole::Doctor ? in_array($this, [self::OwnVisits, self::Handover, self::OwnMoney], true) : $this->isOnByDefault();
     }
 
     /**
-     * Whether a clinic has anything this switch is about: chats and deleting. The rest are a shop's sections.
+     * Whether a clinic has anything this switch is about: chats, deleting, money, doctors and their own switches. The rest
+     * are a shop's sections.
      */
     public function appliesToClinic(): bool
     {
-        return in_array($this, [self::Chats, self::Delete, self::ManageDoctors, self::OwnVisits, self::Handover], true);
+        return in_array($this, [self::Chats, self::Delete, self::Money, self::ManageDoctors, self::OwnVisits, self::Handover, self::OwnMoney], true);
     }
 
     /**
-     * Whether the switch exists for this business: Doctors and services is a clinic's alone.
+     * Whether the switch exists for this business: Doctors and services and the doctors' own switches are a clinic's
+     * alone, and an AI responder has no money screens.
      */
     public function existsFor(Shop $shop): bool
     {
-        return ! in_array($this, [self::ManageDoctors, self::OwnVisits, self::Handover], true) || $shop->hasBookings();
+        if ($this === self::Money) {
+            return ! $shop->isResponder();
+        }
+
+        return ! in_array($this, [self::ManageDoctors, self::OwnVisits, self::Handover, self::OwnMoney], true) || $shop->hasBookings();
     }
 
     /**
@@ -99,6 +107,7 @@ enum StaffPermission: string
             self::ManageDoctors => 'Doctors and services',
             self::OwnVisits => 'Own visits',
             self::Handover => 'Hand visits to colleagues',
+            self::OwnMoney => 'Own finances',
         };
     }
 
@@ -116,6 +125,7 @@ enum StaffPermission: string
             [BusinessType::Responder, self::Delete] => 'Delete chats, posts and customers.',
             [BusinessType::Clinic, self::Chats] => 'Read and answer patients’ Instagram, Facebook and WhatsApp chats.',
             [BusinessType::Clinic, self::Delete] => 'Delete chats.',
+            [BusinessType::Clinic, self::Money] => 'See the income, expenses and profit of the clinic and of each doctor.',
             [BusinessType::Clinic, self::ManageDoctors] => 'Change doctors’ profiles, services, prices and working hours. Without it an operator can look but not change.',
             default => null,
         };
@@ -134,6 +144,7 @@ enum StaffPermission: string
             self::ManageDoctors => 'Change doctors’ profiles, services and working hours.',
             self::OwnVisits => 'Book, move and cancel visits in their own calendar, and see their own patients.',
             self::Handover => 'Give a visit to another doctor, and see when colleagues are free (never their patients).',
+            self::OwnMoney => 'See the income from their own visits, never colleagues’ numbers or the business’s costs.',
         };
     }
 

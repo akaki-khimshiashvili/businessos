@@ -5,9 +5,15 @@ import { Link, type Router } from './router';
 import { bag, saved, useStore } from './store';
 import type { Catalog, Channel, Product } from './types';
 import { useTemplate, type MenuSide } from './themes';
-import { ChannelIcon, ModeChoice, ProductPhoto, Sheet, ShopMark, type Mode } from './ui';
+import { ChannelIcon, FoldButton, ModeChoice, ProductPhoto, Sheet, ShopMark, useFold, type Mode } from './ui';
 
 const CHANNELS: Channel[] = ['instagram', 'messenger', 'whatsapp'];
+
+/** The phone menu shows this many categories at first, so what comes after them stays within reach. */
+const MENU_CATEGORIES = 8;
+
+/** With more categories than this, they take the whole Products panel (its photo makes room). */
+const PANEL_WITH_PHOTO = 24;
 
 /** The links every shop has (and the ones it has something for): all, new, bestsellers, sale. */
 function shopLinks(catalog: Catalog, t: (key: string) => string): { label: string; to: string; count?: number; sale?: boolean }[] {
@@ -42,6 +48,7 @@ export function Header({ catalog, router, lang, onLang, dark, onMode }: { catalo
     const hasSale = catalog.products.some((product) => product.regularPrice !== null);
     const { nav: style = 'mega', menu: side = 'left' } = useTemplate();
     const centered = style === 'centered';
+    const onSalePage = router.path === 'shop' && new URLSearchParams(router.search).get('sale') === '1';
 
     // Hover intent: a pointer crossing the bar on its way somewhere else does not flash the panel open.
     const openSoon = () => {
@@ -126,15 +133,15 @@ export function Header({ catalog, router, lang, onLang, dark, onMode }: { catalo
                                 aria-expanded={panel}
                                 aria-controls="shop-panel"
                                 className="nav-item focus-ring flex items-center gap-1 px-3.5 text-[0.95rem] font-semibold"
-                                data-active={panel || router.path === 'shop' || undefined}
+                                data-active={panel || (router.path === 'shop' && !onSalePage) || undefined}
                             >
                                 {t('Products')}
                                 <ChevronDown className={`size-4 transition-transform duration-200 ${panel ? 'rotate-180' : ''}`} aria-hidden="true" />
                             </button>
                             {/* New in, bestsellers and the categories are all in the Products panel; only Sale stands out on its own. */}
                             {hasSale && (
-                                <Link nav={router.nav} to="shop?sale=1" className="nav-item focus-ring flex items-center px-3.5 text-[0.95rem] font-semibold text-sale">
-                                    <span onMouseEnter={closeSoon}>{t('On sale')}</span>
+                                <Link nav={router.nav} to="shop?sale=1" className="nav-item focus-ring flex items-center px-3.5 text-[0.95rem] font-semibold text-sale" data-active={onSalePage || undefined} onMouseEnter={closeSoon}>
+                                    {t('On sale')}
                                 </Link>
                             )}
                         </nav>
@@ -196,12 +203,15 @@ export function Header({ catalog, router, lang, onLang, dark, onMode }: { catalo
 /** The panel under Products: the shop's own links, every category in columns, and something new with its photo. */
 function ShopPanel({ catalog, router, open, onEnter }: { catalog: Catalog; router: Router; open: boolean; onEnter: () => void }) {
     const t = useT();
-    const featured = useMemo(() => newestWithPhoto(catalog.products), [catalog.products]);
+    const many = catalog.categories.length > PANEL_WITH_PHOTO;
+    const newest = useMemo(() => newestWithPhoto(catalog.products), [catalog.products]);
+    const featured = many ? undefined : newest;
+    const columns = many ? 'columns-3 xl:columns-4' : catalog.categories.length > 12 ? 'columns-3' : catalog.categories.length > 5 ? 'columns-2' : '';
 
     return (
         <div id="shop-panel" className="mega-panel absolute inset-x-0 top-full hidden border-b border-line bg-surface shadow-[0_24px_48px_-24px_rgb(0_0_0/0.25)] lg:block" data-open={open} inert={!open} onMouseEnter={onEnter}>
-            <div className="mx-auto grid max-w-7xl grid-cols-[12rem_minmax(0,1fr)_16rem] gap-10 px-8 pt-8 pb-10">
-                <div>
+            <div className={`mx-auto grid max-h-[calc(100dvh-4rem)] max-w-7xl gap-10 px-8 pt-8 ${featured ? 'grid-cols-[12rem_minmax(0,1fr)_16rem]' : 'grid-cols-[12rem_minmax(0,1fr)]'}`}>
+                <div className="pb-10">
                     <PanelHeading>{t('Shop')}</PanelHeading>
                     <ul className="flex flex-col gap-1">
                         {shopLinks(catalog, t).map((link) => (
@@ -215,26 +225,29 @@ function ShopPanel({ catalog, router, open, onEnter }: { catalog: Catalog; route
                     </ul>
                 </div>
 
-                <div className="min-w-0">
+                <div className="flex min-h-0 min-w-0 flex-col">
                     <PanelHeading>{t('Categories')}</PanelHeading>
                     {catalog.categories.length > 0 ? (
-                        <ul className={`gap-x-8 ${catalog.categories.length > 12 ? 'columns-3' : catalog.categories.length > 5 ? 'columns-2' : ''}`}>
+                        <div className="scroll-fade -ml-2 max-h-[30rem] min-h-0 overflow-y-auto overscroll-contain pr-3 pb-10 pl-2">
+                        <ul className={`gap-x-8 ${columns}`}>
                             {catalog.categories.map((category) => (
                                 <li key={category.name} className="break-inside-avoid">
-                                    <Link nav={router.nav} to={`shop?c=${encodeURIComponent(category.name)}`} className="focus-ring group flex items-baseline gap-2 rounded py-1.5 text-[0.95rem] text-muted hover:text-ink">
-                                        <span className="wrap-any group-hover:underline">{category.name}</span>
-                                        <span className="shrink-0 text-xs tabular-nums opacity-70">{category.count}</span>
+                                    <Link nav={router.nav} to={`shop?c=${encodeURIComponent(category.name)}`} className="focus-ring group block rounded py-1.5 text-[0.95rem] leading-snug text-muted hover:text-ink">
+                                        {/* The count follows the name's last word, also when the name takes two lines. */}
+                                        <span className="group-hover:underline [overflow-wrap:break-word]">{category.name}</span>
+                                        <span className="ml-1.5 text-xs whitespace-nowrap tabular-nums opacity-70">{category.count}</span>
                                     </Link>
                                 </li>
                             ))}
                         </ul>
+                        </div>
                     ) : (
                         <p className="text-sm text-muted">{t('All products')}</p>
                     )}
                 </div>
 
                 {featured && (
-                    <Link nav={router.nav} to={`p/${featured.slug}`} className="focus-ring group block rounded-theme">
+                    <Link nav={router.nav} to={`p/${featured.slug}`} className="card focus-ring rounded-theme group mb-10 block">
                         <span className="rounded-theme block aspect-[4/3] overflow-hidden bg-tint">
                             <ProductPhoto product={featured} sizes="256px" />
                         </span>
@@ -256,14 +269,16 @@ function MobileMenu({ catalog, router, lang, onLang, side, dark, onMode }: { cat
     const savedIds = useStore(saved);
     const channels = CHANNELS.filter((channel) => catalog.contacts[channel]);
     const wide = side === 'top';
+    // From the top on a wide screen there is room for all of them; a phone shows the first few.
+    const categories = useFold(catalog.categories, MENU_CATEGORIES);
 
     return (
         <Sheet open={router.overlay === 'menu'} onClose={() => router.nav.close()} title={catalog.shop.name} placement={side}>
-            <div className={wide ? 'mx-auto grid w-full max-w-7xl gap-8 px-5 py-5 lg:grid-cols-[14rem_minmax(0,1fr)_16rem] lg:gap-10 lg:px-8 lg:py-8' : 'flex flex-col gap-8 px-5 py-5'}>
+            <div className={wide ? 'mx-auto grid w-full max-w-7xl gap-8 px-5 py-5 lg:grid-cols-[15rem_minmax(0,1fr)_14rem] lg:gap-12 lg:px-8 lg:py-8' : 'flex flex-col gap-7 px-5 py-5'}>
                 <ul className="flex flex-col">
                     {shopLinks(catalog, t).map((link) => (
                         <li key={link.to + link.label}>
-                            <Link nav={router.nav} to={link.to} className={`press focus-ring flex min-h-12 items-center justify-between gap-3 rounded-lg text-xl font-semibold ${link.sale ? 'text-sale' : ''}`}>
+                            <Link nav={router.nav} to={link.to} className={`press focus-ring flex min-h-12 items-center justify-between gap-3 rounded-lg text-xl font-semibold ${wide ? 'lg:min-h-11 lg:text-lg' : ''} ${link.sale ? 'text-sale' : ''}`}>
                                 <span>{link.label}</span>
                                 {link.count !== undefined && <span className="text-sm font-normal text-muted tabular-nums">{link.count}</span>}
                             </Link>
@@ -274,17 +289,18 @@ function MobileMenu({ catalog, router, lang, onLang, side, dark, onMode }: { cat
                 {catalog.categories.length > 0 && (
                     <div>
                         <PanelHeading>{t('Categories')}</PanelHeading>
-                        <ul className={`-mx-2 ${wide && catalog.categories.length > 6 ? 'flex flex-col lg:block lg:columns-2 lg:gap-x-8' : 'flex flex-col'}`}>
+                        <ul className={`-mx-2 ${wide && catalog.categories.length > 6 ? `flex flex-col lg:block lg:gap-x-8 ${catalog.categories.length > 14 ? 'lg:columns-2 xl:columns-3' : 'lg:columns-2'}` : 'flex flex-col'}`}>
                             {catalog.categories.map((category) => (
-                                <li key={category.name} className="break-inside-avoid">
-                                    <Link nav={router.nav} to={`shop?c=${encodeURIComponent(category.name)}`} className="press focus-ring flex min-h-12 items-center gap-3 rounded-lg px-2 text-[1.02rem] hover:bg-tint">
-                                        <span className="wrap-any min-w-0 flex-1">{category.name}</span>
-                                        <span className="shrink-0 text-sm text-muted tabular-nums">{category.count}</span>
-                                        <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                                <li key={category.name} className={`break-inside-avoid ${categories.shown.includes(category) ? '' : wide ? 'hidden lg:block' : 'hidden'}`}>
+                                    <Link nav={router.nav} to={`shop?c=${encodeURIComponent(category.name)}`} className={`press focus-ring flex min-h-12 items-center gap-3 rounded-lg px-2 text-[1.02rem] hover:bg-tint ${wide ? 'lg:min-h-10 lg:gap-2 lg:py-1 lg:text-[0.95rem] lg:leading-snug' : ''}`}>
+                                        <span className={`min-w-0 [overflow-wrap:break-word] ${wide ? 'flex-1 lg:flex-none lg:shrink' : 'flex-1'}`}>{category.name}{wide && <span className="ml-1.5 hidden text-xs whitespace-nowrap text-muted tabular-nums lg:inline">{category.count}</span>}</span>
+                                        <span className={`shrink-0 text-sm text-muted tabular-nums ${wide ? 'lg:hidden' : ''}`}>{category.count}</span>
+                                        <ChevronRight className={`size-4 shrink-0 text-muted ${wide ? 'lg:hidden' : ''}`} aria-hidden="true" />
                                     </Link>
                                 </li>
                             ))}
                         </ul>
+                        {categories.folds && <FoldButton open={categories.open} onClick={categories.toggle} label={t('All categories (:count)', { count: catalog.categories.length })} className={wide ? 'lg:hidden' : ''} />}
                     </div>
                 )}
 

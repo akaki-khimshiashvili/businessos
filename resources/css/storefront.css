@@ -51,6 +51,8 @@
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --toast-offset: 1.25rem;
+    /* Panels follow the template: square with square templates, never rounder than they can carry. */
+    --sheet-radius: min(calc(var(--radius) * 1.4), 1.75rem);
 }
 
 @theme inline {
@@ -82,9 +84,6 @@ html {
     caret-color: transparent;
     /* The scrollbar's room is kept even when a panel stops the page scrolling, so nothing shifts sideways. */
     scrollbar-gutter: stable;
-    /* Scrollbars in the site's own colors (light or dark, with its accent): a thin thumb on the page itself. */
-    scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
-    scrollbar-width: thin;
     /* Small phones: everything is rem, so the whole page scales down a little. */
     @media (max-width: 400px) {
         font-size: calc(93.75% * var(--text-scale, 1));
@@ -96,7 +95,6 @@ html {
     }
 }
 
-/* A panel is open: the page under it holds still. */
 input,
 textarea,
 select,
@@ -104,8 +102,12 @@ select,
     caret-color: auto;
 }
 
+/* A panel is open: the page under it holds still. The scrollbar's room becomes padding, so nothing shifts and the dimming
+   reaches the window's edge. */
 html[data-locked] {
     overflow: hidden;
+    scrollbar-gutter: auto;
+    padding-right: var(--scrollbar, 0px);
 }
 
 body {
@@ -160,15 +162,32 @@ svg {
     border-radius: var(--button-radius);
 }
 
+/* A box inside the page's own boxes (a dropdown, a message), and one inside that. */
+.rounded-panel {
+    border-radius: min(var(--radius), 1rem);
+}
+
+.rounded-inner {
+    border-radius: min(calc(var(--radius) * 0.6), 0.75rem);
+}
+
 .badge {
-    display: inline-flex;
-    align-items: center;
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     border-radius: var(--button-radius);
     padding: 0.25rem 0.625rem;
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.2;
     backdrop-filter: blur(8px);
+
+    @media (max-width: 400px) {
+        padding-inline: 0.5rem;
+        font-size: 0.6875rem;
+    }
 }
 
 /* Instant press feedback on anything tappable. */
@@ -412,6 +431,19 @@ svg {
     pointer-events: none;
 }
 
+/* The product's photo is up in the viewer: its place on the page waits empty, and its badges return once it lands. */
+.photo > span {
+    transition: opacity 200ms ease;
+}
+
+.photo[data-lifted] > span {
+    opacity: 0;
+}
+
+.photo[data-lifted] > .photo-img {
+    visibility: hidden;
+}
+
 /* The photo viewer's buttons step aside while the photo is dragged or after a tap. */
 .lightbox-chrome {
     transition: opacity 200ms ease;
@@ -435,7 +467,7 @@ svg {
 
 .dropdown[data-open='false'] {
     opacity: 0;
-    transform: scale(0.97) translateY(-4px);
+    transform: scale(0.97) translateY(var(--dropdown-from, -4px));
     visibility: hidden;
     transition:
         opacity 120ms ease,
@@ -443,15 +475,122 @@ svg {
         visibility 0s linear 120ms;
 }
 
+/* Opening upwards, it comes from below. */
+.dropdown[data-up] {
+    --dropdown-from: 4px;
+}
+
+/* An answer unfolds under its question. */
+.faq {
+    interpolate-size: allow-keywords;
+}
+
+.faq::details-content {
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+        height 240ms var(--ease-out),
+        opacity 180ms ease,
+        content-visibility 240ms allow-discrete;
+}
+
+.faq[open]::details-content {
+    height: auto;
+    opacity: 1;
+}
+
+.faq summary::-webkit-details-marker {
+    display: none;
+}
+
+/* Lists that scroll fade at the edge where there is more, never at an end (the scrollbar's own strip stays clear). */
+@property --fade-top {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --fade-bottom {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@supports (animation-timeline: scroll()) {
+    .scroll-fade {
+        mask:
+            linear-gradient(#000 0 0) right / 12px 100% no-repeat,
+            linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+        animation: scroll-fade linear both;
+        animation-timeline: scroll(self);
+    }
+}
+
+@keyframes scroll-fade {
+    0% {
+        --fade-top: 0px;
+        --fade-bottom: 2.25rem;
+    }
+
+    12%,
+    88% {
+        --fade-top: 1.5rem;
+        --fade-bottom: 2.25rem;
+    }
+
+    100% {
+        --fade-top: 1.5rem;
+        --fade-bottom: 0px;
+    }
+}
+
+.row-fade {
+    --from: 0px;
+    --to: 0px;
+    mask-image: linear-gradient(to right, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent);
+}
+
+.row-fade[data-fade-start] {
+    --from: 3.5rem;
+}
+
+.row-fade[data-fade-end] {
+    --to: 3.5rem;
+}
+
 /* The phone's Filters · Sort bar: a hairline where the products slide under it. */
 .filter-bar {
     box-shadow: 0 1px 0 var(--line);
 }
 
-/* Safari (and older Chrome): the same scrollbar, drawn by hand; the accent shows while it is held or hovered. */
+/* Scrollbars in the site's own colors (light or dark): a slim rounded thumb that turns to the accent when held. Firefox
+   only knows the two standard properties; setting them elsewhere would switch the drawn one off. */
+@supports not selector(::-webkit-scrollbar) {
+    * {
+        scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+        scrollbar-width: thin;
+    }
+}
+
 ::-webkit-scrollbar {
     width: 12px;
     height: 12px;
+}
+
+/* Inside panels and lists the thumb is slimmer and keeps clear of the rounded corners. */
+:where(.sheet, .dropdown, .mega-panel) ::-webkit-scrollbar,
+.dropdown::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+:where(.sheet, .mega-panel) ::-webkit-scrollbar-track {
+    margin-block: 0.375rem;
+}
+
+.dropdown::-webkit-scrollbar-track {
+    margin-block: min(var(--radius), 0.75rem);
 }
 
 ::-webkit-scrollbar-track {
@@ -465,7 +604,10 @@ svg {
     border-radius: 999px;
 }
 
-::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--muted) 80%, transparent);
+}
+
 ::-webkit-scrollbar-thumb:active {
     background-color: var(--accent);
 }
@@ -475,7 +617,7 @@ svg {
 }
 
 .no-scrollbar {
-    scrollbar-width: none;
+    scrollbar-width: none !important;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -630,6 +772,10 @@ input[type='search']::-webkit-search-cancel-button {
         animation: none;
     }
 
+    .faq::details-content {
+        transition: opacity 180ms ease;
+    }
+
     .card-photo,
     .press:active:not(:disabled),
     .swap-a,
@@ -643,5 +789,108 @@ input[type='search']::-webkit-search-cancel-button {
     .buy-bar {
         background: var(--bg);
         backdrop-filter: none;
+    }
+}
+
+/* The size advisor. Its small labels are set in capitals on the English site only: Georgian has none to set. */
+.fit-label {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--ink);
+}
+
+.fit-label:lang(en) {
+    font-size: 0.78rem;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.fit-progress::after {
+    content: '';
+    display: block;
+    height: 100%;
+    background: var(--ink);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 320ms var(--ease-out);
+}
+
+.fit-progress[data-done='true']::after {
+    transform: none;
+}
+
+.fit-step {
+    animation: fit-step 240ms var(--ease-out);
+}
+
+@keyframes fit-step {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+/* The thumb's centre travels between the ends less its own width, and the filled part follows it. */
+.fit-range {
+    --thumb: 1.375rem;
+    height: 2.75rem;
+    margin: 0;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+    touch-action: pan-y;
+}
+
+.fit-range::-webkit-slider-runnable-track {
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(var(--ink), var(--ink)) 0 / calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--fill)) 100% no-repeat color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.fit-range::-moz-range-track {
+    height: 2px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.fit-range::-moz-range-progress {
+    height: 2px;
+    background: var(--ink);
+}
+
+.fit-range::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--thumb);
+    height: var(--thumb);
+    margin-top: calc(1px - var(--thumb) / 2);
+    border: 3px solid var(--surface);
+    border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 0 0 1.5px var(--ink);
+}
+
+.fit-range::-moz-range-thumb {
+    box-sizing: border-box;
+    width: var(--thumb);
+    height: var(--thumb);
+    border: 3px solid var(--surface);
+    border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 0 0 1.5px var(--ink);
+}
+
+.fit-range:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--button-radius);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fit-step {
+        animation: none;
+    }
+
+    .fit-progress::after {
+        transition: none;
     }
 }

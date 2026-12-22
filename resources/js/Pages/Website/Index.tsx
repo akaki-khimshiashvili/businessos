@@ -312,7 +312,10 @@ function Manage({
                                         .{" "}
                                         {t(
                                             'On the website they show under "All" only.',
-                                        )}
+                                        )}{" "}
+                                        <Link href={route("products.index", { category: "none" })} className="font-semibold underline underline-offset-2">
+                                            {t("Show them")}
+                                        </Link>
                                     </span>
                                 </p>
                             )}

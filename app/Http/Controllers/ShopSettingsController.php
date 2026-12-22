@@ -12,10 +12,12 @@ use App\Jobs\PublishWebsite;
 use App\Models\AssistantQuestion;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
+use App\Notifications\MorningSummaryNotification;
 use App\Services\Account\ShopData;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\ShopTypeDetector;
 use App\Services\Profile\ShopAutofill;
+use App\Services\Reports\MorningSummary;
 use App\Services\Website\Hosts\SiteHostException;
 use App\Services\Website\WebsiteAddresses;
 use App\Services\Website\WebsitePublisher;
@@ -32,7 +34,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ShopSettingsController extends Controller
 {
-    public function __construct(private CurrentShop $currentShop, private ShopTypeDetector $shopType, private WebsitePublisher $publisher, private ShopAutofill $autofill) {}
+    public function __construct(private CurrentShop $currentShop, private ShopTypeDetector $shopType, private WebsitePublisher $publisher, private ShopAutofill $autofill, private MorningSummary $summary) {}
 
     public function edit(): Response
     {
@@ -70,6 +72,8 @@ class ShopSettingsController extends Controller
                 'acceptsReturns' => $shop->acceptsReturns(),
                 'returnPolicy' => $shop->returnPolicy(),
                 'morningSummary' => $shop->wantsMorningSummary(),
+                'morningSummaryHour' => $shop->morningSummaryHour(),
+                'morningSummaryTopics' => $shop->morningSummaryTopics(),
                 'deliveryZones' => array_map(fn (array $zone): array => ['name' => $zone['name'], 'fee' => Money::toInput($zone['fee'])], $shop->deliveryZones()),
                 'deliverySlots' => $shop->deliverySlots(),
                 'sameDayUntil' => $shop->sameDayUntil(),
@@ -84,6 +88,8 @@ class ShopSettingsController extends Controller
             'appointmentKinds' => ! $shop->isAppointments() ? [] : array_map(fn (AppointmentKind $kind): array => ['value' => $kind->value, 'label' => __($kind->label())], AppointmentKind::choices()),
             // The card that fills the business in from Instagram, Facebook and the website. Polled while reading.
             'autofill' => fn (): array => $this->autofill->props($shop),
+            // The summary as it stands now, every part of it: the page shows the ones the owner picked (shops only).
+            'summaryRows' => fn (): array => $shop->isShop() ? MorningSummaryNotification::rows($this->summary->for($shop)) : [],
             'limits' => [
                 'faqItems' => $shop->faqMaxItems(),
                 'faqChars' => $shop->faqMaxChars(),

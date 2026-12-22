@@ -20,7 +20,8 @@ import { TextField } from "@/Components/ui/TextField";
 import { cn } from "@/lib/cn";
 import {
     CATEGORIES,
-    CATEGORY_ORDER,
+    categoriesFor,
+    categoryLabel,
     FREQUENCIES,
     daysBetween,
     firstDueFrom,
@@ -31,7 +32,7 @@ import {
 } from "@/lib/finance";
 import { useLocale, useT } from "@/lib/i18n";
 import { formatMoney, parseMoney } from "@/lib/money";
-import { useMoneyAdornment } from "@/lib/shop";
+import { useHasBookings, useMoneyAdornment } from "@/lib/shop";
 import { dueText } from "./Index";
 
 interface Schedule {
@@ -49,6 +50,9 @@ interface Schedule {
     daysLeft: number;
     isActive: boolean;
     note: string | null;
+    /** Whose cost it is, in a business with doctors; null: the whole business's. */
+    doctorId: number | null;
+    doctorName: string | null;
 }
 
 interface Upcoming {
@@ -71,6 +75,8 @@ interface HistoryItem {
     amountInput: string;
     note: string | null;
     fromSchedule: boolean;
+    doctorId: number | null;
+    doctorName: string | null;
 }
 
 interface Props {
@@ -89,6 +95,8 @@ interface Props {
     byCategory: { category: ExpenseCategory; amount: number }[];
     history: { data: HistoryItem[] };
     today: string;
+    /** Who a cost can belong to; empty for a shop. */
+    doctors: { id: number; name: string }[];
 }
 
 type SheetState =
@@ -105,8 +113,10 @@ export default function Expenses({
     byCategory,
     history,
     today,
+    doctors,
 }: Props) {
     const t = useT();
+    const hasBookings = useHasBookings();
     const locale = useLocale();
     const gel = (tetri: number) => formatMoney(tetri, locale);
     const [sheet, setSheet] = useState<SheetState>(null);
@@ -361,7 +371,7 @@ export default function Expenses({
                                             />
                                             <span className="flex min-w-0 flex-1 flex-col">
                                                 <span className="line-clamp-2 text-callout text-fg">
-                                                    {schedule.name}
+                                                    {[schedule.name, schedule.doctorName].filter(Boolean).join(" · ")}
                                                 </span>
                                                 <span className="line-clamp-2 text-footnote text-fg-3">
                                                     {schedule.isActive
@@ -426,9 +436,7 @@ export default function Expenses({
                                                 <div className="flex items-baseline justify-between gap-3 text-footnote">
                                                     <span className="text-fg">
                                                         {t(
-                                                            CATEGORIES[
-                                                                row.category
-                                                            ].label,
+                                                            categoryLabel(row.category, hasBookings),
                                                         )}
                                                     </span>
                                                     <span className="font-semibold text-fg tabular-nums">
@@ -498,10 +506,7 @@ export default function Expenses({
                                                         <span className="flex items-center gap-1.5 text-callout text-pretty text-fg">
                                                             {item.note ??
                                                                 t(
-                                                                    CATEGORIES[
-                                                                        item
-                                                                            .category
-                                                                    ].label,
+                                                                    categoryLabel(item.category, hasBookings),
                                                                 )}
                                                             {item.fromSchedule && (
                                                                 <Repeat
@@ -513,7 +518,7 @@ export default function Expenses({
                                                             )}
                                                         </span>
                                                         <span className="text-footnote text-fg-3">
-                                                            {item.date}
+                                                            {[item.date, item.doctorName].filter(Boolean).join(" · ")}
                                                         </span>
                                                     </span>
                                                     <span className="text-callout font-semibold text-fg tabular-nums">
@@ -533,6 +538,7 @@ export default function Expenses({
             <ExpenseSheet
                 state={sheet}
                 today={today}
+                doctors={doctors}
                 onClose={() => setSheet(null)}
             />
         </Page>
@@ -616,19 +622,22 @@ interface FormShape {
     frequency: ExpenseFrequency;
     starts_on: string;
     ends_on: string;
+    /** Empty: the whole business. */
+    doctor_id: string;
 }
 
-function initialForm(state: SheetState, today: string): FormShape {
+function initialForm(state: SheetState, today: string, hasBookings: boolean): FormShape {
     const blank: FormShape = {
         mode: "once",
         amount: "",
-        category: "ads",
+        category: hasBookings ? "rent" : "ads",
         date: today,
         note: "",
         name: "",
         frequency: "monthly",
         starts_on: today,
         ends_on: "",
+        doctor_id: "",
     };
 
     if (state?.kind === "expense") {
@@ -638,6 +647,7 @@ function initialForm(state: SheetState, today: string): FormShape {
             category: state.expense.category,
             date: state.expense.iso,
             note: state.expense.note ?? "",
+            doctor_id: state.expense.doctorId === null ? "" : String(state.expense.doctorId),
         };
     }
 
@@ -654,6 +664,7 @@ function initialForm(state: SheetState, today: string): FormShape {
             starts_on: s.startsOn,
             ends_on: s.endsOn ?? "",
             note: s.note ?? "",
+            doctor_id: s.doctorId === null ? "" : String(s.doctorId),
         };
     }
 
@@ -663,10 +674,12 @@ function initialForm(state: SheetState, today: string): FormShape {
 function ExpenseSheet({
     state,
     today,
+    doctors,
     onClose,
 }: {
     state: SheetState;
     today: string;
+    doctors: Props["doctors"];
     onClose: () => void;
 }) {
     const t = useT();
@@ -694,6 +707,7 @@ function ExpenseSheet({
                     }
                     state={state}
                     today={today}
+                    doctors={doctors}
                     onDone={onClose}
                 />
             )}
@@ -704,16 +718,19 @@ function ExpenseSheet({
 function ExpenseForm({
     state,
     today,
+    doctors,
     onDone,
 }: {
     state: NonNullable<SheetState>;
     today: string;
+    doctors: Props["doctors"];
     onDone: () => void;
 }) {
     const t = useT();
     const moneyField = useMoneyAdornment();
     const locale = useLocale();
-    const form = useForm<FormShape>(initialForm(state, today));
+    const hasBookings = useHasBookings();
+    const form = useForm<FormShape>(initialForm(state, today, hasBookings));
     const errors = form.errors as Record<string, string | undefined>;
     const isNew = state.kind === "new";
     const repeat = form.data.mode === "repeat";
@@ -761,8 +778,10 @@ function ExpenseForm({
         event.preventDefault();
         const options = { preserveScroll: true, onSuccess: onDone };
 
-        form.transform((data) =>
-            data.mode === "repeat"
+        form.transform((data) => ({
+            // Only a business with doctors says whose cost it is.
+            ...(hasBookings ? { doctor_id: data.doctor_id } : {}),
+            ...(data.mode === "repeat"
                 ? {
                       name: data.name,
                       amount: data.amount,
@@ -777,8 +796,8 @@ function ExpenseForm({
                       category: data.category,
                       date: data.date,
                       note: data.note,
-                  },
-        );
+                  }),
+        }));
 
         if (state.kind === "schedule") {
             form.put(
@@ -885,7 +904,7 @@ function ExpenseForm({
                     value={form.data.name}
                     onChange={(e) => form.setData("name", e.target.value)}
                     error={errors.name}
-                    placeholder={t("e.g. Warehouse rent")}
+                    placeholder={hasBookings ? t("e.g. Rent") : t("e.g. Warehouse rent")}
                     autoFocus={isNew}
                 />
             )}
@@ -907,7 +926,7 @@ function ExpenseForm({
                     {t("Category")}
                 </legend>
                 <div className="grid grid-cols-3 gap-2">
-                    {CATEGORY_ORDER.map((category) => {
+                    {categoriesFor(hasBookings).map((category) => {
                         const meta = CATEGORIES[category];
                         const Icon = meta.icon;
                         const selected = form.data.category === category;
@@ -937,7 +956,7 @@ function ExpenseForm({
                                     <Icon className="size-4" />
                                 </span>
                                 <span className="text-center leading-tight">
-                                    {t(meta.label)}
+                                    {t(categoryLabel(category, hasBookings))}
                                 </span>
                             </button>
                         );
@@ -949,6 +968,23 @@ function ExpenseForm({
                     </p>
                 )}
             </fieldset>
+
+            {doctors.length > 0 && (
+                <Select
+                    label={t("Whose cost")}
+                    value={form.data.doctor_id}
+                    onChange={(e) => form.setData("doctor_id", e.target.value)}
+                    error={errors.doctor_id}
+                    hint={t("A doctor’s own cost, such as their salary or supplies, is taken off on their finances page.")}
+                >
+                    <option value="">{t("The whole clinic")}</option>
+                    {doctors.map((doctor) => (
+                        <option key={doctor.id} value={doctor.id}>
+                            {doctor.name}
+                        </option>
+                    ))}
+                </Select>
+            )}
 
             {repeat ? (
                 <>
@@ -1048,7 +1084,7 @@ function ExpenseForm({
                 value={form.data.note}
                 onChange={(e) => form.setData("note", e.target.value)}
                 error={errors.note}
-                placeholder={repeat ? undefined : t("e.g. Boxes and tape")}
+                placeholder={repeat || hasBookings ? undefined : t("e.g. Boxes and tape")}
             />
 
             <Button type="submit" fullWidth loading={form.processing}>

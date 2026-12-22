@@ -1,4 +1,5 @@
 import { Ban, Bot, CircleCheck, CircleHelp, Hand, LifeBuoy, MessageCircleQuestion, PackageSearch, RefreshCcw, Ruler, ShoppingBag, Tag, Truck, type LucideIcon } from 'lucide-react';
+import { ChannelMark } from '@/Components/icons/ChannelMark';
 import { GlossIcon, type GlossTone } from '@/Components/ui/Glass';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
@@ -40,23 +41,18 @@ export function intentMeta(intent: ChatIntent) {
     return INTENTS.find((entry) => entry.value === intent) ?? INTENTS[INTENTS.length - 1];
 }
 
-const CHANNELS: Record<ChatChannel, { label: string; dot: string }> = {
-    instagram: { label: 'Instagram', dot: 'bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)]' },
-    facebook: { label: 'Facebook', dot: 'bg-[#1877f2]' },
-    whatsapp: { label: 'WhatsApp', dot: 'bg-[#25d366]' },
-    other: { label: 'Other', dot: 'bg-fg-3' },
-};
+const CHANNELS: Record<ChatChannel, string> = { instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', other: 'Other' };
 
-/** Where the chat came from: a small colored dot and the network's name. */
-/** `compact`: on phones only the dot shows (the name stays for screen readers), leaving room for the buyer's name. */
+/** Where the chat came from: the network's logo and its name. */
+/** `compact`: on phones only the logo shows (the name stays for screen readers), leaving room for the buyer's name. */
 export function ChannelLabel({ channel, className, compact = false }: { channel: ChatChannel; className?: string; compact?: boolean }) {
     const t = useT();
-    const meta = CHANNELS[channel] ?? CHANNELS.other;
+    const label = channel in CHANNELS ? CHANNELS[channel] : CHANNELS.other;
 
     return (
-        <span className={cn('inline-flex items-center gap-1.5 text-footnote text-fg-3', className)} title={compact ? meta.label : undefined}>
-            <span className={cn('size-2 shrink-0 rounded-full', meta.dot)} aria-hidden="true" />
-            <span className={cn(compact && 'max-sm:sr-only')}>{channel === 'other' ? t('Other') : meta.label}</span>
+        <span className={cn('inline-flex items-center gap-1.5 text-footnote text-fg-3', className)} title={compact ? label : undefined}>
+            <ChannelMark channel={channel} className="size-3.5 text-current" />
+            <span className={cn(compact && 'max-sm:sr-only')}>{label === CHANNELS.other ? t('Other') : label}</span>
         </span>
     );
 }

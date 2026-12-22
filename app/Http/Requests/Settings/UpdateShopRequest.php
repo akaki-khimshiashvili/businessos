@@ -12,6 +12,7 @@ use App\Models\Shop;
 use App\Rules\MobileNumber;
 use App\Rules\NoMarkup;
 use App\Rules\PublicWebsiteAddress;
+use App\Services\Reports\MorningSummary;
 use App\Support\Countries;
 use App\Support\Money;
 use App\Support\Net\PublicUrlGuard;
@@ -133,8 +134,11 @@ class UpdateShopRequest extends FormRequest
             'faq' => ['sometimes', 'array', 'max:'.$this->shop()->faqMaxItems()],
             'faq.*.question' => ['required', 'string', new NoMarkup, 'max:200'],
             'faq.*.answer' => ['required', 'string', 'max:1000'],
-            /* The owner's morning summary (bell and email). Left out by older forms (then unchanged). */
+            /* The owner's morning summary (in the bell and on this page): on or off, its hour and what it tells. Left out by older forms (then unchanged). */
             'morning_summary' => ['sometimes', 'boolean'],
+            'morning_summary_hour' => ['sometimes', 'integer', 'between:5,12'],
+            'morning_summary_topics' => ['sometimes', 'array', 'min:1'],
+            'morning_summary_topics.*' => ['string', 'distinct', Rule::in(array_keys(MorningSummary::TOPICS))],
             /* The assistant's first message to buyers; empty puts the built-in one back. Left out by older forms (then unchanged). */
             'ai_intro' => ['sometimes', 'nullable', 'string', 'max:600'],
             /* True when the owner emptied the first message on purpose: the assistant then answers without introducing itself. */
@@ -157,6 +161,7 @@ class UpdateShopRequest extends FormRequest
             'delivery_zones.*.name.required' => __('Write the city or district.'),
             'faq.*.question.required' => __('Write the question.'),
             'faq.*.answer.required' => __('Write the answer.'),
+            'morning_summary_topics.min' => __('Pick at least one thing, or turn the summary off.'),
         ];
     }
 
@@ -218,7 +223,7 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{appointment_kind?: string, payment_details?: string|null, delivery_fee?: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels?: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool, ai_intro?: string|null, ai_intro_off?: bool, website_url?: string|null, about?: string|null, opening_hours?: string|null, reply_hours?: string|null, delivery_time_city?: string|null, delivery_time_elsewhere?: string|null, delivery_abroad?: string|null, authenticity?: string|null, warranty?: string|null, size_guide?: string|null, discounts_note?: string|null, gift_wrapping?: string|null, preorders?: string|null, wholesale?: string|null, extra_info?: string|null}
+     * @return array{appointment_kind?: string, payment_details?: string|null, delivery_fee?: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels?: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool, morning_summary_hour?: int, morning_summary_topics?: list<string>, ai_intro?: string|null, ai_intro_off?: bool, website_url?: string|null, about?: string|null, opening_hours?: string|null, reply_hours?: string|null, delivery_time_city?: string|null, delivery_time_elsewhere?: string|null, delivery_abroad?: string|null, authenticity?: string|null, warranty?: string|null, size_guide?: string|null, discounts_note?: string|null, gift_wrapping?: string|null, preorders?: string|null, wholesale?: string|null, extra_info?: string|null}
      */
     public function settings(): array
     {
@@ -274,6 +279,8 @@ class UpdateShopRequest extends FormRequest
                 'return_policy' => $blankToNull($this->validated('return_policy')),
             ] : []),
             ...($this->has('morning_summary') ? ['morning_summary' => $this->boolean('morning_summary')] : []),
+            ...($this->has('morning_summary_hour') ? ['morning_summary_hour' => (int) $this->validated('morning_summary_hour')] : []),
+            ...($this->has('morning_summary_topics') ? ['morning_summary_topics' => array_values((array) $this->validated('morning_summary_topics'))] : []),
             ...($this->has('delivery_zones') || $this->has('delivery_slots') ? [
                 'delivery_zones' => array_map(fn (array $zone): array => ['name' => (string) $zone['name'], 'fee' => (int) $zone['fee']], array_values((array) $this->validated('delivery_zones', []))),
                 'delivery_slots' => array_values(array_map('strval', (array) $this->validated('delivery_slots', []))),

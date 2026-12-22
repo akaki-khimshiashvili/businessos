@@ -24,13 +24,10 @@ use Illuminate\Support\Facades\DB;
  * - Returns: delivery fees lost on orders returned in the period — the shop pays the courier, the buyer didn't.
  * - Expenses: money recorded as spent in the period (one-off and paid recurring costs).
  * - Profit: revenue − product cost − returns − expenses.
- * - Turnover: everything buyers paid on delivered orders this calendar year (the 1% small-business tax limit counts this).
  */
 class FinanceReport
 {
     public const RANGES = ['week', 'month', 'year'];
-
-    public const DEFAULT_TURNOVER_LIMIT = 500_000_00;
 
     /**
      * @return array<string, mixed>
@@ -57,7 +54,6 @@ class FinanceReport
             'topProducts' => $this->topProducts($from, $to),
             'expensesByCategory' => $this->expensesByCategory($from, $to),
             'cod' => $this->cashOnDelivery($from, $to),
-            'turnover' => $this->turnover($shop, $now),
             'fixedCosts' => $this->fixedCosts($now),
         ];
     }
@@ -160,7 +156,6 @@ class FinanceReport
             ->pluck('cost', 'bucket');
 
         $points = [];
-        $locale = app()->getLocale();
 
         for ($date = $from; $date->lte($to); $date = $unit === 'month' ? $date->addMonth() : $date->addDay()) {
             $key = $date->format($format);
@@ -168,11 +163,7 @@ class FinanceReport
 
             $points[] = [
                 'key' => $key,
-                'label' => match ($range) {
-                    'year' => $date->locale($locale)->translatedFormat('M'),
-                    'week' => $date->locale($locale)->translatedFormat('D j'),
-                    default => (string) $date->day,
-                },
+                'label' => $this->pointLabel($range, $date),
                 'revenue' => $dayRevenue,
                 'grossProfit' => $dayRevenue - (int) ($cost[$key] ?? 0),
                 'isFuture' => $date->gt($now),
@@ -246,9 +237,10 @@ class FinanceReport
     /**
      * @return list<array{category: string, amount: int}>
      */
-    public function expensesByCategory(CarbonImmutable $from, CarbonImmutable $to): array
+    public function expensesByCategory(CarbonImmutable $from, CarbonImmutable $to, ?int $doctorId = null): array
     {
         return Expense::query()
+            ->when($doctorId !== null, fn (Builder $query) => $query->where('doctor_id', $doctorId))
             ->whereBetween('date', [$from->toDateString(), $to->toDateString()])
             ->selectRaw('category, sum(amount) as amount')
             ->groupBy('category')
@@ -293,29 +285,13 @@ class FinanceReport
     }
 
     /**
-     * @return array{amount: int, limit: int, percent: float, projected: int, year: int}
-     */
-    private function turnover(Shop $shop, CarbonImmutable $now): array
-    {
-        $amount = (int) $this->deliveredBetween($now->startOfYear(), $now->endOfDay())->sum('total');
-        $limit = (int) ($shop->settings['turnover_limit'] ?? self::DEFAULT_TURNOVER_LIMIT);
-        $projected = (int) round($amount / max(1, $now->dayOfYear) * ($now->isLeapYear() ? 366 : 365));
-
-        return [
-            'amount' => $amount,
-            'limit' => $limit,
-            'percent' => $limit > 0 ? round($amount / $limit * 100, 1) : 0.0,
-            'projected' => $projected,
-            'year' => $now->year,
-        ];
-    }
-
-    /**
      * @return array{monthly: int, next: array{name: string, amount: int, date: string, daysLeft: int}|null}
      */
-    public function fixedCosts(CarbonImmutable $now): array
+    public function fixedCosts(CarbonImmutable $now, ?int $doctorId = null): array
     {
-        $schedules = RecurringExpense::query()->where('is_active', true)->orderBy('next_due_on')->get();
+        $schedules = RecurringExpense::query()
+            ->when($doctorId !== null, fn (Builder $query) => $query->where('doctor_id', $doctorId))
+            ->where('is_active', true)->orderBy('next_due_on')->get();
         $next = $schedules->first();
 
         return [
@@ -329,7 +305,18 @@ class FinanceReport
         ];
     }
 
-    private function label(string $range, CarbonImmutable $from, CarbonImmutable $to): string
+    public function pointLabel(string $range, CarbonImmutable $date): string
+    {
+        $locale = app()->getLocale();
+
+        return match ($range) {
+            'year' => $date->locale($locale)->translatedFormat('M'),
+            'week' => $date->locale($locale)->translatedFormat('D j'),
+            default => (string) $date->day,
+        };
+    }
+
+    public function label(string $range, CarbonImmutable $from, CarbonImmutable $to): string
     {
         $locale = app()->getLocale();
 

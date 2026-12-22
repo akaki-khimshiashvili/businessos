@@ -365,7 +365,7 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
 
             {/* While the window is open the button steps out of its way; the window has its own close button. */}
             {!hideButton && (
-                <div className={cn('fixed right-3 z-30 flex flex-col items-end gap-3 lg:right-5', anchor, open && 'invisible')}>
+                <div data-help-button className={cn('fixed right-3 z-30 flex flex-col items-end gap-3 lg:right-5', anchor, open && 'invisible')}>
                     <AnimatePresence>
                         {greeting && (
                             <motion.div

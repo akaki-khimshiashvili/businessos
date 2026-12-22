@@ -75,6 +75,7 @@ const NAV_GROUP_OF: Record<string, NavGroup> = {
     website: "manage",
     marketing: "manage",
     money: "manage",
+    "my-money": "manage",
     posts: "manage",
     team: "manage",
 };
@@ -286,6 +287,10 @@ function useNavItems(): NavItem[] {
             desktopOnly: !isDoctor,
             tone: "teal",
         },
+        // The whole business for who may see it; a doctor's own numbers for a doctor (on phones under More).
+        isDoctor
+            ? { ...shared("money"), key: "my-money", label: t("My finances"), href: route("money.mine") }
+            : shared("money"),
         {
             key: "knowledge",
             label: t("AI knowledge"),
@@ -317,6 +322,7 @@ function useNavItems(): NavItem[] {
                 "booking.*",
                 "doctors.*",
                 "clinic-website.*",
+                "money.*",
                 "knowledge.*",
                 "help.*",
                 "guide",
@@ -399,6 +405,7 @@ function useNavItems(): NavItem[] {
         customers: can.customers,
         ai: can.manageShop,
         money: can.viewFinancials,
+        "my-money": can.own_money,
         posts: can.posts,
     };
 

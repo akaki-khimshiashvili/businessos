@@ -5,7 +5,6 @@ namespace App\Services\Catalog;
 use App\Enums\ShopType;
 use App\Models\Product;
 use App\Models\Shop;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -210,7 +209,7 @@ class ProductCategories
     {
         $sorted = 0;
 
-        Product::query()->where(fn (Builder $query) => $query->whereNull('category')->orWhere('category', ''))
+        Product::query()->uncategorized()
             ->select(['id', 'name', 'category'])
             ->chunkById(200, function (Collection $products) use ($shop, &$sorted): void {
                 foreach ($products as $product) {

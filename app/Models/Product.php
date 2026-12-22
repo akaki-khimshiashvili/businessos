@@ -77,6 +77,16 @@ class Product extends Model
     }
 
     /**
+     * Products on no shelf: neither the owner nor the automatic sorting gave them a category.
+     *
+     * @param  Builder<Product>  $query
+     */
+    public function scopeUncategorized(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query->whereNull('category')->orWhere('category', ''));
+    }
+
+    /**
      * Name or SKU contains the search text (case-insensitive).
      *
      * @param  Builder<Product>  $query

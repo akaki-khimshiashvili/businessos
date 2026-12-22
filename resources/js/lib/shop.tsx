@@ -5,7 +5,7 @@ import { useT } from '@/lib/i18n';
 import { currencySymbol, symbolFirst } from '@/lib/money';
 import type { AppointmentKind, BusinessType, SharedProps } from '@/types/global';
 
-/** Whether the current shop sells from Georgia: Georgian-only features (Trackings.ge, the 1% tax, +995 phones) follow this. */
+/** Whether the current shop sells from Georgia: Georgian-only features (Trackings.ge, +995 phones) follow this. */
 export function useIsGeorgian(): boolean {
     return usePage<SharedProps>().props.shop?.isGeorgian ?? true;
 }

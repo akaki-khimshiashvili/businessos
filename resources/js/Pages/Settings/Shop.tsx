@@ -1,5 +1,5 @@
 import { router, useForm } from "@inertiajs/react";
-import { Apple, Download, Gem, Lamp, LayoutGrid, Footprints, Plus, Shirt, Smartphone, SprayCan, Sparkles, Check, Trash2, X, type LucideIcon } from "lucide-react";
+import { Apple, Bot, CircleHelp, CreditCard, Database, Download, Gem, Lamp, LayoutGrid, Footprints, Plus, Shirt, Smartphone, SprayCan, Sparkles, Check, Store, Trash2, Truck, Undo2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { PaymentType } from "@/Components/orders/shared";
 import { ConfirmDeletionSheet } from "@/Components/legal/ConfirmDeletionSheet";
@@ -8,8 +8,10 @@ import { PageHeader } from "@/Components/PageHeader";
 import { AutofillCard, type Autofill } from "@/Components/shop-details/AutofillCard";
 import { Card } from "@/Components/shop-details/Card";
 import { KnowledgeCard, showField, type Topic } from "@/Components/shop-details/KnowledgeCard";
+import { MorningSummaryCard, type SummaryRow, type SummaryTopic } from "@/Components/shop-details/MorningSummaryCard";
+import { SectionList, type SectionItem } from "@/Components/shop-details/SectionList";
 import { UnansweredQuestions, type UnansweredQuestion } from "@/Components/shop-details/UnansweredQuestions";
-
+import { useSections } from "@/Components/shop-details/useSections";
 import { Group, Row } from "@/Components/ui/Group";
 import { MenuSelect } from "@/Components/ui/MenuSelect";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
@@ -20,6 +22,7 @@ import { Toggle } from "@/Components/ui/Toggle";
 import { SHOP_TYPES } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { currencySymbol, symbolFirst } from "@/lib/money";
 import { phoneFieldProps } from "@/lib/phone";
 import { useMoneyAdornment, useHasBookings, useIsResponder } from "@/lib/shop";
 import type { CurrencyCode, ShopType } from "@/types/global";
@@ -69,8 +72,10 @@ interface Props {
         acceptsReturns: boolean;
         /** The owner's own words on returns (time limit, condition, who pays the delivery). */
         returnPolicy: string | null;
-        /** The owner's morning summary (bell and email). */
+        /** The owner's morning summary (on this page and in the bell), its hour and what it tells. */
         morningSummary: boolean;
+        morningSummaryHour: number;
+        morningSummaryTopics: SummaryTopic[];
         /** Delivery prices by city or district (fee in GEL, as typed). */
         deliveryZones: { name: string; fee: string }[];
         /** Time windows buyers pick from; none: no chosen delivery time. */
@@ -89,6 +94,8 @@ interface Props {
     /** Filling the page in from Instagram, Facebook and the website (shops only). */
     autofill: Autofill | null;
     limits: { faqItems: number; faqChars: number; facts: Record<FactKey, number> };
+    /** The day at a glance as it stands now (shops only). */
+    summaryRows: SummaryRow[];
     /** Buyers' questions the assistant could not answer (shops only). */
     questions: UnansweredQuestion[];
     /** Every country the shop can sell from, with its currencies and time zones. */
@@ -151,7 +158,64 @@ const TYPE_ICONS: Record<ShopType, LucideIcon> = {
     other: LayoutGrid,
 };
 
-export default function ShopSettings({ details, autofill, presets, countries, limits, questions }: Props) {
+const FORM_ID = "shop-details-form";
+
+type SectionId = "about" | "products" | "delivery" | "payments" | "returns" | "answers" | "assistant" | "data";
+
+/** The section each field is in: where a link, a missing topic or an error leads, and which section has edits. */
+const FIELD_SECTIONS: Record<string, SectionId> = {
+    name: "about",
+    phone: "about",
+    city: "about",
+    address: "about",
+    about: "about",
+    opening_hours: "about",
+    reply_hours: "about",
+    country: "about",
+    currency: "about",
+    timezone: "about",
+    type: "products",
+    types: "products",
+    option_first: "products",
+    option_second: "products",
+    size_guide: "products",
+    discounts_note: "products",
+    gift_wrapping: "products",
+    preorders: "products",
+    wholesale: "products",
+    delivery_fee: "delivery",
+    delivery_zones: "delivery",
+    delivery_slots: "delivery",
+    same_day_until: "delivery",
+    delivery_time_city: "delivery",
+    delivery_time_elsewhere: "delivery",
+    delivery_abroad: "delivery",
+    payment_details: "payments",
+    payment_methods: "payments",
+    payment_link: "payments",
+    accepts_returns: "returns",
+    return_policy: "returns",
+    authenticity: "returns",
+    warranty: "returns",
+    faq: "answers",
+    ai_intro: "assistant",
+    extra_info: "assistant",
+    morning_summary: "data",
+    morning_summary_hour: "data",
+    morning_summary_topics: "data",
+};
+
+/** Places inside a section that other pages link to. */
+const ANCHOR_SECTIONS: Record<string, SectionId> = {
+    website: "about",
+    sizing: "products",
+    extras: "products",
+    unanswered: "answers",
+    "first-message": "assistant",
+    "anything-else": "assistant",
+};
+
+export default function ShopSettings({ details, autofill, presets, countries, limits, summaryRows, questions }: Props) {
     const t = useT();
     const moneyAdornment = useMoneyAdornment();
     // A clinic sells no products and takes no orders: those cards are not there, and their values are not sent.
@@ -180,6 +244,8 @@ export default function ShopSettings({ details, autofill, presets, countries, li
         accepts_returns: details.acceptsReturns,
         return_policy: details.returnPolicy ?? "",
         morning_summary: details.morningSummary,
+        morning_summary_hour: details.morningSummaryHour,
+        morning_summary_topics: details.morningSummaryTopics,
         delivery_zones: details.deliveryZones,
         delivery_slots: details.deliverySlots,
         same_day_until: details.sameDayUntil ?? "",
@@ -189,7 +255,8 @@ export default function ShopSettings({ details, autofill, presets, countries, li
         website_url: details.websiteUrl ?? "",
         ...(Object.fromEntries(Object.entries(details.facts).map(([key, value]) => [key, value ?? ""])) as Record<FactKey, string>),
     });
-    const initial = useRef(form.data);
+    // What the server has, to show which sections have edits.
+    const [saved, setSaved] = useState(form.data);
     const errors = form.errors as Record<string, string | undefined>;
     const [newSlot, setNewSlot] = useState("");
     const addSlot = (slot: string) => {
@@ -218,6 +285,11 @@ export default function ShopSettings({ details, autofill, presets, countries, li
     const [adjusting, setAdjusting] = useState(Boolean(details.type || details.optionFirst || details.optionSecond));
     const showAdjust = adjusting || Boolean(form.errors.type || form.errors.option_first || form.errors.option_second);
 
+    const [regionOpen, setRegionOpen] = useState(false);
+    const showRegion = regionOpen || Boolean(form.errors.country || form.errors.currency || form.errors.timezone);
+    // Optional facts stay folded until they are filled in or asked for.
+    const [unfolded, setUnfolded] = useState<string[]>([]);
+
     const country = countries.find((option) => option.code === form.data.country) ?? countries[0];
     const phoneField = phoneFieldProps(country.code === "GE");
 
@@ -238,7 +310,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
         event.preventDefault();
 
         if (faqTooLong) {
-            showField("topic-faq");
+            reveal("faq");
 
             return;
         }
@@ -255,6 +327,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
         form.put(route("settings.shop.update"), {
             preserveScroll: true,
             onSuccess: () => {
+                setSaved(form.data);
                 // What was filled in from the accounts is saved now: the draft is done with.
                 if (isShop && autofill?.draft?.status === "ready") {
                     router.delete(route("settings.shop.autofill.dismiss"), { preserveScroll: true });
@@ -263,41 +336,89 @@ export default function ShopSettings({ details, autofill, presets, countries, li
         });
     };
 
-    // A link to one field ("#field-phone", from What the AI knows) opens the page with the cursor in that field.
-    useEffect(() => {
-        const id = window.location.hash.slice(1);
+    const sectionOf = (field: string): SectionId => FIELD_SECTIONS[field] ?? "about";
+    const sectionIds: SectionId[] = isShop ? ["about", "products", "delivery", "payments", "returns", "answers", "assistant", "data"] : ["about", "assistant", "data"];
+    const { section, open, close } = useSections<SectionId>((hash) => {
+        const id = hash.startsWith("field-") ? "about" : hash.startsWith("topic-") ? sectionOf(hash.slice(6)) : (ANCHOR_SECTIONS[hash] ?? (hash as SectionId));
 
-        if (!id.startsWith("field-")) {
+        return sectionIds.includes(id) ? id : null;
+    });
+    const active: SectionId = section ?? "about";
+
+    // A field to bring into view once its section is on screen.
+    const [target, setTarget] = useState<{ id: string } | null>(null);
+    useEffect(() => {
+        if (target === null) {
             return;
         }
 
         // After Inertia has put the page's scroll in place.
+        const timer = window.setTimeout(() => showField(target.id), 120);
+
+        return () => window.clearTimeout(timer);
+    }, [target]);
+
+    /** Opens the section of a field, and the field itself when it is folded away. */
+    const reveal = (field: string) => {
+        setUnfolded((current) => [...current, field]);
+        open(sectionOf(field), { preserveScroll: true });
+        setTarget({ id: `topic-${field}` });
+    };
+
+    // A link to one place ("#field-phone", from What the AI knows) opens the page with that place in view.
+    useEffect(() => {
+        const hash = window.location.hash.slice(1);
+
+        if (hash.startsWith("topic-")) {
+            setUnfolded((current) => [...current, hash.slice(6)]);
+        }
+
+        if (hash.startsWith("field-") || hash.startsWith("topic-") || hash in ANCHOR_SECTIONS) {
+            setTarget({ id: hash });
+        }
+    }, []);
+
+    // The first field with a problem is brought into view, whichever section it is in.
+    const formRef = useRef<HTMLFormElement>(null);
+    const [failed, setFailed] = useState<object | null>(null);
+    useEffect(() => {
+        const field = Object.keys(form.errors)[0]?.split(".")[0];
+
+        if (field === undefined) {
+            return;
+        }
+
+        // A shop's website address is in the card above the sections.
+        if (isShop && field === "website_url") {
+            document.getElementById("autofill")?.scrollIntoView({ block: "center" });
+
+            return;
+        }
+
+        open(sectionOf(field), { preserveScroll: true });
+        setFailed(form.errors);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [form.errors]);
+    useEffect(() => {
+        if (failed === null) {
+            return;
+        }
+
         const timer = window.setTimeout(() => {
-            const field = document.getElementById(id);
+            const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-error]');
             field?.scrollIntoView({ block: "center" });
             field?.focus({ preventScroll: true });
         }, 120);
 
         return () => window.clearTimeout(timer);
-    }, []);
-
-    // The page is long: the first field with a problem is brought into view.
-    const formRef = useRef<HTMLFormElement>(null);
-    useEffect(() => {
-        if (Object.keys(form.errors).length === 0) {
-            return;
-        }
-
-        const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-error]');
-        field?.scrollIntoView({ block: "center" });
-        field?.focus({ preventScroll: true });
-    }, [form.errors]);
+    }, [failed]);
 
     /** An answer saved above is now one of the common questions: it joins the list here without touching other edits. */
-    const addSaved = (saved: FaqItem[]) => {
-        const added = saved[saved.length - 1];
+    const addSaved = (faqItems: FaqItem[]) => {
+        const added = faqItems[faqItems.length - 1];
         form.setData((data) => ({ ...data, faq: [...data.faq.filter((item) => item.question.trim() !== "" || item.answer.trim() !== ""), added] }));
-        form.setDefaults("faq", saved);
+        form.setDefaults("faq", faqItems);
+        setSaved((current) => ({ ...current, faq: faqItems }));
     };
 
     const asked = form.data.faq.map((item) => item.question.trim().toLowerCase());
@@ -348,14 +469,105 @@ export default function ShopSettings({ details, autofill, presets, countries, li
         </div>
     );
 
+    /** Facts many shops never need: the filled ones as fields, the rest as one short row of buttons. */
+    const optionalFacts = (facts: [key: FactKey, label: string, placeholder: string][]) => {
+        const isShown = (key: FactKey) => unfolded.includes(key) || form.data[key] !== "" || saved[key] !== "" || Boolean(errors[key]);
+        const folded = facts.filter(([key]) => !isShown(key));
+
+        return (
+            <>
+                {facts.filter(([key]) => isShown(key)).map(([key, label, placeholder]) => (
+                    <div key={key} id={`topic-${key}`}>
+                        <TextArea
+                            label={label}
+                            rows={2}
+                            placeholder={placeholder}
+                            onChange={(e) => {
+                                // Emptying a field must not fold it away while it is being written in.
+                                setUnfolded((current) => (current.includes(key) ? current : [...current, key]));
+                                form.setData(key, e.target.value);
+                            }}
+                            {...factProps(key)}
+                        />
+                    </div>
+                ))}
+                {folded.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                        {folded.map(([key, label]) => (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => reveal(key)}
+                                className="pressable flex min-h-9 items-center gap-1 rounded-full bg-surface-2 py-1.5 pr-3.5 pl-2.5 text-left text-footnote font-semibold text-fg-2 hover:text-fg"
+                            >
+                                <Plus className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </>
+        );
+    };
+
+    const discardEdits = () => {
+        form.reset();
+        form.clearErrors();
+        setUnfolded([]);
+        setNewSlot("");
+    };
+
     const [deleteOpen, setDeleteOpen] = useState(false);
 
-    return (
-        <Page narrow>
-            <PageHeader back={{ href: route("more"), label: t("More") }} title={isClinic ? t("Clinic details") : isResponder ? t("Business details") : t("Shop details")} subtitle={isClinic ? t("The assistant gives patients this address and phone.") : isResponder ? t("The assistant gives customers this address and phone.") : t("Used on delivery lists and messages to buyers.")} />
+    // The list says what is set in each section, so a look is often enough. Saved values, not what is still being typed.
+    const joined = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ") || t("Not filled in yet");
+    const fee = details.deliveryFee === null ? null : symbolFirst() ? `${currencySymbol()}${details.deliveryFee}` : `${details.deliveryFee} ${currencySymbol()}`;
+    const savedTypes = details.type === null ? details.detectedTypes : details.types;
+    const knownTopics = topics.filter((topic) => topic.known).length;
+    const content: Record<SectionId, { label: string; icon: LucideIcon; summary: string; count?: number }> = {
+        about: { label: isClinic ? t("Clinic") : isResponder ? t("About the business") : t("About the shop"), icon: Store, summary: joined(details.name, details.city) },
+        products: { label: t("Products and sizes"), icon: Shirt, summary: savedTypes.length > 0 ? savedTypes.map(typeLabel).join(" · ") : t("Any kind of goods") },
+        delivery: { label: t("Delivery"), icon: Truck, summary: joined(fee, details.deliveryZones.length > 0 && t(":count special prices", { count: details.deliveryZones.length })) },
+        payments: { label: t("Payment"), icon: CreditCard, summary: joined(...PAYMENT_CHOICES.filter((choice) => details.paymentMethods.includes(choice.value)).map((choice) => t(choice.label))) },
+        returns: { label: t("Returns and trust"), icon: Undo2, summary: details.acceptsReturns ? t("Returns accepted") : t("No returns") },
+        answers: { label: t("Common questions"), icon: CircleHelp, summary: questions.length > 0 ? t("Waiting for your answer") : details.faqItems.length > 0 ? t(":count answers", { count: details.faqItems.length }) : t("Not filled in yet"), count: questions.length },
+        assistant: { label: t("AI assistant"), icon: Bot, summary: isShop ? t("Knows :known of :total topics", { known: knownTopics, total: topics.length }) : t("First message") },
+        data: { label: isShop ? t("Summary and data") : t("Your data"), icon: Database, summary: isShop ? t("Morning summary, export, delete") : t("Export, delete") },
+    };
+    const editedFields = (Object.keys(form.data) as (keyof typeof form.data)[]).filter((key) => !(isShop && key === "website_url") && JSON.stringify(form.data[key]) !== JSON.stringify(saved[key]));
+    const editedSections = new Set(editedFields.map((key) => sectionOf(key)));
+    const sections: SectionItem<SectionId>[] = sectionIds.map((id) => ({ id, ...content[id], edited: editedSections.has(id) }));
+    const detailsTitle = isClinic ? t("Clinic details") : isResponder ? t("Business details") : t("Shop details");
+    const opened = sections.find((item) => item.id === section);
+    /** On phones an area shows only once its section is opened from the list. */
+    const panel = (id: SectionId) => cn(active !== id && "hidden", section === null && "max-lg:hidden");
+    // What was read from the accounts fills fields in several sections, so on phones its notice shows above each of them.
+    const draftShown = autofill?.draft?.status === "reading" || autofill?.draft?.status === "ready";
 
+    return (
+        <Page>
+            <div className={cn("contents", opened && "max-lg:hidden")}>
+                <PageHeader back={{ href: route("more"), label: t("More") }} title={detailsTitle} subtitle={isClinic ? t("The assistant gives patients this address and phone.") : isResponder ? t("The assistant gives customers this address and phone.") : t("Used on delivery lists and messages to buyers.")} />
+            </div>
+            {opened && (
+                <div className="contents lg:hidden">
+                    <PageHeader
+                        back={{
+                            href: route("settings.shop"),
+                            label: detailsTitle,
+                            onClick: (event) => {
+                                event.preventDefault();
+                                close();
+                            },
+                        }}
+                        title={opened.label}
+                    />
+                </div>
+            )}
+
+            {/* The quickest way to fill the page, so it comes first. Always mounted: it puts the finished draft into the form. */}
             {autofill && (
-                <div id="autofill" className="mb-5 scroll-mt-6">
+                <div id="autofill" className={cn("mb-5 scroll-mt-20 lg:mb-6 lg:max-w-[59.5rem] xl:max-w-[63rem]", section !== null && !draftShown && !errors.website_url && "max-lg:hidden")}>
                     <AutofillCard
                         autofill={autofill}
                         reviews={!isShop}
@@ -363,22 +575,128 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                         setData={form.setData}
                         limits={limits}
                         websiteError={errors.website_url}
-                        formId="shop-details-form"
+                        formId={FORM_ID}
                         saving={form.processing}
-                        unsaved={(["name", "phone", "country", "currency", "timezone", "address", "city", "ai_intro"] as const).some((key) => form.data[key] !== initial.current[key])}
+                        unsaved={(["name", "phone", "country", "currency", "timezone", "address", "city", "ai_intro"] as const).some((key) => form.data[key] !== saved[key])}
                     />
                 </div>
             )}
 
-            {isShop && (
-                <div className="mb-5 flex flex-col gap-5">
-                    <KnowledgeCard topics={topics} />
-                    {questions.length > 0 && <UnansweredQuestions questions={questions} onAnswered={addSaved} />}
+            <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[14rem_minmax(0,44rem)] lg:items-start lg:gap-6 xl:grid-cols-[17rem_minmax(0,44rem)] xl:gap-8">
+                <div className={cn("lg:sticky lg:top-6", section !== null && "max-lg:hidden")}>
+                    <SectionList items={sections} active={active} onOpen={open} />
                 </div>
-            )}
 
-            <form ref={formRef} id="shop-details-form" onSubmit={submit} className="flex flex-col gap-5" noValidate>
-                {isShop && (
+                <div className={cn("@container flex min-w-0 flex-col gap-5", section === null && "max-lg:hidden")}>
+                    {isShop && active === "assistant" && (
+                        <div className={panel("assistant")}>
+                            <KnowledgeCard topics={topics} onPick={reveal} />
+                        </div>
+                    )}
+
+                    {isShop && questions.length > 0 && (
+                        <div className={panel("answers")}>
+                            <UnansweredQuestions questions={questions} onAnswered={addSaved} />
+                        </div>
+                    )}
+
+                    <form ref={formRef} id={FORM_ID} onSubmit={submit} className={cn("flex flex-col gap-5", section === null && "max-lg:hidden", active === "data" && !isShop && "hidden")} noValidate>
+                {active === "about" && (
+                <>
+                <Card title={isClinic ? t("Clinic") : isResponder ? t("About the business") : t("About the shop")}>
+                    <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
+                        <TextField id="field-name" label={isClinic ? t("Clinic name") : isResponder ? t("Business name") : t("Shop name")} value={form.data.name} onChange={(e) => form.setData("name", e.target.value)} error={form.errors.name} />
+                        <TextField
+                            id="field-phone"
+                            label={isClinic ? t("Clinic phone") : isResponder ? t("Business phone") : t("Shop phone")}
+                            type="tel"
+                            inputMode="tel"
+                            {...phoneField}
+                            value={form.data.phone}
+                            onChange={(e) => form.setData("phone", e.target.value)}
+                            error={form.errors.phone}
+                        />
+                        <TextField id="field-city" label={t("City")} autoComplete="address-level2" value={form.data.city} onChange={(e) => form.setData("city", e.target.value)} error={form.errors.city} />
+                        <TextField
+                            id="field-address"
+                            label={isClinic ? t("Address") : isResponder ? t("Address") : t("Pickup address")}
+                            autoComplete="street-address"
+                            value={form.data.address}
+                            onChange={(e) => form.setData("address", e.target.value)}
+                            error={form.errors.address}
+                        />
+                    </div>
+                    {isShop && (
+                        <>
+                            {factArea("about", t("What you sell, in your own words"), t("Women's clothing and accessories from Turkey and Italy."), 3)}
+                            <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
+                                {factField("opening_hours", t("Opening hours"), t("Every day 11:00–20:00"))}
+                                {factField("reply_hours", t("When your team replies"), t("10:00–22:00, within an hour"))}
+                            </div>
+                        </>
+                    )}
+
+                    {/* Set once at sign-up and rarely again: one line until it needs changing. */}
+                    <div className="flex flex-col gap-4 border-t border-separator pt-4">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="flex min-w-[12rem] flex-1 flex-col">
+                                <span className="text-footnote font-medium text-fg-2">{t("Country, currency and time zone")}</span>
+                                <span className="text-callout text-fg">{[country.name, form.data.currency, form.data.timezone.replace(/_/g, " ")].join(" · ")}</span>
+                            </span>
+                            <button type="button" onClick={() => setRegionOpen((open) => !open)} aria-expanded={showRegion} className="hit-area text-footnote font-semibold text-accent hover:underline">
+                                {showRegion ? t("Done") : t("Change")}
+                            </button>
+                        </div>
+                        {showRegion && (
+                            <div className="enter-fade flex flex-col gap-4">
+                    <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
+                        <MenuSelect label={t("Country")} value={form.data.country} onChange={chooseCountry} groups={[{ options: countries.map((option) => ({ value: option.code, label: option.name })) }]} />
+                        <MenuSelect
+                            label={t("Time zone")}
+                            value={form.data.timezone}
+                            onChange={(timezone) => form.setData("timezone", timezone)}
+                            groups={[{ options: country.timezones.map((zone) => ({ value: zone, label: zone.replace(/_/g, " ") })) }]}
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <span className="px-1 text-footnote font-medium text-fg-2">{t("Currency")}</span>
+                        <SegmentedControl<CurrencyCode>
+                            label={t("Currency")}
+                            value={form.data.currency}
+                            onChange={(currency) => form.setData("currency", currency)}
+                            options={country.currencies.map((currency) => ({ value: currency, label: `${currency} · ${t(CURRENCY_NAMES[currency])}` }))}
+                        />
+                        {form.data.currency !== details.currency && (
+                            <p className="rounded-xl bg-warning-soft px-4 py-3 text-footnote text-warning">
+                                {t("Your prices are not converted. Every amount you have saved keeps its number and only the currency sign changes, so check your prices after saving.")}
+                            </p>
+                        )}
+                        {form.errors.currency && <p data-error className="px-1 text-footnote text-danger">{form.errors.currency}</p>}
+                    </div>
+                            </div>
+                        )}
+                    </div>
+                </Card>
+                {!isShop && (
+                    <Card id="website" title={t("Your website")} description={isClinic ? t("The assistant may point patients to this address when it helps. The profile import also reads a few of its pages.") : t("The assistant may point customers to this address when it helps. The profile import also reads a few of its pages.")}>
+                        <TextField
+                            id="field-website"
+                            label={t("Website address")}
+                            type="url"
+                            inputMode="url"
+                            placeholder="https://"
+                            maxLength={255}
+                            value={form.data.website_url}
+                            onChange={(e) => form.setData("website_url", e.target.value)}
+                            error={errors.website_url}
+                        />
+                    </Card>
+                )}
+                </>
+                )}
+
+                {active === "products" && isShop && (
+                <>
                 <Card title={t("What do you sell?")} description={t("Worked out from your products, so products, orders and replies use the right words.")}>
                     {/* The result in one line. Picking by hand is tucked away: most shops never need it. */}
                     <div className="glass-well flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-4 py-3.5">
@@ -412,7 +730,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                     {showAdjust && (
                         <div className="enter-fade flex flex-col gap-4">
                             <p className="px-1 text-footnote text-fg-3">{t("Tick everything you sell, for example clothes and shoes.")}</p>
-                            <div role="group" aria-label={t("What do you sell?")} className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-3 lg:grid-cols-3">
+                            <div role="group" aria-label={t("What do you sell?")} className="grid grid-cols-1 gap-2.5 @sm:grid-cols-2 @2xl:grid-cols-3">
                                 <TypeTile
                                     icon={Sparkles}
                                     label={t("Automatic")}
@@ -453,72 +771,25 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                         </div>
                     )}
                 </Card>
+
+                <Card id="sizing" title={t("Sizing")}>
+                    {factArea("size_guide", t("Size guide and how items fit"), t("S fits 36, M fits 38. Dresses run small: take one size up."), 5)}
+                </Card>
+
+                <Card id="extras" title={t("Extras")} description={t("Only what applies to you. The AI assistant answers buyers with it.")}>
+                    {optionalFacts([
+                        ["discounts_note", t("Discounts and bargaining"), t("Prices are fixed. Sales are announced on our page.")],
+                        ["gift_wrapping", t("Gift wrapping"), t("Yes, free. Just ask when ordering.")],
+                        ["preorders", t("Pre-orders and custom orders"), t("We order sold-out sizes in 2–3 weeks, half paid in advance.")],
+                        ["wholesale", t("Wholesale"), t("From 10 pieces, ask our team for the price.")],
+                    ])}
+                </Card>
+                </>
                 )}
 
-                <Card title={isClinic ? t("Where your clinic is") : isResponder ? t("Where your business is") : t("Where you sell")} description={t("Sets your currency, phone numbers and time zone.")}>
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
-                        <MenuSelect label={t("Country")} value={form.data.country} onChange={chooseCountry} groups={[{ options: countries.map((option) => ({ value: option.code, label: option.name })) }]} />
-                        <MenuSelect
-                            label={t("Time zone")}
-                            value={form.data.timezone}
-                            onChange={(timezone) => form.setData("timezone", timezone)}
-                            groups={[{ options: country.timezones.map((zone) => ({ value: zone, label: zone.replace(/_/g, " ") })) }]}
-                        />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                        <span className="px-1 text-footnote font-medium text-fg-2">{t("Currency")}</span>
-                        <SegmentedControl<CurrencyCode>
-                            label={t("Currency")}
-                            value={form.data.currency}
-                            onChange={(currency) => form.setData("currency", currency)}
-                            options={country.currencies.map((currency) => ({ value: currency, label: `${currency} · ${t(CURRENCY_NAMES[currency])}` }))}
-                        />
-                        {form.data.currency !== details.currency && (
-                            <p className="rounded-xl bg-warning-soft px-4 py-3 text-footnote text-warning">
-                                {t("Your prices are not converted. Every amount you have saved keeps its number and only the currency sign changes, so check your prices after saving.")}
-                            </p>
-                        )}
-                        {form.errors.currency && <p data-error className="px-1 text-footnote text-danger">{form.errors.currency}</p>}
-                    </div>
-                </Card>
-
-                <Card id="about" title={isClinic ? t("Clinic") : isResponder ? t("About the business") : t("About the shop")}>
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
-                        <TextField id="field-name" label={isClinic ? t("Clinic name") : isResponder ? t("Business name") : t("Shop name")} value={form.data.name} onChange={(e) => form.setData("name", e.target.value)} error={form.errors.name} />
-                        <TextField
-                            id="field-phone"
-                            label={isClinic ? t("Clinic phone") : isResponder ? t("Business phone") : t("Shop phone")}
-                            type="tel"
-                            inputMode="tel"
-                            {...phoneField}
-                            value={form.data.phone}
-                            onChange={(e) => form.setData("phone", e.target.value)}
-                            error={form.errors.phone}
-                        />
-                        <TextField id="field-city" label={t("City")} autoComplete="address-level2" value={form.data.city} onChange={(e) => form.setData("city", e.target.value)} error={form.errors.city} />
-                        <TextField
-                            id="field-address"
-                            label={isClinic ? t("Address") : isResponder ? t("Address") : t("Pickup address")}
-                            autoComplete="street-address"
-                            value={form.data.address}
-                            onChange={(e) => form.setData("address", e.target.value)}
-                            error={form.errors.address}
-                        />
-                    </div>
-                    {isShop && (
-                        <>
-                            {factArea("about", t("What you sell, in your own words"), t("Women's clothing and accessories from Turkey and Italy."), 3)}
-                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
-                                {factField("opening_hours", t("Opening hours"), t("Every day 11:00–20:00"))}
-                                {factField("reply_hours", t("When your team replies"), t("10:00–22:00, within an hour"))}
-                            </div>
-                        </>
-                    )}
-                </Card>
-
-                {isShop && (
+                {active === "delivery" && isShop && (
                 <>
-                <Card id="delivery" title={t("Delivery")} description={t("Buyers see these prices on your website, and the AI assistant uses them in chats.")}>
+                <Card title={t("Delivery")} description={t("Buyers see these prices on your website, and the AI assistant uses them in chats.")}>
                     <div id="topic-delivery_fee">
                         <TextField
                             label={t("Usual delivery price")}
@@ -646,17 +917,21 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                     </div>
 
                     <div className="flex flex-col gap-4 border-t border-separator pt-4">
-                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8">
+                        <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
                             {factField("delivery_time_city", cityTimeLabel, t("The next day"))}
                             {factField("delivery_time_elsewhere", t("Delivery time elsewhere"), t("2–3 working days"))}
                         </div>
-                        {factArea("delivery_abroad", t("Delivery abroad"), t("No. Or the countries you send to and what it costs."))}
+                        {optionalFacts([["delivery_abroad", t("Delivery abroad"), t("No. Or the countries you send to and what it costs.")]])}
                     </div>
                 </Card>
+                </>
+                )}
 
-                <Card id="payments" title={t("Payment")}>
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5">
-                        <fieldset className="flex flex-col gap-2.5 lg:col-span-2">
+                {active === "payments" && isShop && (
+                <>
+                <Card title={t("Payment")}>
+                    <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
+                        <fieldset className="flex flex-col gap-2.5 @lg:col-span-2">
                             <legend className="text-footnote font-semibold text-fg">{t("How buyers can pay")}</legend>
                             <p className="mt-0.5 text-footnote text-fg-2">{t("The AI assistant offers buyers exactly these, and gives the details of the one they pick.")}</p>
                             <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
@@ -676,7 +951,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                                                 )
                                             }
                                             className={cn(
-                                                "pressable flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-3 text-center text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset",
+                                                "pressable flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-center text-footnote font-semibold ring-1 transition-colors duration-150 ring-inset",
                                                 selected ? "bg-fg text-canvas ring-transparent" : "text-fg-2 ring-separator hover:bg-fg/4.5 hover:text-fg",
                                             )}
                                         >
@@ -703,7 +978,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                                 error={form.errors.payment_link}
                                 placeholder="https://"
                                 hint={t("Optional. Without it, the team sends buyers a payment link when confirming the order.")}
-                                className="lg:col-span-2"
+                                className="@lg:col-span-2"
                             />
                         )}
                         <TextArea
@@ -713,16 +988,16 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                             onChange={(e) => form.setData("payment_details", e.target.value)}
                             error={form.errors.payment_details}
                             placeholder={t("TBC: GE00TB0000000000000000\nBank of Georgia: GE00BG0000000000000000")}
-                            className="lg:col-span-2"
+                            className="@lg:col-span-2"
                         />
                     </div>
                 </Card>
                 </>
                 )}
 
-                {isShop && (
+                {active === "returns" && isShop && (
                 <>
-                <Card id="returns" title={t("Returns and trust")} description={t("The AI assistant tells buyers exactly this when they ask.")}>
+                <Card title={t("Returns and trust")} description={t("The AI assistant tells buyers exactly this when they ask.")}>
                     <Toggle
                         checked={form.data.accepts_returns}
                         onChange={(checked) => form.setData("accepts_returns", checked)}
@@ -749,28 +1024,19 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                     </div>
                     <p className="-mt-2 px-1 text-footnote text-fg-3">{t("Optional. The assistant uses only what you write here and never promises more.")}</p>
                     <div className="flex flex-col gap-4 border-t border-separator pt-4">
-                        {factArea("authenticity", t("Are your items original?"), t("Yes, all original, bought from official suppliers."))}
-                        {factArea("warranty", t("Warranty"), t("Six months on the zipper and seams."))}
+                        {optionalFacts([
+                            ["authenticity", t("Are your items original?"), t("Yes, all original, bought from official suppliers.")],
+                            ["warranty", t("Warranty"), t("Six months on the zipper and seams.")],
+                        ])}
                     </div>
-                </Card>
-
-                <Card id="sizing" title={t("Sizing")}>
-                    {factArea("size_guide", t("Size guide and how items fit"), t("S fits 36, M fits 38. Dresses run small: take one size up."), 5)}
-                </Card>
-
-                <Card id="extras" title={t("Extras")}>
-                    {factArea("discounts_note", t("Discounts and bargaining"), t("Prices are fixed. Sales are announced on our page."))}
-                    {factArea("gift_wrapping", t("Gift wrapping"), t("Yes, free. Just ask when ordering."))}
-                    {factArea("preorders", t("Pre-orders and custom orders"), t("We order sold-out sizes in 2–3 weeks, half paid in advance."))}
-                    {factArea("wholesale", t("Wholesale"), t("From 10 pieces, ask our team for the price."))}
                 </Card>
                 </>
                 )}
 
-                {isShop && (
+                {active === "answers" && isShop && (
+                <>
                 <div id="topic-faq">
                 <Card
-                    id="answers"
                     title={isClinic ? t("Questions patients often ask") : isResponder ? t("Questions customers often ask") : t("Common questions")}
                     description={isClinic || isResponder ? t("The AI assistant answers from it.") : t("Shown on your website, and the AI assistant answers from it.")}
                 >
@@ -854,24 +1120,11 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                     {errors.faq && <p data-error className="px-1 text-footnote text-danger">{errors.faq}</p>}
                 </Card>
                 </div>
+                </>
                 )}
 
-                {!isShop && (
-                    <Card id="website" title={t("Your website")} description={isClinic ? t("The assistant may point patients to this address when it helps. The profile import also reads a few of its pages.") : t("The assistant may point customers to this address when it helps. The profile import also reads a few of its pages.")}>
-                        <TextField
-                            id="field-website"
-                            label={t("Website address")}
-                            type="url"
-                            inputMode="url"
-                            placeholder="https://"
-                            maxLength={255}
-                            value={form.data.website_url}
-                            onChange={(e) => form.setData("website_url", e.target.value)}
-                            error={errors.website_url}
-                        />
-                    </Card>
-                )}
-
+                {active === "assistant" && (
+                <>
                 <Card id="first-message" title={isClinic ? t("First message to patients") : t("First message to buyers")} description={t("What the assistant says the first time it answers someone")}>
                     <TextArea
                         label={t("Your message")}
@@ -888,28 +1141,28 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                 </Card>
 
                 {isShop && (
-                <>
                 <Card id="anything-else" title={t("Anything else")}>
                     {factArea("extra_info", t("Anything else the assistant should know"), t("For example: we are closed on public holidays."), 5)}
                 </Card>
-
-                <Card title={t("Morning summary")}>
-                    <Toggle
-                        checked={form.data.morning_summary}
-                        onChange={(checked) => form.setData("morning_summary", checked)}
-                        label={t("Send me the day at a glance at 9:00")}
-                        description={t("Orders to confirm and send, chats waiting, sizes running out and payments due. In the bell and by email, to the owner.")}
-                    />
-                </Card>
+                )}
                 </>
                 )}
 
-                <div className="flex justify-end">
-                    <Button type="submit" loading={form.processing} disabled={!form.isDirty} className="w-full sm:w-auto sm:min-w-40">
-                        {t("Save")}
-                    </Button>
-                </div>
-            </form>
+                {active === "data" && isShop && (
+                <>
+                <MorningSummaryCard
+                    rows={summaryRows}
+                    enabled={form.data.morning_summary}
+                    onEnabledChange={(enabled) => form.setData("morning_summary", enabled)}
+                    hour={form.data.morning_summary_hour}
+                    onHourChange={(hour) => form.setData("morning_summary_hour", hour)}
+                    topics={form.data.morning_summary_topics}
+                    onTopicsChange={(topics) => form.setData("morning_summary_topics", topics)}
+                    error={errors.morning_summary_topics}
+                />
+                </>
+                )}
+                    </form>
 
             {/* The shop's data: a full copy any time, and deleting everything for good. */}
             <Group
@@ -921,7 +1174,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                         ? t("The export is one file with your services, AI knowledge and chats. Deleting the clinic removes all of it at once, with photos and videos, and cannot be undone.")
                         : t("The export is one file with your products, orders, customers, chats and finances. Deleting the shop removes all of it at once, with photos and videos, and cannot be undone.")
                 }
-                className="mt-10"
+                className={panel("data")}
             >
                 <Row
                     icon={<Download />}
@@ -932,6 +1185,23 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                 />
                 <Row icon={<Trash2 />} iconTint="bg-danger" label={isClinic ? t("Delete the clinic") : isResponder ? t("Delete the business") : t("Delete the shop")} onClick={() => setDeleteOpen(true)} danger />
             </Group>
+                </div>
+            </div>
+
+            {/* Edits in every section are saved together, from wherever the owner is. */}
+            {form.isDirty && (
+                <div data-save-bar className="enter-fade sticky bottom-[calc(var(--tabbar-height)+max(0.75rem,var(--safe-bottom))+0.75rem)] z-20 mt-5 flex items-center gap-2 rounded-xl bg-surface p-2.5 pl-4 shadow-raised ring-1 ring-line lg:bottom-5 lg:ml-[15.5rem] xl:ml-[19rem] lg:max-w-[44rem]">
+                    <span className="min-w-0 flex-1 text-footnote font-medium text-pretty text-fg-2">{t("Unsaved changes")}</span>
+                    {!draftShown && (
+                        <Button variant="ghost" size="sm" onClick={discardEdits} disabled={form.processing}>
+                            {t("Discard")}
+                        </Button>
+                    )}
+                    <Button type="submit" form={FORM_ID} size="sm" loading={form.processing} className="min-w-24">
+                        {t("Save")}
+                    </Button>
+                </div>
+            )}
 
             <ConfirmDeletionSheet
                 open={deleteOpen}

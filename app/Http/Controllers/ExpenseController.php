@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Money\MarkRecurringPaidRequest;
 use App\Http\Requests\Money\SaveExpenseRequest;
 use App\Http\Requests\Money\SaveRecurringExpenseRequest;
+use App\Models\Doctor;
 use App\Models\Expense;
 use App\Models\RecurringExpense;
 use App\Services\Money\ExpenseSchedule;
@@ -36,7 +37,7 @@ class ExpenseController extends Controller
         $locale = app()->getLocale();
         $horizon = $today->addDays(self::UPCOMING_DAYS);
 
-        $schedules = RecurringExpense::query()->orderByDesc('is_active')->orderBy('next_due_on')->orderBy('id')->get();
+        $schedules = RecurringExpense::query()->with('doctor:id,name')->orderByDesc('is_active')->orderBy('next_due_on')->orderBy('id')->get();
         $active = $schedules->where('is_active', true);
 
         $upcoming = $active
@@ -57,7 +58,7 @@ class ExpenseController extends Controller
         $spentLastMonth = (int) Expense::query()->whereBetween('date', [$monthStart->subMonth()->toDateString(), $monthStart->subDay()->toDateString()])->sum('amount');
 
         $history = Expense::query()
-            ->with('recurring:id,name')
+            ->with('recurring:id,name', 'doctor:id,name')
             ->orderByDesc('date')
             ->orderByDesc('id')
             ->paginate(30)
@@ -71,6 +72,8 @@ class ExpenseController extends Controller
                 'amountInput' => Money::toInput($expense->amount),
                 'note' => $expense->note,
                 'fromSchedule' => $expense->recurring_expense_id !== null,
+                'doctorId' => $expense->doctor_id,
+                'doctorName' => $expense->doctor?->name,
             ]);
 
         return Inertia::render('Money/Expenses', [
@@ -100,10 +103,17 @@ class ExpenseController extends Controller
                 'daysLeft' => (int) $today->diffInDays($schedule->next_due_on, false),
                 'isActive' => $schedule->is_active,
                 'note' => $schedule->note,
+                'doctorId' => $schedule->doctor_id,
+                'doctorName' => $schedule->doctor?->name,
             ])->values()->all(),
             'byCategory' => $report->expensesByCategory($monthStart, $today->endOfMonth()),
             'history' => Inertia::scroll($history),
             'today' => $today->toDateString(),
+            // Who a cost can belong to; a shop has no such people.
+            'doctors' => $this->currentShop->get()->hasBookings()
+                ? Doctor::query()->orderBy('position')->orderBy('name')->get(['id', 'name'])
+                    ->map(fn (Doctor $doctor): array => ['id' => $doctor->id, 'name' => $doctor->name])->all()
+                : [],
         ]);
     }
 

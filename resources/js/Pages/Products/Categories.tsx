@@ -16,7 +16,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { SectionTabs } from "@/Components/SectionTabs";
-import { Button } from "@/Components/ui/Button";
+import { Button, LinkButton } from "@/Components/ui/Button";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Sheet } from "@/Components/ui/Sheet";
 import { EnglishNameField } from "@/Components/products/EnglishNameField";
@@ -174,6 +174,10 @@ export default function ProductCategories({
                                         )}
                                     </p>
                                 </div>
+                                <div className="flex shrink-0 flex-wrap gap-2">
+                                <LinkButton href={route("products.index", { category: "none" })} size="sm">
+                                    {t("Show them")}
+                                </LinkButton>
                                 {canAutoSort && (
                                     <Button
                                         variant="secondary"
@@ -185,6 +189,7 @@ export default function ProductCategories({
                                         {t("Sort automatically")}
                                     </Button>
                                 )}
+                                </div>
                             </section>
                         )}
 

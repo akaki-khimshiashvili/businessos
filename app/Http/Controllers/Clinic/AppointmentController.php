@@ -7,6 +7,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\BookingAudience;
 use App\Enums\ShopRole;
 use App\Enums\StaffPermission;
+use App\Events\AppointmentUpdated;
 use App\Exceptions\BookingRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Clinic\SaveAppointmentRequest;
@@ -24,6 +25,7 @@ use App\Services\Booking\SlotFinder;
 use App\Services\Booking\SlotHolds;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
+use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use App\Support\Terms;
 use Illuminate\Http\JsonResponse;
@@ -177,6 +179,32 @@ class AppointmentController extends Controller
 
         $appointment->update(['note' => $request->validate(['note' => ['nullable', 'string', 'max:1000']])['note'] ?? null]);
         Inertia::flash('success', __('Note saved.'));
+
+        return back();
+    }
+
+    /**
+     * What the visit cost, for when it differs from the price at booking. The owner and reception only.
+     */
+    public function price(Request $request, Appointment $appointment): RedirectResponse
+    {
+        Gate::authorize('update', $appointment);
+        abort_if($this->isDoctor(), 403);
+
+        $value = $request->input('price');
+
+        if (is_string($value) && trim($value) !== '') {
+            $request->merge(['price' => Money::parse($value) ?? $value]);
+        }
+
+        $price = $request->validate(
+            ['price' => ['present', 'nullable', 'integer', 'min:0', 'max:100000000']],
+            ['price.integer' => __('Enter an amount like 120 or 45.50.'), 'price.min' => __('Enter an amount like 120 or 45.50.')],
+        )['price'];
+
+        $appointment->update(['price' => $price === null ? null : (int) $price]);
+        AppointmentUpdated::dispatch($appointment->shop_id, $appointment->id);
+        Inertia::flash('success', __('Price saved.'));
 
         return back();
     }

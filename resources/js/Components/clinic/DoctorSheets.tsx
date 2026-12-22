@@ -412,7 +412,7 @@ function InviteSpecialist({ list, onClose }: { list: PermissionInfo[]; onClose: 
     const { flash } = usePage();
     const [url, setUrl] = useState<string | null>(null);
     const chats = list.find((permission) => permission.key === 'chats');
-    const form = useForm<{ channel: 'email'; email: string; permissions: Permissions }>({ channel: 'email', email: '', permissions: { own_visits: true, hand_over: true, chats: false } });
+    const form = useForm<{ channel: 'email'; email: string; permissions: Permissions }>({ channel: 'email', email: '', permissions: { own_visits: true, hand_over: true, own_money: true, chats: false } });
     const errors = form.errors as Record<string, string | undefined>;
 
     // The raw invite link is shown once, right after it is created.

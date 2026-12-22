@@ -6,6 +6,7 @@ use App\Models\ShopWebsite;
 use App\Services\Catalog\CategoryPhotos;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 
 /*
 | The Categories page (from Products): sorting products into categories when the owner asks, and making, renaming,
@@ -176,4 +177,33 @@ it('refuses a product without a photo as the category photo', function () {
 
     $this->actingAs($owner)->post('/products/categories', ['name' => 'X', 'photo_source' => 'product', 'photo_product_id' => $products['bag']->id])
         ->assertSessionHasErrors('photo_product_id');
+});
+
+it('lists the products without a category and gives them one from the list', function () {
+    [$owner, $shop] = ownerWithShop();
+    [$dress, $odd, $blank] = inShop($shop, fn () => [
+        Product::factory()->create(['shop_id' => $shop->id, 'name' => 'Red dress', 'category' => 'Dresses']),
+        Product::factory()->create(['shop_id' => $shop->id, 'name' => 'Odd thing', 'category' => null]),
+        Product::factory()->create(['shop_id' => $shop->id, 'name' => 'Blank thing', 'category' => '']),
+    ]);
+
+    $this->actingAs($owner)->get(route('products.index'))->assertInertia(fn (Assert $page) => $page->where('uncategorized', 2)->has('products.data', 3)->where('categoryNames', []));
+    $this->get(route('products.index', ['category' => 'none']))->assertInertia(fn (Assert $page) => $page
+        ->where('filters.category', 'none')->has('products.data', 2)->where('products.data.0.name', 'Blank thing')->where('categoryNames.0', 'Dresses'));
+
+    $this->put(route('products.categories.assign'), ['name' => ' Gifts ', 'product_ids' => [$odd->id, $blank->id]])
+        ->assertSessionHasNoErrors()->assertRedirect(route('products.index', ['category' => 'none']));
+
+    expect($odd->fresh()->category)->toBe('Gifts')->and($blank->fresh()->category)->toBe('Gifts')->and($dress->fresh()->category)->toBe('Dresses')
+        ->and($shop->fresh()->settings['category_order'])->toBe(['Gifts']);
+    $this->get(route('products.index', ['category' => 'none']))->assertInertia(fn (Assert $page) => $page->where('uncategorized', 0)->where('hasAnyProducts', true)->has('products.data', 0));
+});
+
+it('never gives a category to another shop’s product', function () {
+    [$owner] = ownerWithShop();
+    [, $otherShop] = ownerWithShop();
+    $foreign = inShop($otherShop, fn () => Product::factory()->create(['shop_id' => $otherShop->id, 'category' => null]));
+
+    $this->actingAs($owner)->put(route('products.categories.assign'), ['name' => 'Gifts', 'product_ids' => [$foreign->id]])->assertSessionHasErrors('product_ids.0');
+    expect(inShop($otherShop, fn () => $foreign->fresh()->category))->toBeNull();
 });

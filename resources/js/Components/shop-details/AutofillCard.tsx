@@ -175,6 +175,7 @@ export function AutofillCard<T extends Fillable>({ autofill, reviews, data, setD
     };
 
     const [starting, setStarting] = useState(false);
+    const [websiteOpen, setWebsiteOpen] = useState(false);
     const [connecting, setConnecting] = useState<Provider | null>(null);
     const pageError = usePage().props.errors?.website_url as string | undefined;
 
@@ -247,7 +248,7 @@ export function AutofillCard<T extends Fillable>({ autofill, reviews, data, setD
                 <p className="flex items-start gap-2 rounded-xl bg-success-soft px-4 py-3 text-callout text-pretty text-fg" role="status">
                     <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
                     {filled.count > 0
-                        ? t("We filled in :count fields. Check them and press Save.", { count: filled.count })
+                        ? t("We filled in :count fields, in the sections with a blue dot. Check them and press Save.", { count: filled.count })
                         : t("We read your accounts and found nothing new to fill in. What you have written stays as it is.")}
                 </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -275,63 +276,87 @@ export function AutofillCard<T extends Fillable>({ autofill, reviews, data, setD
     const missing = (["instagram", "facebook"] as const).filter((provider) => autofill.configured[provider] && !connected.some((connection) => connection.provider === provider));
     const hasAccount = connected.length > 0;
     const hasWebsite = data.website_url.trim() !== "" || autofill.websiteUrl !== null;
+    const websiteProblem = websiteError ?? pageError;
+    const showWebsite = websiteOpen || Boolean(websiteProblem);
+    const noneLeft = autofill.fetches.left === 0;
+    const canRead = hasAccount || hasWebsite;
 
     return (
-        <Card title={t("Let us fill this in for you")} description={reviews ? t("The AI reads your Instagram, Facebook or website and fills in your business information with what it finds. Nothing is saved until you check it and press Save.") : t("The AI reads your Instagram, Facebook or website and fills in what it finds on this page. Nothing is saved until you check it and press Save.")}>
+        <section className="flex flex-col gap-4 rounded-xl bg-accent-soft p-5 sm:p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface text-accent shadow-card">
+                    <Sparkles className="size-5.5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <h2 className="text-headline text-pretty text-fg">{hasAccount ? t("Let AI fill this in from your page") : t("Fill in automatically from Instagram, Facebook and your website")}</h2>
+                    <p className="mt-1 text-footnote text-pretty text-fg-2">
+                        {hasAccount
+                            ? t("One press: the AI reads your page and fills in every empty field it can. You check it and save.")
+                            : t("Connect your page, and the AI reads it and fills in every empty field it can. You check it and save.")}
+                    </p>
+                </div>
+                {canRead && (
+                    <Button type="submit" form="autofill-form" className="shrink-0" loading={starting} disabled={connecting !== null || noneLeft} icon={hasAccount ? <Sparkles className="size-4.5" /> : <Globe className="size-4.5" />}>
+                        {failed ? t("Try again") : hasAccount ? t("Fill in from my accounts") : t("Read my website")}
+                    </Button>
+                )}
+            </div>
+
             {failed && (
-                <div className="flex items-start gap-2 rounded-xl bg-danger-soft px-4 py-3 text-footnote text-danger" role="alert">
+                <div className="flex items-start gap-2 rounded-lg bg-danger-soft px-4 py-3 text-footnote text-danger" role="alert">
                     <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     <span className="min-w-0 break-words">{draft.error ? t(draft.error) : t("Something went wrong while reading the accounts. Please try again.")}</span>
                 </div>
             )}
 
-            {hasAccount && (
-                <ul className="flex flex-col gap-2">
-                    {connected.map((connection) => (
-                        <li key={connection.provider} className="glass-well flex items-center gap-2.5 rounded-xl px-4 py-3">
-                            <BrandIcon brand={connection.provider} className="size-5 shrink-0" />
-                            <span className="min-w-0 flex-1 truncate text-callout font-medium text-fg">{connection.name}</span>
-                            <CircleCheck className="size-4.5 shrink-0 text-success" aria-label={t("Connected")} />
-                        </li>
-                    ))}
-                </ul>
-            )}
-
-            {missing.length > 0 && (
-                <div className="flex flex-col gap-2 sm:flex-row">
-                    {missing.map((provider) => (
-                        <Button key={provider} variant="secondary" size="sm" onClick={() => connect(provider)} loading={connecting === provider} disabled={starting || (connecting !== null && connecting !== provider)} icon={<BrandIcon brand={provider} className="size-4.5" aria-hidden="true" />}>
-                            {t(PROVIDER_LABELS[provider])}
-                        </Button>
-                    ))}
-                </div>
-            )}
-
-            <form onSubmit={read} className="flex flex-col gap-4" noValidate>
-                <TextField
-                    label={t("Website address")}
-                    type="url"
-                    inputMode="url"
-                    placeholder="https://"
-                    maxLength={255}
-                    value={data.website_url}
-                    onChange={(event) => {
-                        const value = event.target.value;
-                        setData((current) => ({ ...current, website_url: value }));
-                    }}
-                    error={websiteError ?? pageError}
-                />
-                <div className="flex flex-col sm:flex-row">
-                    <Button type="submit" variant={hasAccount || hasWebsite ? "primary" : "secondary"} size="sm" loading={starting} disabled={(!hasAccount && !hasWebsite) || connecting !== null || autofill.fetches.left === 0} icon={failed ? undefined : hasAccount ? <Sparkles className="size-4" /> : <Globe className="size-4" />}>
-                        {failed ? t("Try again") : hasAccount ? t("Fill in from my accounts") : t("Read my website")}
+            <div className="flex flex-wrap items-center gap-2">
+                {connected.map((connection) => (
+                    <span key={connection.provider} className="flex min-h-9 max-w-full items-center gap-2 rounded-lg bg-surface px-3 py-1.5 text-footnote font-medium text-fg shadow-card">
+                        <BrandIcon brand={connection.provider} className="size-4.5 shrink-0" />
+                        <span className="min-w-0 break-words">{connection.name}</span>
+                        <CircleCheck className="size-4 shrink-0 text-success" role="img" aria-label={t("Connected")} />
+                    </span>
+                ))}
+                {missing.map((provider) => (
+                    <Button key={provider} variant="secondary" size="sm" onClick={() => connect(provider)} loading={connecting === provider} disabled={starting || (connecting !== null && connecting !== provider)} icon={<BrandIcon brand={provider} className="size-4.5" aria-hidden="true" />}>
+                        {t(PROVIDER_LABELS[provider])}
                     </Button>
-                </div>
-                <p className="text-footnote text-pretty text-fg-3 tabular-nums">
-                    {autofill.fetches.left === 0
+                ))}
+                {!showWebsite && (
+                    <button type="button" onClick={() => setWebsiteOpen(true)} className="pressable flex min-h-9 max-w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-footnote font-semibold text-accent hover:bg-surface">
+                        <Globe className="size-4 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 break-all">{data.website_url.trim() || t("Add your website")}</span>
+                    </button>
+                )}
+            </div>
+
+            <form id="autofill-form" onSubmit={read} className={showWebsite ? "enter-fade" : "hidden"} noValidate>
+                {showWebsite && (
+                    <TextField
+                        label={t("Website address")}
+                        type="url"
+                        inputMode="url"
+                        placeholder="https://"
+                        maxLength={255}
+                        autoFocus={websiteOpen}
+                        value={data.website_url}
+                        onChange={(event) => {
+                            const value = event.target.value;
+                            setData((current) => ({ ...current, website_url: value }));
+                        }}
+                        error={websiteProblem}
+                        className="sm:max-w-md"
+                    />
+                )}
+            </form>
+
+            {canRead && (
+                <p className="text-caption text-pretty text-fg-3 tabular-nums">
+                    {noneLeft
                         ? t("You have used all :limit fetches for this month. They renew on the 1st.", { limit: autofill.fetches.limit })
                         : t(":left of :limit fetches left this month", { left: autofill.fetches.left, limit: autofill.fetches.limit })}
                 </p>
-            </form>
-        </Card>
+            )}
+        </section>
     );
 }

@@ -15,6 +15,8 @@ interface Props {
     points: RevenuePoint[];
     /** Shown in the readout when nothing is hovered, e.g. "November 2026". */
     periodLabel: string;
+    /** Only one figure per bar (a booking business's income): no profit and cost split. */
+    single?: boolean;
 }
 
 const CHART_HEIGHT = 168;
@@ -23,7 +25,7 @@ const CHART_HEIGHT = 168;
  * Revenue per day (or month) as one bar split into profit (bottom) and product cost (top): the bar height is revenue.
  * Part-to-whole, one axis. Tap or hover a bar to read it in the readout above; the table view is one tap away.
  */
-export function RevenueChart({ points, periodLabel }: Props) {
+export function RevenueChart({ points, periodLabel, single = false }: Props) {
     const t = useT();
     const locale = useLocale();
     const [active, setActive] = useState<number | null>(null);
@@ -54,10 +56,10 @@ export function RevenueChart({ points, periodLabel }: Props) {
                     <p className="text-footnote text-fg-3">{shown ? shown.label : periodLabel}</p>
                     <p className="text-title text-fg tabular-nums">{formatMoney(revenue, locale)}</p>
                 </div>
-                <dl className="flex gap-5 text-footnote">
+                {!single && <dl className="flex gap-5 text-footnote">
                     <LegendValue swatch="bg-chart-profit" label={t('Profit')} value={formatMoney(profit, locale)} />
                     <LegendValue swatch="bg-chart-revenue" label={t('Product cost')} value={formatMoney(revenue - profit, locale)} />
-                </dl>
+                </dl>}
             </div>
 
             {asTable ? (
@@ -66,8 +68,8 @@ export function RevenueChart({ points, periodLabel }: Props) {
                         <thead className="table-head sticky top-0">
                             <tr>
                                 <th scope="col" className="px-3 py-2 font-semibold">{t('Date')}</th>
-                                <th scope="col" className="px-3 py-2 text-right font-semibold">{t('Revenue')}</th>
-                                <th scope="col" className="px-3 py-2 text-right font-semibold">{t('Profit')}</th>
+                                <th scope="col" className="px-3 py-2 text-right font-semibold">{single ? t('Income') : t('Revenue')}</th>
+                                {!single && <th scope="col" className="px-3 py-2 text-right font-semibold">{t('Profit')}</th>}
                             </tr>
                         </thead>
                         <tbody className="[&>tr+tr]:border-t [&>tr+tr]:border-separator">
@@ -77,7 +79,7 @@ export function RevenueChart({ points, periodLabel }: Props) {
                                     <tr key={point.key}>
                                         <td className="px-3 py-2 text-fg-2">{point.label}</td>
                                         <td className="px-3 py-2 text-right text-fg tabular-nums">{formatMoney(point.revenue, locale)}</td>
-                                        <td className="px-3 py-2 text-right text-fg tabular-nums">{formatMoney(Math.max(0, point.grossProfit), locale)}</td>
+                                        {!single && <td className="px-3 py-2 text-right text-fg tabular-nums">{formatMoney(Math.max(0, point.grossProfit), locale)}</td>}
                                     </tr>
                                 ))}
                         </tbody>
@@ -102,7 +104,7 @@ export function RevenueChart({ points, periodLabel }: Props) {
                         onPointerDown={pick}
                         onPointerLeave={() => setActive(null)}
                         role="img"
-                        aria-label={t('Revenue and profit chart. Switch to the table for exact values.')}
+                        aria-label={single ? t('Income chart. Switch to the table for exact values.') : t('Revenue and profit chart. Switch to the table for exact values.')}
                     >
                         {points.map((point, index) => {
                             const total = (point.revenue / max) * CHART_HEIGHT;

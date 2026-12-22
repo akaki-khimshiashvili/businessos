@@ -4,7 +4,7 @@ import { applyFilters, EMPTY_FILTERS, matchesQuery } from './filters';
 import { useT } from './i18n';
 import { Link, type Router } from './router';
 import type { Catalog, Product } from './types';
-import { Price, ProductPhoto, Sheet, preloadPhoto } from './ui';
+import { FoldButton, Price, ProductPhoto, Sheet, preloadPhoto, useFold } from './ui';
 
 /**
  * Search over everything, as you type (the whole catalog is already on the page, so results are instant).
@@ -31,6 +31,7 @@ export function Search({ catalog, router }: { catalog: Catalog; router: Router }
         () => (trimmed ? catalog.categories.filter((category) => category.name.toLocaleLowerCase().includes(trimmed.toLocaleLowerCase())) : catalog.categories),
         [catalog.categories, trimmed],
     );
+    const fold = useFold(shelves, 8);
     const seeAll = () => trimmed && router.nav.go(`shop?q=${encodeURIComponent(trimmed)}`);
     const shown = trimmed ? results.slice(0, 8) : popular;
 
@@ -45,7 +46,7 @@ export function Search({ catalog, router }: { catalog: Catalog; router: Router }
                     }}
                     className="flex items-center gap-3"
                 >
-                    <label className="flex h-14 min-w-0 flex-1 items-center gap-3 rounded-full bg-tint px-5 transition-shadow duration-150 focus-within:shadow-[0_0_0_2px_var(--accent)]">
+                    <label className="flex h-14 rounded-button min-w-0 flex-1 items-center gap-3 bg-tint px-5 transition-shadow duration-150 focus-within:shadow-[0_0_0_2px_var(--accent)]">
                         <SearchIcon className="size-5 shrink-0 text-muted" aria-hidden="true" />
                         <span className="sr-only">{t('Search products')}</span>
                         <input
@@ -68,7 +69,7 @@ export function Search({ catalog, router }: { catalog: Catalog; router: Router }
                             </button>
                         )}
                     </label>
-                    <button type="button" onClick={() => router.nav.close()} className="press focus-ring h-12 shrink-0 rounded-full px-3 text-[0.95rem] font-semibold hover:bg-tint">
+                    <button type="button" onClick={() => router.nav.close()} className="press focus-ring rounded-button h-12 shrink-0 px-3 text-[0.95rem] font-semibold hover:bg-tint">
                         {t('Cancel')}
                     </button>
                 </form>
@@ -78,14 +79,19 @@ export function Search({ catalog, router }: { catalog: Catalog; router: Router }
                         <p className="mb-2 text-sm text-muted">{trimmed ? t('Categories') : t('Shop by category')}</p>
                         {shelves.length > 0 ? (
                             <ul className="flex flex-col">
-                                {shelves.slice(0, 10).map((category) => (
+                                {fold.shown.map((category) => (
                                     <li key={category.name}>
-                                        <Link nav={router.nav} to={`shop?c=${encodeURIComponent(category.name)}`} className="focus-ring group flex items-baseline gap-2 rounded py-1.5 text-[1.02rem] font-medium">
-                                            <span className="wrap-any group-hover:underline">{category.name}</span>
-                                            <span className="text-xs text-muted tabular-nums">{category.count}</span>
+                                        <Link nav={router.nav} to={`shop?c=${encodeURIComponent(category.name)}`} className="focus-ring group block rounded py-1.5 text-[1.02rem] leading-snug font-medium">
+                                            <span className="group-hover:underline [overflow-wrap:break-word]">{category.name}</span>
+                                            <span className="ml-1.5 text-xs font-normal whitespace-nowrap text-muted tabular-nums">{category.count}</span>
                                         </Link>
                                     </li>
                                 ))}
+                                {fold.folds && (
+                                    <li>
+                                        <FoldButton open={fold.open} onClick={fold.toggle} label={t('See all :count', { count: shelves.length })} />
+                                    </li>
+                                )}
                             </ul>
                         ) : (
                             <button type="button" onClick={seeAll} className="focus-ring rounded py-1.5 text-left text-[1.02rem] font-medium hover:underline">

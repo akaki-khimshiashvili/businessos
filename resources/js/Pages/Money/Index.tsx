@@ -5,7 +5,6 @@ import {
     BarChart3,
     ChevronLeft,
     ChevronRight,
-    CircleAlert,
     Clock,
     FileDown,
     Landmark,
@@ -45,7 +44,6 @@ import {
 } from "@/lib/finance";
 import { useLocale, useT } from "@/lib/i18n";
 import { formatMoney } from "@/lib/money";
-import { useIsGeorgian } from "@/lib/shop";
 
 type Range = "week" | "month" | "year";
 
@@ -89,13 +87,6 @@ interface Report {
         inTransit: number;
         inTransitOrders: number;
     };
-    turnover: {
-        amount: number;
-        limit: number;
-        percent: number;
-        projected: number;
-        year: number;
-    };
     fixedCosts: {
         monthly: number;
         next: {
@@ -113,7 +104,6 @@ interface Report {
  */
 export default function MoneyIndex({ report }: { report: Report }) {
     const t = useT();
-    const isGeorgian = useIsGeorgian();
     const locale = useLocale();
     const gel = (tetri: number) => formatMoney(tetri, locale);
     const { summary, previous } = report;
@@ -207,7 +197,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
                 </div>
             </div>
 
-            <SectionNav showTax={isGeorgian} />
+            <SectionNav />
 
             <div className="flex flex-col gap-10">
                 {/* 1. Overview: is the shop making money, and how. */}
@@ -406,13 +396,6 @@ export default function MoneyIndex({ report }: { report: Report }) {
                         </GlassPanel>
                     </div>
                 </Section>
-
-                {/* 5. Tax: the yearly turnover limit of the 1% small-business status. */}
-                {isGeorgian && (
-                    <Section id="tax">
-                        <TurnoverTile turnover={report.turnover} />
-                    </Section>
-                )}
             </div>
 
             <p className="mt-8 px-1 text-footnote text-fg-3">
@@ -491,7 +474,7 @@ function Sparkline({ values, tone }: { values: number[]; tone: GlossTone }) {
 }
 
 /** One figure in the metrics strip: label, number, one line of context. */
-function Metric({ label, value, footer, valueTone }: { label: string; value: string; footer?: ReactNode; valueTone?: string }) {
+export function Metric({ label, value, footer, valueTone }: { label: string; value: string; footer?: ReactNode; valueTone?: string }) {
     return (
         <div className="flex min-w-0 flex-col p-4 sm:p-5">
             <h3 className="text-footnote leading-snug font-semibold text-pretty break-normal text-fg-2 [overflow-wrap:normal]">{label}</h3>
@@ -502,7 +485,7 @@ function Metric({ label, value, footer, valueTone }: { label: string; value: str
 }
 
 /** Profit margin as a thin meter: the share of revenue that is left as profit. */
-function MarginBar({ percent, className }: { percent: number; className?: string }) {
+export function MarginBar({ percent, className }: { percent: number; className?: string }) {
     const t = useT();
     const shown = Math.min(100, Math.max(0, percent));
 
@@ -586,7 +569,7 @@ function RevenueSplit({ summary }: { summary: Summary }) {
 }
 
 /** Change against the previous period. Arrow + sign + text, so it never relies on color alone. */
-function Delta({
+export function Delta({
     current,
     previous,
     caption,
@@ -628,7 +611,7 @@ function Delta({
     );
 }
 
-function BreakdownRow({
+export function BreakdownRow({
     label,
     value,
     muted = false,
@@ -671,7 +654,7 @@ function PipelineChip({ status, label, value }: { status: "new" | "confirmed" | 
     );
 }
 
-type SectionId = "overview" | "cash" | "sales" | "costs" | "tax";
+type SectionId = "overview" | "cash" | "sales" | "costs";
 
 /** The page's chapters, in reading order. Each has its own color so a glance tells where you are. */
 const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon; tone: GlossTone }[] = [
@@ -679,7 +662,6 @@ const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon; 
     { id: "cash", label: "Cash & orders", hint: "Open orders and cash still with couriers", icon: Truck, tone: "teal" },
     { id: "sales", label: "Sales", hint: "Where orders come from and what sells", icon: TrendingUp, tone: "blue" },
     { id: "costs", label: "Costs", hint: "Fixed costs and where the money went", icon: Receipt, tone: "rose" },
-    { id: "tax", label: "Tax", hint: "Yearly turnover against the 1% limit", icon: Landmark, tone: "steel" },
 ];
 
 /** A chapter of the page: a plain heading, then its panels. */
@@ -704,9 +686,9 @@ function Section({ id, children }: { id: SectionId; children: ReactNode }) {
  * Jump between the chapters. Stays at the top while scrolling and marks the chapter on screen.
  * Equal cells that never scroll sideways: icon over a short label on phones, side by side on wider screens.
  */
-function SectionNav({ showTax }: { showTax: boolean }) {
+function SectionNav() {
     const t = useT();
-    const sections = SECTIONS.filter((section) => showTax || section.id !== "tax");
+    const sections = SECTIONS;
     const reduceMotion = useReducedMotion();
     const [current, setCurrent] = useState<SectionId>("overview");
 
@@ -753,7 +735,7 @@ function SectionNav({ showTax }: { showTax: boolean }) {
     return (
         <nav aria-label={t("Sections")} className="sticky top-[calc(var(--safe-top,0px)+3rem)] z-20 mb-6 lg:top-4">
             {/* Phones: one scrollable row with full labels (five columns would cut Georgian words). Wider: five equal columns. */}
-            <div ref={strip} className={cn("no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1 sm:grid sm:overflow-visible", showTax ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
+            <div ref={strip} className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1 sm:grid sm:grid-cols-4 sm:overflow-visible">
                 {sections.map((section) => {
                     const active = section.id === current;
 
@@ -779,7 +761,7 @@ function SectionNav({ showTax }: { showTax: boolean }) {
     );
 }
 
-function PeriodButton({
+export function PeriodButton({
     label,
     onClick,
     disabled,
@@ -856,79 +838,7 @@ export function HBars({
     );
 }
 
-function TurnoverTile({
-    turnover,
-    className,
-}: {
-    turnover: Report["turnover"];
-    className?: string;
-}) {
-    const t = useT();
-    const locale = useLocale();
-    const gel = (tetri: number) => formatMoney(tetri, locale);
-    const projectedPercent =
-        turnover.limit > 0 ? (turnover.projected / turnover.limit) * 100 : 0;
-    const warn = turnover.percent >= 80 || projectedPercent >= 100;
-
-    return (
-        <GlassPanel gloss className={cn("col-span-2", className)}>
-            <PanelHeader
-                tone="steel"
-                icon={<Landmark />}
-                title={t("Turnover :year (1% tax limit)", {
-                    year: turnover.year,
-                })}
-            />
-            <p className="mt-4 text-title text-fg tabular-nums">
-                {gel(turnover.amount)}
-                <span className="text-callout font-normal text-fg-3">
-                    {" "}
-                    / {gel(turnover.limit)}
-                </span>
-            </p>
-            <div
-                className="glass-well mt-3 h-2.5 overflow-hidden rounded-full"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(turnover.percent)}
-                aria-label={t("Share of the yearly limit used")}
-            >
-                <div
-                    className={cn(
-                        "h-full rounded-full",
-                        warn ? "bg-warning" : "bg-success",
-                    )}
-                    style={{
-                        width: `${Math.min(100, Math.max(1, turnover.percent))}%`,
-                    }}
-                />
-            </div>
-            <p className="mt-2 text-footnote text-fg-2">
-                {t(
-                    ":percent% used. At this pace about :amount by the end of the year.",
-                    {
-                        percent: turnover.percent,
-                        amount: gel(turnover.projected),
-                    },
-                )}
-            </p>
-            {warn && (
-                <p className="mt-2 flex items-start gap-1.5 text-footnote font-medium text-warning">
-                    <CircleAlert
-                        className="mt-0.5 size-4 shrink-0"
-                        aria-hidden="true"
-                    />
-                    {t(
-                        "You are getting close to the limit. Talk to your accountant.",
-                    )}
-                </p>
-            )}
-        </GlassPanel>
-    );
-}
-
-function NextPayment({
+export function NextPayment({
     next,
 }: {
     next: NonNullable<Report["fixedCosts"]["next"]>;

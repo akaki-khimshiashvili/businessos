@@ -1,12 +1,14 @@
 import { Minus, Plus, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject, type WheelEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject, type WheelEvent } from 'react';
 import { money, useT } from './i18n';
 import type { Product } from './types';
 
 /**
  * A product photo over the whole screen, like a phone's photo viewer.
  *
- * - It grows out of the photo on the page and shrinks back into it (the same path both ways).
+ * - It grows out of the photo on the page and shrinks back into it (the same path both ways). The page shows a cropped
+ *   photo with rounded corners and this shows the whole one, so the crop opens and closes on the way; the page's own
+ *   photo is hidden meanwhile (data-lifted), so there is only ever one.
  * - Pinch, double-tap (touch) or click (mouse) zooms at that point; the wheel zooms on a computer; a zoomed photo is
  *   dragged around and never leaves the screen.
  * - At normal size, dragging it away (mostly down) closes it once it went far enough or was flicked; the background fades
@@ -21,6 +23,14 @@ const MAX_ZOOM = 4;
 const TAP_ZOOM = 2.5;
 const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 
+/** The photo's shape on the page and here: where it is, and how the page draws it. */
+interface Pose {
+    transform: string;
+    clipPath: string;
+    opacity: string;
+    filter: string;
+}
+
 interface Point {
     x: number;
     y: number;
@@ -32,6 +42,8 @@ export function Lightbox({ product, open, onClose, origin }: { product: Product;
     const [zoomed, setZoomed] = useState(false);
     const [chrome, setChrome] = useState(true);
     const [src, setSrc] = useState<string | null>(null);
+    /** Width / height of the photo: its size here comes from this alone, so the full-size file changes nothing but sharpness. */
+    const [ratio, setRatio] = useState<number | null>(null);
     const root = useRef<HTMLDivElement>(null);
     const backdrop = useRef<HTMLDivElement>(null);
     const flight = useRef<HTMLDivElement>(null);
@@ -53,7 +65,9 @@ export function Lightbox({ product, open, onClose, origin }: { product: Product;
             setMounted(true);
             setZoomed(false);
             setChrome(true);
-            setSrc(origin.current?.querySelector('img')?.currentSrc || product.image);
+            const pagePhoto = origin.current?.querySelector('img');
+            setSrc(pagePhoto?.currentSrc || product.image);
+            setRatio(pagePhoto?.naturalWidth ? pagePhoto.naturalWidth / pagePhoto.naturalHeight : null);
         }
     }
 
@@ -104,22 +118,63 @@ export function Lightbox({ product, open, onClose, origin }: { product: Product;
 
     /* Opening and closing ------------------------------------------------------------------------------------------ */
 
-    /** The flight transform that puts the photo, as it is drawn now, exactly over the photo on the page. */
-    const toOrigin = (): string | null => {
-        const from = origin.current?.getBoundingClientRect();
+    /** The whole photo, just as it is drawn now (dragged, zoomed): nothing cropped. */
+    const wholePose = (): Pose => {
+        const layer = flight.current;
         const now = image.current?.getBoundingClientRect();
 
-        if (!from || !now || now.width === 0 || from.bottom < 0 || from.top > window.innerHeight) {
+        return {
+            transform: 'translate3d(0px, 0px, 0) scale(1)',
+            clipPath: layer && now ? `inset(${now.top}px ${layer.offsetWidth - now.right}px ${layer.offsetHeight - now.bottom}px ${now.left}px round 0px)` : 'none',
+            opacity: '1',
+            filter: 'grayscale(0)',
+        };
+    };
+
+    /**
+     * The flight that puts the photo exactly over the one on the page: filling the same box, cropped to it (less what the
+     * page's header or buy bar covers), with its corners. Null when that box is off the screen. Measured with the flight
+     * layer at rest.
+     */
+    const originPose = (): Pose | null => {
+        const layer = flight.current;
+        const box = origin.current;
+        const now = image.current?.getBoundingClientRect();
+
+        if (!layer || !box || !now || now.width === 0 || now.height === 0) {
             return null;
         }
 
-        const scale = from.width / now.width;
-        const centre = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-        const dx = from.left + from.width / 2 - centre.x - scale * (now.left + now.width / 2 - centre.x);
-        const dy = from.top + from.height / 2 - centre.y - scale * (now.top + now.height / 2 - centre.y);
+        const from = box.getBoundingClientRect();
+        const header = document.querySelector('.header')?.getBoundingClientRect();
+        const bar = document.querySelector('.buy-bar[data-show="true"]')?.getBoundingClientRect();
+        const top = Math.max(from.top, header && header.top <= 0 ? header.bottom : 0);
+        const bottom = Math.min(from.bottom, bar && bar.height > 0 ? bar.top : window.innerHeight);
 
-        return `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`;
+        if (from.width === 0 || bottom - top < 24) {
+            return null;
+        }
+
+        // Like object-fit: cover, which is how the page crops it.
+        const scale = Math.max(from.width / now.width, from.height / now.height);
+        const x = from.left + from.width / 2 - scale * (now.left + now.width / 2);
+        const y = from.top + from.height / 2 - scale * (now.top + now.height / 2);
+        const style = getComputedStyle(box);
+        const radius = (parseFloat(style.borderTopLeftRadius) || 0) / scale;
+        const topRadius = top > from.top ? 0 : radius;
+        const bottomRadius = bottom < from.bottom ? 0 : radius;
+
+        return {
+            transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`,
+            clipPath: `inset(${(top - y) / scale}px ${layer.offsetWidth - (from.right - x) / scale}px ${layer.offsetHeight - (bottom - y) / scale}px ${(from.left - x) / scale}px round ${topRadius}px ${topRadius}px ${bottomRadius}px ${bottomRadius}px)`,
+            // A sold-out product's photo is faded on the page.
+            opacity: style.opacity,
+            filter: style.filter === 'none' ? 'grayscale(0)' : style.filter,
+        };
     };
+
+    /** Hides the page's own photo while this one stands in for it. */
+    const lift = (lifted: boolean) => origin.current?.toggleAttribute('data-lifted', lifted);
 
     // Opened (again): every layer starts plain, and the full-size photo starts loading.
     useLayoutEffect(() => {
@@ -139,8 +194,13 @@ export function Lightbox({ product, open, onClose, origin }: { product: Product;
         const full = product.image?.replace(/([?&])w=\d+&?/, '$1').replace(/[?&]$/, '') ?? null;
         if (full && full !== src) {
             const loader = new Image();
-            loader.onload = () => !closing.current && setSrc(full);
             loader.src = full;
+            // Ready to draw, and not in the middle of the opening flight.
+            loader
+                .decode()
+                .then(() => Promise.all((flight.current?.getAnimations() ?? []).map((animation) => animation.finished)))
+                .then(() => !closing.current && setSrc((shown) => (shown === null ? shown : full)))
+                .catch(() => undefined);
         }
         // Only when it opens: `src` changing to the full-size photo must not start this again.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -160,11 +220,12 @@ export function Lightbox({ product, open, onClose, origin }: { product: Product;
                 return;
             }
 
-            const from = reduceMotion ? null : toOrigin();
-            flight.current.style.opacity = '1';
+            const from = reduceMotion ? null : originPose();
+            flight.current.style.removeProperty('opacity');
+            lift(from !== null);
             backdrop.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduceMotion ? 150 : 260, easing: 'ease-out', fill: 'both' });
             flight.current.animate(
-                from ? [{ transform: from }, { transform: 'none' }] : [{ transform: reduceMotion ? 'none' : 'scale(0.94)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+                from ? [{ ...from }, { ...wholePose() }] : [{ transform: reduceMotion ? 'none' : 'scale(0.94)', opacity: 0 }, { transform: 'none', opacity: 1 }],
                 { duration: reduceMotion ? 150 : 360, easing: EASE },
             );
             closeButton.current?.focus({ preventScroll: true });
@@ -196,17 +257,36 @@ export function Lightbox({ product, open, onClose, origin }: { product: Product;
         }
 
         closing.current = true;
-        const to = reduceMotion ? null : toOrigin();
-        const duration = reduceMotion ? 150 : 300;
+        const layer = flight.current;
+
+        // Everything stops where it is on the screen (a zoom, a drag or the opening may still be on its way).
+        [image.current, drag.current].forEach((element) => {
+            if (element) {
+                const { transform } = getComputedStyle(element);
+                element.style.transition = 'none';
+                element.style.transform = transform;
+            }
+        });
+        const running = layer?.getAnimations() ?? [];
+        const caught = layer && running.length > 0 ? (({ transform, clipPath, opacity, filter }) => ({ transform, clipPath, opacity, filter }))(getComputedStyle(layer)) : null;
+        running.forEach((animation) => animation.cancel());
+
+        const to = reduceMotion ? null : originPose();
+        const from = caught && caught.clipPath !== 'none' ? caught : wholePose();
+        const duration = reduceMotion ? 150 : 320;
         const current = backdrop.current ? getComputedStyle(backdrop.current).opacity : '1';
+        lift(to !== null);
         backdrop.current?.getAnimations().forEach((animation) => animation.cancel());
         backdrop.current?.animate([{ opacity: current }, { opacity: 0 }], { duration, easing: 'ease-out', fill: 'forwards' });
         const animation = flight.current?.animate(
-            to ? [{ transform: 'none' }, { transform: to }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: reduceMotion ? 'none' : 'scale(0.96)' }],
+            to ? [{ ...from }, { ...to }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: reduceMotion ? 'none' : 'scale(0.96)' }],
             { duration, easing: EASE, fill: 'forwards' },
         );
         // The page's photo shows again only when this one has landed on it.
-        const done = () => setMounted(false);
+        const done = () => {
+            lift(false);
+            setMounted(false);
+        };
 
         if (animation) {
             animation.onfinish = done;
@@ -215,6 +295,22 @@ export function Lightbox({ product, open, onClose, origin }: { product: Product;
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
+
+    // Left for another page while open: the page's photo is never left hidden.
+    useEffect(() => {
+        const box = origin.current;
+
+        return () => box?.removeAttribute('data-lifted');
+    }, [origin]);
+
+    // The wheel zooms here; it never scrolls the page underneath (the photo would land beside its place).
+    useEffect(() => {
+        const element = root.current;
+        const hold = (event: globalThis.WheelEvent) => event.preventDefault();
+        element?.addEventListener('wheel', hold, { passive: false });
+
+        return () => element?.removeEventListener('wheel', hold);
+    }, [mounted]);
 
     // Keys: Escape closes; + and − zoom; 0 back to the whole photo.
     useEffect(() => {
@@ -431,6 +527,8 @@ export function Lightbox({ product, open, onClose, origin }: { product: Product;
             aria-modal="true"
             aria-label={product.name}
             className="lightbox fixed inset-0 z-[70] touch-none overscroll-none select-none"
+            // The window's full width, scrollbar included: the scrollbar coming back must not move the photo.
+            style={{ '--screen': `${window.innerWidth}px` } as CSSProperties}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -439,7 +537,7 @@ export function Lightbox({ product, open, onClose, origin }: { product: Product;
         >
             <div ref={backdrop} className="absolute inset-0 bg-black" />
 
-            <div ref={flight} className="absolute inset-0 flex items-center justify-center will-change-transform">
+            <div ref={flight} className="absolute inset-y-0 left-0 flex w-(--screen) origin-top-left items-center justify-center will-change-transform">
                 <div ref={drag} className="flex size-full items-center justify-center will-change-transform">
                     {src && (
                         <img
@@ -447,8 +545,10 @@ export function Lightbox({ product, open, onClose, origin }: { product: Product;
                             src={src}
                             alt={product.name}
                             draggable={false}
-                            decoding="async"
-                            className={`max-h-dvh max-w-full object-contain will-change-transform ${zoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
+                            decoding="sync"
+                            onLoad={(event) => ratio === null && setRatio(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)}
+                            style={ratio ? { width: `min(100%, ${100 * ratio}dvh)`, aspectRatio: ratio } : undefined}
+                            className={`max-h-dvh max-w-full object-cover will-change-transform ${zoomed ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'}`}
                         />
                     )}
                 </div>

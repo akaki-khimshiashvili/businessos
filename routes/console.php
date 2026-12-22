@@ -42,7 +42,7 @@ Schedule::command('stock:tell-waiting')->everyFifteenMinutes()->withoutOverlappi
 // Ads is switched off for now; it will be worked on later.
 // Schedule::command('ads:sync')->dailyAt('07:00')->withoutOverlapping();
 
-/* Each owner's day at a glance, before the shop gets busy: hourly, each shop is reached in its own 9:00 hour. */
+/* Each owner's day at a glance, before the shop gets busy: hourly, each shop is reached in the hour its owner picked. */
 Schedule::command('shops:morning-summary')->hourly()->withoutOverlapping();
 
 /* Scheduled Instagram / Facebook posts go out on time. */

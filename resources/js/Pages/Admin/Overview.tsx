@@ -44,6 +44,17 @@ interface Props {
         revenueMonth: MoneyByCurrency;
         failedPayments30d: number;
     };
+    /** Bookings made across every clinic and appointments business; "before" is the same stretch of the previous period. */
+    bookings: {
+        today: number;
+        week: number;
+        weekBefore: number;
+        month: number;
+        monthBefore: number;
+        monthCancelled: number;
+        businesses: number;
+        sources: { source: "assistant" | "online" | "staff"; week: number; month: number }[];
+    };
     planMix: Record<string, number>;
     daily: { date: string; shops: number; revenue: MoneyByCurrency }[];
     recentShops: ShopRow[];
@@ -65,7 +76,7 @@ const HEALTH_HEADLINE: Record<HealthStatus, string> = {
 /**
  * The business at a glance, as a bento grid: money and shops first, then health, then what just happened.
  */
-export default function AdminOverview({ stats, planMix, daily, recentShops, recentPayments, health }: Props) {
+export default function AdminOverview({ stats, bookings, planMix, daily, recentShops, recentPayments, health }: Props) {
     const conversion = stats.shops > 0 ? Math.round((stats.paying / stats.shops) * 100) : 0;
     const planOrder = ["start", "business", "pro", "clinic_solo", "clinic_practice", "clinic_team", "clinic_center", "responder_start", "responder_standard", "responder_plus"];
     // The chart shows one currency at a time: the one with the most revenue first.
@@ -99,6 +110,20 @@ export default function AdminOverview({ stats, planMix, daily, recentShops, rece
                     </span>
                 </Link>
             </div>
+
+            <section className="flex flex-col gap-2">
+                <h2 className="text-callout font-semibold text-fg">Bookings made</h2>
+                <div className="stat-strip grid-cols-2 lg:grid-cols-4">
+                    <StatTile label="This week" value={bookings.week} detail={`${bookings.weekBefore} by this time last week · ${bookings.today} today`} />
+                    <StatTile label="This month" value={bookings.month} detail={`${bookings.monthBefore} by this time last month · ${bookings.monthCancelled} cancelled`} />
+                    <StatTile
+                        label="Made by the AI, this month"
+                        value={bookings.month > 0 ? `${Math.round((sourceOf(bookings, "assistant") / bookings.month) * 100)}%` : "0%"}
+                        detail={`${sourceOf(bookings, "assistant")} AI · ${sourceOf(bookings, "online")} website · ${sourceOf(bookings, "staff")} team`}
+                    />
+                    <StatTile label="Businesses with bookings" value={bookings.businesses} detail="At least one made this month" />
+                </div>
+            </section>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <Panel title="Revenue per day" className="lg:col-span-2">
@@ -194,6 +219,11 @@ export default function AdminOverview({ stats, planMix, daily, recentShops, rece
             </div>
         </div>
     );
+}
+
+/** How many of this month's bookings came one way. */
+function sourceOf(bookings: Props["bookings"], source: Props["bookings"]["sources"][number]["source"]): number {
+    return bookings.sources.find((row) => row.source === source)?.month ?? 0;
 }
 
 function SeeAll({ href }: { href: string }) {

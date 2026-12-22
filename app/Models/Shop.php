@@ -11,6 +11,7 @@ use App\Enums\Plan;
 use App\Enums\ShopFact;
 use App\Enums\ShopRole;
 use App\Enums\ShopType;
+use App\Services\Reports\MorningSummary;
 use App\Support\Countries;
 use Closure;
 use Database\Factories\ShopFactory;
@@ -191,8 +192,8 @@ class Shop extends Model
     }
 
     /**
-     * Whether the shop sells in Georgia: it gets the Georgia-only features (Georgian couriers, +995 mobiles, the 1%
-     * small-business tax, Georgian holidays in advice).
+     * Whether the shop sells in Georgia: it gets the Georgia-only features (Georgian couriers, +995 mobiles, Georgian
+     * holidays in advice).
      */
     public function isGeorgian(): bool
     {
@@ -574,11 +575,29 @@ class Shop extends Model
     }
 
     /**
-     * Whether the owner gets the morning summary (bell and email); on until they turn it off on Shop details.
+     * Whether the owner gets the morning summary (in the bell); on until they turn it off on Shop details.
      */
     public function wantsMorningSummary(): bool
     {
         return ($this->settings['morning_summary'] ?? true) !== false;
+    }
+
+    /**
+     * The hour of the morning summary on the shop's own clock.
+     */
+    public function morningSummaryHour(): int
+    {
+        return (int) ($this->settings['morning_summary_hour'] ?? 9);
+    }
+
+    /**
+     * What the owner wants in the morning summary; everything until they pick.
+     *
+     * @return list<string>
+     */
+    public function morningSummaryTopics(): array
+    {
+        return array_values(array_intersect(array_keys(MorningSummary::TOPICS), $this->settings['morning_summary_topics'] ?? array_keys(MorningSummary::TOPICS)));
     }
 
     /**

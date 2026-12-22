@@ -19,6 +19,8 @@ class EnsureShopMember
         'home', 'calendar.index', 'appointments.show', 'appointments.status', 'appointments.note', 'time-off.store', 'time-off.destroy',
         // Changing visits: the policies and the doctor's switches (Team) decide what of it they may do.
         'appointments.slots', 'appointments.patients', 'appointments.store', 'appointments.update', 'appointments.cancel', 'appointments.holds.*',
+        // Their own finances (the switch "Own finances"); the business's money screens stay closed.
+        'money.mine',
         'my-schedule', 'doctors.hours', 'doctors.dates.store', 'doctors.schedule', 'doctors.profile', 'doctors.photo', 'doctors.exceptions.store', 'doctors.services', 'doctors.bookings',
         'notifications.*', 'greeting.seen', 'more', 'account', 'help.*',
     ];

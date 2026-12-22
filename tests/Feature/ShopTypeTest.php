@@ -28,7 +28,7 @@ it('calls product options by what the shop sells, until the owner renames them',
     $this->actingAs($owner)->get('/products')->assertInertia(fn (Assert $page) => $page
         ->where('catalog.type', 'cosmetics')
         ->where('catalog.options', [__('Volume'), __('Shade')])
-        ->where('catalog.quickValues', ['30 ml', '50 ml', '100 ml']));
+        ->where('catalog.quickValues', ['30 მლ', '50 მლ', '100 მლ']));
 
     // The owner's own words win; a blank one falls back to the type's name.
     $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'type' => 'cosmetics', 'option_first' => 'ფორმატი', 'option_second' => ''])->assertSessionHasNoErrors();

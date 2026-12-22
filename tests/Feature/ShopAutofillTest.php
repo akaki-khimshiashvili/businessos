@@ -296,7 +296,7 @@ it('brings the owner back to Shop details after connecting from there', function
     expect($state['return'])->toBe('shop');
 
     $this->get("/settings/channels/instagram/callback?code=the-code&state={$state['state']}")
-        ->assertRedirect(route('settings.shop'))
+        ->assertRedirect(route('settings.shop').'#autofill')
         ->assertSessionMissing('channels.oauth_state');
 });
 
@@ -306,7 +306,7 @@ it('brings the owner back to Shop details when connecting from there fails', fun
 
     $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'instagram', 'shop' => $shop->id, 'return' => 'shop']])
         ->get("/settings/channels/instagram/callback?{$query}")
-        ->assertRedirect(route('settings.shop'))
+        ->assertRedirect(route('settings.shop').'#autofill')
         ->assertSessionMissing('channels.oauth_state');
 })->with([
     'forged state' => ['code=c&state=forged'],

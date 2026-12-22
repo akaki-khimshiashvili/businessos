@@ -4,6 +4,7 @@ namespace App\Http\Requests\Money;
 
 use App\Enums\ExpenseCategory;
 use App\Http\Requests\Concerns\AuthorizesFinancials;
+use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -18,6 +19,10 @@ class SaveExpenseRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->convertAmountToTetri();
+
+        if ($this->input('doctor_id') === '') {
+            $this->merge(['doctor_id' => null]);
+        }
     }
 
     /**
@@ -30,6 +35,7 @@ class SaveExpenseRequest extends FormRequest
             'category' => ['required', Rule::enum(ExpenseCategory::class)],
             'date' => ['required', 'date', 'after:2000-01-01', 'before_or_equal:'.now()->addYear()->toDateString()],
             'note' => ['nullable', 'string', 'max:255'],
+            'doctor_id' => ['bail', 'nullable', 'integer', Rule::exists('doctors', 'id')->where('shop_id', app(CurrentShop::class)->id())],
         ];
     }
 

@@ -12,6 +12,7 @@ import {
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { EnglishNameField } from "@/Components/products/EnglishNameField";
+import { OptionDot, OptionField, OptionSheet } from "@/Components/products/OptionPicker";
 import { PostThisProduct, WaitingBuyers, type WaitingBuyer } from "@/Components/products/ProductExtras";
 import { Button } from "@/Components/ui/Button";
 import { MenuSelect } from "@/Components/ui/MenuSelect";
@@ -23,6 +24,8 @@ import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
 import { formatMoney, parseMoney } from "@/lib/money";
 import { useCatalog } from "@/lib/catalog";
+import { sameOption, showsColors, useOptionLists } from "@/lib/optionLists";
+import { swatchFill } from "@/storefront/colors";
 import { useMoneyAdornment } from "@/lib/shop";
 
 interface EditableProduct {
@@ -112,6 +115,8 @@ export default function ProductEdit({
     const moneyField = useMoneyAdornment();
     // What the two options are called in this shop ("Size"/"Color", "Volume"/"Shade"…) and its one-tap values.
     const catalog = useCatalog();
+    const [firstList, secondList] = useOptionLists();
+    const [choosing, setChoosing] = useState<"first" | "second" | null>(null);
 
     const form = useForm<FormData>({
         name: product?.name ?? "",
@@ -196,32 +201,39 @@ export default function ProductEdit({
         );
     };
 
+    // The color being filled in: tapping sizes adds them in the color of the last row.
+    const currentColor = form.data.variants[form.data.variants.length - 1]?.color ?? "";
+
     const addVariant = (size = "") => {
         const rows = form.data.variants;
-        // Turn the single blank row into the first size instead of leaving an empty line behind.
-        const blankFirst =
-            rows.length === 1 &&
-            rows[0].size === "" &&
-            rows[0].color === "" &&
-            rows[0].id === null;
-        const color = rows[rows.length - 1]?.color ?? "";
-        const row = {
-            key: newKey(),
-            id: null,
-            size,
-            color: blankFirst ? "" : color,
-            stock_qty: 0,
-        };
+        const last = rows[rows.length - 1];
 
-        form.setData(
-            "variants",
-            blankFirst && size !== "" ? [{ ...rows[0], size }] : [...rows, row],
-        );
+        // A new row still waiting for its size takes this one instead of staying empty above it.
+        if (size !== "" && last && last.size === "" && last.id === null) {
+            setVariant(rows.length - 1, { size });
+
+            return;
+        }
+
+        form.setData("variants", [...rows, { key: newKey(), id: null, size, color: currentColor, stock_qty: 0 }]);
     };
 
-    const usedSizes = new Set(
-        form.data.variants.map((variant) => variant.size.trim().toUpperCase()),
-    );
+    // Another color: its first row waits for a size (or stays without one), and the sizes tapped next go to this color.
+    const startColor = (color: string) => {
+        const rows = form.data.variants;
+        const last = rows[rows.length - 1];
+
+        if (last && last.id === null && (last.color === "" || (last.size === "" && usedSizes.length > 0 && last.stock_qty === 0))) {
+            setVariant(rows.length - 1, { color });
+        } else {
+            form.setData("variants", [...rows, { key: newKey(), id: null, size: "", color, stock_qty: 0 }]);
+        }
+    };
+
+    const usedSizes = form.data.variants
+        .filter((variant) => variant.size !== "" && sameOption(secondList, variant.color, currentColor))
+        .map((variant) => variant.size);
+    const isUsed = (size: string) => usedSizes.some((used) => sameOption(firstList, used, size));
     const totalStock = form.data.variants.reduce(
         (sum, variant) => sum + variant.stock_qty,
         0,
@@ -267,7 +279,7 @@ export default function ProductEdit({
                                 <button
                                     key={size}
                                     type="button"
-                                    disabled={usedSizes.has(size)}
+                                    disabled={isUsed(size)}
                                     onClick={() => addVariant(size)}
                                     className="pressable h-9 min-w-11 rounded-full bg-surface-2 px-3.5 text-footnote font-semibold text-fg-2 hover:text-fg disabled:bg-accent-soft disabled:text-accent disabled:opacity-100"
                                 >
@@ -279,55 +291,66 @@ export default function ProductEdit({
                 ))}
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" size="sm" onClick={() => setChoosing("first")} icon={<Plus className="size-4" />}>
+                    {catalog.quickGroups.length > 0 ? t("More: :option", { option: catalog.first }) : catalog.first}
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => setChoosing("second")} icon={<Plus className="size-4" />}>
+                    {catalog.second}
+                </Button>
+            </div>
+            {currentColor !== "" && (
+                <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-1 text-footnote text-fg-2">
+                    {t("New rows are added with:")}
+                    {showsColors(secondList) && <OptionDot fill={swatchFill(currentColor)} className="size-4" />}
+                    <span className="font-semibold text-fg">{currentColor}</span>
+                </p>
+            )}
+            <OptionSheet open={choosing === "first"} onOpenChange={(open) => setChoosing(open ? "first" : null)} label={catalog.first} list={firstList} selected={usedSizes} onPick={addVariant} multiple locked maxLength={32} />
+            <OptionSheet open={choosing === "second"} onOpenChange={(open) => setChoosing(open ? "second" : null)} label={catalog.second} list={secondList} selected={[]} onPick={startColor} maxLength={48} />
+
             <ul className="flex flex-col gap-3">
                 {form.data.variants.map((variant, index) => (
                     <li
                         key={variant.key}
-                        className="enter-fade grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]"
+                        className="enter-fade grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]"
                     >
-                        <TextField
+                        <OptionField
                             label={catalog.first}
+                            list={firstList}
                             value={variant.size}
-                            onChange={(e) =>
-                                setVariant(index, { size: e.target.value })
-                            }
+                            onChange={(size) => setVariant(index, { size })}
                             error={errors[`variants.${index}.size`]}
-                            placeholder={catalog.first}
-                            className="[&_label]:sr-only sm:[&_label]:not-sr-only"
+                            maxLength={32}
                         />
-                        <TextField
+                        <OptionField
                             label={catalog.second}
+                            list={secondList}
                             value={variant.color}
-                            onChange={(e) =>
-                                setVariant(index, { color: e.target.value })
-                            }
+                            onChange={(color) => setVariant(index, { color })}
                             error={errors[`variants.${index}.color`]}
-                            placeholder={catalog.second}
-                            className="[&_label]:sr-only sm:[&_label]:not-sr-only"
+                            maxLength={48}
                         />
-                        <button
-                            type="button"
-                            onClick={() => removeVariant(index)}
-                            disabled={form.data.variants.length === 1}
-                            className="pressable mt-0.5 flex size-11 items-center justify-center rounded-full text-fg-3 hover:bg-danger-soft hover:text-danger disabled:invisible sm:order-last sm:mt-[1.85rem]"
-                            aria-label={t("Remove this variant")}
-                        >
-                            <X className="size-4.5" />
-                        </button>
-                        <div className="col-span-3 flex items-center justify-between gap-3 sm:col-span-1 sm:mt-[1.6rem] sm:block">
-                            <span className="text-footnote font-medium text-fg-2 sm:sr-only">
-                                {t("Stock")}
-                            </span>
-                            <Stepper
-                                label={t("Stock")}
-                                value={variant.stock_qty}
-                                onChange={(value) =>
-                                    setVariant(index, { stock_qty: value })
-                                }
-                                invalid={Boolean(
-                                    errors[`variants.${index}.stock_qty`],
-                                )}
-                            />
+                        {/* Phones: stock and the remove button share the second line, so the values above have room for whole words. */}
+                        <div className="col-span-2 flex items-center gap-2 sm:contents">
+                            <span className="flex-1 px-1 text-footnote font-medium text-fg-2 sm:sr-only">{t("Stock")}</span>
+                            <div className="sm:mt-[1.6rem]">
+                                <Stepper
+                                    label={t("Stock")}
+                                    value={variant.stock_qty}
+                                    onChange={(value) => setVariant(index, { stock_qty: value })}
+                                    invalid={Boolean(errors[`variants.${index}.stock_qty`])}
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => removeVariant(index)}
+                                disabled={form.data.variants.length === 1}
+                                className="pressable flex size-11 shrink-0 items-center justify-center rounded-full text-fg-3 hover:bg-danger-soft hover:text-danger disabled:hidden sm:mt-[1.6rem] sm:disabled:invisible sm:disabled:flex"
+                                aria-label={t("Remove this variant")}
+                            >
+                                <X className="size-4.5" />
+                            </button>
                         </div>
                     </li>
                 ))}

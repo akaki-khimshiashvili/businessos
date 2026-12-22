@@ -5,7 +5,7 @@ import { bagMessage, copy, deliveryFeeFor, openChat, productLink, type OrderLine
 import { Link, type Router } from './router';
 import { bag, buyer as buyerStore, notify, removeFromBag, setQty, useStore, type BagLine, type Buyer } from './store';
 import type { Catalog, Channel, Product } from './types';
-import { ChannelIcon, Chip, ProductPhoto, QuantityStepper, Sheet } from './ui';
+import { ChannelIcon, Chip, ProductPhoto, QuantityStepper, Sheet, SuggestField } from './ui';
 
 const CHANNELS: Channel[] = ['instagram', 'messenger', 'whatsapp'];
 const SEND_LABELS: Record<Channel, string> = { instagram: 'Send on Instagram', messenger: 'Send on Messenger', whatsapp: 'Send on WhatsApp' };
@@ -192,14 +192,12 @@ export function Bag({ catalog, router }: { catalog: Catalog; router: Router }) {
                     </Field>
                     <Field name="city" label={t('City')} error={checked && errors.city ? t(errors.city) : undefined}>
                         {(props) => (
-                            <>
-                                <input {...props} list="buyer-cities" value={details.city} onChange={(event) => buyerStore.set({ ...details, city: event.target.value })} autoComplete="address-level2" maxLength={60} placeholder={lang === 'ka' ? 'თბილისი' : 'Tbilisi'} />
-                                <datalist id="buyer-cities">
-                                    {CITIES.map(([ka, en]) => (
-                                        <option key={en} value={lang === 'ka' ? ka : en} />
-                                    ))}
-                                </datalist>
-                            </>
+                            <SuggestField
+                                value={details.city}
+                                onChange={(city) => buyerStore.set({ ...details, city })}
+                                suggestions={CITIES.map(([ka, en]) => (lang === 'ka' ? { value: ka, also: en } : { value: en, also: ka }))}
+                                input={{ ...props, maxLength: 60, placeholder: lang === 'ka' ? 'თბილისი' : 'Tbilisi' }}
+                            />
                         )}
                     </Field>
                     <Field name="address" label={t('Address')} error={checked && errors.address ? t(errors.address) : undefined}>
