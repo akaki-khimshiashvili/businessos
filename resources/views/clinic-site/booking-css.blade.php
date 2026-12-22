@@ -93,6 +93,8 @@ textarea.bk-input { height: auto; min-height: 88px; padding: 12px 16px; resize: 
 .bk-field label { font-size: .875rem; font-weight: 600; }
 .bk-fe { color: var(--danger); font-size: .875rem; min-height: 0; }
 .bk-fe:empty { display: none; }
+.bk-captcha { min-height: 65px; margin: 0 0 14px; }
+.bk-captcha .btn { min-height: 44px; margin-top: 8px; }
 .bk-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .bk-consent { display: flex; gap: 12px; align-items: flex-start; font-size: .9375rem; line-height: 1.45; margin: 4px 0 14px; }
 .bk-consent input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); }

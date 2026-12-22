@@ -19,6 +19,13 @@ class SaveClinicStudioRequest extends FormRequest
         return $this->user()?->can('manage', ShopWebsite::class) ?? false;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('words')) {
+            $this->merge(['words' => ClinicLook::squishWords($this->input('words'))]);
+        }
+    }
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */

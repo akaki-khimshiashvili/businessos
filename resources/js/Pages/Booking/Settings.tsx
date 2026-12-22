@@ -28,12 +28,14 @@ type Rules = {
     sick_policy: 'ask' | 'auto_same_time';
     hours: WeekRange[];
     doctors_set_prices: boolean;
+    sms_enabled: boolean;
 };
 
 type PageSettings = { enabled: boolean; slug: string | null; suggestion: string; url: string | null; base: string };
 
 interface Props {
     rules: Rules;
+    sms: { available: boolean; monthlyLimit: number };
     page: PageSettings;
     clinicWebsite: ClinicWebsitePanel;
     today: string;
@@ -66,7 +68,7 @@ function useDuration() {
     };
 }
 
-export default function BookingSettings({ rules, page, clinicWebsite, today, holidays }: Props) {
+export default function BookingSettings({ rules, sms, page, clinicWebsite, today, holidays }: Props) {
     const t = useT();
     const duration = useDuration();
     const form = useForm<Rules & { booking_slug: string; booking_page_enabled: boolean }>({ ...rules, booking_slug: page.slug ?? '', booking_page_enabled: page.enabled });
@@ -135,6 +137,13 @@ export default function BookingSettings({ rules, page, clinicWebsite, today, hol
                         </Card>
 
                         <PageCard page={page} slug={data.booking_slug} enabled={data.booking_page_enabled} bookingOpen={data.enabled} error={(form.errors as Record<string, string>).booking_slug} onSlug={(value) => form.setData('booking_slug', value)} onEnabled={(value) => form.setData('booking_page_enabled', value)} />
+
+                        {sms.available && (
+                            <Card title={t('Text messages')}>
+                                <Toggle checked={data.sms_enabled} onChange={(on) => form.setData('sms_enabled', on)} label={t('Text message to the client')} description={t('The client gets an SMS when the booking is confirmed, with a link to cancel it.')} />
+                                {data.sms_enabled && <p className="text-footnote text-fg-3">{t('Your plan includes :count text messages a month.', { count: sms.monthlyLimit })}</p>}
+                            </Card>
+                        )}
 
                         <Card title={t('Doctors and prices')}>
                             <Toggle checked={data.doctors_set_prices} onChange={(on) => form.setData('doctors_set_prices', on)} label={t('Doctors set their own prices')} description={t('Off: only you set prices, a doctor chooses their services, time and note. On: a doctor may also set their own price for each service.')} />

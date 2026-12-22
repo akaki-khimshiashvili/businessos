@@ -366,7 +366,7 @@ class ChatInboxController extends Controller
         }
 
         // A clinic has no Customers page to point at.
-        Inertia::flash('success', app(CurrentShop::class)->get()?->isClinic() === true
+        Inertia::flash('success', app(CurrentShop::class)->get()?->hasBookings() === true
             ? __('Blocked from AI replies. The chat waits for you in “Blocked from AI”.')
             : __('Blocked from AI replies and added to the blacklist (Customers). The chat waits for you in “Blocked from AI”.'));
 

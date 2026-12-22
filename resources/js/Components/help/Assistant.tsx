@@ -18,7 +18,8 @@ const iconButton = 'pressable flex size-9 shrink-0 items-center justify-center r
 /** Links to pages of the app and bold words; everything else is shown as written. */
 function formatted(text: string, onFollow: () => void): ReactNode[] {
     return text.split(/(\[[^\]\n]+\]\(\/(?!\/)[^)\s\\]*\)|\*\*[^*\n]+\*\*)/g).map((part, index) => {
-        const link = /^\[([^\]]+)\]\((\/[^)]*)\)$/.exec(part);
+        // Only the pieces the split captured can be links, and only to a page of this app ("/path", never "//host" or "/\host").
+        const link = index % 2 === 1 ? /^\[([^\]]+)\]\((\/(?![/\\])[^)\s]*)\)$/.exec(part) : null;
 
         if (link) {
             return (

@@ -54,7 +54,7 @@ class LoginController extends Controller
             }
         }
 
-        [$outcome, $user] = $login->attempt($request->string('identifier')->toString(), $request->string('password')->toString());
+        [$outcome, $user] = $login->attempt($request->string('identifier')->toString(), $request->string('password')->toString(), $request->ip());
 
         if ($outcome !== LoginOutcome::Success || $user === null) {
             RateLimiter::hit($identifierKey, 60);

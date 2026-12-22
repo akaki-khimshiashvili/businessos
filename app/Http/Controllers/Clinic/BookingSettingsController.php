@@ -36,6 +36,8 @@ class BookingSettingsController extends Controller
 
         return Inertia::render('Booking/Settings', [
             'rules' => $rules->toArray(),
+            // Text messages are for Georgian mobile numbers, so only Georgian shops are offered them.
+            'sms' => ['available' => $shop->isGeorgian(), 'monthlyLimit' => $shop->plan()->smsPerMonth()],
             'clinicWebsite' => $panel->props($shop, $request->user()?->can('manage', ShopWebsite::class) ?? false),
             'today' => ClinicTime::today($shop),
             'page' => [

@@ -67,3 +67,7 @@ Schedule::job(new RecordQueueHeartbeat)->name('health-queue-heartbeat')->everyFi
 Schedule::call(function (): void {
     DB::table('request_metrics')->where('bucket', '<', now()->subDays((int) config('businessos.health.metrics_days')))->delete();
 })->name('prune-request-metrics')->dailyAt('03:40')->withoutOverlapping();
+
+/* Text messages: the provider's delivery reports, and the balance check. */
+Schedule::command('sms:sync-reports')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('sms:check-balance')->hourly()->withoutOverlapping();

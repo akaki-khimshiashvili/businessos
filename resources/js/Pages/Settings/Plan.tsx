@@ -12,7 +12,7 @@ import { Sheet } from "@/Components/ui/Sheet";
 import { Spinner } from "@/Components/ui/Spinner";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
-import { useIsClinic, useIsResponder } from "@/lib/shop";
+import { useHasBookings, useIsResponder } from "@/lib/shop";
 import { formatMoney } from "@/lib/money";
 import { formatCount } from "@/lib/count";
 import type { CurrencyCode } from "@/types/global";
@@ -164,7 +164,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonth
     const t = useT();
     const locale = useLocale();
     const money = useMoney();
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const [period, setPeriod] = useState<Period>(current.period);
     const [processing, setProcessing] = useState<string | null>(null);
@@ -401,6 +401,10 @@ const PLAN_ICONS: Record<string, typeof Sprout> = {
     clinic_practice: Rocket,
     clinic_team: Briefcase,
     clinic_center: Crown,
+    appointments_solo: Sprout,
+    appointments_team: Rocket,
+    appointments_studio: Briefcase,
+    appointments_network: Crown,
     responder_start: Sprout,
     responder_standard: Rocket,
     responder_plus: Briefcase,
@@ -418,7 +422,7 @@ interface Feature {
  */
 function useFeatures(plan: PlanOffer, previous: PlanOffer | null): { intro: string | null; features: Feature[] } {
     const t = useT();
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const team = (lead: boolean): Feature => ({
         text: plan.teamSeats === null ? t("Unlimited team members") : t("Up to :count team members", { count: plan.teamSeats }),
@@ -713,7 +717,7 @@ function ChangePlanSheet({
  * The free trial in plain words: how long it runs and what it includes, or that it ended and the AI waits for a plan.
  */
 function TrialStatus({ trial }: { trial: Trial }) {
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const t = useT();
 
@@ -743,7 +747,7 @@ function TrialStatus({ trial }: { trial: Trial }) {
  * Where the paid plan stands: renews on a date, ends on a date, waits for a card, or has ended; with the one action that fits.
  */
 function SubscriptionStatus({ subscription, card }: { subscription: Subscription; card: SavedCard | null }) {
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const t = useT();
     const money = useMoney();

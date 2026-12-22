@@ -5,6 +5,7 @@ namespace App\Http\Requests\Money;
 use App\Enums\ExpenseCategory;
 use App\Enums\ExpenseFrequency;
 use App\Http\Requests\Concerns\AuthorizesFinancials;
+use App\Rules\NoMarkup;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,7 +32,7 @@ class SaveRecurringExpenseRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['required', 'string', new NoMarkup, 'max:120'],
             'amount' => ['required', 'integer', 'min:1', 'max:100000000'],
             'category' => ['required', Rule::enum(ExpenseCategory::class)],
             'frequency' => ['required', Rule::enum(ExpenseFrequency::class)],

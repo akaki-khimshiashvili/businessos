@@ -7,6 +7,7 @@ use Anthropic\Core\Exceptions\AnthropicException;
 use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
 use App\Http\Controllers\AppPagesController;
+use App\Support\Redactor;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -58,7 +59,7 @@ class HelpAiSearch
         try {
             $matches = $this->askClaude($query, $questions);
         } catch (AnthropicException $exception) {
-            Log::warning('AI help search failed', ['error' => $exception->getMessage()]);
+            Log::warning('AI help search failed', ['error' => Redactor::scrub($exception->getMessage())]);
 
             return null;
         }

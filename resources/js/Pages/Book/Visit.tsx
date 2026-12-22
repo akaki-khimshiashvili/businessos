@@ -6,7 +6,7 @@ import { DayTimes } from '@/Components/book/DayTimes';
 import { Reveal } from '@/Components/book/kit';
 import { Notice } from '@/Components/clinic/shared';
 import { Spinner } from '@/Components/ui/Spinner';
-import { call, priceText, type FreeSlot, type PublicClinic, type PublicVisit } from '@/lib/book';
+import { call, priceText, startsWithinHours, type FreeSlot, type PublicClinic, type PublicVisit } from '@/lib/book';
 import { cn } from '@/lib/cn';
 import { addDays, longDate } from '@/lib/clinic';
 import { useLocale, useT } from '@/lib/i18n';
@@ -241,6 +241,9 @@ export default function Visit({ clinic, visit: first, today, rules, links }: Pro
                             }}
                             onUnavailable={setMessage}
                         />
+                        {picked && startsWithinHours(clinic.timezone, picked.date, picked.slot.time, rules.cancelNoticeHours) && (
+                            <Notice tone="warning">{t('You will not be able to change this booking online after that. To change it again, please call us.')}</Notice>
+                        )}
                         <button
                             type="button"
                             disabled={!picked || busy}

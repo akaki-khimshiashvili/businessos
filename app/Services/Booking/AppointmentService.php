@@ -35,7 +35,7 @@ class AppointmentService
     /**
      * Books a visit. Without a doctor, one is chosen by the clinic's assignment rule.
      *
-     * @param  array{doctor_id?: int|null, service_id?: int|null, starts_at: CarbonImmutable, duration_minutes?: int|null, patient_name: string, patient_phone?: string|null, customer_id?: int|null, note?: string|null, chat_conversation_id?: int|null, patient_email?: string|null, patient_locale?: string|null, public_token_hash?: string|null, idempotency_key?: string|null}  $data
+     * @param  array{doctor_id?: int|null, service_id?: int|null, starts_at: CarbonImmutable, duration_minutes?: int|null, patient_name: string, patient_phone?: string|null, customer_id?: int|null, note?: string|null, chat_conversation_id?: int|null, patient_email?: string|null, patient_locale?: string|null, public_token_hash?: string|null, idempotency_key?: string|null, companion?: bool}  $data
      *
      * @throws BookingRefused
      */
@@ -102,7 +102,7 @@ class AppointmentService
             $phone = $data['patient_phone'] ?? null;
             $customer = $this->customerFor($data, $phone);
 
-            if (! $force && $this->patientIsBusy($customer?->id, $phone, $start, $end)) {
+            if (! $force && $this->patientIsBusy($customer?->id, $phone, $start, $end, sameName: ($data['companion'] ?? false) === true ? (string) $data['patient_name'] : null)) {
                 throw new BookingRefused('patient_busy');
             }
 
@@ -356,10 +356,14 @@ class AppointmentService
         });
     }
 
-    private function patientIsBusy(?int $customerId, ?string $phone, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreId = null): bool
+    /**
+     * @param  string|null  $sameName  Only a visit under this name counts: one phone books several people (a companion's visit)
+     */
+    private function patientIsBusy(?int $customerId, ?string $phone, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreId = null, ?string $sameName = null): bool
     {
         return $this->patientQuery($customerId, $phone)
             ?->when($ignoreId !== null, fn (Builder $query) => $query->whereKeyNot($ignoreId))
+            ->when($sameName !== null, fn (Builder $query) => $query->whereRaw('lower(patient_name) = ?', [mb_strtolower((string) $sameName)]))
             ->where('starts_at', '<', $end)
             ->where('ends_at', '>', $start)
             ->whereIn('status', AppointmentStatus::active())

@@ -23,7 +23,7 @@ import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
 import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
-import { useIsClinic, useIsResponder, usePersonLabel } from '@/lib/shop';
+import { useHasBookings, useIsResponder, usePersonLabel } from '@/lib/shop';
 import { formatMoney } from '@/lib/money';
 import type { NotificationBroadcast } from '@/types/global';
 
@@ -113,7 +113,7 @@ export default function InboxIndex({ conversations, filters, leadCounts, periodC
     const t = useT();
     const [importOpen, setImportOpen] = useState(false);
     const { can } = usePage().props;
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const reloadTimer = useRef<number | undefined>(undefined);
 
@@ -336,7 +336,7 @@ export default function InboxIndex({ conversations, filters, leadCounts, periodC
 /** The four piles: a 2×2 grid of pills on phones (all visible, nothing scrolls off screen), a glass side widget on desktop. */
 function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSection | null; counts: Props['counts']; aiEnabled: boolean; onSelect: (section: InboxSection) => void }) {
     const t = useT();
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     // The assistant's piles show while it is on, or while something is still in them.
     // A clinic takes no orders and no returns, so it has no piles for them.
@@ -744,7 +744,7 @@ function MarkDoneButton({ id }: { id: number }) {
 function SectionEmpty({ section, onImport }: { section: InboxSection; onImport: () => void }) {
     const t = useT();
     const meta = SECTIONS.find((entry) => entry.value === section) ?? SECTIONS[0];
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
 
     const copy: Record<InboxSection, { title: string; description: string }> = {

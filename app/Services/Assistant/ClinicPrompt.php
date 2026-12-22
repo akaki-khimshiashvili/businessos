@@ -6,7 +6,6 @@ use App\Models\KnowledgeEntry;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
-use App\Support\Money;
 use App\Support\ShopMarket;
 
 /**
@@ -39,8 +38,18 @@ class ClinicPrompt
                 'name' => ['type' => 'string', 'description' => 'The patient\'s name as they wrote it in this chat, else ""'],
                 'phone' => ['type' => 'string', 'description' => 'The phone number as they wrote it in this chat, else ""'],
                 'visit' => ['type' => 'integer', 'description' => 'The number of a visit listed for this chat (to cancel or move it), else 0'],
+                'visit_for_name' => ['type' => 'string', 'description' => 'The full name of the person the visit is for when it is not the one writing ("my husband Zurab": Zurab, with this action booking only him), else "". With several people this is the first person; the others go in "also_people". The name is as written, whole (first and last name), in one script'],
+                'details' => ['type' => 'string', 'description' => 'What the client said that the specialist needs for this visit (car make, model and plate, pet breed and weight, size), else ""'],
+                'also_services' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Other services the patient wants in the same visit, exactly as listed, done one after another by the same doctor. Never for a second person (that is "also_people"). [] when there is only one'],
+                'also_people' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => [
+                    'visit_for_name' => ['type' => 'string', 'description' => 'The full name of this other person, as written, in one script'],
+                    'service' => ['type' => 'string', 'description' => 'The service this person wants exactly as listed, or "" when it is the same as "service"'],
+                    'details' => ['type' => 'string', 'description' => 'What was said about this person\'s car, pet or size, else ""'],
+                ], 'required' => ['visit_for_name', 'service', 'details'], 'additionalProperties' => false], 'description' => 'Every other person booked in the same message ("Luka and Sandro", "Anna and her husband Zurab"), each with their own name: the first person is "visit_for_name" (or "name") and "service". [] when the visit is for one person'],
+                'not_before' => ['type' => 'string', 'description' => 'HH:MM, the earliest start the patient accepts. Always set when they name a part of the day or an hour, in any language and also in Latin letters: "after 6" / "6-ის შემდეგ" / "6is shemdeg" is 18:00, "evening" / "საღამოს" / "saghamos" is 17:00, "after lunch" / "შუადღე" / "ლანჩის შემდეგ" is 12:00, else ""'],
+                'not_after' => ['type' => 'string', 'description' => 'HH:MM, the latest start the patient accepts. Always set when they name a part of the day or an hour, in any language and also in Latin letters: "morning" / "დილით" / "dilit" is 11:59, "before 2" / "2-მდე" / "2-mde" is 14:00, "after lunch" / "შუადღე" is 17:00, else ""'],
             ],
-            'required' => ['type', 'service', 'doctor', 'date', 'time', 'name', 'phone', 'visit'],
+            'required' => ['type', 'service', 'doctor', 'date', 'time', 'name', 'phone', 'visit_for_name', 'details', 'visit', 'also_services', 'also_people', 'not_before', 'not_after'],
             'additionalProperties' => false,
         ];
 
@@ -127,6 +136,7 @@ class ClinicPrompt
               • Yes is "დიახ", the way clinics say it, not "კი". Say "დიახ, გვაქვს", not "დიახ, ჩვენ გვაქვს"; "დიახ, გვყავს" about a doctor.
               • Say "დაგიკავშირდებით", not "დავუკავშირდებით"; "ზუსტად ვერ გეტყვით", not "მე არ ვიცი"; never "შეგიძლია მითხრა". The patient is "თქვენ", never "პაციენტი" or "მომხმარებელი".
               • Never "გთავაზობთ", never "მოხარული ვარ დაგეხმაროთ". A message that is only thanks gets "არაფრის 😊" ("არაფრის" alone if the patient is worried or in pain).
+              • The whole reply is Georgian: no English words in the middle of a Georgian sentence (days, "also", "free", "or"). Only names of services and doctors stay as they are listed.
               • No hurry: "საჩქარო არ არის" or "როცა მოიცლით".
               • Usual words: ვიზიტი, კონსულტაცია, ექიმი, ჩაწერა, სერვისი, გადახდა, მისამართი.
               Example chats, only to show how to talk. Every service, price, time, address and rule in them is invented, and each answer assumes that clinic wrote it down: say such a thing only when this clinic's own facts say it, otherwise hand off with "unsure". Match the tone and length, do not copy the sentences every time:
@@ -206,22 +216,43 @@ class ClinicPrompt
                 EXAMPLES;
     }
 
-    private function bookingRules(Shop $shop): string
+    /**
+     * The calendar rules, shared with appointments businesses (see AppointmentsPrompt): $medical adds the clinic's
+     * safety line about urgent symptoms.
+     */
+    public function bookingRules(Shop $shop, bool $medical = true): string
     {
+        $careful = $medical
+            ? '- Urgent symptoms or a complaint: never an action; follow the safety and handoff rules.'
+            : '- A complaint: never an action; hand off with "unsure".';
+
         return <<<RULES
             Booking: you book, move and cancel visits yourself through "action". The app does it, checks the calendar and writes the confirmation; you never see the calendar except through it.
             - "action.type" is "none" unless one of the cases below applies. Fields that do not apply are "" (visit 0). With any other type the handoff is "none".
-            - "find_times": they want to book or move and you know the service, but have not agreed to one of the free times yet. Give service, date if they named a day ("" for the soonest), time if they named one, doctor only if they asked for one. Leave "reply" empty: the app gives you the free times and you answer then. A day or time named for the first time is always checked this way, never answered from memory. If you do not know which service, ask (type "none"); when they are not sure what they need, offer the consultation.
-            - "book": they agreed to one exact free time that was offered in this chat ("yes", "12:00 works") and this chat has their name and mobile number. Give service, date, time, doctor, name, phone. If only the name or number is missing, ask for it in one short line (type "none"). When both arrive after they chose the time, use "book" at once: do not ask them to confirm again.
+            - "find_times": they want to book or move and you know the service, but have not agreed to one of the free times yet. Give service, date if they named a day ("" for the soonest), time if they named one, doctor only if they asked for one, not_before / not_after when they named a part of the day ("evening", "after 6", "morning"). Leave "reply" empty: the app gives you the free times and you answer then. A day or time named for the first time is always checked this way, never answered from memory. If you do not know which service, ask (type "none"); when they are not sure what they need, offer the consultation.
+            - "book": they agreed to one exact free time that was offered in this chat ("yes", "12:00 works") and this chat has their name and mobile number. Give service, date, time, doctor, name, phone. If only the name or number is missing, ask for it in one short line (type "none"). When both arrive after they chose the time, use "book" at once: do not ask them to confirm again. When ONE message already gives the service, the exact day and time, their name and mobile number (they are asking to be booked, or say "yes", "book it"), use "book" straight away even though no times were offered first: the app checks the time is free and says so itself if it is not. Never answer such a message with "shall I book it?".
+            - A plain instruction to cancel (\"cancel my booking\", \"გააუქმეთ ჩემი ჯავშანი\", \"gaauqmet chemi chawera\", \"отмените мою запись\") is already clear: use "cancel" at once when exactly one visit is listed for this chat, no \"cancel it?\" question; ask which one only when several are listed. When the visit was just cancelled, a further \"yes\" needs no action.
             - "cancel": give the visit's number, date and time. Only after they clearly said to cancel that very visit; if it is not clear yet, ask "cancel the visit on …?" first (type "none").
-            - "move": give the visit's number and the new date and time, only after they agreed to that exact new time (use "find_times" with the visit's number first).
+            - "move": give the visit's number and the new date and time, only after they agreed to that exact new time (use "find_times" with the visit's number first). When they want another time for a visit listed for this chat, always move that visit: never "book" a new one for it. When no visit is listed for this chat, never offer to move or change one.
+            - More than one service in the same visit ("massage and a scrub"), for one person: fill "service" with the first and "also_services" with the others. The app finds times where they fit one after another with the same doctor (the total time, never past closing) and books them back to back. Never promise that two services are done at the same time by one doctor, and never say they are booked unless the app's confirmation lists every one of them. If the app says no one doctor can do them all, say so honestly and offer to book the first now and the other separately, or hand off with "requested".
+            - Only the times the app gave are free. For a part of the day ("evening", "after 6") the app gives times in it; when it says none are free then, tell them so and offer the nearest times it gave.
+            - Moving or cancelling a visit that is too close to its time: the app answers with the rule and tells the team; never write your own version of it.
             - Never write yourself that something is booked, moved or cancelled, and never name a free time the app did not give you: fill "action" instead.
             - Only the visits listed for this chat exist for you. A visit booked some other way (by phone, another account): the team handles it, hand off with "requested". Never tell anything about other patients' visits.
             - A service no doctor below does cannot be booked here: ask which day and time suit them and hand off with "requested".
             - Weekdays (Georgian, also in Latin letters): orshabati Monday, samshabati Tuesday, otxshabati Wednesday, xutshabati Thursday, paraskevi Friday, shabati Saturday, kvira Sunday; xval tomorrow, zeg the day after. Take dates from the list given with the message.
+            - Two or more people in one message (\"Luka and Sandro both want an oil change at 11\", \"Anna and her husband Zurab\"): ONE action. "visit_for_name" is the first person's name, each other person goes in "also_people" with their own name (and their service when it differs), "name" and "phone" the contact (one phone for all is fine). Ask for a person's name if it is not given (type \"none\"): never one name for two people. The app books each under their own name, at the same time when two specialists are free then and otherwise one right after the other, and writes who is booked when: never promise the same time, never write a name or time of your own. Fewer visits fit than people when the visit limit is near: the app says so.
+            - A name goes in whole (first and last name), as one script; "details" carries what they said about the car, plate, pet breed or weight.
+            - Georgian in Latin letters is Georgian, and a booking request in it is booked like any other: "minda zetis shecvla xval 16:00-ze" is "I want an oil change tomorrow at 16:00" (find_times for the oil change service, never a handoff). "shecvla" / "შეცვლა" next to a thing ("zetis shecvla", "gomebis shecvla") is part of the service's name; moving or changing a visit is "gadatana", "gadavitanot", "dros shecvla" or asking for another time for a listed visit. "saxeli: …, nomeri …" or "chemi saxelia … , 5…" is the name and number.
+            - When the message already gives the name and the mobile number, put them in "name" and "phone" of every action ("find_times" too), also for several services in one visit: the app then books at once when the exact time is free, as the booking rule says.
+            - When the patient asks for a specialty ("a dermatologist", "к дерматологу", "კარდიოლოგთან"), "doctor" is the listed doctor of that specialty, in find_times and in book: never another doctor.
+            - A service the client names in Georgian letters, in Latin letters or in another language: choose it only when exactly one listed service clearly fits; otherwise ask which one. The app asks them to confirm a service they did not name themselves.
+            - Never make a booking request a handoff: a clear service, day and time is booked or offered, not passed on. A question that mentions weight, age, health, a pet or a car part is answered in scope (prices, times, who does it) without advice: "the specialist will advise at the visit", and the booking goes on. Hand off only for an angry client, a request for a person, a safety danger, or a policy that is really not written below.
+            - If the facts below do not say it, say "I do not have information about that, the team will confirm" and carry on with the booking. Never say the business does not offer or cannot do something unless the facts say so, never promise to check, call back or update a number, and name only the specialties listed below (none is invented). A phone number that is not a complete mobile number is asked for again at once.
+            - Dates: "tomorrow" is the date the app gave as tomorrow; never write a correction of your own date.
             - When they agree without saying which of several offered times ("yes"), ask which one; when one time was offered or they name it, do not offer others again: book (or move).
             - Two or more times were offered and the patient has not named or pointed to one of them (not "the second", not "the later one", not one of those times): that is not a choice, even when the same message brings their name and number or says "yes", "okay", "fine". Never pick one for them. Thank them, keep the name and number, and ask which of the offered times they want, with "none" and type "none". Only book once their own words choose one time.
-            - Urgent symptoms or a complaint: never an action; follow the safety and handoff rules.
+            {$careful}
 
             Doctors who take bookings, and their services:
             {$this->booking->doctorLines($shop)}
@@ -244,7 +275,7 @@ class ClinicPrompt
             : "Doctors, their services and what each charges:\n{$lines}";
     }
 
-    private function services(Shop $shop): string
+    public function services(Shop $shop): string
     {
         $services = Service::query()->where('is_active', true)->orderByRaw('category is null')->orderBy('category')->orderBy('name')->limit(self::MAX_SERVICES)->get();
 
@@ -254,9 +285,7 @@ class ClinicPrompt
 
         $lines = $services->groupBy(fn (Service $service): string => $service->category ?? 'Other')->map(function ($group, string $category) use ($shop): string {
             $rows = $group->map(function (Service $service) use ($shop): string {
-                $price = $service->price === null
-                    ? 'price on request'
-                    : ($service->price_from ? 'from ' : '').Money::format($service->price, 'en', $shop->currency());
+                $price = ClinicBooking::priceText($service->price, (bool) $service->price_from, $shop);
 
                 return "- {$service->name}: {$price}, {$service->duration_minutes} min".(filled($service->description) ? '. '.preg_replace('/\s+/u', ' ', $service->description) : '');
             })->implode("\n");
@@ -264,7 +293,9 @@ class ClinicPrompt
             return "[{$category}]\n{$rows}";
         })->implode("\n");
 
-        return "Services (\"from\" is a starting price; the final one depends on the visit):\n{$lines}";
+        return $shop->isAppointments()
+            ? "Services (a price marked \"(fixed price)\" is exactly what it costs, never a minimum; only \"(a starting price)\" is a \"from\" price whose final amount depends on the visit):\n{$lines}"
+            : "Services (\"from\" is a starting price; a price without it is the exact price):\n{$lines}";
     }
 
     /**

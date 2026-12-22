@@ -51,7 +51,7 @@ class AdminLoginController extends Controller
             'password' => ['required', 'string', 'max:128'],
         ]);
 
-        [$outcome, $user] = $login->attempt($credentials['email'], $credentials['password']);
+        [$outcome, $user] = $login->attempt($credentials['email'], $credentials['password'], $request->ip());
 
         if ($outcome === LoginOutcome::Locked) {
             throw ValidationException::withMessages(['email' => __('Too many wrong attempts. Try again in :minutes minutes.', ['minutes' => config('businessos.auth.lockout_minutes')])]);

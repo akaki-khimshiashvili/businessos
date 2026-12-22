@@ -12,6 +12,7 @@ use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
 use App\Support\BookingRules;
+use App\Support\Terms;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -93,7 +94,14 @@ class PublicBooking
         $doctors = $this->doctors();
         $services = [];
 
-        foreach (Service::query()->where('is_active', true)->orderByRaw('category is null')->orderBy('category')->orderBy('name')->get() as $service) {
+        $active = Service::query()->where('is_active', true);
+
+        // An appointments business shows its services in the owner's order; a clinic keeps them alphabetical.
+        $list = $shop->isAppointments()
+            ? Service::inOwnerOrder($active->orderBy('id')->get())
+            : $active->orderByRaw('category is null')->orderBy('category')->orderBy('name')->get();
+
+        foreach ($list as $service) {
             $offers = $doctors->filter(fn (Doctor $doctor): bool => $doctor->offers($service))->map(function (Doctor $doctor) use ($service): array {
                 $own = $doctor->services->firstWhere('id', $service->id)?->pivot->price !== null;
 
@@ -238,6 +246,12 @@ class PublicBooking
             throw new BookingRefused('phone_limit');
         }
 
+        $shopLimit = "book-shop:{$shop->id}";
+
+        if (RateLimiter::tooManyAttempts($shopLimit, (int) config('businessos.booking.public_per_hour', 40))) {
+            throw new BookingRefused('shop_limit');
+        }
+
         $service = Service::query()->find($input['service_id']);
 
         if ($service === null || ! $service->is_active) {
@@ -267,6 +281,7 @@ class PublicBooking
         }
 
         RateLimiter::hit($limit, 86400);
+        RateLimiter::hit($shopLimit, 3600);
         $this->forgetCached($shop);
 
         return $appointment;
@@ -284,7 +299,7 @@ class PublicBooking
         }
 
         $this->assertChangeable($appointment);
-        $this->appointments->cancel($appointment, BookingAudience::Patient, null, __('Cancelled by the patient online'));
+        $this->appointments->cancel($appointment, BookingAudience::Patient, null, Terms::current()->t('Cancelled by the patient online'));
         $this->notifier->patientChanged($appointment, 'patient_cancelled');
         $this->forgetCached($shop);
 
@@ -481,7 +496,9 @@ class PublicBooking
 
     private function escape(string $text): string
     {
-        return str_replace(['\\', ';', ',', "\r\n", "\n"], ['\\\\', '\;', '\,', '\n', '\n'], $text);
+        $text = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\x{2028}\x{2029}]/u', '', str_replace(["\r\n", "\r"], "\n", $text));
+
+        return str_replace(['\\', ';', ',', "\n"], ['\\\\', '\;', '\,', '\n'], $text);
     }
 
     /**

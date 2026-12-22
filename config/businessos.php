@@ -127,10 +127,14 @@ return [
         'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => 72000, 'USD' => 29000, 'EUR' => 26000], 'ai_replies' => 20000, 'products' => 350, 'team' => null, 'ai_advice' => 8],
 
         /* Clinics: priced by bookable (active) doctors ("doctors"). Doctor logins never use "team" seats. */
-        'clinic_solo' => ['price' => ['GEL' => 7900, 'USD' => 2900, 'EUR' => 2700], 'regular' => null, 'ai_replies' => 4000, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0],
-        'clinic_practice' => ['price' => ['GEL' => 17900, 'USD' => 6900, 'EUR' => 6500], 'regular' => null, 'ai_replies' => 12000, 'team' => 4, 'doctors' => 4, 'ai_advice' => 0],
-        'clinic_team' => ['price' => ['GEL' => 32900, 'USD' => 12900, 'EUR' => 11900], 'regular' => null, 'ai_replies' => 30000, 'team' => 10, 'doctors' => 10, 'ai_advice' => 0],
-        'clinic_center' => ['price' => ['GEL' => 59900, 'USD' => 22900, 'EUR' => 20900], 'regular' => null, 'ai_replies' => 70000, 'team' => null, 'doctors' => 25, 'ai_advice' => 0],
+        'clinic_solo' => ['price' => ['GEL' => 7900, 'USD' => 2900, 'EUR' => 2700], 'regular' => null, 'ai_replies' => 4000, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0, 'sms' => 1000],
+        'clinic_practice' => ['price' => ['GEL' => 17900, 'USD' => 6900, 'EUR' => 6500], 'regular' => null, 'ai_replies' => 12000, 'team' => 4, 'doctors' => 4, 'ai_advice' => 0, 'sms' => 1000],
+        'clinic_team' => ['price' => ['GEL' => 32900, 'USD' => 12900, 'EUR' => 11900], 'regular' => null, 'ai_replies' => 30000, 'team' => 10, 'doctors' => 10, 'ai_advice' => 0, 'sms' => 1000],
+        'appointments_solo' => ['price' => ['GEL' => 4900, 'USD' => 1900, 'EUR' => 1800], 'regular' => null, 'ai_replies' => 3000, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0, 'sms' => 1000],
+        'appointments_team' => ['price' => ['GEL' => 9900, 'USD' => 3700, 'EUR' => 3500], 'regular' => null, 'ai_replies' => 9000, 'team' => 4, 'doctors' => 4, 'ai_advice' => 0, 'sms' => 1000],
+        'appointments_studio' => ['price' => ['GEL' => 18900, 'USD' => 7000, 'EUR' => 6600], 'regular' => null, 'ai_replies' => 22000, 'team' => 10, 'doctors' => 10, 'ai_advice' => 0, 'sms' => 1000],
+        'appointments_network' => ['price' => ['GEL' => 34900, 'USD' => 12900, 'EUR' => 11900], 'regular' => null, 'ai_replies' => 50000, 'team' => null, 'doctors' => 25, 'ai_advice' => 0, 'sms' => 1000],
+        'clinic_center' => ['price' => ['GEL' => 59900, 'USD' => 22900, 'EUR' => 20900], 'regular' => null, 'ai_replies' => 70000, 'team' => null, 'doctors' => 25, 'ai_advice' => 0, 'sms' => 1000],
 
         /* AI responders: only answer questions in chats; priced by AI replies. No "products" or "doctors". */
         'responder_start' => ['price' => ['GEL' => 9900, 'USD' => 3900, 'EUR' => 3500], 'regular' => null, 'ai_replies' => 3000, 'team' => 2, 'ai_advice' => 0],
@@ -141,6 +145,7 @@ return [
     'billing' => [
         /* The plan a shop has until the owner picks one. */
         'default_plan' => env('BILLING_DEFAULT_PLAN', 'start'),
+        'appointments_default_plan' => env('BILLING_APPOINTMENTS_DEFAULT_PLAN', 'appointments_team'),
         'clinic_default_plan' => env('BILLING_CLINIC_DEFAULT_PLAN', 'clinic_practice'),
         'responder_default_plan' => env('BILLING_RESPONDER_DEFAULT_PLAN', 'responder_standard'),
 
@@ -158,6 +163,7 @@ return [
            are reminded "remind_days_before" days before the end. One trial per phone number when one is given (phone is optional). */
         'trial' => [
             'plan' => env('BILLING_TRIAL_PLAN', 'business'),
+            'appointments_plan' => env('BILLING_APPOINTMENTS_TRIAL_PLAN', 'appointments_studio'),
             'clinic_plan' => env('BILLING_CLINIC_TRIAL_PLAN', 'clinic_team'),
             'responder_plan' => env('BILLING_RESPONDER_TRIAL_PLAN', 'responder_plus'),
             'days' => (int) env('BILLING_TRIAL_DAYS', 14),
@@ -173,9 +179,10 @@ return [
         'next_plan_days' => 7,
 
         /* With Flitt configured (services.flitt) owners pay at Flitt's checkout. Without it, owners can switch plans and
-           add replies for free only where this is on (local and test machines by default); a live server without Flitt
-           shows the plans with "coming soon". */
-        'self_serve' => (bool) env('BILLING_SELF_SERVE', env('APP_ENV', 'production') !== 'production'),
+           add replies for free only where BILLING_SELF_SERVE=true is set explicitly (local and test machines); it is off by
+           default, whatever APP_ENV is, so a mis-set environment never gives plans away. A server without Flitt shows
+           the plans with "coming soon". */
+        'self_serve' => (bool) env('BILLING_SELF_SERVE', false),
 
         /* The saved card is charged this many hours before the paid period ends, so a declined card can be retried
            before the AI stops. */
@@ -248,6 +255,10 @@ return [
     'booking' => [
         /* A visit's kept chat (Booking chats in a clinic's menu) is deleted this many days after the visit ends. */
         'chat_kept_days_after_visit' => 2,
+
+        /* Most bookings made through a clinic's public page (or its website) in an hour; more are told to try later.
+           Stops someone filling a calendar with fake bookings. */
+        'public_per_hour' => (int) env('BOOKING_PUBLIC_PER_HOUR', 40),
     ],
 
     'stock' => [
@@ -339,6 +350,8 @@ return [
             /* Records of Meta data deletion requests (kept so the status page works). */
             'deletion_request_months' => 12,
             /* Backups roll over in this many days: deleted data is gone from backups after it. */
+            /* Text messages to clients (number, delivery status) are deleted this many days after they were made. */
+            'sms_days' => 30,
             'backup_days' => 30,
         ],
     ],

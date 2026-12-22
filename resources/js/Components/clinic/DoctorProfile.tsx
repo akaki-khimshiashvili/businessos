@@ -7,6 +7,7 @@ import { TextArea } from '@/Components/ui/TextArea';
 import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
 import { useLocale, useT } from '@/lib/i18n';
+import { formatDuration } from '@/lib/duration';
 import { formatMoney } from '@/lib/money';
 
 export interface DoctorProfile {
@@ -180,7 +181,7 @@ export function DoctorProfileSection({ doctor, services = [] }: { doctor: Profil
                                         {service.name}
                                         {service.note ? <span className="text-fg-3"> · {service.note}</span> : null}
                                     </span>
-                                    <span className="tabular-nums">{[service.price === null ? t('Price on request') : `${service.priceFrom ? `${t('from')} ` : ''}${formatMoney(service.price, locale)}`, t(':count min', { count: service.duration })].join(' · ')}</span>
+                                    <span className="tabular-nums">{[service.price === null ? t('Price on request') : service.price === 0 ? t('Free') : `${service.priceFrom ? `${t('from')} ` : ''}${formatMoney(service.price, locale)}`, formatDuration(t, service.duration)].join(' · ')}</span>
                                 </li>
                             ))}
                         </ul>

@@ -2,6 +2,8 @@
 
 namespace App\Exceptions;
 
+use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use RuntimeException;
 
 /**
@@ -24,7 +26,7 @@ class BookingRefused extends RuntimeException
 
     private function text(string $reason): string
     {
-        return match ($reason) {
+        return Terms::forShop(app(CurrentShop::class)->get())->apply(match ($reason) {
             'doctor_inactive' => __('This doctor no longer takes appointments.'),
             'service_not_offered' => __('This doctor does not do this service.'),
             'service_inactive', 'service_required' => __('Choose a service.'),
@@ -42,11 +44,14 @@ class BookingRefused extends RuntimeException
             'too_many' => __('This patient already has the most upcoming appointments allowed.'),
             'pending_exists' => __('This patient already has a visit waiting for the clinic’s confirmation.'),
             'phone_limit' => __('Too many bookings were made with this number today. Please call the clinic.'),
+            'shop_limit' => __('Many bookings are being made through this page right now. Please try again a little later.'),
             'service_gone' => __('This service is no longer available online.'),
             'too_late' => __('It is too close to the visit to change it online. Please call the clinic.'),
             'busy' => __('Many bookings are being made right now. Please try again in a moment.'),
+            'captcha_failed' => __('Please confirm you are not a robot and try again.'),
+            'captcha_unavailable' => __('We could not run the security check right now. Please try again in a moment.'),
             'no_doctor' => __('No doctor is free at this time.'),
             default => __('This appointment cannot be changed like that.'),
-        };
+        });
     }
 }

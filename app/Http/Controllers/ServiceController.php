@@ -27,15 +27,25 @@ class ServiceController extends Controller
     {
         Gate::authorize('viewAny', Service::class);
 
-        $isClinic = $this->currentShop->get()?->isClinic() ?? false;
+        $shop = $this->currentShop->get();
+        $isClinic = $shop?->hasBookings() ?? false;
+        $isAppointments = $shop?->isAppointments() ?? false;
+
+        $query = Service::query()
+            ->withCount(['doctors' => fn ($query) => $query->where('is_active', true)])
+            ->when($isClinic, fn ($query) => $query->with(['doctors' => fn ($doctors) => $doctors->where('is_active', true)]));
+
+        // Grouped on screen by category, those without one last; an appointments business keeps its own order.
+        $services = $isAppointments
+            ? Service::inOwnerOrder($query->orderBy('id')->get())
+            : $query->orderByRaw('category is null')->orderBy('category')->orderBy('name')->get();
 
         return Inertia::render('Services/Index', [
-            'services' => Service::query()
-                ->withCount(['doctors' => fn ($query) => $query->where('is_active', true)])
-                ->when($isClinic, fn ($query) => $query->with(['doctors' => fn ($doctors) => $doctors->where('is_active', true)]))
-                // Grouped on screen by category, those without one last.
-                ->orderByRaw('category is null')->orderBy('category')->orderBy('name')
-                ->get()
+            'exampleServices' => $isAppointments ? array_map(
+                fn (array $example): array => ['name' => $example['name'], 'duration' => $example['duration'], 'category' => $example['category']],
+                $shop->appointmentKind()->exampleServices(),
+            ) : null,
+            'services' => $services
                 ->map(fn (Service $service): array => [
                     'id' => $service->id,
                     'name' => $service->name,

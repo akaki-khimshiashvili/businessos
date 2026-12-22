@@ -3,6 +3,8 @@
 namespace App\Services\Help;
 
 use App\Http\Controllers\AppPagesController;
+use App\Models\Shop;
+use App\Support\Terms;
 
 /**
  * The help center's articles as plain text for the assistant, read from the files the help pages show
@@ -15,9 +17,10 @@ class HelpArticles
 
     /**
      * The articles this person may read on the help pages, in their language. Button and page names are written as
-     * the screen shows them.
+     * the screen shows them. $isClinic means any business on the booking engine; for an appointments $shop the clinic's
+     * articles are worded for specialists and clients (see Terms).
      */
-    public function text(string $locale, bool $isClinic, bool $isDoctor, bool $isResponder = false): string
+    public function text(string $locale, bool $isClinic, bool $isDoctor, bool $isResponder = false, ?Shop $shop = null): string
     {
         $sections = match (true) {
             $isResponder => ['responder', 'accounts', 'chats', 'plan', 'team-account'],
@@ -57,7 +60,9 @@ class HelpArticles
             }
         }
 
-        return (string) preg_replace_callback('/\{([^{}\n]+)\}/', fn (array $name): string => (string) __($name[1], [], $locale), implode("\n\n", $text));
+        $text = (string) preg_replace_callback('/\{([^{}\n]+)\}/', fn (array $name): string => (string) __($name[1], [], $locale), implode("\n\n", $text));
+
+        return Terms::forShop($shop)->apply($text);
     }
 
     private function pair(string $article, string $key, string $locale): ?string

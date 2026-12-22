@@ -16,6 +16,7 @@ use App\Services\Auth\PhoneNormalizer;
 use App\Services\Orders\OrderService;
 use App\Services\Orders\OrderStatusService;
 use App\Support\Money;
+use App\Support\Redactor;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -176,7 +177,7 @@ class ShopifyOrderImporter
                 throw $exception;
             }
 
-            Log::warning('Shopify order backfill failed', ['store' => $store->domain, 'error' => $exception->getMessage()]);
+            Log::warning('Shopify order backfill failed', ['store' => $store->domain, 'error' => Redactor::scrub($exception->getMessage())]);
 
             return 0;
         }
@@ -210,7 +211,7 @@ class ShopifyOrderImporter
                 try {
                     $this->importNode($store, (array) $node);
                 } catch (Throwable $exception) {
-                    Log::warning('Shopify order import failed', ['store' => $store->domain, 'order' => $node['id'] ?? null, 'error' => $exception->getMessage()]);
+                    Log::warning('Shopify order import failed', ['store' => $store->domain, 'order' => $node['id'] ?? null, 'error' => Redactor::scrub($exception->getMessage())]);
                 }
             }
 

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Products;
 
 use App\Models\Product;
 use App\Models\ProductPhoto;
+use App\Rules\NoMarkup;
 use App\Services\Catalog\ProductLimit;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
@@ -67,11 +68,11 @@ class SaveProductRequest extends FormRequest
         $product = $this->route('product');
 
         return [
-            'name' => ['required', 'string', 'max:160'],
-            'name_en' => ['nullable', 'string', 'max:160'],
+            'name' => ['required', 'string', new NoMarkup, 'max:160'],
+            'name_en' => ['nullable', 'string', new NoMarkup, 'max:160'],
             'description' => ['nullable', 'string', 'max:3000'],
             'ai_notes' => ['nullable', 'string', 'max:1000'],
-            'category' => ['nullable', 'string', 'max:60'],
+            'category' => ['nullable', 'string', new NoMarkup, 'max:60'],
             'sku' => [
                 'nullable', 'string', 'max:64',
                 Rule::unique('products', 'sku')
@@ -90,8 +91,8 @@ class SaveProductRequest extends FormRequest
             'remove_photos.*' => ['integer'],
             'variants' => ['required', 'array', 'min:1', 'max:100'],
             'variants.*.id' => ['nullable', 'integer'],
-            'variants.*.size' => ['nullable', 'string', 'max:32'],
-            'variants.*.color' => ['nullable', 'string', 'max:48'],
+            'variants.*.size' => ['nullable', 'string', new NoMarkup, 'max:32'],
+            'variants.*.color' => ['nullable', 'string', new NoMarkup, 'max:48'],
             'variants.*.stock_qty' => ['required', 'integer', 'min:0', 'max:1000000'],
         ];
     }

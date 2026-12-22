@@ -10,32 +10,31 @@ use App\Models\Doctor;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Rules\MobileNumber;
+use App\Rules\NoMarkup;
 use App\Services\Booking\ClinicTime;
 use App\Services\Booking\PublicBooking;
+use App\Support\BookingFormToken;
 use App\Support\BookingRules;
 use App\Support\Tenancy\CurrentShop;
-use Illuminate\Contracts\Encryption\DecryptException;
+use App\Support\Terms;
+use App\Support\Turnstile;
+use App\Support\TurnstileUnavailable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * A clinic's public booking page (/book/{slug}): anyone can see the services and free times and book a visit, and
+ * A clinic's (or any appointments business's) public booking page (/book/{slug}): anyone can see the services and free times and book a visit, and
  * change it later with the link they were given. No sign-in; the clinic is found by its address, and an address that
  * is unknown, switched off or not a clinic's is the same 404.
  */
 class PublicBookingController extends Controller
 {
-    /** A form sent sooner than this after it was shown was not filled in by a person. */
-    private const MIN_SECONDS_TO_FILL = 3;
-
     public function __construct(protected CurrentShop $currentShop, protected PublicBooking $booking) {}
 
     public function show(string $slug): InertiaResponse
@@ -52,7 +51,8 @@ class PublicBookingController extends Controller
                 ...$this->booking->catalog($shop),
                 'rules' => ['daysAhead' => $rules->daysAhead, 'confirmation' => $rules->confirmation, 'cancelNoticeHours' => $rules->cancelNoticeHours],
                 'today' => ClinicTime::today($shop),
-                'formToken' => Crypt::encryptString((string) now()->timestamp),
+                'formToken' => BookingFormToken::issue($shop),
+                'turnstile' => ['siteKey' => Turnstile::siteKey()],
                 'links' => [
                     'availability' => route('book.availability', $shop->booking_slug),
                     'nextFree' => route('book.next-free', $shop->booking_slug),
@@ -115,14 +115,41 @@ class PublicBookingController extends Controller
         return $this->inClinic($slug, function (Shop $shop) use ($request): JsonResponse {
             $data = $this->bookingInput($request, $shop);
 
+            if (($blocked = $this->captchaRefusal($request, $shop, $data['idempotency_key'])) !== null) {
+                return $blocked;
+            }
+
             try {
                 $appointment = $this->booking->book($shop, $data);
             } catch (BookingRefused $refusal) {
                 return $this->refused($shop, $refusal);
             }
 
+            BookingFormToken::markUsed($data['form_token'], $data['idempotency_key']);
+
             return response()->json($this->confirmation($shop, $appointment, $data['idempotency_key']), 201);
         });
+    }
+
+    /**
+     * The 422 for a visitor who did not pass the captcha; null when it is off, passed, or this is a retry of a booking
+     * that already went through (its token was used up by that first request).
+     */
+    protected function captchaRefusal(Request $request, Shop $shop, string $idempotencyKey): ?JsonResponse
+    {
+        if (! Turnstile::enabled() || Appointment::query()->where('idempotency_key', $idempotencyKey)->exists()) {
+            return null;
+        }
+
+        try {
+            if (Turnstile::verify($request->input(Turnstile::FIELD), $request->ip())) {
+                return null;
+            }
+
+            return $this->refused($shop, new BookingRefused('captcha_failed'));
+        } catch (TurnstileUnavailable) {
+            return $this->refused($shop, new BookingRefused('captcha_unavailable'));
+        }
     }
 
     public function visit(string $slug, string $token): InertiaResponse
@@ -215,7 +242,7 @@ class PublicBookingController extends Controller
         $shop = Shop::query()
             ->where('booking_slug', $slug)
             ->where('booking_page_enabled', true)
-            ->where('business_type', BusinessType::Clinic)
+            ->whereIn('business_type', [BusinessType::Clinic, BusinessType::Appointments])
             ->first();
 
         abort_if($shop === null, 404);
@@ -241,6 +268,8 @@ class PublicBookingController extends Controller
             'city' => $shop->city,
             'timezone' => $shop->timezone(),
             'currency' => $shop->currency()->value,
+            'businessType' => $shop->business_type->value,
+            'appointmentKind' => $shop->isAppointments() ? $shop->appointmentKind()->value : null,
             'slug' => $shop->booking_slug,
             'url' => route('book.show', $shop->booking_slug),
             'hours' => BookingRules::for($shop)->hours,
@@ -254,6 +283,10 @@ class PublicBookingController extends Controller
     {
         $service = Service::query()->find($data['service_id']);
         $doctor = ($data['doctor_id'] ?? null) !== null ? Doctor::query()->with('services')->find($data['doctor_id']) : null;
+
+        if ($service !== null && $service->is_active && $doctor !== null && $doctor->isPublic() && ! $doctor->offers($service)) {
+            return response()->json(['message' => Terms::forShop($shop)->t('This doctor does not do this service. Please pick another doctor or service.'), 'reason' => 'specialist_not_offering', 'refresh' => true], 409);
+        }
 
         if ($service === null || ! $service->is_active || (($data['doctor_id'] ?? null) !== null && ($doctor === null || ! $doctor->isPublic() || ! $doctor->offers($service)))) {
             return response()->json(['message' => __('This service is no longer available online.'), 'reason' => 'service_gone', 'refresh' => true], 409);
@@ -287,7 +320,7 @@ class PublicBookingController extends Controller
             'doctor_id' => ['nullable', 'integer'],
             'date' => ['required', 'date_format:Y-m-d'],
             'time' => ['required', 'date_format:H:i'],
-            'name' => ['required', 'string', 'min:2', 'max:120', 'not_regex:'.self::LOOKS_LIKE_SPAM],
+            'name' => ['required', 'string', new NoMarkup, 'min:2', 'max:120', 'regex:/\p{L}.*\p{L}/u', 'not_regex:'.self::LOOKS_LIKE_SPAM, 'not_regex:'.self::MARKUP_CHARACTERS],
             'phone' => ['required', 'string', 'max:30', new MobileNumber($shop->country)],
             'email' => ['nullable', 'email:rfc', 'max:160'],
             'note' => ['nullable', 'string', 'max:100', 'not_regex:/(https?:\/\/|www\.).*(https?:\/\/|www\.).*(https?:\/\/|www\.)/is'],
@@ -295,17 +328,34 @@ class PublicBookingController extends Controller
             'website' => ['nullable', 'prohibited'],
             'form_token' => ['required', 'string'],
             'idempotency_key' => ['required', 'regex:/^[A-Za-z0-9_-]{16,64}$/'],
+        ], [
+            'name.regex' => __('Please enter your name (at least 2 letters).'),
+            'name.not_regex' => __('The name cannot contain links, email addresses, brackets or other symbols.'),
+            'note.not_regex' => __('The note cannot contain several links.'),
+            'consent.accepted' => __('Please accept to continue'),
+        ], [
+            'name' => __('Full name'),
+            'phone' => __('Phone'),
+            'email' => __('Email'),
+            'note' => __('Note'),
+            'date' => __('Date'),
+            'time' => __('Time'),
+            'service_id' => __('Service'),
+            'doctor_id' => Terms::forShop($shop)->t('Doctor'),
         ]);
 
-        $this->assertFilledByPerson($data['form_token']);
+        BookingFormToken::assertValid($shop, $data['form_token'], $data['idempotency_key']);
 
         return [
-            ...collect($data)->only(['service_id', 'doctor_id', 'date', 'time', 'name', 'phone', 'email', 'note', 'idempotency_key'])->all(),
+            ...collect($data)->only(['service_id', 'doctor_id', 'date', 'time', 'name', 'phone', 'email', 'note', 'idempotency_key', 'form_token'])->all(),
             'service_id' => (int) $data['service_id'],
             'doctor_id' => isset($data['doctor_id']) ? (int) $data['doctor_id'] : null,
             'locale' => app()->getLocale(),
         ];
     }
+
+    /** Brackets, angle brackets, backticks and backslashes turn a name into a link or markup in an email. */
+    private const MARKUP_CHARACTERS = '/[\[\]()<>`\\\\]/';
 
     /** A name with a link or an email address in it is an advertisement, not a patient. */
     private const LOOKS_LIKE_SPAM = '/(https?:|www\.|@|\.(com|net|org|ru|ge|info|biz|xyz|top|click)\b)/i';
@@ -324,22 +374,6 @@ class PublicBookingController extends Controller
         $text = trim($text);
 
         return $text === '' ? null : $text;
-    }
-
-    /**
-     * @throws ValidationException
-     */
-    private function assertFilledByPerson(string $token): void
-    {
-        try {
-            $shown = (int) Crypt::decryptString($token);
-        } catch (DecryptException) {
-            throw ValidationException::withMessages(['form_token' => __('This page is out of date. Reload it and try again.')]);
-        }
-
-        if (now()->timestamp - $shown < self::MIN_SECONDS_TO_FILL) {
-            throw ValidationException::withMessages(['form_token' => __('That was very quick. Please check your details and try again.')]);
-        }
     }
 
     /**
@@ -414,7 +448,7 @@ class PublicBookingController extends Controller
      */
     protected function refused(Shop $shop, BookingRefused $refusal): JsonResponse
     {
-        $callUs = ['too_many', 'pending_exists', 'phone_limit', 'too_late', 'booking_off', 'not_bookable', 'bad_status'];
+        $callUs = ['too_many', 'pending_exists', 'phone_limit', 'shop_limit', 'too_late', 'booking_off', 'not_bookable', 'bad_status'];
         $stale = ['taken', 'held', 'not_a_slot', 'too_soon', 'too_far', 'clinic_closed', 'doctor_off', 'outside_hours', 'day_full', 'no_doctor', 'service_gone', 'doctor_inactive', 'service_not_offered', 'service_inactive', 'patient_busy'];
         $message = $refusal->getMessage();
 
@@ -426,6 +460,10 @@ class PublicBookingController extends Controller
             $message = __('Online booking is closed right now.').($shop->phone !== null ? ' '.__('Call :phone.', ['phone' => $shop->phone]) : '');
         }
 
-        return response()->json(['message' => $message, 'reason' => $refusal->reason, 'refresh' => in_array($refusal->reason, $stale, true)], 409);
+        return response()->json(['message' => Terms::forShop($shop)->apply($message), 'reason' => $refusal->reason, 'refresh' => in_array($refusal->reason, $stale, true)], match (true) {
+            $refusal->reason === 'shop_limit' => 429,
+            in_array($refusal->reason, ['captcha_failed', 'captcha_unavailable'], true) => 422,
+            default => 409,
+        });
     }
 }

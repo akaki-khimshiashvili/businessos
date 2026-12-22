@@ -14,6 +14,7 @@ use App\Support\Countries;
 use App\Support\Money;
 use App\Support\ShopTime;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
@@ -214,7 +215,7 @@ class ChatPresenter
     {
         $shop = app(CurrentShop::class)->get();
 
-        if ($shop === null || ! $shop->isClinic()) {
+        if ($shop === null || ! $shop->hasBookings()) {
             return [];
         }
 
@@ -468,7 +469,7 @@ class ChatPresenter
     {
         $shop = $this->currentShop->get();
         $fallback = match (true) {
-            $shop?->isClinic() === true => __('The patient'),
+            $shop?->hasBookings() === true => Terms::forShop($shop)->t('The patient'),
             $shop?->isShop() === false => __('The customer'),
             default => __('The buyer'),
         };

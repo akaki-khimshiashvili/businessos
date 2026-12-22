@@ -38,6 +38,8 @@ export interface AppointmentDetail extends Appointment {
     doctorName: string;
     history: { id: number; date: string; label: string; serviceName: string | null; doctorName: string | null; status: Status; note: string | null }[];
     noShows: number;
+    /** What became of the text messages to the patient; null when they do not apply. */
+    sms: { state: 'sent' | 'delivered' | 'failed' | 'off' | 'number' | 'limit'; kinds: { kind: string; state: string }[] } | null;
     chatUrl: string | null;
     message: PatientMessage | null;
     allowedStatuses: Status[];

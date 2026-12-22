@@ -1,6 +1,6 @@
 import { BookOpen, CalendarDays, ChartColumn, Globe, MessagesSquare, ShoppingBag, Smartphone, Sparkles, Tag, Wallet, type LucideIcon } from "lucide-react";
 import { useT } from "@/lib/i18n";
-import { useIsClinic, useIsResponder } from "@/lib/shop";
+import { useHasBookings, useIsResponder } from "@/lib/shop";
 
 interface IncludedGroup {
     title: string;
@@ -111,7 +111,7 @@ const CLINIC_GROUPS: IncludedGroup[] = [
 /** "Every plan includes": the whole app in groups, so owners see what they get without asking. */
 export function PlanIncludes() {
     const t = useT();
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
 
     return (

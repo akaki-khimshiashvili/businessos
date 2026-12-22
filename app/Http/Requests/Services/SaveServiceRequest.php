@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Services;
 
 use App\Models\Service;
+use App\Rules\NoMarkup;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -57,8 +58,8 @@ class SaveServiceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:160'],
-            'category' => ['nullable', 'string', 'max:60'],
+            'name' => ['required', 'string', new NoMarkup, 'max:160'],
+            'category' => ['nullable', 'string', new NoMarkup, 'max:60'],
             'description' => ['nullable', 'string', 'max:1000'],
             'price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'price_from' => ['boolean'],

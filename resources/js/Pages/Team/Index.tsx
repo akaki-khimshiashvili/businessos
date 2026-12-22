@@ -15,7 +15,7 @@ import { MemberAccessSheet } from "@/Components/team/MemberAccessSheet";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 import { ShareInvite } from "@/Components/team/ShareInvite";
-import { useIsClinic } from "@/lib/shop";
+import { useHasBookings } from "@/lib/shop";
 
 interface Member {
     id: number;
@@ -59,7 +59,7 @@ interface Props {
 
 export default function TeamIndex({ members, invites, inviteTtlDays, seats, permissionList, doctorPermissionList, invitableDoctors }: Props) {
     const t = useT();
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isFull = seats.limit !== null && seats.taken >= seats.limit;
     const { flash } = usePage();
     const [inviteOpen, setInviteOpen] = useState(false);

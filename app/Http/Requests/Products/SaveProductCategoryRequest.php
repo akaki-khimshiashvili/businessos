@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Products;
 
 use App\Models\Product;
+use App\Rules\NoMarkup;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -37,9 +38,9 @@ class SaveProductCategoryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'original' => ['nullable', 'string', 'max:60'],
-            'name' => ['required', 'string', 'max:60'],
-            'name_en' => ['nullable', 'string', 'max:60'],
+            'original' => ['nullable', 'string', new NoMarkup, 'max:60'],
+            'name' => ['required', 'string', new NoMarkup, 'max:60'],
+            'name_en' => ['nullable', 'string', new NoMarkup, 'max:60'],
             'product_ids' => ['array', 'max:5000'],
             'product_ids.*' => ['integer', Rule::exists('products', 'id')->where('shop_id', app(CurrentShop::class)->id())],
             /* The category's photo on the website; "keep" (or left out) leaves it as it is. */

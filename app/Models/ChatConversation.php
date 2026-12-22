@@ -367,11 +367,45 @@ class ChatConversation extends Model
             return 'en';
         }
 
-        if (preg_match('/\p{Georgian}/u', $text) !== 1 && $this->shop?->isGeorgian() === false) {
+        if (preg_match('/\p{Georgian}/u', $text) !== 1 && $this->loadMissing('shop')->shop?->isGeorgian() === false) {
             return 'en';
         }
 
         return $this->language;
+    }
+
+    /**
+     * The language of the assistant's own fixed lines (introduction, handover notes, holding message): Russian when the
+     * buyer's latest words are in Cyrillic, otherwise buyerLocale() (ka or en). Georgian typed in Latin letters stays Georgian.
+     */
+    public function assistantLocale(): string
+    {
+        $latest = collect($this->currentMessages())->reverse()->first(fn (array $message): bool => ! $message['fromShop'] && trim($message['text']) !== '');
+
+        return preg_match('/\p{Cyrillic}/u', (string) ($latest['text'] ?? '')) === 1 ? 'ru' : $this->buyerLocale();
+    }
+
+    /**
+     * Whether the assistant handed this chat to a person for a reason that leaves the buyer waiting for an answer, and
+     * nobody from the team has written since (the buyer then gets one short holding message when they write again).
+     */
+    public function isWaitingForPerson(): bool
+    {
+        if (! $this->isImported() || $this->isBlockedFromAi() || $this->handler !== self::HANDLER_PERSON || $this->handoff_at === null) {
+            return false;
+        }
+
+        if (! in_array($this->handoff_reason, [HandoffReason::Requested, HandoffReason::Return, HandoffReason::Unsure, HandoffReason::TooManyMessages, HandoffReason::OrderReady], true)) {
+            return false;
+        }
+
+        foreach ($this->messages as $message) {
+            if ($message['fromShop'] && ($message['byAssistant'] ?? false) !== true && isset($message['at']) && Carbon::parse($message['at'])->gte($this->handoff_at)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

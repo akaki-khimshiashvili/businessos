@@ -201,7 +201,7 @@ class ChannelMessageIngestor
         $assistantAnswers = $aiEnabled && $conversation->status === ChatStatus::Open && $conversation->assistantMayAnswer();
 
         // Only direct messages are answered automatically; comments under posts are for the team.
-        if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && $assistantAnswers) {
+        if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && ($assistantAnswers || ($aiEnabled && $conversation->status === ChatStatus::Open && $conversation->isWaitingForPerson()))) {
             AnswerChatAutomatically::dispatch($conversation->id)->delay(now()->addSeconds($this->replyWait($incoming)));
         }
 

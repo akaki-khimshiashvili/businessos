@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Inbox;
 
+use App\Rules\NoMarkup;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -21,7 +22,7 @@ class SaveSavedReplyRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string', 'max:60'],
+            'title' => ['required', 'string', new NoMarkup, 'max:60'],
             'body' => ['required', 'string', 'max:1000'],
         ];
     }

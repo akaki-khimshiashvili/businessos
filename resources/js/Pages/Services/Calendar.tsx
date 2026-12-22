@@ -11,6 +11,7 @@ import { EmptyState } from '@/Components/ui/EmptyState';
 import type { Day } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
+import { formatDuration } from '@/lib/duration';
 import { formatMoney } from '@/lib/money';
 
 interface ServiceDoctor {
@@ -43,8 +44,8 @@ export default function ServiceCalendar({ service, today, page, pages, windowDay
     const [loading, setLoading] = useState(false);
     const nameOf = (id: number) => doctors.find((doctor) => doctor.id === id);
 
-    const amount = service.price === null ? null : formatMoney(service.price, locale);
-    const price = amount === null ? t('Price on request') : service.priceFrom ? t('from :price', { price: amount }) : amount;
+    const amount = service.price === null ? null : service.price === 0 ? t('Free') : formatMoney(service.price, locale);
+    const price = amount === null ? t('Price on request') : service.priceFrom && service.price !== 0 ? t('from :price', { price: amount }) : amount;
 
     const visit = (query: { page?: number; doctor?: number; date?: string }) => {
         router.get(route('services.calendar', service.id), { page, ...query }, {
@@ -64,7 +65,7 @@ export default function ServiceCalendar({ service, today, page, pages, windowDay
                 title={service.name}
                 subtitle={
                     <span className="tabular-nums">
-                        {price} · {t(':count min', { count: service.duration })} · {windowDays === 1 ? t('patients can book today only') : t('patients can book :count days ahead, today included', { count: windowDays })}
+                        {price} · {formatDuration(t, service.duration)} · {windowDays === 1 ? t('patients can book today only') : t('patients can book :count days ahead, today included', { count: windowDays })}
                     </span>
                 }
                 back={{ href: route('services.index'), label: t('Services') }}
@@ -145,7 +146,7 @@ export default function ServiceCalendar({ service, today, page, pages, windowDay
                                                 <span className="truncate text-callout font-semibold text-fg">{doctor.name}</span>
                                                 <span className="flex items-center gap-1 text-footnote text-fg-3">
                                                     <Clock className="size-3.5" aria-hidden="true" />
-                                                    {t(':count min', { count: doctor.duration })}
+                                                    {formatDuration(t, doctor.duration)}
                                                 </span>
                                             </span>
                                         </div>

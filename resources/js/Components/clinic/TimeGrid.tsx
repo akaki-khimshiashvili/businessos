@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, CircleDashed, LogIn, TriangleAlert, UserX, X } from 'lucide-react';
+import { Bot, Check, ChevronLeft, ChevronRight, CircleDashed, LogIn, TriangleAlert, UserX, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useIsFreshVisit } from '@/lib/liveVisits';
 import { STATUS, toMinutes, toTime, type Appointment, type Range, type TimeOffBlock } from '@/lib/clinic';
@@ -344,8 +344,14 @@ export function statusIcon(appointment: Appointment) {
     }
 
     const Icon = { pending: CircleDashed, arrived: LogIn, completed: Check, no_show: UserX, confirmed: null, cancelled: null }[appointment.status];
+    const assistant = appointment.source === 'assistant' ? <Bot className="size-3.5 shrink-0 text-fg-3" aria-hidden="true" /> : null;
 
-    return Icon ? <Icon className={cn('size-3.5 shrink-0', appointment.status === 'no_show' ? 'text-danger' : 'text-fg-2')} aria-hidden="true" /> : null;
+    return Icon || assistant ? (
+        <>
+            {Icon && <Icon className={cn('size-3.5 shrink-0', appointment.status === 'no_show' ? 'text-danger' : 'text-fg-2')} aria-hidden="true" />}
+            {assistant}
+        </>
+    ) : null;
 }
 
 /** A visit's look in its doctor's colour (the element needs data-doc). */
@@ -372,7 +378,7 @@ function Block({ appointment, color, onOpen, style }: { appointment: Appointment
             type="button"
             data-doc={color}
             onClick={() => onOpen(appointment)}
-            title={[`${appointment.time}–${appointment.endTime}`, appointment.patientName, appointment.serviceName, t(STATUS[appointment.status].label), appointment.attentionLabel].filter(Boolean).join(' · ')}
+            title={[`${appointment.time}–${appointment.endTime}`, appointment.patientName, appointment.serviceName, t(STATUS[appointment.status].label), appointment.attentionLabel, appointment.source === 'assistant' ? t('Booked by assistant') : null].filter(Boolean).join(' · ')}
             className={cn('absolute flex flex-col overflow-hidden rounded-lg pr-1.5 pl-2.5 text-left', short ? 'justify-center' : 'justify-start pt-1', blockClasses(appointment), fresh && 'visit-fresh z-10')}
             style={style}
         >

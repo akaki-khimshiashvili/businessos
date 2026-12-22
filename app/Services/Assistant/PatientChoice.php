@@ -96,6 +96,52 @@ class PatientChoice
     }
 
     /**
+     * The offered times a patient's words point at without a full date: "the 11:30 one", "the later one", "the second",
+     * "the last one" (also in Georgian and Russian). One entry is a clear answer, several are still ambiguous, none means
+     * the words point at nothing.
+     *
+     * @param  list<Option>  $options  The offered times, in the order they were told
+     * @return list<Option>
+     */
+    public function pointed(string $patientText, array $options, ?string $service = null, string $today = ''): array
+    {
+        $options = array_values($options);
+
+        if ($options === []) {
+            return [];
+        }
+
+        $text = $this->plain($patientText);
+        $text = $service !== null && $service !== '' ? str_ireplace(mb_strtolower($service), ' ', $text) : $text;
+
+        $timed = array_values(array_filter($options, fn (array $option): bool => $this->namesTime($text, $option['time'])));
+
+        if ($timed !== []) {
+            $day = array_values(array_filter($timed, fn (array $option): bool => $today !== '' && $this->namesDay($text, $option['date'], $today)));
+
+            return $day !== [] ? $day : $timed;
+        }
+
+        $last = count($options) - 1;
+
+        if (preg_match('/(?<!\p{L})(?:ბოლო|bolo|last|последн)/u', $text) === 1) {
+            return [$options[$last]];
+        }
+
+        if (preg_match('/(?<!\p{L})(?:გვიან|gvian|later|latest|позже|поздн)/u', $text) === 1) {
+            return $last === 1 ? [$options[$last]] : array_slice($options, 1);
+        }
+
+        if (preg_match('/(?<!\p{L})(?:ადრე(?!ულ)|adre|earlier|раньше|ранн)/u', $text) === 1) {
+            return $last === 1 ? [$options[0]] : array_slice($options, 0, $last);
+        }
+
+        $ordinal = $this->ordinal($text);
+
+        return $ordinal === null || $ordinal === -1 || ! isset($options[$ordinal - 1]) ? [] : [$options[$ordinal - 1]];
+    }
+
+    /**
      * Their words in lower case, without what only looks like a time or a day: phone numbers.
      */
     private function plain(string $text): string

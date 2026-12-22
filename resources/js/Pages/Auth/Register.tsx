@@ -1,6 +1,7 @@
 import { Head, Link, useForm } from "@inertiajs/react";
-import { ArrowRight, Bot, Check, ShoppingBag, Stethoscope, type LucideIcon } from "lucide-react";
-import { useMemo, type FormEvent } from "react";
+import { ArrowRight, Bot, CalendarClock, Check, ShoppingBag, Stethoscope, type LucideIcon } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { TurnstileWidget } from "@/Components/book/TurnstileWidget";
 import { TermsConsent } from "@/Components/legal/TermsConsent";
 import { Button } from "@/Components/ui/Button";
 import { MenuSelect } from "@/Components/ui/MenuSelect";
@@ -24,13 +25,17 @@ const CURRENCY_NAMES: Record<CurrencyCode, string> = { GEL: "Georgian lari", USD
 
 /** The free trial every new shop gets. */
 interface Props {
-    trial: { plan: string; clinicPlan: string; responderPlan: string; days: number; aiReplies: number };
+    trial: { plan: string; clinicPlan: string; appointmentsPlan: string; responderPlan: string; days: number; aiReplies: number };
     /** Georgia first, then by name. */
     countries: CountryOption[];
     /** Preselected by ?type=clinic or ?type=responder. */
     businessType: BusinessType;
     /** The kinds this server offers at sign-up (clinics only outside production). */
     signupTypes: BusinessType[];
+    /** What an appointments business can be: the picker shown when that choice is made. */
+    appointmentKinds?: { value: string; label: string }[];
+    /** The Cloudflare Turnstile key; null while the captcha is off. */
+    turnstile: { siteKey: string | null };
 }
 
 /** The kinds of business the owner picks from, in the order they are listed. Which of them are shown comes from the server (`signupTypes`). */
@@ -60,6 +65,18 @@ const KINDS: { value: BusinessType; icon: LucideIcon; title: string; description
         ],
     },
     {
+        value: "appointments",
+        icon: CalendarClock,
+        title: "Appointments",
+        description: "Barbershop, salon, studio, trainer...",
+        points: [
+            "Services, specialists and their calendars",
+            "AI books, moves and cancels appointments in chats",
+            "A booking page for your clients",
+            "Every specialist can sign in to their own calendar",
+        ],
+    },
+    {
         value: "responder",
         icon: Bot,
         title: "AI responder",
@@ -73,10 +90,14 @@ const KINDS: { value: BusinessType; icon: LucideIcon; title: string; description
     },
 ];
 
-export default function Register({ trial, countries, businessType, signupTypes }: Props) {
+export default function Register({ trial, countries, businessType, signupTypes, appointmentKinds = [], turnstile }: Props) {
     const t = useT();
+    const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+    const [captchaReset, setCaptchaReset] = useState(0);
+    const captchaPending = turnstile.siteKey !== null && captchaToken === null;
     const form = useForm({
         business_type: businessType,
+        appointment_kind: "",
         name: "",
         shop_name: "",
         country: "GE",
@@ -86,13 +107,15 @@ export default function Register({ trial, countries, businessType, signupTypes }
         password: "",
         password_confirmation: "",
         terms: false,
+        cf_turnstile_response: "",
     });
 
     const country = useMemo(() => countries.find((option) => option.code === form.data.country) ?? countries[0], [countries, form.data.country]);
     const isGeorgia = country.code === "GE";
     const isClinic = form.data.business_type === "clinic";
+    const isAppointments = form.data.business_type === "appointments";
     const isResponder = form.data.business_type === "responder";
-    const trialPlans: Record<BusinessType, string> = { shop: trial.plan, clinic: trial.clinicPlan, responder: trial.responderPlan };
+    const trialPlans: Record<BusinessType, string> = { shop: trial.plan, clinic: trial.clinicPlan, appointments: trial.appointmentsPlan, responder: trial.responderPlan };
 
     const phoneExample = isGeorgia ? "555 12 34 56" : "";
 
@@ -107,16 +130,20 @@ export default function Register({ trial, countries, businessType, signupTypes }
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        form.transform((data) => ({ ...data, appointment_kind: data.business_type === "appointments" ? data.appointment_kind : "", cf_turnstile_response: captchaToken ?? "" }));
         form.post(route("register"), {
-            onFinish: () => form.reset("password", "password_confirmation"),
+            onFinish: () => {
+                form.reset("password", "password_confirmation");
+                setCaptchaReset((current) => current + 1);
+            },
         });
     };
 
     return (
         <>
-            <Head title={isClinic ? t("Create your clinic") : isResponder ? t("Create your AI responder") : t("Create a shop")} />
+            <Head title={isClinic ? t("Create your clinic") : isAppointments ? t("Create your business") : isResponder ? t("Create your AI responder") : t("Create a shop")} />
             <AuthHeading
-                title={isClinic ? t("Create your clinic") : isResponder ? t("Create your AI responder") : t("Create your shop")}
+                title={isClinic ? t("Create your clinic") : isAppointments ? t("Create your business") : isResponder ? t("Create your AI responder") : t("Create your shop")}
                 subtitle={t(
                     "Try :plan free for :days days, with :replies AI replies. No card needed.",
                     { plan: trialPlans[form.data.business_type], days: trial.days, replies: formatCount(trial.aiReplies) },
@@ -172,11 +199,25 @@ export default function Register({ trial, countries, businessType, signupTypes }
                         })}
                     </div>
                 </div>
+                {isAppointments && appointmentKinds.length > 0 && (
+                    <MenuSelect
+                        label={t("What kind of business is it?")}
+                        value={form.data.appointment_kind}
+                        onChange={(value) => form.setData("appointment_kind", value)}
+                        groups={[{ options: appointmentKinds }]}
+                        placeholder={t("Choose what you do")}
+                    />
+                )}
+                {isAppointments && form.errors.appointment_kind && (
+                    <p role="alert" className="-mt-2 px-1 text-footnote text-danger">
+                        {form.errors.appointment_kind}
+                    </p>
+                )}
                 <AuthField
-                    label={isClinic ? t("Clinic name") : isResponder ? t("Business name") : t("Shop name")}
+                    label={isClinic ? t("Clinic name") : isAppointments ? t("Business name") : isResponder ? t("Business name") : t("Shop name")}
                     name="shop_name"
                     autoComplete="organization"
-                    placeholder={isClinic ? t("e.g. Smile Clinic") : isResponder ? t("e.g. Nino Beauty Studio") : t("e.g. Nino Boutique")}
+                    placeholder={isClinic ? t("e.g. Smile Clinic") : isAppointments ? t("e.g. Nino Beauty Studio") : isResponder ? t("e.g. Nino Beauty Studio") : t("e.g. Nino Boutique")}
                     value={form.data.shop_name}
                     onChange={(e) => form.setData("shop_name", e.target.value)}
                     error={form.errors.shop_name}
@@ -184,7 +225,7 @@ export default function Register({ trial, countries, businessType, signupTypes }
                     data-autofocus=""
                 />
                 <MenuSelect
-                    label={isClinic ? t("Where is your clinic?") : isResponder ? t("Where is your business?") : t("Where is your shop?")}
+                    label={isClinic ? t("Where is your clinic?") : isAppointments ? t("Where is your business?") : isResponder ? t("Where is your business?") : t("Where is your shop?")}
                     value={form.data.country}
                     onChange={chooseCountry}
                     groups={[{ options: countries.map((option) => ({ value: option.code, label: option.name })) }]}
@@ -260,14 +301,26 @@ export default function Register({ trial, countries, businessType, signupTypes }
 
                 <TermsConsent checked={form.data.terms} onChange={(checked) => form.setData("terms", checked)} error={form.errors.terms} />
 
+                {turnstile.siteKey !== null && (
+                    <>
+                        <TurnstileWidget siteKey={turnstile.siteKey} onToken={setCaptchaToken} resetKey={captchaReset} />
+                        {(form.errors as Record<string, string | undefined>).captcha && (
+                            <p role="alert" className="px-1 text-footnote text-danger">
+                                {(form.errors as Record<string, string | undefined>).captcha}
+                            </p>
+                        )}
+                    </>
+                )}
+
                 <Button
                     type="submit"
                     fullWidth
                     loading={form.processing}
+                    disabled={captchaPending}
                     className="mt-2"
                 >
                     <span className="group inline-flex items-center gap-2">
-                        {isClinic ? t("Create clinic") : isResponder ? t("Create AI responder") : t("Create shop")}
+                        {isClinic ? t("Create clinic") : isAppointments ? t("Create business") : isResponder ? t("Create AI responder") : t("Create shop")}
                         <ArrowRight className="size-[1.125rem] transition-transform duration-200 ease-out group-hover:translate-x-0.5" aria-hidden="true" />
                     </span>
                 </Button>

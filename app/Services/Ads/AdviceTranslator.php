@@ -6,6 +6,7 @@ use Anthropic\Client;
 use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
 use App\Models\ShopAdvice;
+use App\Support\Redactor;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -178,7 +179,7 @@ class AdviceTranslator
                 requestOptions: ['timeout' => 150],
             );
         } catch (\Throwable $exception) {
-            Log::warning('Translating the marketing advice failed', ['error' => $exception->getMessage()]);
+            Log::warning('Translating the marketing advice failed', ['error' => Redactor::scrub($exception->getMessage())]);
 
             return null;
         }

@@ -12,8 +12,10 @@ export type CurrencyCode = 'GEL' | 'USD' | 'EUR';
 export type Locale = 'ka' | 'en';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ShopRole = 'owner' | 'staff' | 'doctor';
-/** An online shop, a clinic (services instead of products and orders), or an AI responder (answers questions in chats only). */
-export type BusinessType = 'shop' | 'clinic' | 'responder';
+/** An online shop, a clinic or an appointments business (services instead of products and orders), or an AI responder (answers questions in chats only). */
+export type BusinessType = 'shop' | 'clinic' | 'appointments' | 'responder';
+/** What an appointments business does: picks the icon and the suggestions, never the engine. */
+export type AppointmentKind = 'barbershop' | 'hair_beauty' | 'nails' | 'spa' | 'tattoo' | 'fitness' | 'pets' | 'auto' | 'pro' | 'other';
 export type ShopType = 'clothing' | 'shoes' | 'cosmetics' | 'jewelry' | 'electronics' | 'food' | 'home' | 'other';
 
 export interface AuthUser {
@@ -58,7 +60,7 @@ export interface SharedProps {
     [key: string]: unknown;
     app: { name: string; locale: Locale; locales: Locale[] };
     auth: { user: AuthUser | null };
-    shop: { id: number; name: string; businessType: BusinessType; role: ShopRole; country: string; isGeorgian: boolean; currency: CurrencyCode; timezone: string; doctorId: number | null } | null;
+    shop: { id: number; name: string; businessType: BusinessType; appointmentKind: AppointmentKind | null; role: ShopRole; country: string; isGeorgian: boolean; currency: CurrencyCode; timezone: string; doctorId: number | null } | null;
     /** Switches from config/features.php: what is off is hidden. */
     features: { deliveryServices: boolean };
     /** Whether the in-app assistant can be asked. */
@@ -109,5 +111,30 @@ declare module '@inertiajs/core' {
         sharedPageProps: SharedProps;
         flashDataType: FlashData;
         errorValueType: string;
+    }
+}
+
+/** The Cloudflare Turnstile widget (https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit). */
+interface TurnstileApi {
+    render: (
+        container: HTMLElement,
+        options: {
+            sitekey: string;
+            theme?: 'auto' | 'light' | 'dark';
+            size?: 'normal' | 'flexible' | 'compact';
+            language?: string;
+            callback?: (token: string) => void;
+            'expired-callback'?: () => void;
+            'error-callback'?: () => void;
+            'timeout-callback'?: () => void;
+        },
+    ) => string;
+    reset: (widgetId?: string) => void;
+    remove: (widgetId?: string) => void;
+}
+
+declare global {
+    interface Window {
+        turnstile?: TurnstileApi;
     }
 }

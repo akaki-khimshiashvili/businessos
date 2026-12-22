@@ -501,9 +501,11 @@ it('hands the chat to the owner after 20 AI replies in one chat session', functi
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
 
+    // The fourth message is the buyer writing after the handover: one holding line, no new answer.
     $sent = sentToBuyer();
-    expect($sent)->toHaveCount(3)
+    expect($sent)->toHaveCount(4)
         ->and($sent[2])->toBe('ჩატი ჩვენს გუნდს გადავეცი, მალე ადამიანი გიპასუხებთ.')
+        ->and($sent[3])->toBe('თქვენი შეტყობინება ჩვენს გუნდს აქვს, მალე გიპასუხებთ.')
         ->and(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBe(HandoffReason::TooManyMessages);
     Notification::assertSentToTimes($owner, ChatHandoffNotification::class, 1);
 });
@@ -995,7 +997,9 @@ it('keeps a chat the assistant handed to a person with the team, however long it
     $this->travel(5)->hours();
     buyerWrites($connection, 'შავი საღამოს კაბა რა ღირს?');
 
-    expect(sentToBuyer())->toHaveCount($handOffNotes)
+    // No new answer, only the holding line.
+    expect(sentToBuyer())->toHaveCount($handOffNotes + 1)
+        ->and(collect(sentToBuyer())->last())->toBe('თქვენი შეტყობინება ჩვენს გუნდს აქვს, მალე გიპასუხებთ.')
         ->and(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBe(HandoffReason::Requested);
 });
 
@@ -1270,4 +1274,135 @@ it('starts with one short line until the owner writes their own first message', 
 
     expect($shop->fresh()->assistantIntro())->toBeNull()
         ->and(sentToBuyer()[0])->toStartWith("გწერთ „{$shop->name}“-ის ავტომოპასუხე.")->toContain('120')->not->toContain('ოპერატორი');
+});
+
+/**
+ * The assistant always makes this decision, whatever the buyer writes.
+ */
+function assistantDecides(AssistantDecision $decision): void
+{
+    app()->instance(ChatAssistant::class, new class($decision) implements ChatAssistant
+    {
+        public function __construct(private AssistantDecision $decision) {}
+
+        public function decide(ChatConversation $conversation): AssistantDecision
+        {
+            return $this->decision;
+        }
+    });
+}
+
+it('speaks Russian in its fixed lines to a buyer writing Cyrillic', function () {
+    [, $shop, $connection] = shopWithAssistant();
+    assistantDecides(AssistantDecision::handOff(HandoffReason::Requested, 'Цена платья 120 лари.'));
+
+    buyerWrites($connection, 'Позовите оператора, сколько стоит платье?');
+
+    $sent = sentToBuyer();
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0])->toContain('автоответчик')->toContain('Конечно! Я передал(а) чат')
+        ->and($sent[0])->not->toContain('This is the autoresponder')->not->toContain('Of course');
+});
+
+it('translates the order confirmation tail and the other handover notes to Russian', function () {
+    expect(__(HandoffReason::OrderReady->buyerMessage(), [], 'ru'))->toBe('Спасибо! Кто-то из нашей команды скоро подтвердит ваш заказ.')
+        ->and(__(HandoffReason::Unsure->buyerMessage(), [], 'ru'))->not->toContain('Let me pass')
+        ->and(__(HandoffReason::Return->buyerMessage(), [], 'ru'))->not->toContain('I am sorry')
+        ->and(__(HandoffReason::TooManyMessages->buyerMessage(), [], 'ru'))->not->toContain('I have passed');
+
+    foreach (['You are booked: :service with :doctor, :date at :time.', 'Your visit is moved: :service with :doctor, :date at :time.', 'Your visit is cancelled: :service, :date at :time.', 'Address: :address.'] as $key) {
+        expect(__($key, [], 'ru'))->not->toBe($key)->and(__($key, [], 'ka'))->not->toBe($key);
+    }
+});
+
+it('keeps Georgian script lines for Georgian typed in Latin letters', function () {
+    [, $shop, $connection] = shopWithAssistant();
+    assistantDecides(AssistantDecision::answer('კაბა 120 ლარი ღირს.'));
+
+    buyerWrites($connection, 'ra girs kaba?');
+
+    expect(sentToBuyer()[0])->toStartWith("გწერთ „{$shop->name}“-ის ავტომოპასუხე.");
+});
+
+it('adds no handover note to a normal answer and keeps answering afterwards', function () {
+    [, $shop, $connection] = shopWithAssistant();
+    assistantDecides(AssistantDecision::answer('კაბა 120 ლარი ღირს.'));
+
+    buyerWrites($connection, 'რა ღირს?');
+    buyerWrites($connection, 'და მიწოდება?');
+
+    expect(sentToBuyer())->toHaveCount(2)
+        ->and(sentToBuyer()[0])->not->toContain('გუნდს')
+        ->and(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBeNull();
+});
+
+it('does not hand over when the assistant says "asked for a person" and the buyer never did', function () {
+    [, $shop, $connection] = shopWithAssistant();
+    assistantDecides(AssistantDecision::handOff(HandoffReason::Requested, 'გადახდა შესაძლებელია ბარათით.'));
+
+    buyerWrites($connection, 'როგორ შემიძლია გადახდა?');
+
+    expect(sentToBuyer())->toHaveCount(1)
+        ->and(sentToBuyer()[0])->not->toContain('ჩატი ჩვენს გუნდს')
+        ->and(inShop($shop, fn () => ChatConversation::sole()))->handoff_reason->toBeNull()->handler->toBe(ChatConversation::HANDLER_AI);
+});
+
+it('sends one closing line when the answer already hands the chat over', function () {
+    [, $shop, $connection] = shopWithAssistant();
+    assistantDecides(AssistantDecision::handOff(HandoffReason::Return, 'დაბრუნება 14 დღეშია შესაძლებელი. ჩატს ჩვენს გუნდს გადავცემ.'));
+
+    buyerWrites($connection, 'მინდა დაბრუნება');
+
+    $sent = sentToBuyer();
+    expect($sent)->toHaveCount(1)
+        ->and(substr_count($sent[0], 'გუნდ'))->toBe(1);
+});
+
+it('does not hand over for an emoji-only message', function () {
+    [, $shop, $connection] = shopWithAssistant();
+    assistantDecides(AssistantDecision::handOff(HandoffReason::Unsure));
+
+    buyerWrites($connection, '👍');
+
+    expect(sentToBuyer())->toBe([])
+        ->and(inShop($shop, fn () => ChatConversation::sole()->handoff_reason))->toBeNull();
+});
+
+it('tells a buyer who writes after a handover that the team will reply, once per half hour', function () {
+    [, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'Позовите оператора');
+    expect(sentToBuyer())->toHaveCount(1);
+
+    buyerWrites($connection, 'Алло?');
+    $sent = sentToBuyer();
+    expect($sent)->toHaveCount(2)->and($sent[1])->toBe('Ваше сообщение у нашей команды, скоро вам ответят.');
+
+    buyerWrites($connection, 'Вы тут?');
+    expect(sentToBuyer())->toHaveCount(2);
+
+    $this->travel(31)->minutes();
+    buyerWrites($connection, 'Вы тут?');
+    expect(sentToBuyer())->toHaveCount(3);
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->handler)->toBe(ChatConversation::HANDLER_PERSON)->and($chat->ai_replies)->toBe(1);
+});
+
+it('holds in Georgian and stays silent once the team has answered', function () {
+    [, $shop, $connection] = shopWithAssistant();
+
+    buyerWrites($connection, 'ოპერატორთან მინდა დალაპარაკება');
+    buyerWrites($connection, 'ჰალო?');
+    expect(sentToBuyer()[1])->toBe('თქვენი შეტყობინება ჩვენს გუნდს აქვს, მალე გიპასუხებთ.');
+
+    inShop($shop, function (): void {
+        $chat = ChatConversation::sole();
+        $chat->messages = [...$chat->messages, ['mid' => 'm_team', 'text' => 'გამარჯობა, გიპასუხებთ', 'fromShop' => true, 'at' => now()->toIso8601String()]];
+        $chat->save();
+    });
+    $this->travel(40)->minutes();
+    buyerWrites($connection, 'გმადლობთ');
+
+    expect(sentToBuyer())->toHaveCount(2);
 });

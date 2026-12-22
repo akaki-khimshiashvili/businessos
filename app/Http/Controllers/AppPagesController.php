@@ -48,7 +48,7 @@ class AppPagesController extends Controller
     {
         $query = $request->validate(['q' => ['required', 'string', 'min:3', 'max:200']])['q'];
 
-        return response()->json(['matches' => $search->search($query, (int) $currentShop->id(), $currentShop->get()?->isClinic() === true, $currentShop->get()?->isResponder() === true)]);
+        return response()->json(['matches' => $search->search($query, (int) $currentShop->id(), $currentShop->get()?->hasBookings() === true, $currentShop->get()?->isResponder() === true)]);
     }
 
     public function account(): Response

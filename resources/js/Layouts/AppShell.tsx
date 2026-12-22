@@ -16,7 +16,6 @@ import {
     MessagesSquare,
     Package,
     Plus,
-    Stethoscope,
     UserRound,
     Users,
     Wallet,
@@ -34,6 +33,7 @@ import type { GlossTone } from "@/Components/ui/Glass";
 import { TrialBanner } from "@/Components/plan/TrialBanner";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
+import { useServiceIcon } from "@/lib/shop";
 
 interface NavItem {
     key: string;
@@ -86,7 +86,8 @@ function useNavItems(): NavItem[] {
     const is = (...names: string[]) =>
         names.some((name) => route().current(name));
 
-    const isClinic = shop?.businessType === "clinic";
+    // The booking engine: a clinic or an appointments business (their words come through t()).
+    const isClinic = shop?.businessType === "clinic" || shop?.businessType === "appointments";
     const isResponder = shop?.businessType === "responder";
 
     const isOwner = shop?.role === "owner";
@@ -254,7 +255,7 @@ function useNavItems(): NavItem[] {
             key: "services",
             label: t("Services"),
             href: route("services.index"),
-            icon: Stethoscope,
+            icon: useServiceIcon(),
             active: is("services.*"),
             tone: "amber",
         },
@@ -444,7 +445,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                 ? t("Owner")
                                 : shop?.role === "doctor"
                                   ? t("Doctor")
-                                  : shop?.businessType === "clinic"
+                                  : shop?.businessType === "clinic" || shop?.businessType === "appointments"
                                     ? t("Operator")
                                     : t("Staff")}
                         </p>

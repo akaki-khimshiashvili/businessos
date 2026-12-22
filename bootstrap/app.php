@@ -56,6 +56,19 @@ return Application::configure(basePath: dirname(__DIR__))
             headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO,
         );
 
+        // Only this app's own host may be asked for: a forged Host header would otherwise decide the address in every
+        // generated link, password reset and invite emails included. TRUSTED_HOSTS adds more hosts (comma-separated).
+        $middleware->trustHosts(at: function (): array {
+            $hosts = ['localhost', '127.0.0.1', '[::1]', ...array_map(trim(...), explode(',', (string) env('TRUSTED_HOSTS', '')))];
+            $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+            if (is_string($appHost) && $appHost !== '') {
+                $hosts[] = $appHost;
+            }
+
+            return array_map(fn (string $host): string => preg_quote($host, '/'), array_values(array_filter($hosts)));
+        });
+
         // Tenant scope must exist before route-model binding loads shop-owned models.
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveCurrentShop::class);
 

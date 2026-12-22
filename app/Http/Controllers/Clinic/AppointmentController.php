@@ -25,6 +25,7 @@ use App\Services\Booking\SlotHolds;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -148,8 +149,8 @@ class AppointmentController extends Controller
 
         // The doctors agreed in person; the patient may not know yet.
         Inertia::flash('success', match (true) {
-            $handedTo !== null => __('Visit handed to :doctor. Make sure the patient knows.', ['doctor' => $handedTo]),
-            $this->isDoctor() => __('Visit moved. Make sure the patient knows the new time.'),
+            $handedTo !== null => Terms::current()->t('Visit handed to :doctor. Make sure the patient knows.', ['doctor' => $handedTo]),
+            $this->isDoctor() => Terms::current()->t('Visit moved. Make sure the patient knows the new time.'),
             default => __('Appointment saved.'),
         });
 

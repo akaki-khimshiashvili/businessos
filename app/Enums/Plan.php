@@ -37,6 +37,18 @@ enum Plan: string
     /** Shown as "Center". */
     case ClinicCenter = 'clinic_center';
 
+    /** Appointments: shown as "Solo". */
+    case AppointmentsSolo = 'appointments_solo';
+
+    /** Shown as "Team": the most popular appointments plan. */
+    case AppointmentsTeam = 'appointments_team';
+
+    /** Shown as "Studio". */
+    case AppointmentsStudio = 'appointments_studio';
+
+    /** Shown as "Network". */
+    case AppointmentsNetwork = 'appointments_network';
+
     /** Responder: shown as "Starter". */
     case ResponderStart = 'responder_start';
 
@@ -51,6 +63,7 @@ enum Plan: string
         return match ($this) {
             self::Start, self::Business, self::Pro => BusinessType::Shop,
             self::ClinicSolo, self::ClinicPractice, self::ClinicTeam, self::ClinicCenter => BusinessType::Clinic,
+            self::AppointmentsSolo, self::AppointmentsTeam, self::AppointmentsStudio, self::AppointmentsNetwork => BusinessType::Appointments,
             self::ResponderStart, self::ResponderStandard, self::ResponderPlus => BusinessType::Responder,
         };
     }
@@ -72,6 +85,7 @@ enum Plan: string
     {
         return self::from((string) config(match ($type) {
             BusinessType::Clinic => 'businessos.billing.clinic_default_plan',
+            BusinessType::Appointments => 'businessos.billing.appointments_default_plan',
             BusinessType::Responder => 'businessos.billing.responder_default_plan',
             BusinessType::Shop => 'businessos.billing.default_plan',
         }));
@@ -84,6 +98,7 @@ enum Plan: string
     {
         return self::from((string) config(match ($type) {
             BusinessType::Clinic => 'businessos.billing.trial.clinic_plan',
+            BusinessType::Appointments => 'businessos.billing.trial.appointments_plan',
             BusinessType::Responder => 'businessos.billing.trial.responder_plan',
             BusinessType::Shop => 'businessos.billing.trial.plan',
         }));
@@ -182,6 +197,14 @@ enum Plan: string
     }
 
     /**
+     * How many text-message segments a booking shop may send a month; 0 for plans without bookings.
+     */
+    public function smsPerMonth(): int
+    {
+        return (int) config("businessos.plans.{$this->value}.sms");
+    }
+
+    /**
      * How many times a month the AI may write the shop's ads advice.
      */
     public function aiAdvicePerMonth(): int
@@ -202,7 +225,7 @@ enum Plan: string
 
     public function isPopular(): bool
     {
-        return $this === self::Business || $this === self::ClinicPractice || $this === self::ResponderStandard;
+        return $this === self::Business || $this === self::ClinicPractice || $this === self::AppointmentsTeam || $this === self::ResponderStandard;
     }
 
     /**
@@ -218,6 +241,10 @@ enum Plan: string
             self::ClinicPractice => 'Practice',
             self::ClinicTeam => 'Clinic',
             self::ClinicCenter => 'Center',
+            self::AppointmentsSolo => 'Solo',
+            self::AppointmentsTeam => 'Team',
+            self::AppointmentsStudio => 'Studio',
+            self::AppointmentsNetwork => 'Network',
             self::ResponderStart => 'Starter',
             self::ResponderStandard => 'Standard',
             self::ResponderPlus => 'Plus',
@@ -237,6 +264,10 @@ enum Plan: string
             self::ClinicPractice => 'For a small practice with a few doctors.',
             self::ClinicTeam => 'For a clinic with several specialists.',
             self::ClinicCenter => 'For a large medical center.',
+            self::AppointmentsSolo => 'For one barber or stylist who works alone.',
+            self::AppointmentsTeam => 'For a small business with a few specialists.',
+            self::AppointmentsStudio => 'For a studio or salon with a bigger team.',
+            self::AppointmentsNetwork => 'For a large business with many specialists.',
             self::ResponderStart => 'For a small business with a few questions a day.',
             self::ResponderStandard => 'For a business that answers customers every day.',
             self::ResponderPlus => 'For a busy business with a big team.',

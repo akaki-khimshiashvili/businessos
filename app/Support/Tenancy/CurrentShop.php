@@ -66,7 +66,7 @@ class CurrentShop
      */
     public function isClinicDoctor(): bool
     {
-        return $this->role() === ShopRole::Doctor && $this->shop?->isClinic() === true;
+        return $this->role() === ShopRole::Doctor && $this->shop?->hasBookings() === true;
     }
 
     /**
@@ -85,7 +85,7 @@ class CurrentShop
     {
         return match (true) {
             $this->isClinicDoctor() => 'home',
-            $this->shop?->isClinic() === true => 'calendar.index',
+            $this->shop?->hasBookings() === true => 'calendar.index',
             $this->shop?->isResponder() === true => 'inbox.index',
             $this->isOwner() => 'home',
             $this->allows(StaffPermission::Orders) => 'orders.index',
@@ -102,7 +102,7 @@ class CurrentShop
     {
         return match (true) {
             $this->isClinicDoctor() => 'home',
-            $this->shop?->isClinic() === true => 'calendar.index',
+            $this->shop?->hasBookings() === true => 'calendar.index',
             $this->shop?->isResponder() === true => 'inbox.index',
             $this->isOwner() => 'home',
             default => 'orders.index',

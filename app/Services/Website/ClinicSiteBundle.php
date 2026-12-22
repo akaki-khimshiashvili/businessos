@@ -7,6 +7,7 @@ use App\Models\Shop;
 use App\Models\ShopWebsite;
 use App\Services\Booking\PublicBooking;
 use App\Support\BookingRules;
+use App\Support\Duration;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\App;
@@ -18,6 +19,9 @@ use Illuminate\Support\Facades\App;
  */
 class ClinicSiteBundle
 {
+    /** @var array<int, bool> Per shop: whether its booking address is a saved one (not the preview's stand-in). */
+    private array $realSlugs = [];
+
     public function __construct(private CurrentShop $currentShop, private PublicBooking $booking) {}
 
     /**
@@ -50,12 +54,14 @@ class ClinicSiteBundle
             $sections = ClinicLook::clean([], [], $state['sections'] ?? [])['sections'];
             $design = ClinicLook::design($template ?? $website->template);
             $clinic = $this->clinic($shop, $words);
-            $description = $clinic['tagline'] ?? $clinic['about'];
+            $description = $clinic['tagline'] ?? $clinic['defaultTagline'] ?? $clinic['about'];
             $catalogHtml = $this->catalogMarkup($shop, $sections, $preview);
+            $site = SiteWords::forShop($shop);
             preg_match_all('/data-count-(services|doctors|languages)="(\d+)"/', $catalogHtml, $found);
 
             return view('clinic-site', [
                 'clinic' => $clinic,
+                'site' => $site,
                 'meta' => [
                     'title' => $shop->name,
                     'description' => $description !== null ? mb_substr($description, 0, 200) : null,
@@ -95,7 +101,9 @@ class ClinicSiteBundle
     {
         $shop = Shop::query()->findOrFail($website->shop_id);
         // A preview before the booking page exists still needs a link to point at (never saved).
-        $shop->booking_slug ??= 'your-clinic';
+        $savedSlug = $shop->booking_slug;
+        $shop->booking_slug ??= $shop->isAppointments() ? 'your-business' : 'your-clinic';
+        $this->realSlugs[$shop->id] = $savedSlug !== null;
 
         $previous = App::getLocale();
         App::setLocale($shop->buyerLanguage());
@@ -128,8 +136,8 @@ class ClinicSiteBundle
                 'category' => (string) ($service['category'] ?? ''),
                 'name' => $service['name'],
                 'description' => $service['description'],
-                'price' => $price === null ? null : ($from ? __('from :amount', ['amount' => Money::format($price, null, $currency)]) : Money::format($price, null, $currency)),
-                'duration' => $minutes ? $minutes.' '.__('min') : null,
+                'price' => $price === null ? null : ($from && $price !== 0 ? __('from :amount', ['amount' => Money::price($price, null, $currency)]) : Money::price($price, null, $currency)),
+                'duration' => $minutes ? Duration::format((int) $minutes) : null,
                 'doctorIds' => $offers->pluck('doctorId')->unique()->values()->all(),
                 'doctors' => $offers->pluck('doctorId')->unique()->map(fn (int $id): ?string => $doctorNames->get($id))->filter()->implode(' | '),
             ];
@@ -143,19 +151,36 @@ class ClinicSiteBundle
 
         return view('clinic-site.catalog', [
             'bookUrl' => route('book.show', $shop->booking_slug),
+            'canBook' => $this->canBook($shop),
             'services' => $services,
             'doctors' => $doctors,
             'locale' => $shop->buyerLanguage(),
             'sections' => $sections,
             'preview' => $preview,
+            'site' => SiteWords::forShop($shop),
         ])->render();
+    }
+
+    /**
+     * Whether the page may offer its Book buttons. An appointments business hides them while its booking page is switched
+     * off, has no address of its own yet or has nothing to book (the buttons would lead to a dead page); a clinic always shows them.
+     */
+    private function canBook(Shop $shop): bool
+    {
+        if (! $shop->isAppointments()) {
+            return true;
+        }
+
+        return $shop->booking_page_enabled
+            && ($this->realSlugs[$shop->id] ?? true)
+            && $this->booking->catalog($shop)['services'] !== [];
     }
 
     /**
      * What the page says about the clinic itself: only what exists.
      *
      * @param  array<string, string|null>  $words
-     * @return array{name: string, headline: string, bookUrl: string, ctaLabel: string|null, tagline: string|null, about: string|null, address: string|null, phone: string|null, timezone: string, hours: list<array{weekday: int, day: string, time: string, ranges: list<array{string, string}>}>}
+     * @return array{name: string, label: string, headline: string, bookUrl: string, ctaLabel: string|null, tagline: string|null, defaultTagline: string|null, about: string|null, address: string|null, phone: string|null, timezone: string, hours: list<array{weekday: int, day: string, time: string, ranges: list<array{string, string}>}>, canBook: bool}
      */
     private function clinic(Shop $shop, array $words): array
     {
@@ -163,15 +188,20 @@ class ClinicSiteBundle
 
         return [
             'name' => $shop->name,
+            // The small line over the headline when there is no address: what the place is.
+            'label' => $shop->isAppointments() ? __($shop->appointmentKind()->label()) : __('Clinic'),
             'headline' => $words['headline'] ?? $shop->name,
             'bookUrl' => route('book.show', $shop->booking_slug),
+            'canBook' => $this->canBook($shop),
             'ctaLabel' => $words['ctaLabel'] ?? null,
             'tagline' => $words['tagline'] ?? null,
+            // What the owner has not written yet: an appointments business says what its kind promises (a clinic says nothing).
+            'defaultTagline' => $shop->isAppointments() ? __($shop->appointmentKind()->tagline()) : null,
             'about' => $words['about'] ?? null,
             'address' => $address !== '' ? $address : null,
             'phone' => $shop->phone,
             'timezone' => $shop->timezone(),
-            'hours' => $this->hours(BookingRules::for($shop)->hours, $shop->buyerLanguage()),
+            'hours' => $this->hours(BookingRules::for($shop)->hours, $shop->buyerLanguage(), $shop->isAppointments()),
         ];
     }
 
@@ -181,12 +211,18 @@ class ClinicSiteBundle
      * @param  list<array{weekday: int, start: string, end: string}>  $rows
      * @return list<array{weekday: int, day: string, time: string, ranges: list<array{string, string}>}>
      */
-    private function hours(array $rows, string $locale): array
+    private function hours(array $rows, string $locale, bool $showClosedDays = false): array
     {
         $days = [];
 
         foreach ($rows as $row) {
             $days[$row['weekday']][] = [$row['start'], $row['end']];
+        }
+
+        if ($showClosedDays && $days !== []) {
+            foreach (range(1, 7) as $weekday) {
+                $days[$weekday] ??= [];
+            }
         }
 
         ksort($days);
@@ -196,7 +232,7 @@ class ClinicSiteBundle
                 'weekday' => $weekday,
                 'ranges' => $days[$weekday],
                 'day' => now()->startOfWeek()->addDays($weekday - 1)->locale($locale)->isoFormat('dddd'),
-                'time' => implode(', ', array_map(fn (array $range): string => $range[0].'–'.$range[1], $days[$weekday])),
+                'time' => $days[$weekday] === [] ? __('Closed') : implode(', ', array_map(fn (array $range): string => $range[0].'–'.$range[1], $days[$weekday])),
             ],
             array_keys($days),
         ));

@@ -1,6 +1,6 @@
 import { confirmDialog } from '@/Components/ui/Dialogs';
 import { Link, router, usePage } from '@inertiajs/react';
-import { CalendarDays, CalendarOff, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, Coffee, Plus, Stethoscope, TriangleAlert, UserRound } from 'lucide-react';
+import { CalendarDays, CalendarOff, Check, ChevronLeft, ChevronRight, Circle, CircleCheck, Coffee, Plus, TriangleAlert, UserRound } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { send } from '@/Components/posts/request';
 import { AppointmentFormSheet, type AppointmentDraft } from '@/Components/clinic/AppointmentForm';
@@ -36,6 +36,7 @@ import {
 } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
+import { useIsAppointments, useServiceIcon } from '@/lib/shop';
 
 interface CalendarDoctor {
     id: number;
@@ -61,7 +62,7 @@ interface Props {
     holds: HoldBlock[];
     grid: Range;
     attention: { count: number; items: Appointment[] } | null;
-    checklist: { hours: boolean; doctors: boolean; services: boolean; unassigned: string[]; done: boolean } | null;
+    checklist: { hours: boolean; doctors: boolean; services: boolean; hasServices: boolean; unassigned: string[]; done: boolean } | null;
     services: BookableService[];
     bookable: BookableDoctor[];
     rules: { slotStep: number; buffer: number };
@@ -69,6 +70,7 @@ interface Props {
 }
 
 export default function CalendarIndex(props: Props) {
+    const ServiceIcon = useServiceIcon();
     const { date, today, view, mine, myDoctorId, days, doctors, appointments, timeOff, holds, grid, attention, checklist, services, bookable, rules, abilities, openAppointmentId } = props;
     const t = useT();
     const locale = useLocale();
@@ -259,6 +261,7 @@ export default function CalendarIndex(props: Props) {
                     </div>
                 )}
 
+
                 <div className="flex flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-1.5">
@@ -330,7 +333,7 @@ export default function CalendarIndex(props: Props) {
                 <div className={cn('transition-opacity duration-150 motion-reduce:transition-none', loading && 'pointer-events-none opacity-55')} aria-busy={loading || undefined}>
                     {doctors.length === 0 ? (
                         <EmptyState
-                            icon={<Stethoscope />}
+                            icon={<ServiceIcon />}
                             title={isDoctor || mine ? t('Your calendar is not set up yet') : t('No doctors yet')}
                             description={isDoctor || mine ? t('Ask the clinic owner to link your login to your name in the list of doctors.') : t('Visits are booked with a doctor. Add the first one to see the calendar.')}
                             action={abilities.manageDoctors && <LinkButton href={route('doctors.index')}>{t('Add a doctor')}</LinkButton>}
@@ -478,7 +481,7 @@ function Agenda({ days, appointments, color, today, onOpen }: { days: Props['day
                                         <span className="w-12 shrink-0 text-footnote font-semibold tabular-nums">{one.time}</span>
                                         <span className="flex min-w-0 flex-1 flex-col">
                                             <span className="truncate text-callout font-semibold">{one.patientName}</span>
-                                            <span className="truncate text-footnote text-fg-2">{[one.serviceName, t(STATUS[one.status].label)].filter(Boolean).join(' · ')}</span>
+                                            <span className="truncate text-footnote text-fg-2">{[one.serviceName, t(STATUS[one.status].label), one.source === 'assistant' ? t('Booked by assistant') : null].filter(Boolean).join(' · ')}</span>
                                         </span>
                                         {statusIcon(one)}
                                     </button>
@@ -495,7 +498,9 @@ function Agenda({ days, appointments, color, today, onOpen }: { days: Props['day
 /** What is still missing before the calendar is any use. */
 function Checklist({ checklist, canManage }: { checklist: NonNullable<Props['checklist']>; canManage: boolean }) {
     const t = useT();
+    const isAppointments = useIsAppointments();
     const steps = [
+        ...(isAppointments ? [{ done: checklist.hasServices, label: t('Add your services'), href: route('services.index'), detail: undefined as string | undefined }] : []),
         { done: checklist.hours, label: t('Set the clinic’s opening hours'), href: route('booking.settings') },
         { done: checklist.doctors, label: t('Add at least one doctor'), href: route('doctors.index') },
         {
@@ -515,7 +520,7 @@ function Checklist({ checklist, canManage }: { checklist: NonNullable<Props['che
                 </h2>
                 <span className="text-footnote text-fg-3 tabular-nums">{t(':done of :total done', { done, total: steps.length })}</span>
             </div>
-            <ul className="mt-3 grid gap-2 lg:grid-cols-3">
+            <ul className={cn('mt-3 grid gap-2', isAppointments ? 'lg:grid-cols-2 xl:grid-cols-4' : 'lg:grid-cols-3')}>
                 {steps.map((step) => {
                     const body = (
                         <>

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\AppointmentKind;
 use App\Enums\BusinessType;
 use App\Models\Shop;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -33,5 +34,13 @@ class ShopFactory extends Factory
     public function clinic(): static
     {
         return $this->state(['business_type' => BusinessType::Clinic]);
+    }
+
+    public function appointments(AppointmentKind $kind = AppointmentKind::Barbershop): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'business_type' => BusinessType::Appointments,
+            'settings' => [...($attributes['settings'] ?? []), 'appointment_kind' => $kind->value],
+        ]);
     }
 }

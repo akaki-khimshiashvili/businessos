@@ -110,26 +110,33 @@ it('throttles after 5 failed attempts for the same identifier', function () {
     expect(AuthEvent::where('type', AuthEventType::LoginThrottled)->exists())->toBeTrue();
 });
 
-it('locks the account after 10 wrong passwords, across IPs', function () {
+it('locks the account for an address after 10 wrong passwords from it, not for everyone', function () {
     $user = loginUser();
 
-    foreach (range(1, 10) as $i) {
+    foreach (range(1, 10) as $ignored) {
         RateLimiter::clear('login-ip:127.0.0.1');
-        $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$i}"])->post('/login', ['identifier' => 'owner@example.com', 'password' => 'wrong']);
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.1'])->post('/login', ['identifier' => 'owner@example.com', 'password' => 'wrong']);
+        RateLimiter::clear('login:'.sha1('owner@example.com|10.0.0.1'));
+        RateLimiter::clear('login-ip:10.0.0.1');
     }
 
-    expect($user->fresh()->isLocked())->toBeTrue()
-        ->and(AuthEvent::where('type', AuthEventType::AccountLocked)->exists())->toBeTrue();
+    expect(AuthEvent::where('type', AuthEventType::AccountLocked)->exists())->toBeTrue();
 
-    // Correct password from a fresh IP is still refused while locked.
-    $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+    // The right password from the locked address is refused while it is locked.
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.1'])
         ->post('/login', ['identifier' => 'owner@example.com', 'password' => 'password'])
         ->assertSessionHasErrors('identifier');
     $this->assertGuest();
 
+    // The real owner, from their own address, is not locked out.
+    expect($user->fresh()->isLocked())->toBeFalse();
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+        ->post('/login', ['identifier' => 'owner@example.com', 'password' => 'password'])
+        ->assertRedirect(route('login.code'));
+
     // The lock expires.
     $this->travel(16)->minutes();
-    $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.2'])
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.1'])
         ->post('/login', ['identifier' => 'owner@example.com', 'password' => 'password'])
         ->assertRedirect(route('login.code'));
 });

@@ -6,6 +6,7 @@ use App\Enums\TimeOffReason;
 use App\Models\TimeOff;
 use App\Services\Booking\ClinicTime;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -53,7 +54,7 @@ class StoreClosedDayRequest extends FormRequest
                 } elseif (substr($date, 0, 4) !== substr($today, 0, 4)) {
                     $validator->errors()->add('date', __('Closed days can be set for this year only.'));
                 } elseif (TimeOff::query()->whereNull('doctor_id')->where('starts_at', '<=', ClinicTime::at($shop, $date))->where('ends_at', '>=', ClinicTime::at($shop, ClinicTime::addDays($date, 1)))->exists()) {
-                    $validator->errors()->add('date', __('The clinic is already closed on this day.'));
+                    $validator->errors()->add('date', Terms::current()->t('The clinic is already closed on this day.'));
                 }
             },
         ];

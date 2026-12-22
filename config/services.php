@@ -106,4 +106,31 @@ return [
         'base_url' => env('ONWAY_API_URL', 'https://onway.ge/index.php'),
     ],
 
+    'turnstile' => [
+        'enabled' => env('TURNSTILE_ENABLED', true),
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret' => env('TURNSTILE_SECRET_KEY'),
+        'expected_hosts' => array_filter(array_map('trim', explode(',', (string) env('TURNSTILE_EXPECTED_HOSTS', '')))),
+    ],
+
+    /*
+     * Text messages (SMS) to clients about their bookings. Nothing is sent unless SMS_ENABLED is true. The driver is
+     * "log" (writes to the Laravel log only) or "ubill" (UBill.ge, needs the key and the approved brand id).
+     */
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'log'),
+        'enabled' => (bool) env('SMS_ENABLED', false),
+        // All shops together a day: a bug or abuse cannot burn the credit.
+        'max_per_month' => (int) env('SMS_MAX_PER_MONTH', 0),
+        // The operators are alerted when the provider balance drops below this many messages.
+        'low_balance' => (int) env('SMS_LOW_BALANCE', 200),
+        'ubill' => [
+            'key' => env('UBILL_API_KEY'),
+            'brand_id' => env('UBILL_BRAND_ID'),
+            // false: transactional messages, sent even to numbers on the provider's stop list.
+            'stop_list' => (bool) env('UBILL_STOP_LIST', false),
+            'base_url' => env('UBILL_BASE_URL', 'https://api.ubill.dev/v1'),
+        ],
+    ],
+
 ];

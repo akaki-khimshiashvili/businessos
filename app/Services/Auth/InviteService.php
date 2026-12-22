@@ -44,18 +44,28 @@ class InviteService
                 throw ValidationException::withMessages(['email' => __('This invite was just sent.')]);
             }
 
-            return Invite::create([
-                'shop_id' => $shop->id,
-                'invited_by' => $inviter->id,
-                'email' => $email !== null ? mb_strtolower($email) : null,
-                'phone' => $phone,
-                'role' => $role,
-                'doctor_id' => $doctorId,
-                // What they may do once they join (null: the defaults).
-                'permissions' => $permissions,
-                'token_hash' => hash('sha256', $token),
-                'expires_at' => now()->addDays(config('businessos.auth.invite_ttl_days')),
-            ]);
+            // The seat check and the invite happen under the shop's seat lock, so parallel invites cannot pass the limit.
+            return $shop->underSeatLock(function () use ($shop, $inviter, $email, $phone, $role, $permissions, $doctorId, $token): Invite {
+                if ($role !== ShopRole::Doctor && ! $shop->hasFreeTeamSeat()) {
+                    throw ValidationException::withMessages(['email' => __(':plan allows :count people besides you. Choose a bigger plan to invite more.', [
+                        'plan' => __($shop->plan()->label()),
+                        'count' => (int) $shop->teamSeats(),
+                    ])]);
+                }
+
+                return Invite::create([
+                    'shop_id' => $shop->id,
+                    'invited_by' => $inviter->id,
+                    'email' => $email !== null ? mb_strtolower($email) : null,
+                    'phone' => $phone,
+                    'role' => $role,
+                    'doctor_id' => $doctorId,
+                    // What they may do once they join (null: the defaults).
+                    'permissions' => $permissions,
+                    'token_hash' => hash('sha256', $token),
+                    'expires_at' => now()->addDays(config('businessos.auth.invite_ttl_days')),
+                ]);
+            });
         });
 
         $url = route('invites.show', $token);

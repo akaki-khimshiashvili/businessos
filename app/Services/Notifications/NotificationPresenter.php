@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Notifications\MorningSummaryNotification;
 use App\Notifications\TrialNotification;
 use App\Support\Money;
+use App\Support\Terms;
 use Carbon\CarbonInterface;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
@@ -136,14 +137,16 @@ class NotificationPresenter
         return match ($data['event'] ?? '') {
             'new' => [__('New appointment'), $who, $url],
             'moved' => [__('Appointment moved'), $who, $url],
-            'moved_away' => [__('An appointment was moved to another doctor'), $who, route('calendar.index')],
+            'moved_away' => [Terms::current()->t('An appointment was moved to another doctor'), $who, route('calendar.index')],
             'cancelled' => [__('Appointment cancelled'), $who, $url],
-            'ai_booking' => [__('The AI assistant booked a visit'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
-            'online_booking' => [__('New online booking'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
-            'online_pending' => [__('An online booking waits for your confirmation'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
-            'patient_cancelled' => [__('A patient cancelled their visit online'), $who, $url],
-            'patient_moved' => [__('A patient moved their visit online'), $who, $url],
-            'doctor_sick' => [__(':doctor is sick', ['doctor' => (string) ($data['doctorName'] ?? '')]), __('From :date', ['date' => (string) $at?->translatedFormat('j F')]), route('calendar.index', ['date' => $at?->toDateString()])],
+            'ai_booking' => [Terms::current()->t('The AI assistant booked a visit'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
+            'ai_booking_cancelled_soon' => [Terms::current()->t('A booking made by the assistant was cancelled soon after'), implode(' · ', array_filter([$who, __('Check the chat')])), $url],
+            'online_booking' => [Terms::current()->t('New online booking'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
+            'online_pending' => [Terms::current()->t('An online booking waits for your confirmation'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
+            'patient_cancelled' => [Terms::current()->t('A patient cancelled their visit online'), $who, $url],
+            'patient_moved' => [Terms::current()->t('A patient moved their visit online'), $who, $url],
+            'sms_limit' => [__('Text message limit reached'), __('The :count text messages of this month are used up. Clients get no more texts until next month.', ['count' => $count]), route('booking.settings')],
+            'doctor_sick' => [Terms::current()->t(':doctor is sick', ['doctor' => (string) ($data['doctorName'] ?? '')]), Terms::current()->t('From :date', ['date' => (string) $at?->translatedFormat('j F')]), route('calendar.index', ['date' => $at?->toDateString()])],
             default => [
                 trans_choice('{1} 1 appointment needs attention|[2,*] :count appointments need attention', $count, ['count' => $count]),
                 __('Open the calendar to sort them out.'),

@@ -5,6 +5,7 @@ namespace App\Services\Channels;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Scopes\ShopScope;
+use App\Support\Redactor;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 
@@ -45,7 +46,7 @@ class MetaInboxPoller
             if ($exception->isExpiredLogin()) {
                 $connection->markLoginExpired($exception->getMessage());
             } else {
-                Log::warning('Checking Meta for new messages failed', ['connection' => $connection->id, 'error' => $exception->getMessage()]);
+                Log::warning('Checking Meta for new messages failed', ['connection' => $connection->id, 'error' => Redactor::scrub($exception->getMessage())]);
             }
 
             return 0;

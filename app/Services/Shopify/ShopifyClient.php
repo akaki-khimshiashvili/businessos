@@ -3,6 +3,7 @@
 namespace App\Services\Shopify;
 
 use App\Models\ShopifyStore;
+use App\Support\Redactor;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -126,7 +127,7 @@ class ShopifyClient
                 $response = $this->tokenRequest($store->domain, ['grant_type' => 'refresh_token', 'refresh_token' => $store->refresh_token]);
 
                 if ($response->status() === 400 || $response->status() === 401) {
-                    Log::warning('Shopify refused the refresh token', ['store' => $store->domain, 'status' => $response->status(), 'body' => mb_strimwidth($response->body(), 0, 300, '…')]);
+                    Log::warning('Shopify refused the refresh token', ['store' => $store->domain, 'status' => $response->status(), 'body' => Redactor::scrub(mb_strimwidth($response->body(), 0, 300, '…'))]);
 
                     throw new ShopifyApiException('Shopify no longer accepts the login.', 401);
                 }
@@ -169,7 +170,7 @@ class ShopifyClient
             }
 
             if ($response->status() === 401 || $response->status() === 403) {
-                Log::warning('Shopify refused the access token', ['store' => $store->domain, 'status' => $response->status(), 'body' => mb_strimwidth($response->body(), 0, 500, '…')]);
+                Log::warning('Shopify refused the access token', ['store' => $store->domain, 'status' => $response->status(), 'body' => Redactor::scrub(mb_strimwidth($response->body(), 0, 500, '…'))]);
 
                 throw new ShopifyApiException('Shopify no longer accepts the login.', 401);
             }
@@ -241,7 +242,7 @@ class ShopifyClient
                     Log::warning('Shopify webhook not registered', ['store' => $store->domain, 'topic' => $topic, 'errors' => $errors]);
                 }
             } catch (\Throwable $exception) {
-                Log::warning('Shopify webhook not registered', ['store' => $store->domain, 'topic' => $topic, 'error' => $exception->getMessage()]);
+                Log::warning('Shopify webhook not registered', ['store' => $store->domain, 'topic' => $topic, 'error' => Redactor::scrub($exception->getMessage())]);
             }
         }
     }
@@ -261,7 +262,7 @@ class ShopifyClient
                 throw $exception;
             }
 
-            Log::info('Shopify locations not read', ['store' => $store->domain, 'error' => $exception->getMessage()]);
+            Log::info('Shopify locations not read', ['store' => $store->domain, 'error' => Redactor::scrub($exception->getMessage())]);
 
             return;
         }
@@ -283,7 +284,7 @@ class ShopifyClient
             $this->freshToken($store);
             $this->request($store)->delete("https://{$store->domain}/admin/api_permissions/current.json");
         } catch (\Throwable $exception) {
-            Log::info('Shopify access was not revoked', ['store' => $store->domain, 'error' => $exception->getMessage()]);
+            Log::info('Shopify access was not revoked', ['store' => $store->domain, 'error' => Redactor::scrub($exception->getMessage())]);
         }
     }
 

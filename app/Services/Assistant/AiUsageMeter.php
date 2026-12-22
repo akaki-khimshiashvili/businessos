@@ -4,6 +4,7 @@ namespace App\Services\Assistant;
 
 use Anthropic\Middleware;
 use App\Models\AiUsage;
+use App\Support\Redactor;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\Log;
 use Psr\Http\Message\RequestInterface;
@@ -106,7 +107,7 @@ class AiUsageMeter implements Middleware
                 'created_at' => now(),
             ]);
         } catch (\Throwable $exception) {
-            Log::warning('Could not record the cost of a Claude call', ['error' => $exception->getMessage()]);
+            Log::warning('Could not record the cost of a Claude call', ['error' => Redactor::scrub($exception->getMessage())]);
         }
     }
 

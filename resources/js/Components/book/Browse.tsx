@@ -36,7 +36,7 @@ export function SearchBar({ value, onChange, onSubmit, count }: { value: string;
                 spellCheck={false}
                 placeholder={t('Search services or doctors')}
                 aria-label={t('Search services or doctors')}
-                className="h-12 w-full appearance-none rounded-2xl border border-transparent bg-surface-2 pr-12 pl-11 text-[1rem] text-fg outline-none transition-[border-color,background-color,box-shadow] duration-150 ease-out placeholder:text-fg-3 focus:border-accent focus:bg-surface focus:shadow-[0_0_0_4px_var(--accent-soft)] [&::-webkit-search-cancel-button]:hidden"
+                className="h-12 w-full appearance-none truncate rounded-2xl border border-transparent bg-surface-2 pr-12 pl-11 text-[1rem] text-fg outline-none transition-[border-color,background-color,box-shadow] duration-150 ease-out placeholder:text-fg-3 focus:border-accent focus:bg-surface focus:shadow-[0_0_0_4px_var(--accent-soft)] [&::-webkit-search-cancel-button]:hidden"
             />
             {value && (
                 <button

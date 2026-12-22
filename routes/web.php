@@ -45,6 +45,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InsightsController;
 use App\Http\Controllers\KnowledgeEntryController;
 use App\Http\Controllers\LegalController;
+use App\Http\Controllers\ManageBookingController;
 use App\Http\Controllers\MarketingAdvisorController;
 use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\NotificationController;
@@ -91,7 +92,7 @@ use Illuminate\Support\Facades\Route;
 */
 Route::middleware('guest')->group(function (): void {
     Route::get('/register', [RegisterController::class, 'create'])->name('register');
-    Route::post('/register', [RegisterController::class, 'store'])->middleware('throttle:10,1');
+    Route::post('/register', [RegisterController::class, 'store'])->middleware('throttle:register');
 
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store']);
@@ -107,7 +108,7 @@ Route::middleware('guest')->group(function (): void {
 });
 
 /* Invites work for guests (create an account) and signed-in users (join with one tap). */
-Route::get('/invite/{token}', [InviteAcceptanceController::class, 'show'])->name('invites.show');
+Route::get('/invite/{token}', [InviteAcceptanceController::class, 'show'])->middleware('throttle:60,1')->name('invites.show');
 Route::post('/invite/{token}', [InviteAcceptanceController::class, 'store'])->middleware('throttle:10,1')->name('invites.accept');
 
 Route::patch('/preferences', [PreferencesController::class, 'update'])->middleware('throttle:30,1')->name('preferences.update');
@@ -118,12 +119,18 @@ Route::get('/terms', [LegalController::class, 'terms'])->name('legal.terms');
 Route::get('/dpa', [LegalController::class, 'dpa'])->name('legal.dpa');
 Route::get('/data-deletion', [LegalController::class, 'dataDeletion'])->middleware('throttle:30,1')->name('legal.data-deletion');
 
+/* The short link in a text message: see one booking and cancel it. Unguessable token, rate limited, never cached. */
+Route::prefix('c/{token}')->where(['token' => '[a-f0-9]{10}[a-z0-9]{1,10}'])->middleware(['throttle:30,1,sms-manage', PrivatePublicPage::class])->controller(ManageBookingController::class)->name('sms.manage')->group(function (): void {
+    Route::get('/', 'show');
+    Route::post('/cancel', 'cancel')->middleware('throttle:10,1,sms-manage-cancel')->name('.cancel');
+});
+
 /* A clinic's public booking page: no sign-in; the clinic is found by its address. */
 Route::prefix('book/{slug}')->where(['slug' => '[a-z0-9-]+', 'token' => '[A-Za-z0-9]{40}', 'doctor' => '[0-9]+'])->name('book.')->controller(PublicBookingController::class)->group(function (): void {
     Route::get('/', 'show')->middleware('throttle:120,1,book-page')->name('show');
     Route::get('/availability', 'availability')->middleware('throttle:60,1,book-times')->name('availability');
     Route::get('/next-free', 'nextFree')->middleware('throttle:60,1,book-next')->name('next-free');
-    Route::post('/appointments', 'store')->middleware('throttle:6,60,book-store')->name('store');
+    Route::post('/appointments', 'store')->middleware('throttle:10,60,book-store')->name('store');
     Route::get('/doctors/{doctor}/photo', 'photo')->middleware('throttle:120,1,book-photo')->name('photo');
 
     Route::prefix('visit/{token}')->middleware(['throttle:60,1,book-visit', PrivatePublicPage::class])->name('visit')->group(function (): void {
@@ -144,10 +151,10 @@ Route::prefix('book/{slug}')->where(['slug' => '[a-z0-9-]+', 'token' => '[A-Za-z
 */
 Route::prefix('admin')->name('admin.')->middleware(UseConsoleLocale::class)->group(function (): void {
     Route::get('/login', [AdminLoginController::class, 'create'])->name('login');
-    Route::post('/login', [AdminLoginController::class, 'store'])->middleware('throttle:10,1');
+    Route::post('/login', [AdminLoginController::class, 'store'])->middleware('throttle:admin-login');
     Route::get('/login/code', [AdminLoginController::class, 'code'])->name('login.code');
-    Route::post('/login/code', [AdminLoginController::class, 'verify'])->middleware('throttle:10,1');
-    Route::post('/login/code/resend', [AdminLoginController::class, 'resend'])->middleware('throttle:6,1')->name('login.code.resend');
+    Route::post('/login/code', [AdminLoginController::class, 'verify'])->middleware('throttle:admin-code');
+    Route::post('/login/code/resend', [AdminLoginController::class, 'resend'])->middleware(['throttle:6,1', 'throttle:admin-code'])->name('login.code.resend');
 
     Route::middleware('admin')->group(function (): void {
         Route::post('/logout', [AdminLoginController::class, 'destroy'])->name('logout');
@@ -231,7 +238,7 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/inbox/{conversation}/customer', [ChatInboxController::class, 'saveCustomer'])->name('inbox.customer');
             Route::post('/inbox/{conversation}/lead', [ChatInboxController::class, 'lead'])->name('inbox.lead');
             Route::post('/inbox/{conversation}/reply', [ChatInboxController::class, 'reply'])->middleware('throttle:30,1')->name('inbox.reply');
-            Route::post('/inbox/{conversation}/suggest', [ChatInboxController::class, 'suggest'])->middleware('throttle:20,1')->name('inbox.suggest');
+            Route::post('/inbox/{conversation}/suggest', [ChatInboxController::class, 'suggest'])->middleware(['throttle:20,1', 'throttle:ai-hourly'])->name('inbox.suggest');
             Route::get('/inbox/{conversation}/media/{media}', [ChatInboxController::class, 'media'])->middleware('signed')->name('inbox.media');
             Route::post('/inbox/{conversation}/take-over', [ChatInboxController::class, 'takeOver'])->name('inbox.take-over');
             Route::post('/inbox/{conversation}/resume-ai', [ChatInboxController::class, 'resumeAi'])->name('inbox.resume-ai');
@@ -243,8 +250,8 @@ Route::middleware('auth')->group(function (): void {
             Route::put('/saved-replies/{savedReply}', [SavedReplyController::class, 'update'])->name('saved-replies.update');
             Route::delete('/saved-replies/{savedReply}', [SavedReplyController::class, 'destroy'])->name('saved-replies.destroy');
 
-            // A clinic only: its calendar, doctors, services and what its AI assistant should know.
-            Route::middleware('business:clinic')->group(function (): void {
+            // A clinic or an appointments business only: its calendar, doctors, services and what its AI assistant should know.
+            Route::middleware('business:clinic,appointments')->group(function (): void {
                 Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
                 Route::get('/booking-chats', [BookingChatController::class, 'index'])->name('booking-chats.index');
                 Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
@@ -317,8 +324,8 @@ Route::middleware('auth')->group(function (): void {
                 Route::get('/clinic-website/address/check', [ClinicWebsiteController::class, 'checkAddress'])->middleware('throttle:120,1')->name('clinic-website.address.check');
             });
 
-            // Clinics and AI responders: what their AI assistant should know.
-            Route::middleware('business:clinic,responder')->group(function (): void {
+            // Clinics, appointments businesses and AI responders: what their AI assistant should know.
+            Route::middleware('business:clinic,appointments,responder')->group(function (): void {
                 Route::get('/knowledge', [KnowledgeEntryController::class, 'index'])->name('knowledge.index');
                 Route::post('/knowledge', [KnowledgeEntryController::class, 'store'])->name('knowledge.store');
                 Route::put('/knowledge/{entry}', [KnowledgeEntryController::class, 'update'])->whereNumber('entry')->name('knowledge.update');
@@ -331,7 +338,7 @@ Route::middleware('auth')->group(function (): void {
                 // The AI's draft of the business's details, read from its Instagram, Facebook and website, for the owner to review.
                 Route::get('/setup/profile', [ProfileImportController::class, 'show'])->name('profile-import.show');
                 Route::get('/setup/profile/status', [ProfileImportController::class, 'status'])->middleware('throttle:60,1')->name('profile-import.status');
-                Route::post('/setup/profile/start', [ProfileImportController::class, 'start'])->middleware('throttle:5,1')->name('profile-import.start');
+                Route::post('/setup/profile/start', [ProfileImportController::class, 'start'])->middleware(['throttle:5,1', 'throttle:ai-hourly'])->name('profile-import.start');
                 Route::put('/setup/profile/website', [ProfileImportController::class, 'website'])->middleware('throttle:10,1')->name('profile-import.website');
                 Route::post('/setup/profile', [ProfileImportController::class, 'apply'])->middleware('throttle:10,1')->name('profile-import.apply');
                 Route::delete('/setup/profile', [ProfileImportController::class, 'dismiss'])->name('profile-import.dismiss');
@@ -352,7 +359,7 @@ Route::middleware('auth')->group(function (): void {
                     Route::delete('/posts/feed/comments', [PostEngagementController::class, 'destroyComment'])->name('posts.comments.destroy');
                 });
                 Route::post('/posts', [PostController::class, 'store'])->middleware('throttle:20,1')->name('posts.store');
-                Route::post('/posts/translate', [PostController::class, 'translate'])->middleware('throttle:20,1')->name('posts.translate');
+                Route::post('/posts/translate', [PostController::class, 'translate'])->middleware(['throttle:20,1', 'throttle:ai-hourly'])->name('posts.translate');
                 Route::post('/posts/{post}/retry', [PostController::class, 'retry'])->middleware('throttle:20,1')->name('posts.retry');
                 Route::delete('/posts/{post}', [PostController::class, 'destroy'])->name('posts.destroy');
             });
@@ -374,15 +381,15 @@ Route::middleware('auth')->group(function (): void {
                 Route::put('/products/import/{import}', [ProductImportController::class, 'update'])->middleware('throttle:10,1')->name('products.import.update');
                 Route::delete('/products/import/{import}', [ProductImportController::class, 'destroy'])->name('products.import.destroy');
                 Route::get('/products/from-posts', [PostProductScanController::class, 'create'])->name('products.from-posts.create');
-                Route::post('/products/from-posts', [PostProductScanController::class, 'store'])->middleware('throttle:5,1')->name('products.from-posts.store');
+                Route::post('/products/from-posts', [PostProductScanController::class, 'store'])->middleware(['throttle:5,1', 'throttle:ai-hourly'])->name('products.from-posts.store');
                 Route::get('/products/from-posts/{scan}', [PostProductScanController::class, 'show'])->name('products.from-posts.show');
                 Route::get('/products/from-posts/{scan}/photo/{key}/{index}', [PostProductScanController::class, 'photo'])->middleware('signed:relative')->name('products.from-posts.photo');
                 Route::post('/products/from-posts/{scan}/add', [PostProductScanController::class, 'add'])->middleware('throttle:10,1')->name('products.from-posts.add');
                 Route::get('/products/{product}/image', [ProductController::class, 'image'])->middleware('signed')->name('products.image');
                 Route::get('/products/{product}/photos/{photo}', [ProductController::class, 'photo'])->middleware('signed')->name('products.photo');
                 Route::post('/products/shopify-sync', [ShopifyStoreController::class, 'syncNow'])->middleware('throttle:6,1')->name('products.shopify-sync');
-                Route::post('/products/translate', [CatalogTranslationController::class, 'translate'])->middleware('throttle:30,1')->name('products.translate');
-                Route::post('/products/translate-missing', [CatalogTranslationController::class, 'fillMissing'])->middleware('throttle:5,1')->name('products.translate-missing');
+                Route::post('/products/translate', [CatalogTranslationController::class, 'translate'])->middleware(['throttle:30,1', 'throttle:ai-hourly'])->name('products.translate');
+                Route::post('/products/translate-missing', [CatalogTranslationController::class, 'fillMissing'])->middleware(['throttle:5,1', 'throttle:ai-hourly'])->name('products.translate-missing');
                 Route::get('/products/categories', [ProductCategoryController::class, 'index'])->name('products.categories.index');
                 Route::post('/products/categories', [ProductCategoryController::class, 'store'])->name('products.categories.store');
                 Route::get('/products/category-photos/{photo}', [ProductCategoryController::class, 'photo'])->whereUuid('photo')->name('products.categories.photo');
@@ -391,7 +398,7 @@ Route::middleware('auth')->group(function (): void {
                 Route::put('/products/categories/order', [ProductCategoryController::class, 'order'])->name('products.categories.order');
                 Route::post('/products/categories/sort', [ProductCategoryController::class, 'sort'])->middleware('throttle:10,1')->name('products.categories.sort');
                 Route::put('/posts/feed/product', [PostController::class, 'product'])->middleware('throttle:60,1')->name('posts.product');
-                Route::post('/posts/caption', [PostController::class, 'caption'])->middleware('throttle:20,1')->name('posts.caption');
+                Route::post('/posts/caption', [PostController::class, 'caption'])->middleware(['throttle:20,1', 'throttle:ai-hourly'])->name('posts.caption');
                 Route::post('/stock-requests/{stockRequest}/tell', [StockRequestController::class, 'tell'])->middleware('throttle:30,1')->name('stock-requests.tell');
                 Route::delete('/stock-requests/{stockRequest}', [StockRequestController::class, 'destroy'])->name('stock-requests.destroy');
                 Route::get('/products/analytics', [InsightsController::class, 'products'])->name('products.analytics');
@@ -415,7 +422,7 @@ Route::middleware('auth')->group(function (): void {
 
                 Route::get('/sales', [PromotionController::class, 'index'])->name('sales.index');
                 Route::get('/sales/new', [PromotionController::class, 'create'])->name('sales.create');
-                Route::post('/sales/draft', [PromotionController::class, 'draft'])->middleware('throttle:20,1')->name('sales.draft');
+                Route::post('/sales/draft', [PromotionController::class, 'draft'])->middleware(['throttle:20,1', 'throttle:ai-hourly'])->name('sales.draft');
                 Route::post('/sales', [PromotionController::class, 'store'])->name('sales.store');
                 Route::get('/sales/{promotion}/edit', [PromotionController::class, 'edit'])->name('sales.edit');
                 Route::put('/sales/{promotion}', [PromotionController::class, 'update'])->name('sales.update');
@@ -435,9 +442,9 @@ Route::middleware('auth')->group(function (): void {
                 Route::post('/marketing/ads/demo', [AdAccountController::class, 'demo'])->middleware('throttle:10,1')->name('marketing.ads.demo');
                 Route::post('/marketing/ads/sync', [AdAccountController::class, 'sync'])->middleware('throttle:10,1')->name('marketing.ads.sync');
                 Route::delete('/marketing/ads', [AdAccountController::class, 'destroy'])->name('marketing.ads.destroy');
-                Route::post('/marketing/advice', [AdAccountController::class, 'advice'])->middleware('throttle:10,1')->name('marketing.advice');
+                Route::post('/marketing/advice', [AdAccountController::class, 'advice'])->middleware(['throttle:10,1', 'throttle:ai-hourly'])->name('marketing.advice');
                 Route::put('/marketing/advisor', [MarketingAdvisorController::class, 'update'])->name('marketing.advisor.update');
-                Route::post('/marketing/plan', [MarketingAdvisorController::class, 'plan'])->middleware('throttle:10,1')->name('marketing.plan');
+                Route::post('/marketing/plan', [MarketingAdvisorController::class, 'plan'])->middleware(['throttle:10,1', 'throttle:ai-hourly'])->name('marketing.plan');
 
                 // Analytics moved into its section (products, customers, marketing): old links and bookmarks still work.
                 Route::get('/insights', fn () => redirect()->route('products.analytics'));
@@ -465,10 +472,10 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/more', [AppPagesController::class, 'more'])->name('more');
             Route::get('/guide', [AppPagesController::class, 'guide'])->name('guide');
             Route::get('/help', [AppPagesController::class, 'help'])->name('help.index');
-            Route::post('/help/search', [AppPagesController::class, 'helpSearch'])->middleware('throttle:10,1')->name('help.search');
+            Route::post('/help/search', [AppPagesController::class, 'helpSearch'])->middleware(['throttle:10,1', 'throttle:ai-hourly'])->name('help.search');
             Route::controller(AppAssistantController::class)->prefix('help/assistant')->name('help.assistant.')->group(function (): void {
                 Route::get('/', 'index')->middleware('throttle:60,1')->name('index');
-                Route::post('/', 'store')->middleware('throttle:12,1')->name('store');
+                Route::post('/', 'store')->middleware(['throttle:12,1', 'throttle:ai-hourly'])->name('store');
                 Route::get('/{chat}', 'show')->whereNumber('chat')->middleware('throttle:60,1')->name('show');
                 Route::post('/{chat}/sent', 'sent')->whereNumber('chat')->middleware('throttle:30,1')->name('sent');
                 Route::delete('/{chat}', 'destroy')->whereNumber('chat')->middleware('throttle:30,1')->name('destroy');
@@ -496,7 +503,7 @@ Route::middleware('auth')->group(function (): void {
             Route::put('/settings/shop', [ShopSettingsController::class, 'update'])->name('settings.shop.update');
             Route::get('/settings/shop/export', [ShopSettingsController::class, 'export'])->middleware('throttle:6,1')->name('settings.shop.export');
             Route::delete('/settings/shop', [ShopSettingsController::class, 'destroy'])->middleware('throttle:6,1')->name('settings.shop.destroy');
-            Route::post('/settings/shop/autofill', [ShopAutofillController::class, 'start'])->middleware('throttle:5,1')->name('settings.shop.autofill.start');
+            Route::post('/settings/shop/autofill', [ShopAutofillController::class, 'start'])->middleware(['throttle:5,1', 'throttle:ai-hourly'])->name('settings.shop.autofill.start');
             Route::delete('/settings/shop/autofill', [ShopAutofillController::class, 'dismiss'])->name('settings.shop.autofill.dismiss');
             Route::middleware('business:shop')->group(function (): void {
                 Route::post('/settings/shop/questions/{assistantQuestion}', [AssistantQuestionController::class, 'answer'])->name('settings.shop.questions.answer');
@@ -506,7 +513,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/settings/ai', [AiSettingsController::class, 'show'])->name('settings.ai');
             Route::put('/settings/ai/assistant', [AiSettingsController::class, 'assistant'])->name('settings.ai.assistant');
             Route::get('/settings/ai/test', [TestBotController::class, 'show'])->name('settings.ai.test');
-            Route::post('/settings/ai/test', [TestBotController::class, 'store'])->middleware('throttle:20,1')->name('settings.ai.test.store');
+            Route::post('/settings/ai/test', [TestBotController::class, 'store'])->middleware(['throttle:20,1', 'throttle:ai-hourly'])->name('settings.ai.test.store');
             Route::delete('/settings/ai/test', [TestBotController::class, 'destroy'])->name('settings.ai.test.destroy');
             Route::get('/settings/ai/test/photo/{file}', [TestBotController::class, 'photo'])->where('file', '[0-9a-f-]+\.jpg')->name('settings.ai.test.photo');
 
@@ -533,7 +540,7 @@ Route::middleware('auth')->group(function (): void {
                 Route::post('/settings/delivery/test', [OnwaySettingsController::class, 'test'])->middleware('throttle:10,1')->name('settings.delivery.test');
                 Route::delete('/settings/delivery', [OnwaySettingsController::class, 'destroy'])->name('settings.delivery.destroy');
             });
-            Route::post('/settings/channels/{provider}/connect', [ChannelConnectionController::class, 'connect'])->name('settings.channels.connect');
+            Route::post('/settings/channels/{provider}/connect', [ChannelConnectionController::class, 'connect'])->middleware('throttle:20,1')->name('settings.channels.connect');
             Route::get('/settings/channels/{provider}/callback', [ChannelConnectionController::class, 'callback'])->name('settings.channels.callback');
             Route::delete('/settings/channels/{connection}', [ChannelConnectionController::class, 'destroy'])->name('settings.channels.destroy');
         });

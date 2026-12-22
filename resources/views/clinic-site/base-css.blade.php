@@ -67,6 +67,7 @@ html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *
 .menu-btn { display: none; width: 44px; height: 44px; place-items: center; border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--ink); cursor: pointer; flex: none; }
 .js .menu-btn { display: grid; }
 @media (min-width: 720px) { .js .menu-btn, .menu { display: none !important; } }
+@media (max-width: 719px) { .nav .brand { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; font-size: 1rem; min-height: 0; align-self: center; } }
 @media (max-width: 719px) { .nav .theme-btn { display: none !important; } .nav .wrap { gap: 8px; } .nav .brand { min-width: 0; flex: 1; margin-right: 0; } .menu-btn, .theme-btn { width: 44px; } }
 .menu { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--bg); opacity: 0; transform: translateY(-12px); transition: opacity 240ms var(--ease), transform 240ms var(--ease); overscroll-behavior: contain; }
 .menu[hidden] { display: none; }
@@ -211,3 +212,10 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 .doctor-filter::-webkit-scrollbar { display: none; }
 .doctor-filter .chip { flex: none; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--ink); font: inherit; font-size: .9375rem; font-weight: 600; cursor: pointer; transition: background-color 160ms var(--ease), color 160ms var(--ease); }
 .doctor-filter .chip[aria-pressed="true"] { background: var(--btn-bg); color: var(--btn-ink); border-color: transparent; }
+
+/* Booking switched off (or nothing to book yet): no Book buttons; the phone stays. */
+.no-book .btn[data-book], .no-book .text-link[data-book], .no-book #band, .no-book .dock { display: none !important; }
+.call-btn { display: none; }
+.no-book .call-btn { display: inline-flex; }
+.book-note { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--tint); color: var(--muted); font-size: .875rem; line-height: 1.45; }
+#q { text-overflow: ellipsis; }

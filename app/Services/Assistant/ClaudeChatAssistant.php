@@ -13,18 +13,23 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentType;
 use App\Enums\ShopFact;
 use App\Models\ChatConversation;
+use App\Models\Doctor;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Booking\ClinicTime;
 use App\Services\Catalog\PromotionPricer;
 use App\Services\Chat\BuyerEnglish;
 use App\Services\Chat\WebsiteOrderMessage;
 use App\Services\Health\Alerter;
 use App\Support\Money;
+use App\Support\Redactor;
 use App\Support\ShopMarket;
 use App\Support\ShopTime;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -103,8 +108,10 @@ class ClaudeChatAssistant implements ChatAssistant
         private GeorgianEditor $georgian,
         private WebsiteOrderMessage $websiteOrder,
         private ClinicPrompt $clinic,
+        private AppointmentsPrompt $appointments,
         private ClinicBooking $booking,
         private ResponderPrompt $responder,
+        private ReplyGuard $guard,
     ) {}
 
     public function decide(ChatConversation $conversation): AssistantDecision
@@ -218,6 +225,12 @@ class ClaudeChatAssistant implements ChatAssistant
                 $draft = is_array($retry) ? $retry : $draft;
             }
 
+            // A return handed over without a word, though the shop's own return conditions are written: once more, with them stated.
+            if (is_array($draft) && $draft['handoff'] === HandoffReason::Return && $draft['reply'] === null && $shop->acceptsReturns() && $shop->returnPolicy() !== null) {
+                $retry = $this->askQuick($shop, $messages, $note."\n".self::STATE_RETURN_CONDITIONS, $conversation, $indexed);
+                $draft = is_array($retry) && $retry['reply'] !== null && ! $this->inWrongScript($retry['reply'], $conversation, $retry['language']) ? $retry : $draft;
+            }
+
             // It needs the details of products it found in the index: once more, with those details.
             if ($indexed && is_array($draft) && $draft['lookup'] !== []) {
                 $looked = $this->productsNamed($draft['lookup']);
@@ -294,6 +307,25 @@ class ClaudeChatAssistant implements ChatAssistant
 
         $language = self::appLocale($draft['language'] ?? null);
 
+        // The cheap checks on a shop's reply (a wrong weekday, a stock count, a leaked correction): see ReplyGuard.
+        if ($draft['reply'] !== null && $draft['handoff'] !== HandoffReason::OrderReady) {
+            $facts = new ReplyFacts(
+                today: ShopTime::now()->toDateString(),
+                language: $language === 'ka' ? 'ka' : $this->patientLocale($conversation),
+                known: '',
+                strict: false,
+                handingOver: $draft['handoff'] !== null,
+                names: $this->productsInChat($conversation)->pluck('name')->filter()->map(fn (mixed $name): string => (string) $name)->values()->all(),
+            );
+            $guarded = $this->guarded($draft['reply'], $facts, $shop->id, fn (string $correction): ?string => $this->proofread($this->replyOf($this->askQuick($shop, $messages, $note."\n".$correction, $conversation, $indexed)), $conversation));
+
+            if ($guarded === null) {
+                return $this->handedOverSafely($conversation, $language);
+            }
+
+            $draft['reply'] = $guarded;
+        }
+
         // The contact details still missing are asked for in the app's own words, never the model's: its Georgian slipped
         // there. A handed-over chat (a finished order) asks for nothing more. When the model wrote the request itself and
         // left "ask_for" empty anyway, its sentence is swapped for the list too (the details already known drop out).
@@ -312,6 +344,12 @@ class ClaudeChatAssistant implements ChatAssistant
             default => new AssistantDecision($draft['reply'], order: $draft['order'], photos: $photos, language: $language),
         };
     }
+
+    /** What the model is told when it handed a return over without stating the shop's written return conditions. */
+    private const STATE_RETURN_CONDITIONS = 'The shop states its return conditions above. Put them in "reply" now, in one or two short sentences (time limit and condition of the item, exactly as written), then hand over as "return" only if the buyer really wants to return or exchange an item or complains; the app adds the closing line. Do not leave "reply" empty.';
+
+    /** What the model is told when a booking business handed a chat over although nobody asked for a person. */
+    private const NOT_A_PERSON_REQUEST = 'You handed this chat to a person as "requested", but the client did not ask for a person and has no visit in this chat. Read the latest message again: words in Latin letters are Georgian ("zetis shecvla" is an oil change, a service; "shecvla" or "change" next to a thing is part of the service name, only "gadatana", "gadavitanot" or a different time for a visit means moving one). If they want a service, use "find_times" (or "book" when name, number, day and time are all there) with the listed service that fits; if they ask something, answer it. Use "requested" only for a real request for a person.';
 
     /** What the model is told when it only greeted back to a message that asked something. */
     private const ANSWER_THE_QUESTION = 'The latest message already says what they want. Answer it from the facts above. Do not reply with only a greeting and do not ask how you can help.';
@@ -350,7 +388,7 @@ class ClaudeChatAssistant implements ChatAssistant
             $checked = $ask(self::DOUBLE_CHECK."\n".$reply);
             $this->lead = $lead;
         } catch (\Throwable $exception) {
-            Log::warning('Claude assistant could not double-check its reply, the first one is sent', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+            Log::warning('Claude assistant could not double-check its reply, the first one is sent', ['conversation' => $conversation->id, 'error' => Redactor::scrub($exception->getMessage())]);
 
             return $reply;
         }
@@ -395,7 +433,7 @@ class ClaudeChatAssistant implements ChatAssistant
         try {
             $second = $ask();
         } catch (\Throwable $exception) {
-            Log::warning('Claude assistant could not take a second look before handing over', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+            Log::warning('Claude assistant could not take a second look before handing over', ['conversation' => $conversation->id, 'error' => Redactor::scrub($exception->getMessage())]);
 
             return $draft;
         }
@@ -436,7 +474,7 @@ class ClaudeChatAssistant implements ChatAssistant
         }
 
         if ($takingOver) {
-            $who = $responder ? ['business', 'customer'] : ['clinic', 'patient'];
+            $who = $responder ? ['business', 'customer'] : (Terms::forShop($shop)->isActive() ? ['business', 'client'] : ['clinic', 'patient']);
             $note .= "\nA person from the {$who[0]} was answering this {$who[1]} until now (the {$who[0]}'s latest replies are theirs). Continue the chat: do not greet again, do not repeat what they already said, and answer only the messages after their last reply.";
         }
 
@@ -444,16 +482,18 @@ class ClaudeChatAssistant implements ChatAssistant
         $locale = $this->patientLocale($conversation);
 
         if ($canBook) {
-            $note .= "\n".$this->booking->note($conversation, $shop, $locale, $this->latestBuyerText($conversation));
+            $note .= "\n".Terms::forShop($shop)->apply($this->booking->note($conversation, $shop, $locale, $this->latestBuyerText($conversation)));
         }
+
+        $instructions = $this->instructionsFor($shop, $canBook);
 
         $ask = fn (string $note, bool $withAction): array|string|null => $this->ask(
             model: (string) config('businessos.assistant.model'),
             effort: 'low',
-            system: [['type' => 'text', 'text' => $responder ? $this->responder->instructions($shop) : $this->clinic->instructions($shop, $canBook), 'cacheControl' => ['type' => 'ephemeral']]],
+            system: [['type' => 'text', 'text' => $instructions, 'cacheControl' => ['type' => 'ephemeral']]],
             messages: [...$messages, ['role' => 'system', 'content' => $note]],
             conversation: $conversation,
-            schema: $responder ? $this->responder->schema() : $this->clinic->schema($withAction),
+            schema: $this->schemaFor($shop, $withAction),
         );
 
         try {
@@ -487,14 +527,25 @@ class ClaudeChatAssistant implements ChatAssistant
             return $this->fallback->decide($conversation);
         }
 
+        // A handover nobody asked for (a service read as "changing a visit", Georgian in Latin letters): once more, with the way to read it.
+        if ($canBook && $draft['handoff'] !== null && $draft['handoff'] !== HandoffReason::Unsure && ($draft['action']['type'] ?? 'none') === 'none'
+            && ! RuleBasedChatAssistant::mentionsPerson($this->latestBuyerText($conversation)) && $this->booking->visitTimes($conversation, $shop) === []) {
+            try {
+                $retry = $ask($note."\n".self::NOT_A_PERSON_REQUEST, $canBook);
+                $draft = is_array($retry) ? $retry : $draft;
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
         if (self::wantsToGiveUp($draft) && ($draft['action']['type'] ?? 'none') === 'none') {
             $draft = $this->thinkAgain($conversation, $draft, fn (): array|string|null => $this->ask(
                 model: (string) config('businessos.assistant.model'),
                 effort: 'medium',
-                system: [['type' => 'text', 'text' => $responder ? $this->responder->instructions($shop) : $this->clinic->instructions($shop, $canBook)]],
+                system: [['type' => 'text', 'text' => $this->instructionsFor($shop, $canBook)]],
                 messages: [...$messages, ['role' => 'system', 'content' => $note."\n".self::THINK_AGAIN]],
                 conversation: $conversation,
-                schema: $responder ? $this->responder->schema() : $this->clinic->schema($canBook),
+                schema: $this->schemaFor($shop, $canBook),
             ));
         }
 
@@ -508,7 +559,10 @@ class ClaudeChatAssistant implements ChatAssistant
         // Never an action on an emergency or a complaint: a person takes those.
         if ($canBook && ($draft['action']['type'] ?? 'none') !== 'none') {
             if ($handoff !== HandoffReason::Unsure && ! str_contains((string) $reply, '112')) {
-                return $this->actInCalendar($draft['action'], $conversation, $shop, $locale, $language, fn (string $feedback): array|string|null => $ask($note."\n\n".$feedback, false));
+                // Georgian in Latin letters is Georgian: the app's own lines (confirmations, addresses) follow what the model read.
+                $locale = $language === 'ka' && $locale !== 'ru' ? 'ka' : $locale;
+
+                return $this->actInCalendar($draft['action'], $conversation, $shop, $locale, $language, fn (string $feedback): array|string|null => $ask($note."\n\n".$feedback, false), $instructions."\n".$note);
             }
 
             $handoff = HandoffReason::Unsure;
@@ -519,14 +573,39 @@ class ClaudeChatAssistant implements ChatAssistant
             $handoff = null;
         }
 
+        // A business with no services listed cannot answer anything about them: the owner has to see the chat.
+        if ($handoff === null && $shop->isAppointments() && ! str_contains((string) $reply, '?') && ! Service::query()->where('is_active', true)->exists()) {
+            $handoff = HandoffReason::Unsure;
+        }
+
         if ($handoff === null) {
             $reply = $this->doubleChecked($reply, $conversation, fn (string $check): array|string|null => $ask($note.$check, $canBook));
         }
 
         $reply = self::withoutNonAnswer($reply, $handoff);
+        $reply = $reply !== null && $canBook ? ClinicBooking::withoutSelfCorrection($reply) : $reply;
 
         if ($reply !== null && $conversation->buyerLocale() === 'ka') {
             $reply = $this->georgian->edit($reply, $this->latestBuyerText($conversation));
+        }
+
+        // Every reply is checked in code before it is sent (see ReplyGuard): mended, asked for once more, or handed to the team.
+        if ($reply !== null) {
+            $facts = new ReplyFacts(
+                today: ClinicTime::today($shop),
+                language: $language === 'ka' && $locale !== 'ru' ? 'ka' : $locale,
+                known: $instructions."\n".$note."\n".collect($messages)->pluck('content')->filter(fn (mixed $text): bool => is_string($text))->implode("\n"),
+                strict: ! $responder,
+                changed: $canBook && $this->booking->recentlyCancelled($conversation),
+                handingOver: $handoff !== null,
+                names: $this->namesOfBusiness(),
+                visitTimes: $canBook ? $this->booking->visitTimes($conversation, $shop) : [],
+            );
+            $reply = $this->guarded($reply, $facts, $shop->id, fn (string $correction): ?string => $this->proofread($this->replyOf($ask($note."\n".$correction, false)), $conversation), $canBook ? ['claim_booked', 'claim_changed'] : []);
+
+            if ($reply === null) {
+                return $this->handedOverSafely($conversation, $language, $locale);
+            }
         }
 
         if ($canBook) {
@@ -536,6 +615,118 @@ class ClaudeChatAssistant implements ChatAssistant
         return $reply === null && $handoff === null
             ? new AssistantDecision(null, HandoffReason::Unsure, language: $language)
             : new AssistantDecision($reply, $handoff, language: $language);
+    }
+
+    /**
+     * The instructions of a chat's business: a responder's, an appointments business's or a clinic's.
+     */
+    private function instructionsFor(Shop $shop, bool $booking): string
+    {
+        return match (true) {
+            $shop->isResponder() => $this->responder->instructions($shop),
+            $shop->isAppointments() => $this->appointments->instructions($shop, $booking),
+            default => $this->clinic->instructions($shop, $booking),
+        };
+    }
+
+    /**
+     * The shape of the answer that goes with instructionsFor().
+     *
+     * @return array<string, mixed>
+     */
+    private function schemaFor(Shop $shop, bool $booking): array
+    {
+        return match (true) {
+            $shop->isResponder() => $this->responder->schema(),
+            $shop->isAppointments() => $this->appointments->schema($shop, $booking),
+            default => $this->clinic->schema($booking),
+        };
+    }
+
+    /**
+     * A reply after the reply guard: mended in code, or asked for once more with a note on what was wrong, or null when the
+     * second one fails too (the chat then goes to the team). The log and counter get the check's name, never the text.
+     *
+     * @param  callable(string): ?string  $regenerate  Asks the model again with the note and returns the new reply
+     * @param  list<string>  $tolerated  Checks left to a later step (a claimed booking is replaced by ClinicBooking::withoutClaim)
+     */
+    private function guarded(string $reply, ReplyFacts $facts, int $shopId, callable $regenerate, array $tolerated = []): ?string
+    {
+        if (str_contains($reply, '112')) {
+            return $reply;
+        }
+
+        $result = $this->guard->inspect($reply, $facts);
+        $result['problems'] = array_values(array_filter($result['problems'], fn (array $problem): bool => ! in_array($problem['check'], $tolerated, true)));
+
+        foreach ($result['fixed'] as $check) {
+            ReplyGuard::record($shopId, $check, 'fixed');
+        }
+
+        if ($result['problems'] === []) {
+            return $result['text'];
+        }
+
+        foreach ($result['problems'] as $problem) {
+            ReplyGuard::record($shopId, $problem['check'], 'regenerated');
+        }
+
+        try {
+            $second = $regenerate(ReplyGuard::correctionNote($result['problems']));
+        } catch (\Throwable $exception) {
+            report($exception);
+            $second = null;
+        }
+
+        $again = $second === null ? null : $this->guard->inspect($second, $facts);
+
+        if ($again !== null) {
+            $again['problems'] = array_values(array_filter($again['problems'], fn (array $problem): bool => ! in_array($problem['check'], $tolerated, true)));
+        }
+
+        if ($again !== null && $again['problems'] === []) {
+            return $again['text'];
+        }
+
+        foreach ($again['problems'] ?? $result['problems'] as $problem) {
+            ReplyGuard::record($shopId, $problem['check'], 'handed_over');
+        }
+
+        return null;
+    }
+
+    /**
+     * What the buyer gets when two tries at a reply both failed the guard: a short line in their language, and the chat goes
+     * to the team (who are told by that line, so the usual handover line is not added).
+     */
+    private function handedOverSafely(ChatConversation $conversation, ?string $language, ?string $locale = null): AssistantDecision
+    {
+        $locale ??= $this->patientLocale($conversation);
+
+        return new AssistantDecision(__('Our team has your message and will reply soon.', [], $locale), HandoffReason::Unsure, language: $language ?? ($locale === 'ka' ? 'ka' : null), teamTold: true);
+    }
+
+    private function proofread(?string $reply, ChatConversation $conversation): ?string
+    {
+        return $reply !== null && $conversation->buyerLocale() === 'ka' ? $this->georgian->edit($reply, $this->latestBuyerText($conversation)) : $reply;
+    }
+
+    /**
+     * @param  array<string, mixed>|string|null  $draft
+     */
+    private function replyOf(array|string|null $draft): ?string
+    {
+        return is_array($draft) && is_string($draft['reply'] ?? null) && trim($draft['reply']) !== '' ? $draft['reply'] : null;
+    }
+
+    /**
+     * The names of the business's services and specialists: they are no part of the language check.
+     *
+     * @return list<string>
+     */
+    private function namesOfBusiness(): array
+    {
+        return [...Service::query()->pluck('name')->all(), ...Doctor::query()->pluck('name')->all()];
     }
 
     private function alertUnavailable(ChatConversation $conversation, AnthropicException $exception): void
@@ -551,8 +742,9 @@ class ClaudeChatAssistant implements ChatAssistant
      *
      * @param  array<string, mixed>  $action
      * @param  callable(string): (array<string, mixed>|string|null)  $askAgain
+     * @param  string  $known  What the model was told, for the reply guard
      */
-    private function actInCalendar(array $action, ChatConversation $conversation, Shop $shop, string $locale, ?string $language, callable $askAgain): AssistantDecision
+    private function actInCalendar(array $action, ChatConversation $conversation, Shop $shop, string $locale, ?string $language, callable $askAgain, string $known = ''): AssistantDecision
     {
         $outcome = $this->booking->perform($action, $conversation, $shop, $locale);
         $reply = $outcome['reply'] === '' ? null : $outcome['reply'];
@@ -567,13 +759,23 @@ class ClaudeChatAssistant implements ChatAssistant
 
             $said = is_array($second) ? $second['reply'] : null;
 
-            if ($said !== null && ! $this->inWrongScript($said, $conversation, $second['language']) && ! $this->booking->claims($said)
+            $checked = $said === null ? null : $this->guard->inspect($said, new ReplyFacts(
+                today: ClinicTime::today($shop),
+                language: $locale,
+                known: $known."\n".$outcome['feedback'],
+                times: $outcome['times'],
+                handingOver: $outcome['handoff'] !== null,
+                names: $this->namesOfBusiness(),
+            ));
+
+            if ($said !== null && $checked['problems'] === [] && ! $this->inWrongScript($said, $conversation, $second['language']) && ! $this->booking->claims($said)
                 && ($outcome['times'] === [] || $this->booking->onlyTimes($said, $outcome['times']))) {
+                $said = ClinicBooking::withoutSelfCorrection($checked['text']);
                 $reply = $conversation->buyerLocale() === 'ka' ? $this->georgian->edit($said, $this->latestBuyerText($conversation)) : $said;
             }
         }
 
-        return new AssistantDecision($reply, $outcome['handoff'], language: $language ?? ($locale === 'ka' ? 'ka' : null));
+        return new AssistantDecision($reply, $outcome['handoff'], language: $language ?? ($locale === 'ka' ? 'ka' : null), teamTold: $outcome['told'] ?? false);
     }
 
     /**
@@ -636,6 +838,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 model: (string) config('businessos.assistant.model'),
                 system: match ($this->currentShop->get()?->business_type) {
                     BusinessType::Clinic => 'You read a chat between a patient and a clinic (the clinic team and an automatic assistant answer for it). Write a factual summary in English of 2 to 4 sentences: what the patient wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
+                    BusinessType::Appointments => 'You read a chat between a client and a business that works by appointment (the business team and an automatic assistant answer for it). Write a factual summary in English of 2 to 4 sentences: what the client wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
                     BusinessType::Responder => 'You read a chat between a customer and a business (the business team and an automatic assistant answer for it). Write a factual summary in English of 2 to 4 sentences: what the customer wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
                     default => 'You read a chat between a buyer and an online shop (the shop team and an automatic assistant answer for the shop). Write a factual summary in English of 2 to 4 sentences: what the buyer wants, and what was already answered, settled or promised to them. Only what the chat says; no greeting, no advice, no headings.',
                 },
@@ -650,7 +853,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 }
             }
         } catch (\Throwable $exception) {
-            Log::warning('The chat could not be summarised for the assistant taking it over', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+            Log::warning('The chat could not be summarised for the assistant taking it over', ['conversation' => $conversation->id, 'error' => Redactor::scrub($exception->getMessage())]);
 
             return;
         }
@@ -883,7 +1086,7 @@ class ClaudeChatAssistant implements ChatAssistant
         try {
             $fixed = $ask();
         } catch (\Throwable $exception) {
-            Log::warning("Order fix by the {$who} failed", ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+            Log::warning("Order fix by the {$who} failed", ['conversation' => $conversation->id, 'error' => Redactor::scrub($exception->getMessage())]);
 
             return null;
         }
@@ -1297,7 +1500,7 @@ class ClaudeChatAssistant implements ChatAssistant
               • Natural word order: the color and the item together, then the price: "კრემისფერი სვიტერი, M ზომა, {$price}".
               • Correct verb forms: "ავირჩევთ" (not "ვაირჩევთ"), "გამოგიგზავნით", "მოგწერთ", "დაგიკავშირდებით", "გავაგზავნით".
               • Usual shop words: ზომა, ფერი, ფასი, მარაგში გვაქვს, ამოიწურა, შეკვეთა, მიწოდება, კურიერით, გადახდა, გადახდის ფორმა / როგორ გსურთ გადახდა, ადგილზე გადახდა or კურიერთან ნაღდით (cash on delivery), ბარათით, გადმორიცხვა, ჯამი.
-              Fix these: "ხელმისაწვდომია" → "გვაქვს"; "შესანიშნავი!" / "მშვენიერი!" → "კარგი!" or "გასაგებია"; "გადახდის ხერხი" → "გადახდის ფორმა"; "გნებავთ რომელიმე კატეგორიის შესახებ მეტი იცოდეთ?" → "რომელი გაინტერესებთ?"; "აი, ფოტო" → "გიგზავნით ფოტოს"; "მე აქ ვარ, რომ დაგეხმაროთ" → "რით შემიძლია დაგეხმაროთ?"; "მადლობა თქვენი შეტყობინებისთვის" → leave it out.
+              Fix these: "ხელმისაწვდომია" → "გვაქვს"; "შესანიშნავი!" / "მშვენიერი!" → "კარგი!" or "გასაგებია"; "გადახდის ხერხი" → "გადახდის ფორმა"; "გნებავთ რომელიმე კატეგორიის შესახებ მეტი იცოდეთ?" → "რომელი გაინტერესებთ?"; "აი, ფოტო" → "გიგზავნით ფოტოს"; "მე აქ ვარ, რომ დაგეხმაროთ" → "რით შემიძლია დაგეხმაროთ?"; "მადლობა თქვენი შეტყობინებისთვის" → leave it out; "მიწოდება 2-4 სამუშაო დღეს სჭირდება" → "მიწოდებას 2-4 სამუშაო დღე სჭირდება"; "რომელ დროს გირჩევნიათ" → "რომელი დრო გირჩევნიათ" (გირჩევნია takes the nominative); "ბოდიში, თუ გაწუხებთ, ვერ დაგეხმარებით" → "სამწუხაროდ, ამაში ვერ დაგეხმარებით"; "ვერ გაგიზიარებთ ამას" → "ამაზე ვერ გიპასუხებთ"; "გამოგვიგზავნეთ ფოტო უკეთესი სურათით" → "გამოგვიგზავნეთ უფრო მკაფიო ფოტო".
               How native speakers put it:
               • Delivery to a place takes -ში: "თბილისში მიწოდება {$fee}", never "თბილისის მიწოდება".
               • No hurry: "საჩქარო არ არის", never "არსად გეჩქარებათ".
@@ -1439,6 +1642,9 @@ class ClaudeChatAssistant implements ChatAssistant
             $lines[] = '- When a delivery fee is not given above, it is not something you are unsure of: say in a few words that the team will tell them the delivery fee when it confirms the order, and keep taking the order (use "none", never "unsure", for this). In the order summary never say the delivery fee is included in the total: give the items total and say the team adds the delivery fee.';
         }
 
+        $lines[] = '- Never state a delivery fee (or say delivery is free or included) before the buyer has told you the city: ask for the city first, then give the fee for it.';
+        $lines[] = '- A quantity beyond one or two ("20 pieces", a wholesale amount): never answer from the sizes or colors listed that they are available; say you will confirm that the team has that amount in stock, and take their details.';
+
         $slots = $shop->deliverySlots();
         $sameDay = $shop->sameDayUntil();
 
@@ -1552,7 +1758,7 @@ class ClaudeChatAssistant implements ChatAssistant
     private function returnHandoffRule(Shop $shop): string
     {
         return $shop->acceptsReturns()
-            ? '- "return": the buyer wants to return or exchange an item, a complaint, or a wrong or damaged item. Questions about the return rules before buying are answered from the shop facts, with "none".'
+            ? '- "return": the buyer wants to return or exchange an item, a complaint, or a wrong or damaged item. Questions about the return rules before buying are answered from the shop facts, with "none". When the shop facts state the return conditions (time limit, condition of the item, who pays), "reply" for a "return" must first state them in one or two short sentences, in the buyer\'s language (the app then adds one closing line that the team will help); leave "reply" empty for a "return" only when no conditions are written. A buyer who only asks whether or how they can return something gets the conditions with "none".'
             : '- "return": a complaint, or a wrong or damaged item. This shop does not accept returns or exchanges: when a buyer wants to give back or swap an item for any other reason (changed their mind, the size or color they chose does not suit them), tell them kindly that the shop does not take returns or exchanges, and use "none".';
     }
 
@@ -1936,7 +2142,7 @@ class ClaudeChatAssistant implements ChatAssistant
 
         $items = $order->items->map(fn (OrderItem $item): string => trim($item->product_name.' '.$item->variant_label).' × '.$item->qty)->implode(', ');
 
-        return "The team already placed order #{$order->number} for this buyer (status: {$order->status->label()}): {$items}. Do not collect its details or use \"order_ready\" for it again. If they want to change or cancel it, or ask something about it you cannot tell from this line, use \"unsure\". Anything else they want to buy is a new order.";
+        return "The team already placed order #{$order->number} for this buyer (status: {$order->status->label()}): {$items}. Do not collect its details or use \"order_ready\" for it again. If they want to change or cancel it (\"actually size 39 instead\", another color, quantity or address), that is a change request, never a stock question: say in one line that you passed the change to the team, and hand off with \"requested\" (reply empty if you have nothing else). If they ask something about it you cannot tell from this line, use \"unsure\". Anything else they want to buy is a new order.";
     }
 
     /**

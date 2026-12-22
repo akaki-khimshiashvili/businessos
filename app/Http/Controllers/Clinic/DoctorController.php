@@ -26,6 +26,7 @@ use App\Services\Booking\DoctorScheduleSaver;
 use App\Services\Booking\ScheduleReview;
 use App\Support\BookingRules;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -138,14 +139,14 @@ class DoctorController extends Controller
 
     public function store(SaveDoctorRequest $request): RedirectResponse
     {
-        $this->assertSeatFree();
+        $this->currentShop->get()->underSeatLock(function () use ($request): void {
+            $this->assertSeatFree();
 
-        DB::transaction(function () use ($request): void {
             $doctor = Doctor::create([...$request->doctorAttributes(), 'position' => $this->nextPosition()]);
             $doctor->services()->sync($request->services());
         });
 
-        Inertia::flash('success', __('Doctor saved.'));
+        Inertia::flash('success', Terms::current()->t('Doctor saved.'));
 
         return back();
     }
@@ -161,7 +162,7 @@ class DoctorController extends Controller
         });
 
         $this->review->run($request->user());
-        Inertia::flash('success', __('Doctor saved.'));
+        Inertia::flash('success', Terms::current()->t('Doctor saved.'));
 
         return back();
     }
@@ -175,11 +176,13 @@ class DoctorController extends Controller
 
         $active = (bool) $request->validate(['is_active' => ['required', 'boolean']])['is_active'];
 
-        if ($active && ! $doctor->is_active) {
-            $this->assertSeatFree();
-        }
+        $this->currentShop->get()->underSeatLock(function () use ($doctor, $active): void {
+            if ($active && ! $doctor->is_active) {
+                $this->assertSeatFree();
+            }
 
-        $doctor->update(['is_active' => $active]);
+            $doctor->update(['is_active' => $active]);
+        });
         $this->review->run($request->user());
 
         // Switching off the last doctor of an offered service leaves patients unable to book it.
@@ -187,7 +190,7 @@ class DoctorController extends Controller
             $orphans = $doctor->services()->where('services.is_active', true)->whereDoesntHave('doctors', fn ($query) => $query->where('doctors.is_active', true))->pluck('name');
 
             if ($orphans->isNotEmpty()) {
-                Inertia::flash('error', __('No doctor does this now, so patients cannot book it: :services.', ['services' => $orphans->implode(', ')]));
+                Inertia::flash('error', Terms::current()->t('No doctor does this now, so patients cannot book it: :services.', ['services' => $orphans->implode(', ')]));
             }
         }
 
@@ -199,7 +202,7 @@ class DoctorController extends Controller
         Gate::authorize('delete', $doctor);
 
         if ($doctor->appointments()->exists()) {
-            throw ValidationException::withMessages(['doctor' => __('This doctor has appointments. Deactivate them instead.')]);
+            throw ValidationException::withMessages(['doctor' => Terms::current()->t('This doctor has appointments. Deactivate them instead.')]);
         }
 
         DB::transaction(function () use ($doctor): void {
@@ -207,7 +210,7 @@ class DoctorController extends Controller
             $doctor->delete();
         });
 
-        Inertia::flash('success', __('Doctor deleted.'));
+        Inertia::flash('success', Terms::current()->t('Doctor deleted.'));
 
         return back();
     }
@@ -284,22 +287,24 @@ class DoctorController extends Controller
         $user = $request->user();
 
         if (Doctor::query()->where('user_id', $user->id)->exists()) {
-            throw ValidationException::withMessages(['doctor_id' => __('You are already on the list of doctors.')]);
+            throw ValidationException::withMessages(['doctor_id' => Terms::current()->t('You are already on the list of doctors.')]);
         }
 
         if (isset($data['doctor_id'])) {
             Doctor::query()->whereKey($data['doctor_id'])->update(['user_id' => $user->id]);
         } else {
-            $this->assertSeatFree();
-            Doctor::create([
-                'user_id' => $user->id,
-                'name' => $user->name,
-                'color' => Doctor::COLORS[Doctor::query()->count() % count(Doctor::COLORS)],
-                'position' => $this->nextPosition(),
-            ]);
+            $this->currentShop->get()->underSeatLock(function () use ($user): void {
+                $this->assertSeatFree();
+                Doctor::create([
+                    'user_id' => $user->id,
+                    'name' => $user->name,
+                    'color' => Doctor::COLORS[Doctor::query()->count() % count(Doctor::COLORS)],
+                    'position' => $this->nextPosition(),
+                ]);
+            });
         }
 
-        Inertia::flash('success', __('Doctor saved.'));
+        Inertia::flash('success', Terms::current()->t('Doctor saved.'));
 
         return back();
     }
@@ -380,7 +385,7 @@ class DoctorController extends Controller
         $limit = $this->seatLimit();
 
         if ($limit !== null && Doctor::query()->where('is_active', true)->count() >= $limit) {
-            throw ValidationException::withMessages(['plan' => __('Your plan allows :count doctors. Choose a bigger plan to add more.', ['count' => $limit])]);
+            throw ValidationException::withMessages(['plan' => Terms::current()->t('Your plan allows :count doctors. Choose a bigger plan to add more.', ['count' => $limit])]);
         }
     }
 }

@@ -1,5 +1,5 @@
 import { router } from "@inertiajs/react";
-import { Bot, Building2, CircleHelp, CreditCard, Hand, MessageSquareText, MessagesSquare, Package, Plus, Truck, Undo2, BookOpen, FlaskConical, Stethoscope } from "lucide-react";
+import { Bot, Building2, CircleHelp, CreditCard, Hand, MessageSquareText, MessagesSquare, Package, Plus, Truck, Undo2, BookOpen, FlaskConical} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
@@ -10,7 +10,7 @@ import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 import { formatCount } from "@/lib/count";
-import { useIsClinic, useIsResponder } from "@/lib/shop";
+import { useHasBookings, useIsAppointments, useIsResponder, useServiceIcon } from '@/lib/shop';
 import type { CurrencyCode } from "@/types/global";
 
 interface Props {
@@ -31,9 +31,10 @@ interface Props {
  * message and the facts it answers from are written.
  */
 export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp }: Props) {
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const t = useT();
+    const ServiceIcon = useServiceIcon();
 
     return (
         <Page narrow>
@@ -88,7 +89,7 @@ export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp }
                     </Group>
                 ) : isClinic ? (
                     <Group title={t("What the assistant answers from")} footer={t("Change these and the assistant’s answers change with them.")}>
-                        <Row icon={<Stethoscope />} label={t("Services")} detail={t("Prices and durations")} href={route("services.index")} />
+                        <Row icon={<ServiceIcon />} label={t("Services")} detail={t("Prices and durations")} href={route("services.index")} />
                         <Row icon={<BookOpen />} label={t("AI knowledge")} detail={t("What you want patients to be told")} href={route("knowledge.index")} />
                         <Row icon={<Building2 />} label={t("Clinic details")} detail={t("Name, address and phone")} href={route("settings.shop")} />
                         <Row icon={<MessageSquareText />} label={t("First message to patients")} href={`${route("settings.shop")}#first-message`} />
@@ -113,7 +114,8 @@ export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp }
  * The owner's switch for the AI assistant, with what it does and when it hands over, in plain words.
  */
 function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConnections: boolean }) {
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
+    const isAppointments = useIsAppointments();
     const isResponder = useIsResponder();
     const t = useT();
 
@@ -178,6 +180,8 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
                 <Fact icon={<MessagesSquare />} title={t("What it does")}>
                     {isResponder
                         ? t("Answers customers’ questions about your services and business from what you wrote. It takes no orders and never gives advice it was not given.")
+                        : isAppointments
+                        ? t("Answers about your services, prices and free times from what you wrote, and books appointments itself. It only answers from what you wrote and never makes promises you did not set.")
                         : isClinic
                         ? t("Answers about your services, prices and visits from what you wrote, and notes when a patient wants to book. It never gives medical advice.")
                         : t("Answers prices, sizes, stock and delivery from your products, and asks buyers for the size, phone and address an order needs.")}
@@ -185,6 +189,8 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
                 <Fact icon={<Hand />} title={t("When you take over")}>
                     {isResponder
                         ? t("When a customer asks for a person or you need to step in, the chat moves to “Needs a person” and your team is notified.")
+                        : isAppointments
+                        ? t("When a client asks for a person or the assistant cannot answer, the chat moves to “Needs a person” and your team is notified.")
                         : isClinic
                         ? t("When a patient asks for a person, wants to book, or describes something urgent, the chat moves to “Needs a person” and your team is notified.")
                         : t("When a buyer asks for a person, an order is ready to confirm, or there is a return or problem, the chat moves to “Needs a person” and your team is notified.")}

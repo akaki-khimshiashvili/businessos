@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentKind;
 use App\Enums\BusinessType;
 use App\Enums\Currency;
 use App\Enums\MarketingGoal;
@@ -11,6 +12,7 @@ use App\Enums\ShopFact;
 use App\Enums\ShopRole;
 use App\Enums\ShopType;
 use App\Support\Countries;
+use Closure;
 use Database\Factories\ShopFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -145,6 +147,31 @@ class Shop extends Model
     public function isClinic(): bool
     {
         return $this->business_type === BusinessType::Clinic;
+    }
+
+    /**
+     * A barbershop, salon, studio or any other appointment business: the clinic's booking engine with everyday wording.
+     */
+    public function isAppointments(): bool
+    {
+        return $this->business_type === BusinessType::Appointments;
+    }
+
+    /**
+     * Runs on the booking engine: a clinic or an appointments business. Use this (not isClinic) for anything about
+     * services, specialists, calendars and appointments; isClinic is for medical wording only.
+     */
+    public function hasBookings(): bool
+    {
+        return $this->business_type->hasBookings();
+    }
+
+    /**
+     * What an appointments business does; Other when it never said (and for every other business type).
+     */
+    public function appointmentKind(): AppointmentKind
+    {
+        return AppointmentKind::tryFrom((string) ($this->settings['appointment_kind'] ?? '')) ?? AppointmentKind::Other;
     }
 
     /**
@@ -412,6 +439,24 @@ class Shop extends Model
     }
 
     /**
+     * Runs a seat check and what it allows (adding a doctor, an invite) one at a time per shop: the shop's row is
+     * locked until the callback is done, so two requests at the limit cannot both get the last seat.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    public function underSeatLock(Closure $callback): mixed
+    {
+        return DB::transaction(function () use ($callback): mixed {
+            self::query()->whereKey($this->id)->lockForUpdate()->first();
+
+            return $callback();
+        });
+    }
+
+    /**
      * Whether one more person may be invited on the current plan.
      */
     public function hasFreeTeamSeat(): bool
@@ -436,7 +481,7 @@ class Shop extends Model
      */
     public function doctorSeats(): ?int
     {
-        if (! $this->isClinic() || $this->hasCustomPlan()) {
+        if (! $this->hasBookings() || $this->hasCustomPlan()) {
             return null;
         }
 
@@ -480,6 +525,7 @@ class Shop extends Model
 
         $biggest = match ($this->business_type) {
             BusinessType::Clinic => Plan::ClinicCenter,
+            BusinessType::Appointments => Plan::AppointmentsNetwork,
             BusinessType::Responder => Plan::ResponderPlus,
             BusinessType::Shop => Plan::Pro,
         };

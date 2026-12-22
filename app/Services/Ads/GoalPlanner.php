@@ -11,6 +11,7 @@ use App\Models\Shop;
 use App\Services\Reports\CustomerInsights;
 use App\Services\Reports\ProductInsights;
 use App\Support\Money;
+use App\Support\Redactor;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 
@@ -324,7 +325,7 @@ class GoalPlanner
 
             $answer = json_decode($json, true);
         } catch (\Throwable $exception) {
-            Log::warning('Goal plan from Claude failed, the plain one stays', ['shop' => $shop->id, 'error' => $exception->getMessage()]);
+            Log::warning('Goal plan from Claude failed, the plain one stays', ['shop' => $shop->id, 'error' => Redactor::scrub($exception->getMessage())]);
 
             return [];
         }

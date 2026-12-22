@@ -5,6 +5,7 @@ namespace App\Http\Requests\Products;
 use App\Models\PostProductScan;
 use App\Models\ProductImport;
 use App\Models\ProductPhoto;
+use App\Rules\NoMarkup;
 use App\Services\Catalog\ProductLimit;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
@@ -58,13 +59,13 @@ class AddPostProductsRequest extends FormRequest
         return [
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.key' => ['required', 'string', 'distinct'],
-            'items.*.name' => ['required', 'string', 'max:160'],
+            'items.*.name' => ['required', 'string', new NoMarkup, 'max:160'],
             'items.*.price' => ['required', 'integer', 'min:0', 'max:100000000'],
             'items.*.sizes' => ['nullable', 'array', 'max:30'],
-            'items.*.sizes.*' => ['string', 'max:32'],
+            'items.*.sizes.*' => ['string', new NoMarkup, 'max:32'],
             'items.*.colors' => ['nullable', 'array', 'max:30'],
-            'items.*.colors.*' => ['string', 'max:48'],
-            'items.*.category' => ['nullable', 'string', 'max:60'],
+            'items.*.colors.*' => ['string', new NoMarkup, 'max:48'],
+            'items.*.category' => ['nullable', 'string', new NoMarkup, 'max:60'],
             'items.*.description' => ['nullable', 'string', 'max:3000'],
             'items.*.ai_notes' => ['nullable', 'string', 'max:1000'],
             'items.*.stock' => ['required', 'integer', 'min:0', 'max:100000'],

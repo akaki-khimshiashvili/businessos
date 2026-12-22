@@ -7,7 +7,7 @@ use App\Models\Shop;
 use App\Models\ShopWebsite;
 
 /**
- * What the clinic's website card shows (on the Website page and in Booking settings): the site's status and address,
+ * What the clinic's (or appointments business's) website card shows (on the Website page and in Booking settings): the site's status and address,
  * or, before the first deploy, the address the clinic's name makes.
  */
 class ClinicWebsitePanel
@@ -57,6 +57,14 @@ class ClinicWebsitePanel
     }
 
     /**
+     * The address used when a name makes no valid one.
+     */
+    public static function fallbackName(Shop $shop): string
+    {
+        return ($shop->isAppointments() ? 'studio-' : 'clinic-').$shop->id;
+    }
+
+    /**
      * The clinic's name as an address, then close alternatives, free in this app.
      *
      * @return list<string>
@@ -66,7 +74,7 @@ class ClinicWebsitePanel
         $wanted = WebsiteAddresses::fromName($shop->name);
 
         if (! WebsiteAddresses::isValid($wanted)) {
-            $wanted = 'clinic-'.$shop->id;
+            $wanted = self::fallbackName($shop);
         }
 
         return array_values(array_filter(

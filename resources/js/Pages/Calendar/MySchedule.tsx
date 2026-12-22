@@ -1,6 +1,6 @@
 import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router } from '@inertiajs/react';
-import { CalendarClock, CalendarDays, Clock, Stethoscope, Trash2, TreePalm, UserRound, type LucideIcon } from 'lucide-react';
+import { CalendarClock, CalendarDays, Clock, Trash2, TreePalm, UserRound, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { HoursEditor, RangeRows } from '@/Components/clinic/HoursEditor';
 import { Notice } from '@/Components/clinic/shared';
@@ -17,6 +17,7 @@ import { Toggle } from '@/Components/ui/Toggle';
 import { longDate, toMinutes, toTime, WEEKDAYS, type Range, type WeekRange } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
+import { useServiceIcon } from '@/lib/shop';
 
 interface Props {
     doctor: {
@@ -49,6 +50,7 @@ const NOTICES = [0, 30, 60, 120, 240, 720, 1440, 2880];
 
 export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doctorServices, clinicServices, canSetPrices, options, today, doctors }: Props) {
     const t = useT();
+    const ServiceIcon = useServiceIcon();
     const locale = useLocale();
     const names = WEEKDAYS[locale === 'ka' ? 'ka' : 'en'];
 
@@ -133,7 +135,7 @@ export default function MySchedule({ doctor, clinic, shortestServiceMinutes, doc
         { key: 'hours', label: t('Hours'), icon: Clock },
         { key: 'booking', label: t('Booking'), icon: CalendarClock },
         { key: 'dates', label: t('Dates'), icon: CalendarDays },
-        { key: 'services', label: t('Services'), icon: Stethoscope },
+        { key: 'services', label: t('Services'), icon: ServiceIcon },
         { key: 'profile', label: t('Profile'), icon: UserRound },
         { key: 'off', label: t('Time off'), icon: TreePalm },
     ];

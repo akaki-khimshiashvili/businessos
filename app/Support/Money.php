@@ -87,6 +87,14 @@ class Money
     }
 
     /**
+     * A service price for people to read: "Free" for zero, else the amount (see format()).
+     */
+    public static function price(int $minor, ?string $locale = null, ?Currency $currency = null): string
+    {
+        return $minor === 0 ? __('Free') : self::format($minor, $locale, $currency);
+    }
+
+    /**
      * The current shop's currency (lari outside a shop).
      */
     public static function currency(): Currency

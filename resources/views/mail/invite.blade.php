@@ -1,4 +1,8 @@
 <x-mail::message>
+@php
+    $shopName = \App\Support\MailText::escape($shopName);
+    $inviterName = \App\Support\MailText::escape($inviterName);
+@endphp
 # {{ __('You are invited to :shop', ['shop' => $shopName]) }}
 
 {{ __(':name invited you to help run :shop on BusinessOS.', ['name' => $inviterName, 'shop' => $shopName]) }}

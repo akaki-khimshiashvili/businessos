@@ -18,6 +18,7 @@ use App\Services\Billing\PaymentRefunds;
 use App\Services\Billing\SubscriptionBilling;
 use App\Services\Health\Alerter;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -119,7 +120,7 @@ class PlanController extends Controller
         $seats = $plan->doctorSeats();
 
         if ($seats !== null && ($doctors = $shop->activeDoctorCount()) > $seats) {
-            Inertia::flash('error', __(':plan allows :count doctors and you have :doctors active. Deactivate doctors first, or choose a bigger plan.', [
+            Inertia::flash('error', Terms::current()->t(':plan allows :count doctors and you have :doctors active. Deactivate doctors first, or choose a bigger plan.', [
                 'plan' => __($plan->label()),
                 'count' => $seats,
                 'doctors' => $doctors,

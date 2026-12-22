@@ -68,7 +68,7 @@ class ShopLookup
                 'from' => [...$text, 'description' => 'First day, YYYY-MM-DD'],
                 'to' => [...$text, 'description' => 'Last day, YYYY-MM-DD'],
             ], ['from', 'to']),
-            'list_services' => $this->tool('list_services', 'The clinic’s services with price and length, and its doctors.'),
+            'list_services' => $this->tool('list_services', $this->shop()->isAppointments() ? 'The business’s services with price and length, and its specialists.' : 'The clinic’s services with price and length, and its doctors.'),
         ];
 
         return array_values(array_filter($tools, fn (string $name): bool => $this->may($name), ARRAY_FILTER_USE_KEY));
@@ -106,8 +106,8 @@ class ShopLookup
             'find_products' => $shop->isShop(),
             'find_customers' => $shop->isShop() && $this->currentShop->allows(StaffPermission::Customers),
             'money_summary' => $shop->isShop() && $this->currentShop->allows(StaffPermission::Money),
-            'find_appointments' => $shop->isClinic(),
-            'list_services' => $shop->isClinic() && ! $isDoctor,
+            'find_appointments' => $shop->hasBookings(),
+            'list_services' => $shop->hasBookings() && ! $isDoctor,
             default => false,
         };
     }
@@ -122,6 +122,7 @@ class ShopLookup
             'name' => $shop->name,
             'business' => match ($shop->business_type) {
                 BusinessType::Clinic => 'clinic',
+                BusinessType::Appointments => 'appointments business (barbershop, salon, studio...; the team are called specialists, customers clients)',
                 BusinessType::Responder => 'AI responder (answers customer chats; no orders, products or bookings)',
                 BusinessType::Shop => 'online shop',
             },

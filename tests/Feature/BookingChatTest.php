@@ -5,6 +5,7 @@ use App\Models\BookingChat;
 use App\Models\ChatConversation;
 use App\Models\Doctor;
 use App\Services\Booking\BookingChatKeeper;
+use App\Services\Booking\PatientMessage;
 use Illuminate\Support\Facades\Artisan;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -84,4 +85,37 @@ it('keeps the chat when a visit is booked with a chat attached', function () {
 it('is closed to doctors', function () {
     [, $shop] = chatVisit();
     $this->actingAs(doctorUser(clinicDoctor($shop)))->get(route('booking-chats.index'))->assertForbidden();
+});
+
+it('lists chats that are still open in the inbox without loading each chat\'s shop one by one', function () {
+    [$owner, $shop, $visit, $conversation] = chatVisit();
+    $english = fn (string $text): array => [['author' => 'Nino', 'fromShop' => false, 'text' => $text, 'time' => null, 'at' => '2026-12-14T09:00:00+04:00']];
+    // The language check only looks at the shop for a buyer who did not write Georgian; the lazy-loading guard only
+    // fires when several chats are loaded together.
+    inShop($shop, fn () => $conversation->update(['messages' => $english('I would like a haircut tomorrow')]));
+    $second = inShop($shop, fn (): ChatConversation => ChatConversation::factory()->create(['shop_id' => $shop->id, 'messages' => $english('Can I come at noon?')]));
+    $secondVisit = inShop($shop, fn (): Appointment => clinicVisit($visit->doctor, '2026-12-15 13:00', 30, ['chat_conversation_id' => $second->id]));
+    inShop($shop, fn () => app(BookingChatKeeper::class)->keep($visit));
+    inShop($shop, fn () => app(BookingChatKeeper::class)->keep($secondVisit));
+
+    $this->actingAs($owner)->get(route('booking-chats.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('BookingChats/Index')
+            ->has('chats', 2)
+            ->where('chats.0.message.text', fn (string $text): bool => $text !== ''));
+});
+
+it('writes the patient message without loading the chat\'s shop again', function () {
+    [, $shop, $visit, $conversation] = chatVisit();
+    inShop($shop, fn () => $conversation->update(['messages' => [
+        ['author' => 'Nino', 'fromShop' => false, 'text' => 'I would like a haircut tomorrow', 'time' => null, 'at' => '2026-12-14T09:00:00+04:00'],
+    ]]));
+
+    $appointment = inShop($shop, fn (): Appointment => Appointment::query()->with('conversation')->findOrFail($visit->id));
+    expect($appointment->conversation->relationLoaded('shop'))->toBeFalse();
+
+    inShop($shop, fn (): string => app(PatientMessage::class)->text($appointment, $shop));
+
+    expect($appointment->conversation->relationLoaded('shop'))->toBeTrue();
 });

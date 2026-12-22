@@ -7,6 +7,7 @@ use App\Models\OnwayAccount;
 use App\Models\Order;
 use App\Models\User;
 use App\Rules\MobileNumber;
+use App\Rules\NoMarkup;
 use App\Services\Onway\OnwayCities;
 use App\Services\Onway\OnwayShipper;
 use Closure;
@@ -52,8 +53,8 @@ class OnwayDelivery implements DeliveryService
                 }
             }],
             'customer.phone' => ['required', 'string', new MobileNumber],
-            'city' => ['required', 'string', 'max:80'],
-            'delivery_address' => ['required', 'string', 'max:255'],
+            'city' => ['required', 'string', new NoMarkup, 'max:80'],
+            'delivery_address' => ['required', 'string', new NoMarkup, 'max:255'],
             'delivery.onway.city_id' => ['required', 'integer', function (string $attribute, mixed $value, Closure $fail): void {
                 if (OnwayCities::find((int) $value) === null) {
                     $fail(__('Pick the delivery city from Onway’s list.'));

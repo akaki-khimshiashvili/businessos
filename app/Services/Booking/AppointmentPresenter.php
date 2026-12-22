@@ -7,8 +7,11 @@ use App\Enums\ShopRole;
 use App\Enums\StaffPermission;
 use App\Models\Appointment;
 use App\Models\Shop;
+use App\Models\SmsMessage;
 use App\Services\Auth\PhoneNormalizer;
+use App\Support\BookingRules;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 
 /**
  * Appointments as the screens show them. A doctor gets no money, no chat and only their own patients' history with them.
@@ -43,7 +46,7 @@ class AppointmentPresenter
             'source' => $appointment->source->value,
             'note' => $appointment->note,
             'attention' => $appointment->attention?->value,
-            'attentionLabel' => $appointment->attention !== null ? __($appointment->attention->label()) : null,
+            'attentionLabel' => $appointment->attention !== null ? Terms::forShop($shop)->t($appointment->attention->label()) : null,
             'originalDoctorName' => $appointment->originalDoctor?->name,
             'cancelReason' => $appointment->cancel_reason,
             'hasChat' => ! $isDoctor && $appointment->chat_conversation_id !== null,
@@ -84,6 +87,7 @@ class AppointmentPresenter
             'doctorName' => $appointment->doctor->name,
             'history' => $visits,
             'noShows' => $noShows,
+            'sms' => $isDoctor ? null : $this->sms($appointment, $shop),
             'chatUrl' => (! $isDoctor || $this->currentShop->allows(StaffPermission::Chats)) && $appointment->chat_conversation_id !== null ? route('inbox.show', $appointment->chat_conversation_id) : null,
             'message' => $isDoctor ? null : [
                 'text' => $this->messages->text($appointment, $shop),
@@ -100,5 +104,35 @@ class AppointmentPresenter
             'canMove' => ! $isDoctor || $this->currentShop->allows(StaffPermission::OwnVisits) || $this->currentShop->allows(StaffPermission::Handover),
             'canCancel' => ! $isDoctor || $this->currentShop->allows(StaffPermission::OwnVisits),
         ];
+    }
+
+    /**
+     * What became of the text messages to the patient: a state for the line on the sheet (sent, delivered, failed, or why
+     * none went: off, number, limit) and each message's own. Null when text messages do not apply to the shop.
+     *
+     * @return array{state: string, kinds: list<array{kind: string, state: string}>}|null
+     */
+    private function sms(Appointment $appointment, Shop $shop): ?array
+    {
+        if (! $shop->isGeorgian()) {
+            return null;
+        }
+
+        $kinds = $appointment->smsMessages()->orderBy('id')->get()
+            ->map(fn (SmsMessage $message): array => ['kind' => $message->kind, 'state' => match ($message->status) {
+                'sent' => $message->isDelivered() ? 'delivered' : 'sent',
+                'queued', 'sending' => 'sent',
+                'failed' => 'failed',
+                'skipped_number' => 'number',
+                'skipped_cap' => 'limit',
+                default => 'off',
+            }])
+            ->all();
+
+        if ($kinds === []) {
+            return BookingRules::for($shop)->smsEnabled ? null : ['state' => 'off', 'kinds' => []];
+        }
+
+        return ['state' => end($kinds)['state'], 'kinds' => $kinds];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Assistant;
 
+use App\Enums\ShopFact;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
 use App\Support\ShopMarket;
@@ -35,12 +36,16 @@ class ResponderPrompt
         $currency = ShopMarket::currency($shop);
         $phone = PhoneNormalizer::format($shop->phone);
         $lead = LeadPrompt::instructions($shop, 'customer');
+        $owner = collect([ShopFact::About, ShopFact::OpeningHours])
+            ->filter(fn (ShopFact $fact): bool => $shop->fact($fact) !== null)
+            ->map(fn (ShopFact $fact): string => ($fact === ShopFact::About ? '- About the business: ' : '- Opening hours: ').$shop->fact($fact))->implode("\n");
         $contacts = implode("\n", array_filter([
             '- Name: '.$shop->name,
             filled($shop->city) ? '- City: '.$shop->city : null,
             filled($shop->address) ? '- Address: '.$shop->address : null,
             filled($phone) ? '- Phone: '.$phone : null,
         ]));
+        $contacts = trim($contacts."\n".$owner);
 
         return <<<PROMPT
             You answer direct messages for "{$shop->name}", a clinic in {$country}. Patients write to it on Instagram, Facebook or WhatsApp and you reply on its behalf. You only inform: you answer questions.
@@ -61,7 +66,7 @@ class ResponderPrompt
             How to reach the business: asking for its phone number, website, email or address ("send me your number, I'll call", "nomeri momweret") is a question, not a request for a person. Give what is written under "The business", in what the business wrote or as its website below, with "none". Hand off with "unsure" only when that detail is not written anywhere.
 
             Hand the chat to a person (the "handoff" field):
-            - "requested": the customer wants to talk to a person, or wants to buy, order, book, reserve, pay, change or cancel something.
+            - "requested": the customer asks for a person, or asks to buy, order, book, reserve, pay, change or cancel something. A question about prices, how to pay, a language or a service, or a message that is only an emoji or a photo, is none of these: answer it (or ask in one short friendly line what they need, in their language; an emoji alone gets no handoff), with "none".
             - "unsure": the answer is not in the facts below, it is a complaint, or you cannot tell what they want even after asking.
             - Otherwise "none". When you hand off, the app adds a line telling the customer that someone from the team will follow up, so never say that yourself; leave "reply" empty for "requested" and "unsure" unless you have an answer you do know.
 

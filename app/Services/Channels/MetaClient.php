@@ -4,6 +4,7 @@ namespace App\Services\Channels;
 
 use App\Enums\ChannelProvider;
 use App\Models\ChannelConnection;
+use App\Support\Redactor;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -522,7 +523,7 @@ class MetaClient
             // Comments ("feed") need the Page engagement permissions, which a login configuration may not include yet:
             // messages still connect, and comments start once those permissions are added and the Page is connected again.
             if (! $subscribe->successful() || $subscribe->json('success') !== true) {
-                Log::info('Facebook Page subscribed without comments (permissions for them missing)', ['page' => $page['id'], 'error' => $subscribe->json('error.message')]);
+                Log::info('Facebook Page subscribed without comments (permissions for them missing)', ['page' => $page['id'], 'error' => Redactor::scrub((string) $subscribe->json('error.message'))]);
                 $subscribe = Http::post("{$base}/{$page['id']}/subscribed_apps", [
                     'subscribed_fields' => 'messages,message_echoes',
                     'access_token' => $page['access_token'],
@@ -621,7 +622,7 @@ class MetaClient
             ->values();
 
         if ($businessAccountIds->isEmpty()) {
-            Log::warning('WhatsApp login shared no WhatsApp Business Account', ['granted' => $debug->json('data.scopes'), 'error' => $debug->json('error.message')]);
+            Log::warning('WhatsApp login shared no WhatsApp Business Account', ['granted' => $debug->json('data.scopes'), 'error' => Redactor::scrub((string) $debug->json('error.message'))]);
 
             return [];
         }
@@ -701,7 +702,7 @@ class MetaClient
 
                 // Usually the person reaches the Page only through a business portfolio, without a role on the Page itself.
                 if (! $usable) {
-                    Log::warning('Facebook did not give a token for a granted Page', ['status' => $page->status(), 'page' => $page->json('id'), 'fields' => array_keys($page->json() ?? []), 'error' => $page->json('error')]);
+                    Log::warning('Facebook did not give a token for a granted Page', ['status' => $page->status(), 'page' => $page->json('id'), 'fields' => array_keys($page->json() ?? []), 'error' => Redactor::scrub(json_encode($page->json('error')) ?: '')]);
                 }
 
                 return $usable;

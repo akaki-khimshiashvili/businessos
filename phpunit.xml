@@ -28,6 +28,7 @@
         <env name="DB_DATABASE" value="businessos_testing"/>
         <env name="HASH_DRIVER" value="bcrypt"/>
         <env name="APP_LOCALE" value="en"/>
+        <env name="BILLING_SELF_SERVE" value="true"/>
         <env name="AUTH_LOGIN_CODE" value="true"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
@@ -45,6 +46,10 @@
         <env name="LOG_DATABASE_CONNECTION" value="pgsql"/>
         <env name="FLITT_SECRET_KEY" value=""/>
         <!-- Tests simulate problems on purpose: they must never reach the real alert channels. -->
+        <env name="SMS_ENABLED" value="false" force="true"/>
+        <env name="SMS_DRIVER" value="log" force="true"/>
+        <env name="UBILL_API_KEY" value="" force="true"/>
+        <env name="UBILL_BRAND_ID" value="" force="true"/>
         <env name="TELEGRAM_BOT_TOKEN" value="" force="true"/>
         <env name="TELEGRAM_ALERT_CHAT_ID" value="" force="true"/>
         <env name="ALERT_EMAILS" value="" force="true"/>

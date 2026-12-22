@@ -9,6 +9,7 @@ use App\Models\AssistantQuestion;
 use App\Models\AssistantQuestionTopic;
 use App\Models\ChatConversation;
 use App\Models\Shop;
+use App\Support\Redactor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -38,7 +39,7 @@ class QuestionTopics
         try {
             $answer = $this->classify($messages->take(-8)->all(), $topics->pluck('title', 'id')->all(), $shop);
         } catch (\Throwable $exception) {
-            Log::warning('An unanswered question could not be filed under a topic', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+            Log::warning('An unanswered question could not be filed under a topic', ['conversation' => $conversation->id, 'error' => Redactor::scrub($exception->getMessage())]);
 
             return;
         }

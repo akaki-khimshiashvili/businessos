@@ -12,6 +12,7 @@ use App\Services\Catalog\ProductPhotoMatcher;
 use App\Services\Catalog\ShopTypeDetector;
 use App\Services\Website\ProductPhotos;
 use App\Support\Money;
+use App\Support\Redactor;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -102,7 +103,7 @@ class ShopifyProductImporter
                         $summary['hidden'] += (int) $result['hidden'];
                     } catch (Throwable $exception) {
                         $summary['failed']++;
-                        Log::warning('Shopify product import failed', ['store' => $store->domain, 'product' => $node['id'] ?? null, 'error' => $exception->getMessage()]);
+                        Log::warning('Shopify product import failed', ['store' => $store->domain, 'product' => $node['id'] ?? null, 'error' => Redactor::scrub($exception->getMessage())]);
                     }
 
                     $store->forceFill(['import_done' => ++$done])->save();
@@ -466,7 +467,7 @@ class ShopifyProductImporter
                     $paths[] = $path;
                 }
             } catch (Throwable $exception) {
-                Log::info('Shopify photo skipped', ['url' => $url, 'error' => $exception->getMessage()]);
+                Log::info('Shopify photo skipped', ['url' => $url, 'error' => Redactor::scrub($exception->getMessage())]);
             }
         }
 

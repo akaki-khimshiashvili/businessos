@@ -2,6 +2,7 @@
 
 namespace App\Services\Auth;
 
+use App\Enums\AppointmentKind;
 use App\Enums\AuthEventType;
 use App\Enums\BusinessType;
 use App\Enums\Currency;
@@ -49,9 +50,14 @@ class RegistrationService
                 $currency = Countries::defaultCurrency($country);
             }
 
+            $businessType = BusinessType::tryFrom((string) ($data['business_type'] ?? '')) ?? BusinessType::Shop;
+
             $shop = Shop::create([
                 'name' => $data['shop_name'],
-                'business_type' => BusinessType::tryFrom((string) ($data['business_type'] ?? '')) ?? BusinessType::Shop,
+                'business_type' => $businessType,
+                'settings' => $businessType === BusinessType::Appointments
+                    ? ['appointment_kind' => (AppointmentKind::tryFrom((string) ($data['appointment_kind'] ?? '')) ?? AppointmentKind::Other)->value]
+                    : null,
                 'phone' => $phone,
                 'country' => $country,
                 'currency' => $currency->value,

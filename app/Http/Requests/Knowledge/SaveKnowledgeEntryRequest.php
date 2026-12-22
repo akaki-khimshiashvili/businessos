@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Knowledge;
 
 use App\Models\KnowledgeEntry;
+use App\Rules\NoMarkup;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -35,7 +36,7 @@ class SaveKnowledgeEntryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string', 'max:'.KnowledgeEntry::MAX_TITLE_CHARS],
+            'title' => ['required', 'string', new NoMarkup, 'max:'.KnowledgeEntry::MAX_TITLE_CHARS],
             'body' => ['required', 'string', 'max:'.KnowledgeEntry::MAX_BODY_CHARS],
             'is_active' => ['boolean'],
         ];

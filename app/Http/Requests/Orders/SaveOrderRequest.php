@@ -7,6 +7,7 @@ use App\Enums\OrderChannel;
 use App\Enums\PaymentType;
 use App\Models\Order;
 use App\Rules\MobileNumber;
+use App\Rules\NoMarkup;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Delivery\DeliveryService;
 use App\Services\Delivery\DeliveryServices;
@@ -107,13 +108,13 @@ class SaveOrderRequest extends FormRequest
     {
         return [
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->where('shop_id', $shopId)],
-            'customer.name' => ['required', 'string', 'max:120'],
+            'customer.name' => ['required', 'string', new NoMarkup, 'max:120'],
             'customer.phone' => ['nullable', 'string', new MobileNumber],
             'customer.instagram_handle' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._]+$/'],
             'channel' => ['required', Rule::enum(OrderChannel::class)],
             'items' => ['required', 'array', 'min:1', 'max:'.self::MAX_ITEMS],
             'items.*.variant_id' => ['nullable', 'integer', Rule::exists('product_variants', 'id')->where('shop_id', $shopId)],
-            'items.*.name' => ['required_without:items.*.variant_id', 'nullable', 'string', 'max:160'],
+            'items.*.name' => ['required_without:items.*.variant_id', 'nullable', 'string', new NoMarkup, 'max:160'],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:999'],
             'items.*.unit_price' => ['required', 'integer', 'min:0', 'max:100000000'],
             'delivery_fee' => ['integer', 'min:0', 'max:10000000'],
@@ -124,8 +125,8 @@ class SaveOrderRequest extends FormRequest
                 ! (app(CurrentShop::class)->get()?->isGeorgian() ?? true),
                 fn (Enum $rule) => $rule->except([Courier::Trackings]),
             )],
-            'city' => ['nullable', 'string', 'max:80'],
-            'delivery_address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', new NoMarkup, 'max:80'],
+            'delivery_address' => ['nullable', 'string', new NoMarkup, 'max:255'],
             'note' => ['nullable', 'string', 'max:2000'],
             'confirm' => ['boolean'],
             'chat_conversation_id' => ['nullable', 'integer', Rule::exists('chat_conversations', 'id')->where('shop_id', $shopId)],

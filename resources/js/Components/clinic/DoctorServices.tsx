@@ -7,6 +7,7 @@ import { TextField } from '@/Components/ui/TextField';
 import { Toggle } from '@/Components/ui/Toggle';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
+import { formatDuration } from '@/lib/duration';
 import { toTime } from '@/lib/clinic';
 import { currencySymbol, formatMoney, parseMoney } from '@/lib/money';
 
@@ -82,7 +83,7 @@ export function DoctorServices({ doctorId, services, links, canSetPrices }: { do
                                 checked={row.on}
                                 onChange={(on) => set(service.id, { on })}
                                 label={service.name}
-                                description={[service.category, service.price === null ? t('Price on request') : service.priceFrom ? t('from :price', { price: formatMoney(service.price, locale) }) : formatMoney(service.price, locale), t(':count minutes', { count: service.duration })].filter(Boolean).join(' · ')}
+                                description={[service.category, service.price === null ? t('Price on request') : service.price === 0 ? t('Free') : service.priceFrom ? t('from :price', { price: formatMoney(service.price, locale) }) : formatMoney(service.price, locale), formatDuration(t, service.duration)].filter(Boolean).join(' · ')}
                                 className="py-3"
                             />
                             {row.on && (

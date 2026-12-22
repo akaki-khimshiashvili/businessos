@@ -10,7 +10,9 @@ use App\Enums\ShopRole;
 use App\Enums\StaffPermission;
 use App\Enums\Support\SupportCategory;
 use App\Models\Shop;
+use App\Support\Redactor;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -76,7 +78,7 @@ class AppAssistant
         // The articles are the same for everyone with this language and business, so they are cached; what is about
         // this person comes after the cached part.
         $system = [
-            ['type' => 'text', 'text' => self::INSTRUCTIONS."\n\n# Help articles\n\n".$this->articles->text(app()->getLocale(), $shop->isClinic(), $this->currentShop->role() === ShopRole::Doctor, $shop->isResponder()), 'cacheControl' => ['type' => 'ephemeral']],
+            ['type' => 'text', 'text' => self::INSTRUCTIONS."\n\n# Help articles\n\n".$this->articles->text(app()->getLocale(), $shop->hasBookings(), $this->currentShop->role() === ShopRole::Doctor, $shop->isResponder(), $shop), 'cacheControl' => ['type' => 'ephemeral']],
             ['type' => 'text', 'text' => $this->context($shop, $page)],
         ];
         $tools = [...$this->lookup->tools(), $this->supportTool()];
@@ -120,7 +122,7 @@ class AppAssistant
                 $messages[] = ['role' => 'user', 'content' => $results];
             }
         } catch (AnthropicException $exception) {
-            Log::warning('The in-app assistant could not answer', ['shop' => $shop->id, 'error' => $exception->getMessage()]);
+            Log::warning('The in-app assistant could not answer', ['shop' => $shop->id, 'error' => Redactor::scrub($exception->getMessage())]);
 
             return null;
         }
@@ -148,7 +150,7 @@ class AppAssistant
 
         foreach ($this->pages($shop) as $label => $route) {
             if (Route::has($route)) {
-                $pages[] = '- '.__($label).': '.route($route, [], false);
+                $pages[] = '- '.Terms::forShop($shop)->t($label).': '.route($route, [], false);
             }
         }
 
@@ -156,11 +158,12 @@ class AppAssistant
             'Today is '.now($shop->timezone())->format('l, Y-m-d').'.',
             'The business is '.match ($shop->business_type) {
                 BusinessType::Clinic => 'a clinic',
+                BusinessType::Appointments => 'an appointments business ('.$shop->appointmentKind()->label().': a barbershop, salon, studio or any business that works by appointment; the app calls its team specialists and its customers clients)',
                 BusinessType::Responder => 'an AI responder (it only answers customers\' questions in chats: no orders, products, bookings or website)',
                 BusinessType::Shop => 'an online shop',
             }.'. The person is '.match ($this->currentShop->role()) {
                 ShopRole::Owner => 'the owner',
-                ShopRole::Doctor => 'a doctor, who sees only their own appointments',
+                ShopRole::Doctor => $shop->isAppointments() ? 'a specialist, who sees only their own appointments' : 'a doctor, who sees only their own appointments',
                 default => 'a staff member, who may not open every page (the owner decides on the Team page)',
             }.'.',
             'The app is shown to them in '.(app()->getLocale() === 'ka' ? 'Georgian' : 'English').'.',
@@ -187,7 +190,7 @@ class AppAssistant
 
         $pages = $shop->isResponder()
             ? ['What the AI knows' => 'knowledge.index'] + ($allows(StaffPermission::Customers) ? ['Customers' => 'customers.index'] : [])
-            : ($shop->isClinic()
+            : ($shop->hasBookings()
             ? ['Calendar' => 'calendar.index', 'Services' => 'services.index', 'AI knowledge' => 'knowledge.index'] + ($owner ? ['Doctors' => 'doctors.index'] : [])
             : ($owner ? ['Home' => 'home'] : [])
                 + ['Products' => 'products.index']
@@ -206,6 +209,7 @@ class AppAssistant
 
         $details = match (true) {
             $shop->isResponder() => 'Business details',
+            $shop->isAppointments() => 'Business details',
             $shop->isClinic() => 'Clinic details',
             default => 'Shop details',
         };

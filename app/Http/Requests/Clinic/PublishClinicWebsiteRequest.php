@@ -12,6 +12,15 @@ use Illuminate\Contracts\Validation\ValidationRule;
  */
 class PublishClinicWebsiteRequest extends ChooseWebsiteAddressRequest
 {
+    protected function prepareForValidation(): void
+    {
+        parent::prepareForValidation();
+
+        if ($this->has('words')) {
+            $this->merge(['words' => ClinicLook::squishWords($this->input('words'))]);
+        }
+    }
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */

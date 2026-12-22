@@ -3,6 +3,7 @@
 namespace App\Http\Requests\ProfileImport;
 
 use App\Models\KnowledgeEntry;
+use App\Rules\NoMarkup;
 use App\Services\Profile\BusinessProfileDrafter;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
@@ -66,22 +67,22 @@ class ApplyProfileDraftRequest extends FormRequest
             'summary_include' => ['boolean'],
             'summary' => ['nullable', 'string', 'max:'.KnowledgeEntry::MAX_BODY_CHARS],
             'contact_include' => ['boolean'],
-            'city' => ['nullable', 'string', 'max:100'],
-            'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', new NoMarkup, 'max:100'],
+            'address' => ['nullable', 'string', new NoMarkup, 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
             'ai_intro_include' => ['boolean'],
             'ai_intro' => ['nullable', 'string', 'max:600'],
             'services' => ['array', 'max:30'],
-            'services.*.name' => ['required', 'string', 'max:160'],
-            'services.*.category' => ['nullable', 'string', 'max:60'],
+            'services.*.name' => ['required', 'string', new NoMarkup, 'max:160'],
+            'services.*.category' => ['nullable', 'string', new NoMarkup, 'max:60'],
             'services.*.description' => ['nullable', 'string', 'max:1000'],
             'services.*.price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'services.*.price_from' => ['boolean'],
             'knowledge' => ['array', 'max:'.(app(CurrentShop::class)->get()?->isResponder() ? BusinessProfileDrafter::MAX_SERVICES + BusinessProfileDrafter::MAX_KNOWLEDGE : BusinessProfileDrafter::MAX_KNOWLEDGE)],
-            'knowledge.*.title' => ['required', 'string', 'max:'.KnowledgeEntry::MAX_TITLE_CHARS],
+            'knowledge.*.title' => ['required', 'string', new NoMarkup, 'max:'.KnowledgeEntry::MAX_TITLE_CHARS],
             'knowledge.*.body' => ['required', 'string', 'max:'.KnowledgeEntry::MAX_BODY_CHARS],
             'faq' => ['array', 'max:10'],
-            'faq.*.question' => ['required', 'string', 'max:200'],
+            'faq.*.question' => ['required', 'string', new NoMarkup, 'max:200'],
             'faq.*.answer' => ['required', 'string', 'max:1000'],
         ];
     }

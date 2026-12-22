@@ -2,6 +2,7 @@
 
 namespace App\Services\Assistant;
 
+use App\Enums\HandoffReason;
 use App\Models\ChatConversation;
 use App\Models\Shop;
 use App\Services\Chat\BankTransferDetails;
@@ -21,7 +22,7 @@ class AssistantMessage
     public function compose(ChatConversation $conversation, Shop $shop, AssistantDecision $decision): string
     {
         // The language Claude read in the buyer's message first: it knows Georgian typed in Latin letters is Georgian.
-        $language = $decision->language ?? $conversation->buyerLocale();
+        $language = $conversation->assistantLocale() === 'ru' ? 'ru' : ($decision->language ?? $conversation->buyerLocale());
         $parts = [];
         $introduced = collect($conversation->messages)->contains(fn (array $message): bool => ($message['byAssistant'] ?? false) === true && ! in_array($message['assistantTag'] ?? null, [BankTransferDetails::TAG, OrderConfirmationMessage::TAG], true));
 
@@ -45,11 +46,25 @@ class AssistantMessage
         $parts[] = $reply !== null ? self::tidyEmoji($reply) : null;
 
         // Said once: the buyer already heard it when the chat was handed over for this reason.
-        if ($decision->handoff?->buyerMessage() !== null && $decision->handoff !== $conversation->handoff_reason) {
+        // Not when the reply itself already says a person takes over: one closing line, not two.
+        if (! $decision->teamTold && $decision->handoff?->buyerMessage() !== null && $decision->handoff !== $conversation->handoff_reason && ! self::saysTeamTakesOver($decision)) {
             $parts[] = __($decision->handoff->buyerMessage(), [], $language);
         }
 
         return trim(implode("\n\n", array_filter($parts, fn (?string $part): bool => $part !== null && trim($part) !== '')));
+    }
+
+    /**
+     * Whether the assistant's own reply already tells the buyer that the team or a person takes the chat over. The order
+     * confirmation line is always added: it is not a handover but the next step of the order.
+     */
+    public static function saysTeamTakesOver(AssistantDecision $decision): bool
+    {
+        if ($decision->reply === null || $decision->handoff === HandoffReason::OrderReady) {
+            return false;
+        }
+
+        return preg_match('/(გუნდ|გადავცე|გადავცემ|გადავცა|ადამიანი|ოპერატორ|\b(?:team|passing|passed|person|colleague|staff)\b|команд|передал|передаю|оператор|человек|сотрудник)/iu', $decision->reply) === 1;
     }
 
     /**

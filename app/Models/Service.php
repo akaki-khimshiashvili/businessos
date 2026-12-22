@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToShop;
 use Database\Factories\ServiceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -61,5 +62,21 @@ class Service extends Model
     public function doctors(): BelongsToMany
     {
         return $this->belongsToMany(Doctor::class, 'doctor_service')->withPivot('duration_minutes', 'price', 'note');
+    }
+
+    /**
+     * Services in the order the owner created them (oldest first), grouped by category: the category made first comes
+     * first, services without a category last.
+     *
+     * @param  Collection<int, Service>  $services  Already ordered by id.
+     * @return Collection<int, Service>
+     */
+    public static function inOwnerOrder(Collection $services): Collection
+    {
+        $rank = $services->pluck('category')->filter(fn (?string $category): bool => $category !== null && $category !== '')->unique()->values()->flip();
+
+        return $services
+            ->sortBy(fn (Service $service): int => ($service->category === null ? $rank->count() : ($rank->get($service->category) ?? $rank->count())) * 1_000_000 + $service->id)
+            ->values();
     }
 }

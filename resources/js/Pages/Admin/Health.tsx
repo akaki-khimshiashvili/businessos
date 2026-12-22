@@ -36,6 +36,8 @@ interface Props {
         series: TrafficPoint[];
         totals: { requests: number; errors: number; clientErrors: number; slow: number; avgMs: number; maxMs: number; errorRate: number };
     };
+    /** The AI assistant's bookings across all shops: numbers only. */
+    assistantBookings: { days: number; booked: number; cancelledSoon: number; rate: number; soonHours: number };
     showResolved: boolean;
     errors: ErrorGroup[];
     failedJobs: { uuid: string; queue: string; job: string; error: string; failedAt: string }[];
@@ -47,7 +49,7 @@ type TrafficView = "requests" | "speed" | "errors";
  * Website health: is every part running, how fast and reliable the site was over the last day, and what broke.
  * Each problem says what to do about it.
  */
-export default function AdminHealth({ overall, checks, traffic, showResolved, errors, failedJobs }: Props) {
+export default function AdminHealth({ overall, checks, traffic, assistantBookings, showResolved, errors, failedJobs }: Props) {
     const [view, setView] = useState<TrafficView>("requests");
     const [refreshing, setRefreshing] = useState(false);
     const totals = traffic.totals;
@@ -95,6 +97,10 @@ export default function AdminHealth({ overall, checks, traffic, showResolved, er
                 <StatTile label="Server errors" value={totals.errors} tone={totals.errors > 0 ? "danger" : undefined} detail={`${totals.errorRate}% of requests`} />
                 <StatTile label="Slow requests" value={totals.slow} tone={totals.slow > 0 ? "warning" : undefined} detail="Took over 1 second" />
             </div>
+
+            <p className="text-footnote text-fg-2">
+                Assistant bookings, last {assistantBookings.days} days: {assistantBookings.booked.toLocaleString("en")} booked, {assistantBookings.cancelledSoon.toLocaleString("en")} cancelled within {assistantBookings.soonHours} h ({assistantBookings.rate}%)
+            </p>
 
             <Panel
                 title="Last 24 hours"

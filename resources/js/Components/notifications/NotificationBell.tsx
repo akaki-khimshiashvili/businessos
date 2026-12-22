@@ -139,7 +139,7 @@ function NotificationPanel({
 }) {
     const t = useT();
     const { can, shop } = usePage().props;
-    const isClinic = shop?.businessType === "clinic";
+    const isClinic = shop?.businessType === "clinic" || shop?.businessType === "appointments";
     const isResponder = shop?.businessType === "responder";
     const [filter, setFilter] = useState<Filter>("all");
     const [marking, setMarking] = useState(false);

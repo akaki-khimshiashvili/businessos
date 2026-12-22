@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ErrorEvent;
+use App\Services\Booking\AssistantBookingReport;
 use App\Services\Health\Alerter;
 use App\Services\Health\HealthMonitor;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +21,7 @@ use Inertia\Response;
  */
 class AdminHealthController extends Controller
 {
-    public function index(Request $request, HealthMonitor $health): Response
+    public function index(Request $request, HealthMonitor $health, AssistantBookingReport $assistantBookings): Response
     {
         $showResolved = $request->boolean('resolved');
         $checks = $health->checks();
@@ -29,6 +30,7 @@ class AdminHealthController extends Controller
             'overall' => HealthMonitor::overall($checks),
             'checks' => $checks,
             'traffic' => $health->traffic(24),
+            'assistantBookings' => $assistantBookings->acrossShops(),
             'showResolved' => $showResolved,
             'errors' => ErrorEvent::query()
                 ->when(! $showResolved, fn ($query) => $query->whereNull('resolved_at'))

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AppointmentKind;
 use App\Enums\PaymentType;
 use App\Enums\ShopFact;
 use App\Enums\ShopType;
@@ -51,6 +52,8 @@ class ShopSettingsController extends Controller
                 'country' => $shop->country ?? Countries::GEORGIA,
                 'currency' => $shop->currency()->value,
                 'timezone' => $shop->timezone(),
+                // What an appointments business does (null for every other business); the choices are in appointmentKinds.
+                'appointmentKind' => $shop->isAppointments() ? $shop->appointmentKind()->value : null,
                 'paymentDetails' => $shop->settings['payment_details'] ?? null,
                 'paymentMethods' => array_map(fn (PaymentType $type): string => $type->value, $shop->paymentMethods()),
                 'paymentLink' => $shop->paymentLink(),
@@ -78,6 +81,7 @@ class ShopSettingsController extends Controller
                 // What the owner told the assistant about the shop, by ShopFact key.
                 'facts' => collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => $shop->fact($fact)])->all(),
             ],
+            'appointmentKinds' => ! $shop->isAppointments() ? [] : array_map(fn (AppointmentKind $kind): array => ['value' => $kind->value, 'label' => __($kind->label())], AppointmentKind::choices()),
             // The card that fills the business in from Instagram, Facebook and the website. Polled while reading.
             'autofill' => fn (): array => $this->autofill->props($shop),
             'limits' => [

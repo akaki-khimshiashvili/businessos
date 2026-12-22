@@ -7,7 +7,8 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
-		X-Frame-Options "SAMEORIGIN"
+		# X-Frame-Options and the Content-Security-Policy come from the app: DENY and frame-ancestors 'none',
+		# except the website preview, which this site may frame.
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
 	}
@@ -23,7 +24,8 @@
 	@realtime path /app/* /apps/*
 	reverse_proxy @realtime reverb:8080
 
-	# Files shop owners uploaded (the shared storage volume, public disk).
+	# Files shop owners uploaded (the shared storage volume, public disk only: private files live on the local disk and
+	# are never served from here). No directory listing.
 	handle_path /storage/* {
 		root * /srv/storage/public
 		header Cache-Control "public, max-age=86400"

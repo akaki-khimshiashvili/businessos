@@ -80,9 +80,11 @@ class HandleInertiaRequests extends Middleware
                 'name' => $shop->name,
                 'role' => $currentShop->role()?->value,
                 // The signed-in person's own doctor row in a clinic (a doctor, or an owner who also treats).
-                'doctorId' => $shop->isClinic() && $user !== null ? Doctor::query()->where('user_id', $user->id)->value('id') : null,
+                'doctorId' => $shop->hasBookings() && $user !== null ? Doctor::query()->where('user_id', $user->id)->value('id') : null,
                 // An online shop, a clinic or an AI responder: the last two have services and no orders, catalog or website.
                 'businessType' => $shop->business_type->value,
+                // What an appointments business does (barbershop, salon...): null for every other business.
+                'appointmentKind' => $shop->isAppointments() ? $shop->appointmentKind()->value : null,
                 // Where the shop sells: Georgia-only screens and every money amount follow these.
                 'country' => $shop->country,
                 'isGeorgian' => $shop->isGeorgian(),

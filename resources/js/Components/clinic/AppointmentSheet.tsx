@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Bot, CalendarClock, Check, Copy, MessageSquare, Phone, Shuffle, Stethoscope, UserRound } from 'lucide-react';
+import { Bot, CalendarClock, Check, Copy, MessageSquare, Phone, Shuffle, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Notice, PatientContact, StatusBadge } from '@/Components/clinic/shared';
 import { Button, LinkButton, buttonClasses } from '@/Components/ui/Button';
@@ -10,6 +10,7 @@ import { TextArea } from '@/Components/ui/TextArea';
 import { TextField } from '@/Components/ui/TextField';
 import { longDate, useJson, type Appointment, type AppointmentDetail, type BookableDoctor, type Status } from '@/lib/clinic';
 import { useLocale, useT } from '@/lib/i18n';
+import { useServiceIcon } from '@/lib/shop';
 import { formatMoney } from '@/lib/money';
 
 /** What the status buttons say: the action, not the state it leads to. */
@@ -67,6 +68,7 @@ export function AppointmentSheet({ id, known, doctors, onClose, onEdit, onReassi
 
 function Summary({ appointment, doctor, doctorName }: { appointment: Appointment; doctor?: BookableDoctor; doctorName?: string }) {
     const t = useT();
+    const ServiceIcon = useServiceIcon();
     const locale = useLocale();
 
     return (
@@ -86,8 +88,8 @@ function Summary({ appointment, doctor, doctorName }: { appointment: Appointment
             )}
             {(appointment.serviceName || appointment.price !== null) && (
                 <p className="flex items-start gap-2 text-callout text-fg">
-                    <Stethoscope className="mt-0.5 size-4 shrink-0 text-fg-3" aria-hidden="true" />
-                    <span className="min-w-0">{[appointment.serviceName, appointment.price === null ? null : formatMoney(appointment.price, locale).replace(/\s/g, '\u00A0')].filter(Boolean).join(' · ')}</span>
+                    <ServiceIcon className="mt-0.5 size-4 shrink-0 text-fg-3" aria-hidden="true" />
+                    <span className="min-w-0">{[appointment.serviceName, appointment.price === null ? null : appointment.price === 0 ? t('Free') : formatMoney(appointment.price, locale).replace(/\s/g, '\u00A0')].filter(Boolean).join(' · ')}</span>
                 </p>
             )}
             {appointment.originalDoctorName && (
@@ -109,6 +111,7 @@ function Summary({ appointment, doctor, doctorName }: { appointment: Appointment
 
 function Detail({ appointment, reload, onEdit, onReassign }: { appointment: AppointmentDetail; reload: () => void; onEdit: Props['onEdit']; onReassign: Props['onReassign'] }) {
     const t = useT();
+    const smsStates = { sent: t('sent'), delivered: t('delivered'), failed: t('failed'), off: t('not sent (text messages are off)'), number: t('not sent (not a mobile number)'), limit: t('not sent (monthly limit reached)') };
     const [note, setNote] = useState(appointment.note ?? '');
     const [busy, setBusy] = useState<string | null>(null);
     const [refused, setRefused] = useState<{ status: Status; errors: Record<string, string> } | null>(null);
@@ -193,6 +196,11 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
                     </span>
                     {appointment.noShows > 0 && <span className="text-footnote font-semibold text-danger">{t('Did not come :count times before.', { count: appointment.noShows })}</span>}
                 </p>
+                {appointment.sms && (
+                    <p className={`px-1 text-footnote ${appointment.sms.state === 'failed' ? 'font-semibold text-danger' : 'text-fg-3'}`}>
+                        {t('Text message')}: {smsStates[appointment.sms.state]}
+                    </p>
+                )}
                 <div className="flex flex-col gap-2">
                     {appointment.message ? (
                         <PatientContact appointmentId={appointment.id} message={appointment.message} stretch />

@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Support\Terms;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -34,16 +35,30 @@ class PatientAppointmentMail extends Mailable implements ShouldQueue
         public ?string $doctorName,
         public string $startsAt,
         public ?string $manageUrl,
+        public bool $appointments = false,
     ) {}
 
     public function envelope(): Envelope
     {
+        $terms = Terms::when($this->appointments);
+        $replace = ['clinic' => $this->clinicName];
+
+        if ($this->appointments) {
+            return new Envelope(subject: match ($this->kind) {
+                'received' => __('Your booking request at :clinic', $replace),
+                'confirmed' => __('Your booking at :clinic is confirmed', $replace),
+                'declined' => __('Your booking request at :clinic was declined', $replace),
+                'moved' => __('Your booking at :clinic was moved', $replace),
+                default => __('Your booking at :clinic is cancelled', $replace),
+            });
+        }
+
         return new Envelope(subject: match ($this->kind) {
-            'received' => __('Your booking request at :clinic', ['clinic' => $this->clinicName]),
-            'confirmed' => __('Your visit at :clinic is confirmed', ['clinic' => $this->clinicName]),
-            'declined' => __('Your booking request at :clinic was declined', ['clinic' => $this->clinicName]),
-            'moved' => __('Your visit at :clinic was moved', ['clinic' => $this->clinicName]),
-            default => __('Your visit at :clinic is cancelled', ['clinic' => $this->clinicName]),
+            'received' => $terms->t('Your booking request at :clinic', $replace),
+            'confirmed' => $terms->t('Your visit at :clinic is confirmed', $replace),
+            'declined' => $terms->t('Your booking request at :clinic was declined', $replace),
+            'moved' => $terms->t('Your visit at :clinic was moved', $replace),
+            default => $terms->t('Your visit at :clinic is cancelled', $replace),
         });
     }
 
@@ -51,7 +66,10 @@ class PatientAppointmentMail extends Mailable implements ShouldQueue
     {
         return new Content(
             markdown: 'mail.patient-appointment',
-            with: ['when' => Carbon::parse($this->startsAt)->locale(app()->getLocale())->translatedFormat('j F Y, H:i')],
+            with: [
+                'when' => Carbon::parse($this->startsAt)->locale(app()->getLocale())->translatedFormat('j F Y, H:i'),
+                'terms' => Terms::when($this->appointments),
+            ],
         );
     }
 }

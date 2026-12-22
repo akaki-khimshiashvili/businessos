@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Service;
+use App\Rules\NoMarkup;
 use App\Services\Booking\ClinicTime;
 use App\Services\Booking\SlotHolds;
 use App\Support\Tenancy\CurrentShop;
@@ -48,7 +49,7 @@ class SlotHoldController extends Controller
             'service_id' => ['nullable', 'integer'],
             'duration_minutes' => ['nullable', 'integer', 'min:5', 'max:480'],
             'appointment_id' => ['nullable', 'integer'],
-            'label' => ['nullable', 'string', 'max:80'],
+            'label' => ['nullable', 'string', new NoMarkup, 'max:80'],
         ]);
         $shop = $this->currentShop->get();
         $doctor = Doctor::query()->findOrFail($data['doctor_id']);

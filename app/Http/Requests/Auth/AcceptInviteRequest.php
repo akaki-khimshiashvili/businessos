@@ -4,6 +4,7 @@ namespace App\Http\Requests\Auth;
 
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Rules\MobileNumber;
+use App\Rules\NoMarkup;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -36,7 +37,7 @@ class AcceptInviteRequest extends FormRequest
         }
 
         return [
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['required', 'string', new NoMarkup, 'max:120'],
             'email' => ['required', 'string', 'email:rfc', 'max:255', Rule::unique('users', 'email')],
             'phone' => ['nullable', 'string', new MobileNumber, Rule::unique('users', 'phone')],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],

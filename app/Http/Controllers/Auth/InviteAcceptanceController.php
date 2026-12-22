@@ -87,8 +87,8 @@ class InviteAcceptanceController extends Controller
         Inertia::flash('success', __('Welcome to :shop!', ['shop' => $invite->shop->name]));
 
         $start = match (true) {
-            $invite->shop->isClinic() && $invite->role === ShopRole::Doctor => 'home',
-            $invite->shop->isClinic() => 'calendar.index',
+            $invite->shop->hasBookings() && $invite->role === ShopRole::Doctor => 'home',
+            $invite->shop->hasBookings() => 'calendar.index',
             $invite->shop->isResponder() => 'inbox.index',
             default => 'orders.index',
         };

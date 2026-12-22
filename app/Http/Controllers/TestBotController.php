@@ -40,7 +40,7 @@ class TestBotController extends Controller
             ], $this->bot->messages($shop, $request->user())),
             'left' => $this->bot->left($shop),
             'limit' => $this->bot->dailyLimit(),
-            'accounts' => $shop->type()->value === 'clinic' ? [] : ChannelConnection::query()
+            'accounts' => $shop->hasBookings() ? [] : ChannelConnection::query()
                 ->where('status', ChannelConnection::STATUS_ACTIVE)->whereNot('provider', ChannelProvider::Whatsapp)->orderByDesc('provider')->get()
                 ->map(fn (ChannelConnection $connection): array => [
                     'id' => $connection->id,

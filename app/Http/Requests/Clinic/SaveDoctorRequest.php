@@ -5,6 +5,7 @@ namespace App\Http\Requests\Clinic;
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Models\Doctor;
 use App\Rules\MobileNumber;
+use App\Rules\NoMarkup;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -34,8 +35,8 @@ class SaveDoctorRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:120'],
-            'specialty' => ['nullable', 'string', 'max:120'],
+            'name' => ['required', 'string', new NoMarkup, 'max:120'],
+            'specialty' => ['nullable', 'string', new NoMarkup, 'max:120'],
             'phone' => ['nullable', 'string', new MobileNumber],
             'color' => ['required', Rule::in(Doctor::COLORS)],
             'accepts_bookings' => ['boolean'],

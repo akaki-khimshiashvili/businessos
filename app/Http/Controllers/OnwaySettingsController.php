@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\OnwayAccount;
+use App\Rules\NoMarkup;
 use App\Services\Onway\OnwayApiException;
 use App\Services\Onway\OnwayCities;
 use App\Services\Onway\OnwayClient;
@@ -59,7 +60,7 @@ class OnwaySettingsController extends Controller
         $data = $request->validate([
             'username' => ['required', 'string', 'max:120'],
             'api_key' => [$account === null ? 'required' : 'nullable', 'string', 'max:255'],
-            'pickup_name' => ['required', 'string', 'max:120'],
+            'pickup_name' => ['required', 'string', new NoMarkup, 'max:120'],
             'pickup_phone' => ['required', 'string', 'max:32', function (string $attribute, mixed $value, \Closure $fail): void {
                 if (OnwayShipper::onwayPhone((string) $value) === null) {
                     $fail(__('Onway.ge needs a 9-digit mobile number.'));
@@ -70,8 +71,8 @@ class OnwaySettingsController extends Controller
                     $fail(__('Pick the pickup city from Onway’s list.'));
                 }
             }],
-            'pickup_address' => ['required', 'string', 'max:255'],
-            'pickup_company' => ['nullable', 'string', 'max:160'],
+            'pickup_address' => ['required', 'string', new NoMarkup, 'max:255'],
+            'pickup_company' => ['nullable', 'string', new NoMarkup, 'max:160'],
         ]);
 
         $fields = [

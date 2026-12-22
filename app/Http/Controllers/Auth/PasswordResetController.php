@@ -7,6 +7,7 @@ use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\ResetPasswordRequest;
 use App\Services\Auth\LoginService;
 use App\Services\Auth\PasswordResetService;
+use App\Support\Turnstile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -17,7 +18,7 @@ class PasswordResetController extends Controller
 {
     public function create(): Response
     {
-        return Inertia::render('Auth/ForgotPassword');
+        return Inertia::render('Auth/ForgotPassword', ['turnstile' => ['siteKey' => Turnstile::siteKey()]]);
     }
 
     /**
@@ -33,6 +34,8 @@ class PasswordResetController extends Controller
                 'identifier' => __('Too many attempts. Try again in :seconds seconds.', ['seconds' => RateLimiter::availableIn($key)]),
             ]);
         }
+
+        Turnstile::require($request);
 
         RateLimiter::hit($key, 15 * 60);
 

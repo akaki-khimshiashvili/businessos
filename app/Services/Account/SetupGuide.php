@@ -88,7 +88,7 @@ class SetupGuide
         $membership = $user->memberships()->with('shop')->orderBy('id')->first();
         $shop = $membership?->shop;
 
-        if ($shop?->isClinic() === true) {
+        if ($shop?->hasBookings() === true) {
             // A doctor starts at their own home screen, the rest of the clinic at the calendar.
             return $membership->role === ShopRole::Doctor ? 'home' : 'calendar.index';
         }

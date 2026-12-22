@@ -6,7 +6,7 @@ import { Toggle } from '@/Components/ui/Toggle';
 import { showToast } from '@/Components/ui/Toaster';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import { useIsClinic } from '@/lib/shop';
+import { useHasBookings } from '@/lib/shop';
 import { desktopNotificationsSupported, playChatSound, setAlertPrefs, useAlertPrefs, type ChatSound } from './useChatSounds';
 
 type Permission = NotificationPermission | 'unsupported';
@@ -21,7 +21,7 @@ function currentPermission(): Permission {
  */
 export function AlertSettings({ onBack }: { onBack: () => void }) {
     const t = useT();
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const prefs = useAlertPrefs();
     const [permission, setPermission] = useState<Permission>(currentPermission);
     const [testing, setTesting] = useState<ChatSound | null>(null);

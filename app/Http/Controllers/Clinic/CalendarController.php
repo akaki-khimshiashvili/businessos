@@ -15,6 +15,7 @@ use App\Models\Shop;
 use App\Models\SlotHold;
 use App\Models\TimeOff;
 use App\Services\Booking\AppointmentPresenter;
+use App\Services\Booking\AssistantBookingReport;
 use App\Services\Booking\ClinicSchedule;
 use App\Services\Booking\ClinicTime;
 use App\Services\Booking\Slot;
@@ -36,7 +37,7 @@ class CalendarController extends Controller
 {
     private const PAGE_DAYS = 7;
 
-    public function __construct(private CurrentShop $currentShop, private SlotFinder $slots, private AppointmentPresenter $presenter) {}
+    public function __construct(private CurrentShop $currentShop, private SlotFinder $slots, private AppointmentPresenter $presenter, private AssistantBookingReport $assistantReport) {}
 
     public function index(Request $request): Response
     {
@@ -101,6 +102,7 @@ class CalendarController extends Controller
             'holds' => $this->holds($schedule, $doctors, $shown),
             'grid' => $this->grid($schedule, $doctors, $visible, $shown),
             'attention' => $isDoctor ? null : $this->attention($shop),
+            'assistant' => $isDoctor ? null : $this->assistantReport->for($shop),
             'checklist' => $isDoctor ? null : $this->checklist($schedule),
             'services' => $isDoctor && ! $canBookOwn && ! $canHandover ? [] : Service::query()->where('is_active', true)->with('doctors')
                 // A doctor is offered the services they themselves give, and no prices.
@@ -396,7 +398,7 @@ class CalendarController extends Controller
     /**
      * What is still missing before the calendar is any use.
      *
-     * @return array{hours: bool, doctors: bool, services: bool, unassigned: list<string>, done: bool}
+     * @return array{hours: bool, doctors: bool, services: bool, hasServices: bool, unassigned: list<string>, done: bool}
      */
     private function checklist(ClinicSchedule $schedule): array
     {
@@ -412,7 +414,7 @@ class CalendarController extends Controller
             'services' => $unassigned === [] && Service::query()->where('is_active', true)->exists(),
         ];
 
-        return [...$steps, 'unassigned' => $unassigned, 'done' => ! in_array(false, $steps, true)];
+        return [...$steps, 'hasServices' => Service::query()->where('is_active', true)->exists(), 'unassigned' => $unassigned, 'done' => ! in_array(false, $steps, true)];
     }
 
     private function liveVisits(Shop $shop): LiveProp

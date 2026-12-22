@@ -18,9 +18,16 @@ export default function PublicBookingLayout({ children }: { children: ReactNode 
 
     setMoneyCurrency(clinic?.currency);
 
+    const isAppointments = clinic?.businessType === 'appointments';
+
+    // The teal palette is the clinic's; an appointments business keeps the plain shop colours.
     useEffect(() => {
-        document.documentElement.dataset.business = 'clinic';
-    }, []);
+        if (isAppointments) {
+            delete document.documentElement.dataset.business;
+        } else {
+            document.documentElement.dataset.business = 'clinic';
+        }
+    }, [isAppointments]);
 
     useEffect(() => {
         let frame = 0;
@@ -59,7 +66,7 @@ export default function PublicBookingLayout({ children }: { children: ReactNode 
                 )}
             >
                 <div className="mx-auto flex h-14 w-full max-w-[45rem] items-center justify-between gap-3 px-4 sm:px-6">
-                    <span aria-hidden={!heroGone} className={cn('min-w-0 truncate text-[1rem] font-semibold tracking-[-0.01em] text-fg transition-opacity duration-200 ease-out', heroGone ? 'opacity-100' : 'opacity-0')}>
+                    <span aria-hidden={!heroGone} className={cn('min-w-0 line-clamp-2 text-[1rem] leading-tight font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] text-fg transition-opacity duration-200 ease-out', heroGone ? 'opacity-100' : 'opacity-0')}>
                         {clinic?.name}
                     </span>
                     <div className="flex shrink-0 items-center gap-2">

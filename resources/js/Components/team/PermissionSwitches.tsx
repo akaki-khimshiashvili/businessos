@@ -2,7 +2,7 @@ import { Globe, ShieldCheck, Store } from "lucide-react";
 import type { ReactNode } from "react";
 import { Toggle } from "@/Components/ui/Toggle";
 import { useT } from "@/lib/i18n";
-import { useIsClinic, useIsResponder } from "@/lib/shop";
+import { useHasBookings, useIsResponder } from "@/lib/shop";
 
 /** One switch: what it is called, what it allows, where it applies and whether new staff get it. */
 export interface PermissionInfo {
@@ -52,7 +52,7 @@ export function PermissionSwitches({
     doctor?: boolean;
 }) {
     const t = useT();
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const isShop = !isClinic && !isResponder;
     const website = list.filter((permission) => permission.area === "website");

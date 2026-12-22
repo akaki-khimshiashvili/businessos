@@ -1,5 +1,16 @@
 <?php
 
+/*
+| Browsers may open a realtime connection only from the app's own host (from APP_URL, which is also the dev tunnel's
+| host when the tunnel is used), localhost, and any extra hosts in REVERB_ALLOWED_ORIGINS (comma-separated host names).
+*/
+$allowedOrigins = array_values(array_unique(array_filter([
+    parse_url((string) env('APP_URL', ''), PHP_URL_HOST),
+    'localhost',
+    '127.0.0.1',
+    ...array_map('trim', explode(',', (string) env('REVERB_ALLOWED_ORIGINS', ''))),
+])));
+
 return [
 
     /*
@@ -82,7 +93,7 @@ return [
                     'scheme' => env('REVERB_SCHEME', 'https'),
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
-                'allowed_origins' => ['*'],
+                'allowed_origins' => $allowedOrigins,
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
                 'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),
@@ -90,7 +101,7 @@ return [
                 'max_channels_per_connection' => env('REVERB_APP_MAX_CHANNELS_PER_CONNECTION', 1000),
                 'accept_client_events_from' => env('REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM', 'members'),
                 'rate_limiting' => [
-                    'enabled' => env('REVERB_APP_RATE_LIMITING_ENABLED', false),
+                    'enabled' => env('REVERB_APP_RATE_LIMITING_ENABLED', true),
                     'max_attempts' => env('REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS', 60),
                     'decay_seconds' => env('REVERB_APP_RATE_LIMIT_DECAY_SECONDS', 60),
                     'terminate_on_limit' => env('REVERB_APP_RATE_LIMIT_TERMINATE', false),

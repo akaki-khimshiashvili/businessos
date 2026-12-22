@@ -5,6 +5,7 @@ namespace App\Services\Assistant;
 use Anthropic\Client;
 use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
+use App\Support\Redactor;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -115,7 +116,7 @@ class GeorgianEditor
 
             $corrected = trim((string) (json_decode($text, true)['text'] ?? ''));
         } catch (\Throwable $exception) {
-            Log::warning('Georgian proofreading failed, the draft is sent as it is', ['error' => $exception->getMessage()]);
+            Log::warning('Georgian proofreading failed, the draft is sent as it is', ['error' => Redactor::scrub($exception->getMessage())]);
 
             return $reply;
         }

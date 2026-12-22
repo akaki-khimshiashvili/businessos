@@ -5,6 +5,7 @@ namespace App\Services\Booking;
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Models\Shop;
+use App\Support\Terms;
 
 /**
  * The ready text to send or read to a patient about their visit, in their language (ka, en or ru).
@@ -39,12 +40,14 @@ class PatientMessage
             }, collect($values)->mapWithKeys(fn (string $value, string $key): array => [':'.$key => $value])->all());
         }
 
-        return __(match ($kind) {
+        $text = Terms::forShop($shop)->apply(__(match ($kind) {
             'cancelled' => 'Hello :name, this is :clinic. Your visit on :date at :time is cancelled. Write to us to book again.',
             'problem' => 'Hello :name, this is :clinic. We are sorry, your visit on :date at :time needs to be moved. What time suits you?',
             'doctor' => 'Hello :name, this is :clinic. Your visit on :date at :time stays the same, and you will be seen by :doctor.',
             default => 'Hello :name, this is :clinic. A reminder of your visit on :date at :time with :doctor.',
-        }, $values, $locale);
+        }, [], $locale));
+
+        return strtr($text, collect($values)->mapWithKeys(fn (string $value, string $key): array => [':'.$key => $value])->all());
     }
 
     private function locale(Appointment $appointment, Shop $shop): string
@@ -54,6 +57,9 @@ class PatientMessage
         if ($conversation === null) {
             return $shop->buyerLanguage();
         }
+
+        // The shop is known here: reading it from the chat would load it once per chat (and lazy loading is not allowed).
+        $conversation->setRelation('shop', $shop);
 
         $last = collect($conversation->currentMessages())->reverse()->first(fn (array $message): bool => ! $message['fromShop'] && trim($message['text']) !== '');
 

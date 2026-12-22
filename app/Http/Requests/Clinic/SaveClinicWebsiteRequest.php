@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Clinic;
 
 use App\Models\ShopWebsite;
+use App\Rules\NoMarkup;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -22,7 +23,7 @@ class SaveClinicWebsiteRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'tagline' => ['nullable', 'string', 'max:120'],
+            'tagline' => ['nullable', 'string', new NoMarkup, 'max:120'],
             'about' => ['nullable', 'string', 'max:600'],
         ];
     }

@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Shop;
 use App\Models\ShopAdvice;
 use App\Support\Money;
+use App\Support\Redactor;
 use App\Support\ShopMarket;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
@@ -171,7 +172,7 @@ class ShopAdvisor
                 requestOptions: ['timeout' => 180],
             );
         } catch (\Throwable $exception) {
-            Log::warning('Shop advice from Claude failed, rules used instead', ['shop' => $shop->id, 'error' => $exception->getMessage()]);
+            Log::warning('Shop advice from Claude failed, rules used instead', ['shop' => $shop->id, 'error' => Redactor::scrub($exception->getMessage())]);
 
             return null;
         }

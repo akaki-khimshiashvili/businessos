@@ -12,7 +12,8 @@
     sections that are switched off (marked data-off) and listens for changes from the editor (clinic-site/studio-listener).
 --}}
 @php
-    $intro = $clinic['tagline'] ?? ($clinic['about'] ? \Illuminate\Support\Str::limit(preg_replace('/\s+/u', ' ', $clinic['about']), 180) : null);
+    $say = fn (string $key, array $replace = []): string => isset($site) ? $site->t($key, $replace) : __($key, $replace);
+    $intro = $clinic['tagline'] ?? $clinic['defaultTagline'] ?? ($clinic['about'] ? \Illuminate\Support\Str::limit(preg_replace('/\s+/u', ' ', $clinic['about']), 180) : null);
     $hoursData = array_map(fn (array $row): array => [$row['weekday'], $row['ranges'], $row['day']], $clinic['hours']);
     $preview = $preview ?? false;
     $sections = $sections ?? ['doctors' => true, 'services' => true, 'search' => true, 'hours' => true];
@@ -38,11 +39,12 @@
         'clinic-bold' => ['#ffffff', '#000000'],
         default => ['#fbfcfb', '#0b0f0e'],
     };
-    $bookLabel = $clinic['ctaLabel'] ?? __('Book appointment');
-    $bookingText = collect(['Back', 'Close', 'Search services', 'Choose a service', 'Choose a doctor', 'Pick a time', 'Your details', 'Booked', 'Any doctor', 'First available doctor', 'Earliest available', 'Today', 'Tomorrow', 'Earlier days', 'Later days', 'Morning', 'Afternoon', 'Evening', 'No free times on this day', 'No free times soon. Please call the clinic.', 'Full name', 'Phone', 'Email (optional)', 'Note for the clinic (optional)', 'I agree to the', 'Terms of Service', 'and', 'Privacy Policy', 'Confirm booking', 'Booking…', 'Add to calendar', 'Manage your visit', 'Your visit is booked', 'Your request is sent', 'The clinic will confirm your visit shortly.', 'That time was just taken. Please pick another.', 'Please check the highlighted fields.', 'Too many attempts. Please try again later.', 'Could not reach the clinic. Check your connection and try again.', 'Booking is not available right now.', 'Call :phone', 'Times are in clinic time (:zone)', 'Please accept to continue', 'Step :current of :total', 'from :amount', 'min', 'Nothing found', 'Clear', 'Try again'])->mapWithKeys(fn (string $text): array => [$text => __($text)])->all();
+    $canBook = $clinic['canBook'] ?? true;
+    $bookLabel = $clinic['ctaLabel'] ?? $say('Book appointment');
+    $bookingText = collect(['Back', 'Close', 'Search services', 'Choose a service', 'Choose a doctor', 'Pick a time', 'Your details', 'Booked', 'Any doctor', 'First available doctor', 'Earliest available', 'Today', 'Tomorrow', 'Earlier days', 'Later days', 'Morning', 'Afternoon', 'Evening', 'No free times on this day', 'No free times soon. Please call the clinic.', 'Full name', 'Phone', 'Email (optional)', 'Note for the clinic (optional)', 'I agree to the', 'Terms of Service', 'and', 'Privacy Policy', 'Confirm booking', 'Booking…', 'Add to calendar', 'Manage your visit', 'Your visit is booked', 'Your request is sent', 'The clinic will confirm your visit shortly.', 'That time was just taken. Please pick another.', 'Please check the highlighted fields.', 'Too many attempts. Please try again later.', 'Could not reach the clinic. Check your connection and try again.', 'Booking is not available right now.', 'Call :phone', 'Times are in clinic time (:zone)', 'Please accept to continue', 'Step :current of :total', 'from :amount', 'min', 'Free', ':hours h', ':hours h :minutes min', 'Nothing found', 'Clear', 'Try again', 'Please confirm you are not a robot and try again.', 'We could not run the security check right now. Please try again in a moment.', 'Could not load the security check. Check your connection and try again.'])->mapWithKeys(fn (string $text): array => [$text => $say($text)])->all();
 @endphp
 <!DOCTYPE html>
-<html lang="{{ $locale }}" data-template="{{ $template }}"@if ($lookTheme !== 'auto') data-theme="{{ $lookTheme }}"@endif>
+<html lang="{{ $locale }}" data-template="{{ $template }}"@if (! $canBook) class="no-book"@endif @if ($lookTheme !== 'auto') data-theme="{{ $lookTheme }}"@endif>
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -96,7 +98,7 @@
         @endif
     </head>
     <body id="site"
-          @if ($preview) data-preview data-look-defaults="{{ json_encode($lookSpec, JSON_UNESCAPED_UNICODE) }}" data-words="{{ json_encode(['tagline' => $clinic['tagline'], 'about' => $clinic['about'], 'headline' => $clinic['headline'] === $clinic['name'] ? null : $clinic['headline'], 'ctaLabel' => $clinic['ctaLabel']], JSON_UNESCAPED_UNICODE) }}" data-name="{{ $clinic['name'] }}" data-book-label="{{ __('Book appointment') }}" data-has-facts="{{ $hasFacts ? '1' : '0' }}" @endif
+          @if ($preview) data-preview data-look-defaults="{{ json_encode($lookSpec, JSON_UNESCAPED_UNICODE) }}" data-words="{{ json_encode(['tagline' => $clinic['tagline'], 'about' => $clinic['about'], 'headline' => $clinic['headline'] === $clinic['name'] ? null : $clinic['headline'], 'ctaLabel' => $clinic['ctaLabel']], JSON_UNESCAPED_UNICODE) }}" data-name="{{ $clinic['name'] }}" data-default-tagline="{{ $clinic['defaultTagline'] }}" data-book-label="{{ $say('Book appointment') }}" data-has-facts="{{ $hasFacts ? '1' : '0' }}" @endif
           data-book-api="{{ $bookingApi }}"
           data-i18n="{{ json_encode($bookingText, JSON_UNESCAPED_UNICODE) }}"
           data-locale="{{ $locale }}"
@@ -107,7 +109,7 @@
           data-t-opens="{{ __('Closed · opens :day :time') }}"
           data-t-results="{{ __(':count results') }}"
           data-t-services="{{ __(':count services') }}"
-          data-t-doctors="{{ __(':count doctors') }}"
+          data-t-doctors="{{ $say(':count doctors') }}"
           data-t-languages="{{ __(':count languages') }}">
         <a class="skip" href="#main">{{ __('Skip to content') }}</a>
 
@@ -119,7 +121,7 @@
                         <a href="#services" data-nav="services"{!! $off($sections['services']) !!}>{{ __('Services') }}</a>
                     @endif
                     @if (($stats['doctors'] ?? 0) > 0 && ($preview || $sections['doctors']))
-                        <a href="#doctors" data-nav="doctors"{!! $off($sections['doctors']) !!}>{{ __('Doctors') }}</a>
+                        <a href="#doctors" data-nav="doctors"{!! $off($sections['doctors']) !!}>{{ $say('Doctors') }}</a>
                     @endif
                     @if ($hasContact || $preview)
                         <a href="#contact" data-nav="contact"{!! $off($hasContact) !!}>{{ __('Contact') }}</a>
@@ -133,6 +135,9 @@
                     <svg class="i-moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg>
                 </button>
                 <a class="btn press" data-book data-edit="cta" href="{{ $clinic['bookUrl'] }}">{{ $bookLabel }}</a>
+                @if (! $canBook && $tel)
+                    <a class="btn press call-btn" href="{{ $tel }}">{{ __('Call') }}</a>
+                @endif
             </div>
         </header>
 
@@ -156,7 +161,7 @@
             <section class="hero" id="top">
                 <div class="wrap hero-grid">
                     <div class="hero-copy">
-                        <p class="eyebrow">{{ $template === 'clinic-editorial' ? trim(__('Clinic').($clinic['address'] ? ' / '.$clinic['address'] : '')) : ($clinic['address'] ?? __('Clinic')) }}</p>
+                        <p class="eyebrow">{{ $template === 'clinic-editorial' ? trim($clinic['label'].($clinic['address'] ? ' / '.$clinic['address'] : '')) : ($clinic['address'] ?? $clinic['label']) }}</p>
                         <h1 data-edit="headline">{{ $clinic['headline'] }}</h1>
                         @if ($intro || $preview)
                             <p class="lead" data-edit="tagline"{!! $off((bool) $intro) !!}>{{ $intro }}</p>
@@ -167,6 +172,9 @@
                                 <a class="btn btn-lg btn-quiet press" href="{{ $tel }}">{{ __('Call') }}</a>
                             @endif
                         </div>
+                        @if ($preview && ! $canBook)
+                            <p class="book-note">{{ __('Book buttons appear once your booking page is on and you have services to book.') }}</p>
+                        @endif
                         <div class="faces" id="faces" hidden></div>
                     </div>
 
@@ -175,7 +183,7 @@
                             <span data-trust="services" data-section-stat="services"{!! $off($sections['services']) !!}>{{ __(':count services', ['count' => $stats['services']]) }}</span>
                         @endif
                         @if (($stats['doctors'] ?? 0) > 0 && ($preview || $sections['doctors']))
-                            <span data-trust="doctors" data-section-stat="doctors"{!! $off($sections['doctors']) !!}>{{ __(':count doctors', ['count' => $stats['doctors']]) }}</span>
+                            <span data-trust="doctors" data-section-stat="doctors"{!! $off($sections['doctors']) !!}>{{ $say(':count doctors', ['count' => $stats['doctors']]) }}</span>
                         @endif
                         @if (($stats['languages'] ?? 0) > 0)
                             <span data-trust="languages">{{ __(':count languages', ['count' => $stats['languages']]) }}</span>
@@ -189,7 +197,7 @@
                 <div class="wrap">
                     <div class="finder-box">
                         <svg class="finder-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-                        <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="{{ __('Search services or doctors') }}" aria-label="{{ __('Search services or doctors') }}">
+                        <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="{{ $say('Search services or doctors') }}" aria-label="{{ $say('Search services or doctors') }}">
                         <button class="finder-clear" id="qClear" type="button" aria-label="{{ __('Clear') }}" hidden>
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
                         </button>
@@ -255,7 +263,7 @@
 
             <div class="wrap">
                 <section class="band reveal" id="band" aria-labelledby="band-title">
-                    <h2 id="band-title">{{ __('Book your visit') }}</h2>
+                    <h2 id="band-title">{{ $say('Book your visit') }}</h2>
                     <a class="btn btn-lg btn-light press" data-book data-edit="cta" href="{{ $clinic['bookUrl'] }}">{{ $bookLabel }}</a>
                 </section>
             </div>
@@ -497,6 +505,7 @@
                             .then(function (html) {
                                 if (html === null) { return; }
                                 box.innerHTML = html;
+                                root.classList.toggle('no-book', !!box.querySelector('.catalog[data-booking="off"]'));
                                 reveal(box); trust(); faces(); filter();
                             })
                             .catch(function () {});

@@ -1,10 +1,14 @@
 import { xsrfToken } from '@/lib/realtime';
 import { addDays, weekdayOf, WEEKDAYS, type WeekRange } from '@/lib/clinic';
+import { formatDuration } from '@/lib/duration';
 import { formatMoney } from '@/lib/money';
-import type { Locale } from '@/types/global';
+import type { AppointmentKind, BusinessType, Locale } from '@/types/global';
 
 export interface PublicClinic {
     name: string;
+    /** 'appointments' for a barbershop, salon or studio: everyday wording and the plain look. */
+    businessType?: BusinessType;
+    appointmentKind?: AppointmentKind | null;
     phone: string | null;
     address: string | null;
     city: string | null;
@@ -94,10 +98,14 @@ export async function call<T>(method: 'GET' | 'POST', url: string, body?: Record
     }
 }
 
-/** "50 ₾", "from 50 ₾" or "Price on request". */
-export function priceText(t: (key: string, replacements?: Record<string, string | number>) => string, locale: Locale, price: number | null, from: boolean, currency: PublicClinic['currency']): string {
+/** "50 ₾", "from 50 ₾", "Free" or "Price on request". */
+export function priceText(t: (key: string, replacements?: Record<string, string | number>) => string, locale: Locale, price: number | null, from: boolean, currency?: PublicClinic['currency']): string {
     if (price === null) {
         return t('Price on request');
+    }
+
+    if (price === 0) {
+        return t('Free');
     }
 
     const amount = formatMoney(price, locale, { currency });
@@ -106,11 +114,7 @@ export function priceText(t: (key: string, replacements?: Record<string, string 
 }
 
 export function durationText(t: (key: string, replacements?: Record<string, string | number>) => string, minutes: number): string {
-    if (minutes >= 60 && minutes % 60 === 0) {
-        return minutes === 60 ? t('1 hour') : t(':count hours', { count: minutes / 60 });
-    }
-
-    return t(':count minutes', { count: minutes });
+    return formatDuration(t, minutes);
 }
 
 /** Opening hours as short lines: "Mon–Fri 10:00–18:00". */
@@ -247,4 +251,28 @@ export function shortDate(date: string, locale: Locale): string {
     }[locale === 'ka' ? 'ka' : 'en'];
 
     return `${names[weekdayOf(date) - 1].slice(0, 3)} ${Number(date.slice(8))} ${months[Number(date.slice(5, 7)) - 1]}`;
+}
+
+/** Whether a time on the clinic's clock (date "2026-12-24", time "10:30") starts sooner than the given hours from now. */
+export function startsWithinHours(timezone: string, date: string, time: string, hours: number, now: Date = new Date()): boolean {
+    if (hours <= 0) {
+        return false;
+    }
+
+    const [year, month, day] = date.split('-').map(Number);
+    const [hour, minute] = time.split(':').map(Number);
+    const guess = Date.UTC(year, month - 1, day, hour, minute);
+
+    try {
+        const parts = Object.fromEntries(
+            new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+                .formatToParts(new Date(guess))
+                .map((part) => [part.type, Number(part.value)]),
+        );
+        const offset = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) - guess;
+
+        return guess - offset < now.getTime() + hours * 3600_000;
+    } catch {
+        return false;
+    }
 }

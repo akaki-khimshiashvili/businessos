@@ -142,7 +142,7 @@
     function applyWords() {
         all('[data-edit="headline"]').forEach(function (el) { el.textContent = words.headline || d.name; });
         all('[data-edit="cta"]').forEach(function (el) { el.textContent = words.ctaLabel || d.bookLabel; });
-        var lead = document.querySelector('[data-edit="tagline"]'), intro = words.tagline || (words.about ? snippet(words.about) : '');
+        var lead = document.querySelector('[data-edit="tagline"]'), intro = words.tagline || d.defaultTagline || (words.about ? snippet(words.about) : '');
         if (lead) { lead.textContent = intro; off(lead, intro === ''); } else if (intro) { reload(); }
         var about = document.querySelector('[data-edit="about"]');
         if (about) { about.textContent = words.about || ''; off(about, !words.about); } else if (words.about) { reload(); }

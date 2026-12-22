@@ -4,6 +4,7 @@ namespace App\Http\Requests\Website;
 
 use App\Enums\WebsiteTemplate;
 use App\Models\ShopWebsite;
+use App\Rules\NoMarkup;
 use App\Services\Website\HeroPhotos;
 use App\Services\Website\ShopLogo;
 use App\Services\Website\StorefrontBundle;
@@ -40,7 +41,7 @@ class SaveWebsiteRequest extends FormRequest
     {
         return [
             'template' => ['required', Rule::in(WebsiteTemplate::values())],
-            'tagline' => ['nullable', 'string', 'max:120'],
+            'tagline' => ['nullable', 'string', new NoMarkup, 'max:120'],
             'about' => ['nullable', 'string', 'max:600'],
             'show_sold_out' => ['boolean'],
             'contacts' => ['array'],
@@ -56,7 +57,7 @@ class SaveWebsiteRequest extends FormRequest
             'look.accent' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'look.titleFont' => ['nullable', Rule::in(StorefrontBundle::fontIds())],
             'look.bodyFont' => ['nullable', Rule::in(StorefrontBundle::fontIds())],
-            'look.ctaLabel' => ['nullable', 'string', 'max:'.ShopWebsite::CTA_LABEL_MAX],
+            'look.ctaLabel' => ['nullable', 'string', new NoMarkup, 'max:'.ShopWebsite::CTA_LABEL_MAX],
             ...collect(ShopWebsite::LOOK)->except(['accent', 'titleFont', 'bodyFont', 'ctaLabel'])->mapWithKeys(fn (array $options, string $key): array => [
                 "look.{$key}" => ['nullable', Rule::in($options)],
             ])->all(),

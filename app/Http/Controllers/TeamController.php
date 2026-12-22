@@ -65,9 +65,9 @@ class TeamController extends Controller
             'seats' => $this->seats($shop),
             'permissionList' => StaffPermission::listFor($shop, doctors: false),
             // A clinic's doctors have their own few switches: their visits, handing visits over, chats.
-            'doctorPermissionList' => $shop->isClinic() ? StaffPermission::listFor($shop, doctors: true) : [],
+            'doctorPermissionList' => $shop->hasBookings() ? StaffPermission::listFor($shop, doctors: true) : [],
             // Doctors who can still be given a login: the invite for a doctor is for one of them.
-            'invitableDoctors' => $shop->isClinic()
+            'invitableDoctors' => $shop->hasBookings()
                 ? Doctor::query()->where('is_active', true)->whereNull('user_id')
                     ->whereNotIn('id', Invite::query()->pending()->whereNotNull('doctor_id')->select('doctor_id'))
                     ->orderBy('position')->orderBy('id')->get(['id', 'name', 'specialty'])

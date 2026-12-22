@@ -5,6 +5,7 @@ namespace App\Http\Requests\Customers;
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Models\Customer;
 use App\Rules\MobileNumber;
+use App\Rules\NoMarkup;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -42,7 +43,7 @@ class SaveCustomerRequest extends FormRequest
         $customer = $this->route('customer');
 
         return [
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['required', 'string', new NoMarkup, 'max:120'],
             'phone' => [
                 'nullable', 'string', new MobileNumber,
                 Rule::unique('customers', 'phone')
@@ -51,8 +52,8 @@ class SaveCustomerRequest extends FormRequest
             ],
             'instagram_handle' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._]+$/'],
             'facebook_id' => ['nullable', 'string', 'max:64'],
-            'city' => ['nullable', 'string', 'max:80'],
-            'address' => ['nullable', 'string', 'max:255'],
+            'city' => ['nullable', 'string', new NoMarkup, 'max:80'],
+            'address' => ['nullable', 'string', new NoMarkup, 'max:255'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }

@@ -3,11 +3,11 @@ import { Check, Copy, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/Components/ui/Button';
 import { useT } from '@/lib/i18n';
-import { useIsClinic, useIsResponder } from '@/lib/shop';
+import { useHasBookings, useIsResponder } from '@/lib/shop';
 
 /** The raw invite link, shown once: copy it or send it on. */
 export function ShareInvite({ url, onDone }: { url: string; onDone: () => void }) {
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const t = useT();
     const [copied, setCopied] = useState(false);

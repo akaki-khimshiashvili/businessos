@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductImport;
 use App\Models\ProductVariant;
 use App\Models\Shop;
+use App\Rules\NoMarkup;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\DB;
@@ -130,6 +131,15 @@ class ProductImporter
         // A "Total" line at the foot of a stock list is not a product.
         if (preg_match('/^(total|sum|subtotal|grand total|ჯამი|სულ|итого|всего)[\s:.]*$/iu', $name) === 1) {
             return null;
+        }
+
+        // Names, categories and options are plain text: a cell with tags or code is skipped and reported.
+        foreach (['name', 'category', 'size', 'color'] as $field) {
+            $text = $field === 'name' ? $name : $value($field);
+
+            if ($text !== null && ! NoMarkup::isPlain(preg_replace('/\s+/u', ' ', $text) ?? $text)) {
+                return 'A name or category contains code or markup.';
+            }
         }
 
         $sellPrice = $this->price($value('sell_price'));

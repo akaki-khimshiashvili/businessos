@@ -19,6 +19,8 @@ class SilentClinicNotifier extends ClinicNotifier
 
     public function cancelled(Appointment $appointment, ?User $actor): void {}
 
+    public function patientTold(Appointment $appointment, string $kind): void {}
+
     public function sick(Doctor $doctor, CarbonImmutable $from, ?User $actor): void {}
 
     public function attention(int $count, ?User $actor): void {}

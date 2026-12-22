@@ -7,6 +7,7 @@ use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\ShopifyStore;
 use App\Services\Catalog\ProductCategories;
+use App\Support\Redactor;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Collection;
@@ -427,7 +428,7 @@ class ShopifyProductPusher
                 throw $exception;
             }
 
-            Log::warning('Shopify photo not sent', ['store' => $store->domain, 'product' => $product->id, 'error' => $exception->getMessage()]);
+            Log::warning('Shopify photo not sent', ['store' => $store->domain, 'product' => $product->id, 'error' => Redactor::scrub($exception->getMessage())]);
         }
     }
 

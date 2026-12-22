@@ -6,15 +6,16 @@ use App\Enums\BusinessType;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
 use App\Services\Booking\ClinicTime;
+use App\Support\BookingFormToken;
 use App\Support\BookingRules;
+use App\Support\Turnstile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
 
 /**
  * Booking for a clinic's own website (on another domain): the same availability, next-free and booking as the
  * /book/{slug} page, found by the website's address instead and without a session (see StorefrontCors for the headers).
- * Patients manage their visit on this app, through the link in the booking's response.
+ * Patients and clients manage their visit on this app, through the link in the booking's response.
  */
 class ClinicSiteBookingController extends PublicBookingController
 {
@@ -31,7 +32,8 @@ class ClinicSiteBookingController extends PublicBookingController
                 ...$this->booking->catalog($shop),
                 'rules' => ['daysAhead' => $rules->daysAhead, 'confirmation' => $rules->confirmation, 'cancelNoticeHours' => $rules->cancelNoticeHours],
                 'today' => ClinicTime::today($shop),
-                'formToken' => Crypt::encryptString((string) now()->timestamp),
+                'formToken' => BookingFormToken::issue($shop),
+                'turnstileSiteKey' => Turnstile::siteKey(),
                 'links' => [
                     'availability' => route('storefront.booking.availability', $subdomain),
                     'nextFree' => route('storefront.booking.next-free', $subdomain),
@@ -75,7 +77,7 @@ class ClinicSiteBookingController extends PublicBookingController
             return response()->json(['closed' => true], 410);
         }
 
-        $shop = Shop::query()->whereKey($website->shop_id)->where('business_type', BusinessType::Clinic)->first();
+        $shop = Shop::query()->whereKey($website->shop_id)->whereIn('business_type', [BusinessType::Clinic, BusinessType::Appointments])->first();
 
         if ($shop === null) {
             return response()->json(['closed' => true], 404);

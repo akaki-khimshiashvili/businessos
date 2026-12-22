@@ -210,6 +210,14 @@ function publicClinic(array $rules = [], array $service = [], array $doctor = []
 }
 
 /**
+ * The hidden token a booking form was shown with, issued some seconds ago.
+ */
+function bookingFormToken(Service $service, int $secondsAgo = 60, ?string $nonce = null): string
+{
+    return Crypt::encryptString(now()->subSeconds($secondsAgo)->timestamp.'|'.$service->shop_id.'|'.($nonce ?? Str::random(16)));
+}
+
+/**
  * What the booking form sends.
  *
  * @param  array<string, mixed>  $overrides
@@ -228,7 +236,7 @@ function bookingPayload(Service $service, array $overrides = []): array
         'note' => null,
         'consent' => true,
         'website' => '',
-        'form_token' => Crypt::encryptString((string) now()->subMinute()->timestamp),
+        'form_token' => bookingFormToken($service),
         'idempotency_key' => Str::random(24),
         ...$overrides,
     ];

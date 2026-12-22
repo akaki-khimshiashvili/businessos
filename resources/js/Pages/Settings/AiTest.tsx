@@ -8,7 +8,7 @@ import { Sheet } from "@/Components/ui/Sheet";
 import { cn } from "@/lib/cn";
 import { formatCount } from "@/lib/count";
 import { useT } from "@/lib/i18n";
-import { useIsClinic, useIsResponder } from "@/lib/shop";
+import { useHasBookings, useIsResponder } from "@/lib/shop";
 
 interface Debug {
     seconds: number;
@@ -84,7 +84,7 @@ async function shrink(file: File): Promise<File> {
  */
 export default function AiTest({ messages, left, limit, accounts }: Props) {
     const t = useT();
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
 
     const [text, setText] = useState("");

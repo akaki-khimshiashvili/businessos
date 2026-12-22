@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Enums\AppointmentKind;
 use App\Enums\Currency;
 use App\Enums\PaymentType;
 use App\Enums\ShopFact;
@@ -9,6 +10,7 @@ use App\Enums\ShopType;
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Models\Shop;
 use App\Rules\MobileNumber;
+use App\Rules\NoMarkup;
 use App\Rules\PublicWebsiteAddress;
 use App\Support\Countries;
 use App\Support\Money;
@@ -91,14 +93,16 @@ class UpdateShopRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['required', 'string', new NoMarkup, 'max:120'],
+            /* What an appointments business does (barbershop, salon...). Left out by other forms (then unchanged). */
+            'appointment_kind' => ['sometimes', Rule::enum(AppointmentKind::class)],
             /* Where the shop sells from, what it sells in and its time zone. Left out by older forms (then unchanged). */
             'country' => ['sometimes', 'string', Rule::in(Countries::codes())],
             'currency' => ['sometimes', 'string', Rule::in(array_map(fn (Currency $currency): string => $currency->value, Currency::forCountry($this->shopCountry())))],
             'timezone' => ['sometimes', 'string', Rule::in(Countries::timezones($this->shopCountry()))],
             'phone' => ['nullable', 'string', new MobileNumber($this->shopCountry())],
-            'address' => ['nullable', 'string', 'max:255'],
-            'city' => ['nullable', 'string', 'max:80'],
+            'address' => ['nullable', 'string', new NoMarkup, 'max:255'],
+            'city' => ['nullable', 'string', new NoMarkup, 'max:80'],
             /* Pasted into the "Payment details" message for buyers, and given by the AI assistant; needed to accept transfers. */
             'payment_details' => ['nullable', Rule::requiredIf(fn (): bool => $this->acceptsPayment(PaymentType::BankTransfer)), 'string', 'max:1000'],
             /* How buyers may pay: the AI assistant offers exactly these. Left out by older forms (then unchanged). */
@@ -113,21 +117,21 @@ class UpdateShopRequest extends FormRequest
             /* Everything the shop sells, when the owner ticks more than one (the first is the main type). */
             'types' => ['nullable', 'array', 'max:4'],
             'types.*' => ['string', Rule::in(ShopType::values())],
-            'option_first' => ['nullable', 'string', 'max:30'],
-            'option_second' => ['nullable', 'string', 'max:30'],
+            'option_first' => ['nullable', 'string', new NoMarkup, 'max:30'],
+            'option_second' => ['nullable', 'string', new NoMarkup, 'max:30'],
             /* Whether buyers can return or exchange items, and the shop's conditions: the AI assistant answers with these. Left out by older forms (then unchanged). */
             'accepts_returns' => ['sometimes', 'boolean'],
             'return_policy' => ['nullable', 'string', 'max:600'],
             /* Delivery prices by city or district (fees in tetri), time windows buyers pick from, and the last time for same-day delivery. Left out by older forms (then unchanged). */
             'delivery_zones' => ['sometimes', 'array', 'max:20'],
-            'delivery_zones.*.name' => ['required', 'string', 'max:60'],
+            'delivery_zones.*.name' => ['required', 'string', new NoMarkup, 'max:60'],
             'delivery_zones.*.fee' => ['required', 'integer', 'min:0', 'max:10000000'],
             'delivery_slots' => ['sometimes', 'array', 'max:8'],
-            'delivery_slots.*' => ['string', 'max:40'],
+            'delivery_slots.*' => ['string', new NoMarkup, 'max:40'],
             'same_day_until' => ['nullable', 'date_format:H:i'],
             /* Answers to what buyers often ask: shown on the website and used by the AI assistant. Left out by older forms (then unchanged). */
             'faq' => ['sometimes', 'array', 'max:'.$this->shop()->faqMaxItems()],
-            'faq.*.question' => ['required', 'string', 'max:200'],
+            'faq.*.question' => ['required', 'string', new NoMarkup, 'max:200'],
             'faq.*.answer' => ['required', 'string', 'max:1000'],
             /* The owner's morning summary (bell and email). Left out by older forms (then unchanged). */
             'morning_summary' => ['sometimes', 'boolean'],
@@ -214,7 +218,7 @@ class UpdateShopRequest extends FormRequest
     }
 
     /**
-     * @return array{payment_details?: string|null, delivery_fee?: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels?: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool, ai_intro?: string|null, ai_intro_off?: bool, website_url?: string|null, about?: string|null, opening_hours?: string|null, reply_hours?: string|null, delivery_time_city?: string|null, delivery_time_elsewhere?: string|null, delivery_abroad?: string|null, authenticity?: string|null, warranty?: string|null, size_guide?: string|null, discounts_note?: string|null, gift_wrapping?: string|null, preorders?: string|null, wholesale?: string|null, extra_info?: string|null}
+     * @return array{appointment_kind?: string, payment_details?: string|null, delivery_fee?: int|null, delivery_zones?: list<array{name: string, fee: int}>, delivery_slots?: list<string>, same_day_until?: string|null, faq?: list<array{question: string, answer: string}>, payment_methods?: list<string>, payment_link?: string|null, type?: string, type_manual?: bool, option_labels?: array{0: string|null, 1: string|null}, accepts_returns?: bool, return_policy?: string|null, morning_summary?: bool, ai_intro?: string|null, ai_intro_off?: bool, website_url?: string|null, about?: string|null, opening_hours?: string|null, reply_hours?: string|null, delivery_time_city?: string|null, delivery_time_elsewhere?: string|null, delivery_abroad?: string|null, authenticity?: string|null, warranty?: string|null, size_guide?: string|null, discounts_note?: string|null, gift_wrapping?: string|null, preorders?: string|null, wholesale?: string|null, extra_info?: string|null}
      */
     public function settings(): array
     {
@@ -229,9 +233,11 @@ class UpdateShopRequest extends FormRequest
         ];
         $website = $this->has('website_url') ? ['website_url' => app(PublicUrlGuard::class)->normalize($this->validated('website_url'))] : [];
 
+        $kind = $this->shop()->isAppointments() && $this->has('appointment_kind') ? ['appointment_kind' => (string) $this->validated('appointment_kind')] : [];
+
         // A clinic's or responder's form has no payment, delivery, product, return or shop fact fields: nothing of theirs is written or cleared.
         if (! $this->shop()->isShop()) {
-            return [...$faq, ...$intro, ...$website];
+            return [...$faq, ...$intro, ...$website, ...$kind];
         }
 
         $facts = collect(ShopFact::cases())

@@ -324,7 +324,7 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
                         label: category ?? undefined,
                         options: services
                             .filter((one) => one.category === category)
-                            .map((one) => ({ value: String(one.id), label: one.price === null ? one.name : `${one.name} · ${formatMoney(one.price, locale)}` })),
+                            .map((one) => ({ value: String(one.id), label: one.price === null ? one.name : `${one.name} · ${one.price === 0 ? t('Free') : formatMoney(one.price, locale)}` })),
                     })),
                 ]}
             />
@@ -409,7 +409,7 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
                 <p className="px-1 text-footnote text-fg-3">
                     {[
                         data.time !== '' && Number(data.duration) > 0 ? t('Ends at :time', { time: toTime((toMinutes(data.time) + Number(data.duration)) % 1440) }) : null,
-                        service?.price != null ? formatMoney(service.price, locale) : null,
+                        service?.price != null ? (service.price === 0 ? t('Free') : formatMoney(service.price, locale)) : null,
                     ]
                         .filter(Boolean)
                         .join(' · ')}

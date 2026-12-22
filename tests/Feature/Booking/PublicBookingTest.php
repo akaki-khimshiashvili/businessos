@@ -8,7 +8,6 @@ use App\Models\Shop;
 use App\Models\TimeOff;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Crypt;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /**
@@ -194,7 +193,7 @@ it('refuses times for a service or doctor that is not offered online', function 
     $hidden = clinicDoctor($shop, [$service], ['show_on_booking_page' => false]);
 
     $this->getJson('/book/smile/availability?service_id=999999')->assertStatus(409)->assertJsonPath('refresh', true);
-    $this->getJson('/book/smile/availability?service_id='.$service->id.'&doctor_id='.$stranger->id)->assertStatus(409);
+    $this->getJson('/book/smile/availability?service_id='.$service->id.'&doctor_id='.$stranger->id)->assertStatus(409)->assertJsonPath('reason', 'specialist_not_offering');
     $this->getJson('/book/smile/availability?service_id='.$service->id.'&doctor_id='.$hidden->id)->assertStatus(409);
     $this->getJson('/book/smile/availability')->assertStatus(422);
     inShop($shop, fn () => $service->update(['is_active' => false]));
@@ -364,10 +363,10 @@ it('allows three bookings a day per phone number', function () {
     $this->postJson('/book/smile/appointments', bookingPayload($service, ['time' => '13:00', 'phone' => '599 11 11 11']))->assertCreated();
 });
 
-it('throttles creation per address to six an hour', function () {
+it('throttles creation per address to ten an hour', function () {
     [, $service] = publicClinic();
 
-    foreach (range(1, 6) as $ignored) {
+    foreach (range(1, 10) as $ignored) {
         $this->postJson('/book/smile/appointments', ['service_id' => $service->id])->assertStatus(422);
     }
 
@@ -392,7 +391,7 @@ it('refuses a bot: honeypot filled, sent too quickly, an old or forged form toke
 it('refuses a form sent within three seconds of being shown', function () {
     [, $service] = publicClinic();
 
-    $this->postJson('/book/smile/appointments', bookingPayload($service, ['form_token' => Crypt::encryptString((string) now()->subSecond()->timestamp)]))->assertStatus(422)->assertJsonValidationErrors('form_token');
+    $this->postJson('/book/smile/appointments', bookingPayload($service, ['form_token' => bookingFormToken($service, 1)]))->assertStatus(422)->assertJsonValidationErrors('form_token');
 });
 
 it('refuses wrong details', function (array $change, string $field) {
@@ -413,13 +412,14 @@ it('refuses wrong details', function (array $change, string $field) {
     'no service' => [['service_id' => null], 'service_id'],
 ]);
 
-it('strips control characters and keeps script-looking text as plain text', function () {
+it('strips control characters, and refuses script-looking names while keeping them as plain text in a note', function () {
     [$shop, $service] = publicClinic();
 
-    $this->postJson('/book/smile/appointments', bookingPayload($service, ['name' => "Nino\x00\x07  <script>alert(1)</script>\u{202E}", 'note' => "Line one\r\n\r\n\r\n\r\nLine\x08 two"]))->assertCreated();
+    $this->postJson('/book/smile/appointments', bookingPayload($service, ['name' => "Nino\x00\x07  <script>alert(1)</script>"]))->assertStatus(422)->assertJsonValidationErrors('name');
+    $this->postJson('/book/smile/appointments', bookingPayload($service, ['name' => "Nino\x00\x07  Beridze\u{202E}", 'note' => "Line one\r\n\r\n\r\n\r\nLine\x08 two <script>alert(1)</script>"]))->assertCreated();
 
     [$visit] = visitsAt($shop);
-    expect($visit->patient_name)->toBe('Nino <script>alert(1)</script>')->and($visit->note)->toBe("Line one\n\nLine two");
+    expect($visit->patient_name)->toBe('Nino Beridze')->and($visit->note)->toBe("Line one\n\nLine two <script>alert(1)</script>");
 });
 
 it('remembers the language the patient used, for the email', function () {
@@ -439,7 +439,7 @@ it('never lets the booking page reach another clinic’s data through a service 
     $otherDoctor = clinicDoctor($other, [$otherService]);
 
     $this->postJson('/book/smile/appointments', bookingPayload($service, ['doctor_id' => $otherDoctor->id]))->assertStatus(409);
-    $this->postJson('/book/smile/appointments', bookingPayload($otherService))->assertStatus(409);
+    $this->postJson('/book/smile/appointments', bookingPayload($otherService, ['form_token' => bookingFormToken($service)]))->assertStatus(409);
     $this->getJson('/book/smile/availability?service_id='.$otherService->id)->assertStatus(409);
     expect(visitsAt($shop))->toBeEmpty()->and(visitsAt($other))->toBeEmpty();
 });
@@ -478,4 +478,12 @@ it('refuses next-free for an inactive service, a missing id and a page that is o
     inShop($shop, fn () => $service->update(['is_active' => false]));
     $this->getJson('/book/smile/next-free?service_id='.$service->id)->assertStatus(409)->assertJsonPath('reason', 'service_gone');
     $this->getJson('/book/nowhere/next-free?service_id=1')->assertNotFound();
+});
+
+it('refuses a client name without two letters, such as emoji only, and keeps Georgian names', function () {
+    [$shop, $service] = publicClinic();
+
+    $this->postJson('/book/smile/appointments', bookingPayload($service, ['name' => '😀😀']))->assertUnprocessable()->assertJsonValidationErrors('name');
+    $this->postJson('/book/smile/appointments', bookingPayload($service, ['name' => '12 34']))->assertUnprocessable()->assertJsonValidationErrors('name');
+    $this->postJson('/book/smile/appointments', bookingPayload($service, ['name' => 'ნინო 😀']))->assertCreated();
 });

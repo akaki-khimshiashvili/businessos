@@ -9,6 +9,7 @@ use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\ShopifyStore;
 use App\Services\Catalog\CatalogTranslator;
+use App\Support\Redactor;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -66,7 +67,7 @@ class ShopifyPoller
                         throw $exception;
                     }
 
-                    Log::warning('Shopify product check failed', ['store' => $store->domain, 'error' => $exception->getMessage()]);
+                    Log::warning('Shopify product check failed', ['store' => $store->domain, 'error' => Redactor::scrub($exception->getMessage())]);
 
                     return;
                 }
@@ -120,7 +121,7 @@ class ShopifyPoller
                     throw $exception;
                 }
 
-                Log::warning('Shopify stock check failed', ['store' => $store->domain, 'error' => $exception->getMessage()]);
+                Log::warning('Shopify stock check failed', ['store' => $store->domain, 'error' => Redactor::scrub($exception->getMessage())]);
 
                 return false;
             }
@@ -185,7 +186,7 @@ class ShopifyPoller
                 try {
                     $created = $this->importer->importNode($store, (array) $node) || $created;
                 } catch (Throwable $exception) {
-                    Log::warning('Shopify product update failed', ['store' => $store->domain, 'product' => $node['id'] ?? null, 'error' => $exception->getMessage()]);
+                    Log::warning('Shopify product update failed', ['store' => $store->domain, 'product' => $node['id'] ?? null, 'error' => Redactor::scrub($exception->getMessage())]);
                 }
             }
 
@@ -218,7 +219,7 @@ class ShopifyPoller
                 throw $exception;
             }
 
-            Log::warning('Shopify order check failed', ['store' => $store->domain, 'error' => $exception->getMessage()]);
+            Log::warning('Shopify order check failed', ['store' => $store->domain, 'error' => Redactor::scrub($exception->getMessage())]);
         }
     }
 

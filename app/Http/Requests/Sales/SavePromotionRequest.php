@@ -5,6 +5,7 @@ namespace App\Http\Requests\Sales;
 use App\Enums\PromotionType;
 use App\Models\Product;
 use App\Models\Promotion;
+use App\Rules\NoMarkup;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -56,7 +57,7 @@ class SavePromotionRequest extends FormRequest
         $products = Rule::exists(Product::class, 'id')->where('shop_id', $this->shopId());
 
         return [
-            'name' => ['required', 'string', 'max:120'],
+            'name' => ['required', 'string', new NoMarkup, 'max:120'],
             'type' => ['required', Rule::enum(PromotionType::class)],
             'percent' => [Rule::requiredIf($is(PromotionType::Percent) || ($is(PromotionType::OrderDiscount) && $this->input('amount') === null)), 'nullable', 'integer', 'min:1', 'max:90'],
             'amount' => [Rule::requiredIf($is(PromotionType::AmountOff)), 'nullable', 'integer', 'min:1', 'max:100000000'],

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Clinic;
 use App\Http\Requests\Concerns\NormalizesContactFields;
 use App\Models\Appointment;
 use App\Rules\MobileNumber;
+use App\Rules\NoMarkup;
 use App\Services\Booking\ClinicTime;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
@@ -48,12 +49,20 @@ class SaveAppointmentRequest extends FormRequest
             'date' => [$editing ? 'required_with:time' : 'required', 'date_format:Y-m-d'],
             'time' => [$editing ? 'required_with:date' : 'required', 'date_format:H:i'],
             'duration_minutes' => ['nullable', 'integer', 'min:5', 'max:720'],
-            'patient_name' => [...$sometimes, 'required', 'string', 'max:120'],
+            'patient_name' => [...$sometimes, 'required', 'string', new NoMarkup, 'max:120', 'not_regex:/[\[\]()<>`\\\\]/'],
             'patient_phone' => ['nullable', 'string', new MobileNumber],
             'note' => ['nullable', 'string', 'max:1000'],
             'chat_conversation_id' => ['nullable', 'integer', Rule::exists('chat_conversations', 'id')->where('shop_id', $shopId)],
             'force' => ['boolean'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['patient_name.not_regex' => __('The name cannot contain links, email addresses, brackets or other symbols.')];
     }
 
     public function startsAt(): ?CarbonImmutable

@@ -1,19 +1,26 @@
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
 import { ArrowRight, MailCheck } from "lucide-react";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { TurnstileWidget } from "@/Components/book/TurnstileWidget";
 import { Button } from "@/Components/ui/Button";
 import { AuthField } from "@/Components/ui/AuthField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { useT } from "@/lib/i18n";
 
-export default function ForgotPassword() {
+export default function ForgotPassword({ turnstile }: { turnstile: { siteKey: string | null } }) {
     const t = useT();
     const { flash } = usePage();
-    const form = useForm({ identifier: "" });
+    const form = useForm({ identifier: "", cf_turnstile_response: "" });
+    const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+    const [captchaReset, setCaptchaReset] = useState(0);
+    const captchaPending = turnstile.siteKey !== null && captchaToken === null;
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.post(route("password.email"));
+        form.transform((data) => ({ ...data, cf_turnstile_response: captchaToken ?? "" }));
+        form.post(route("password.email"), {
+            onFinish: () => setCaptchaReset((current) => current + 1),
+        });
     };
 
     return (
@@ -49,7 +56,17 @@ export default function ForgotPassword() {
                     autoFocus
                     data-autofocus=""
                 />
-                <Button type="submit" fullWidth loading={form.processing}>
+                {turnstile.siteKey !== null && (
+                    <>
+                        <TurnstileWidget siteKey={turnstile.siteKey} onToken={setCaptchaToken} resetKey={captchaReset} />
+                        {(form.errors as Record<string, string | undefined>).captcha && (
+                            <p role="alert" className="px-1 text-footnote text-danger">
+                                {(form.errors as Record<string, string | undefined>).captcha}
+                            </p>
+                        )}
+                    </>
+                )}
+                <Button type="submit" fullWidth loading={form.processing} disabled={captchaPending}>
                     <span className="group inline-flex items-center gap-2">
                         {t("Send reset link")}
                         <ArrowRight className="size-[1.125rem] transition-transform duration-200 ease-out group-hover:translate-x-0.5" aria-hidden="true" />

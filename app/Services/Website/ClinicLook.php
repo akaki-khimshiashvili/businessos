@@ -4,6 +4,7 @@ namespace App\Services\Website;
 
 use App\Enums\WebsiteTemplate;
 use App\Models\ShopWebsite;
+use App\Rules\NoMarkup;
 use Illuminate\Validation\Rule;
 
 /**
@@ -96,6 +97,27 @@ class ClinicLook
     ];
 
     /**
+     * The one-line words with their inner whitespace collapsed (a pasted line break becomes a space), so that the plain-text
+     * check only refuses real markup. The about text keeps its line breaks.
+     *
+     * @return array<mixed>|mixed
+     */
+    public static function squishWords(mixed $words): mixed
+    {
+        if (! is_array($words)) {
+            return $words;
+        }
+
+        foreach (['headline', 'tagline', 'ctaLabel'] as $key) {
+            if (is_string($words[$key] ?? null)) {
+                $words[$key] = trim(preg_replace('/\s+/u', ' ', $words[$key]) ?? '');
+            }
+        }
+
+        return $words;
+    }
+
+    /**
      * The validation rules of the Studio's fields (the same for saving a draft, saving and the first deploy).
      *
      * @return array<string, mixed>
@@ -114,10 +136,10 @@ class ClinicLook
             'look.theme' => ['nullable', 'string', Rule::in(array_keys(self::THEMES))],
             'look.textSize' => ['nullable', 'string', Rule::in(array_keys(self::TEXT_SIZES))],
             'words' => ['sometimes', 'nullable', 'array'],
-            'words.headline' => ['nullable', 'string', 'max:'.self::LIMITS['headline']],
-            'words.tagline' => ['nullable', 'string', 'max:'.self::LIMITS['tagline']],
+            'words.headline' => ['nullable', 'string', new NoMarkup, 'max:'.self::LIMITS['headline']],
+            'words.tagline' => ['nullable', 'string', new NoMarkup, 'max:'.self::LIMITS['tagline']],
             'words.about' => ['nullable', 'string', 'max:'.self::LIMITS['about']],
-            'words.ctaLabel' => ['nullable', 'string', 'max:'.self::LIMITS['ctaLabel']],
+            'words.ctaLabel' => ['nullable', 'string', new NoMarkup, 'max:'.self::LIMITS['ctaLabel']],
             'sections' => ['sometimes', 'nullable', 'array'],
             ...array_combine(
                 array_map(fn (string $section): string => 'sections.'.$section, self::SECTIONS),

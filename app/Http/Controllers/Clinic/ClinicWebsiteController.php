@@ -27,7 +27,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * A clinic's own website (name.netlify.app): its services and doctors with Book buttons that lead to the booking page.
+ * A clinic's or appointments business's own website (name.netlify.app): its services and doctors (team) with Book buttons that lead to the booking page.
  * One click makes it: Publish picks the address from the clinic's name, switches the booking page on and puts the site
  * online. Services and doctors on the site follow the clinic's data by themselves.
  */
@@ -108,7 +108,7 @@ class ClinicWebsiteController extends Controller
         $shop = $this->currentShop->get();
         $website = ShopWebsite::query()->first() ?? new ShopWebsite([
             'shop_id' => $shop->id,
-            'subdomain' => $this->panel->freeAddresses($shop)[0] ?? 'clinic-'.$shop->id,
+            'subdomain' => $this->panel->freeAddresses($shop)[0] ?? ClinicWebsitePanel::fallbackName($shop),
             'template' => WebsiteTemplate::Clinic,
             'settings' => ['tagline' => null, 'about' => null],
         ]);
@@ -181,7 +181,11 @@ class ClinicWebsiteController extends Controller
             'limits' => ClinicLook::LIMITS,
             'canManage' => $request->user()?->can('manage', ShopWebsite::class) ?? false,
             'previewUrl' => route('clinic-website.preview', [], false),
-            'clinic' => ['name' => $shop->name],
+            // An appointments business also gets the line its kind gives the hero until the owner writes one.
+            'clinic' => [
+                'name' => $shop->name,
+                'defaultTagline' => $shop->isAppointments() ? __($shop->appointmentKind()->tagline(), [], $shop->buyerLanguage()) : null,
+            ],
             // For the first deploy: where the site will live and a free name to start from.
             'host' => $address['host'],
             'suggestion' => $address['suggestion'],

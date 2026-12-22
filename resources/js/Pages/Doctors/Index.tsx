@@ -1,7 +1,7 @@
 import { confirmDialog } from '@/Components/ui/Dialogs';
 import { useLiveVisits } from '@/lib/liveVisits';
 import { router, usePage } from '@inertiajs/react';
-import { CalendarClock, ChevronRight, KeyRound, Pencil, Plus, Stethoscope, Trash2, TriangleAlert, UserRound } from 'lucide-react';
+import { CalendarClock, ChevronRight, KeyRound, Pencil, Plus, Trash2, TriangleAlert, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import type { PermissionInfo } from '@/Components/team/PermissionSwitches';
 import { AddMeSheet, DoctorFormSheet, LoginSheet, ScheduleSheet, type ClinicService, type Doctor, type ScheduleTab } from '@/Components/clinic/DoctorSheets';
@@ -18,6 +18,7 @@ import { EmptyState } from '@/Components/ui/EmptyState';
 import { useClinicNow, WEEKDAYS, type WeekRange } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
+import { useServiceIcon } from '@/lib/shop';
 import { formatMoney } from '@/lib/money';
 
 interface Props {
@@ -34,6 +35,7 @@ interface Props {
 
 export default function DoctorsIndex({ doctors, services, colors, clinicHours, seats, canAddSelf, canChange, canManageDoctors, doctorPermissionList }: Props) {
     const t = useT();
+    const ServiceIcon = useServiceIcon();
     useLiveVisits(['doctors']);
     const { shop } = usePage().props;
     const today = useClinicNow(shop?.timezone ?? 'Asia/Tbilisi').date;
@@ -116,7 +118,7 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
 
                 {doctors.length === 0 ? (
                     <EmptyState
-                        icon={<Stethoscope />}
+                        icon={<ServiceIcon />}
                         title={t('No doctors yet')}
                         description={t('Add who sees patients. Then choose their services and working hours.')}
                         action={
@@ -240,10 +242,10 @@ function useHoursSummary(hours: WeekRange[]): string {
 }
 
 /** The service's name, and the doctor's own price when it differs from the clinic's. */
-function priceLabel(service: ClinicService, doctor: Doctor): string {
+function priceLabel(service: ClinicService, doctor: Doctor, t: (key: string) => string): string {
     const own = doctor.services.find((one) => one.id === service.id)?.price;
 
-    return own != null ? `${service.name} (${formatMoney(own)})` : service.name;
+    return own != null ? `${service.name} (${own === 0 ? t('Free') : formatMoney(own)})` : service.name;
 }
 
 /** One doctor in the list: name, specialty and two numbers. Everything else is behind "See more". */
@@ -337,7 +339,7 @@ function DoctorDetails({
             <dl className="grid gap-x-6 gap-y-2 text-footnote sm:grid-cols-[8rem_minmax(0,1fr)]">
                 <dt className="text-fg-3">{t('Services')}</dt>
                 <dd className="text-fg max-sm:mb-1">
-                    {own.length === 0 ? <span className="text-warning">{t('None chosen yet')}</span> : own.slice(0, 4).map((service) => priceLabel(service, doctor)).join(', ') + (own.length > 4 ? ` +${own.length - 4}` : '')}
+                    {own.length === 0 ? <span className="text-warning">{t('None chosen yet')}</span> : own.slice(0, 4).map((service) => priceLabel(service, doctor, t)).join(', ') + (own.length > 4 ? ` +${own.length - 4}` : '')}
                 </dd>
                 <dt className="text-fg-3">{t('Working hours')}</dt>
                 <dd className="text-fg tabular-nums max-sm:mb-1">{hours || t('Same as the clinic’s hours')}</dd>

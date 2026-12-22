@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { CalendarDays, ChevronDown, Clock, MessagesSquare, Phone, Search, Stethoscope, UserRound, X, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChevronDown, Clock, MessagesSquare, Phone, Search, UserRound, X, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { PatientContact } from '@/Components/clinic/shared';
@@ -12,6 +12,7 @@ import { EmptyState } from '@/Components/ui/EmptyState';
 import { addDays, longDate, weekdayOf, WEEKDAYS } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
+import { useServiceIcon } from '@/lib/shop';
 import { useDebouncedSearch } from '@/lib/search';
 
 interface KeptChat {
@@ -209,6 +210,7 @@ function Detail({ icon: Icon, label, children }: { icon?: LucideIcon; label: str
 
 function PatientCard({ chat }: { chat: KeptChat }) {
     const t = useT();
+    const ServiceIcon = useServiceIcon();
     const [open, setOpen] = useState(false);
     const status = STATUSES[chat.status] ?? { label: chat.status, tone: 'neutral' as const };
 
@@ -241,7 +243,7 @@ function PatientCard({ chat }: { chat: KeptChat }) {
                     </span>
                 </Detail>
                 {chat.serviceName && (
-                    <Detail icon={Stethoscope} label={t('Service')}>
+                    <Detail icon={ServiceIcon} label={t('Service')}>
                         {chat.serviceName}
                     </Detail>
                 )}

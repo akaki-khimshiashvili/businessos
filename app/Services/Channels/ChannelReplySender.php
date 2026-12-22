@@ -8,6 +8,7 @@ use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\Redactor;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -197,7 +198,7 @@ class ChannelReplySender
         try {
             $this->meta->replyToComment($connection, $commentId, __('We sent you a private message 💌', [], $language));
         } catch (MetaApiException $exception) {
-            Log::info('Public reply under a comment failed', ['connection' => $connection->id, 'error' => $exception->getMessage()]);
+            Log::info('Public reply under a comment failed', ['connection' => $connection->id, 'error' => Redactor::scrub($exception->getMessage())]);
         }
     }
 

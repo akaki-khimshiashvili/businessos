@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ShopType;
 use App\Http\Requests\Products\SaveProductCategoryRequest;
 use App\Models\Product;
+use App\Rules\NoMarkup;
 use App\Services\Catalog\CatalogTranslator;
 use App\Services\Catalog\CategoryPhotos;
 use App\Services\Catalog\ProductCategories;
@@ -127,7 +128,7 @@ class ProductCategoryController extends Controller
     {
         Gate::authorize('create', Product::class);
 
-        $name = $request->validate(['name' => ['required', 'string', 'max:60']])['name'];
+        $name = $request->validate(['name' => ['required', 'string', new NoMarkup, 'max:60']])['name'];
         $this->categories->remove($this->currentShop->get(), $name);
 
         Inertia::flash('success', __('Category “:name” removed. Its products stay, without a category.', ['name' => $name]));
@@ -145,7 +146,7 @@ class ProductCategoryController extends Controller
         $used = Product::query()->whereNotNull('category')->distinct()->pluck('category')->all();
         $names = $request->validate([
             'names' => ['required', 'array', 'max:200'],
-            'names.*' => ['string', 'max:60', Rule::in($used)],
+            'names.*' => ['string', new NoMarkup, 'max:60', Rule::in($used)],
         ])['names'];
 
         $this->categories->saveOrder($this->currentShop->get(), $names);

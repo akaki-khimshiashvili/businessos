@@ -24,6 +24,7 @@ class SaveBookingSettingsRequest extends FormRequest
         return [
             'enabled' => ['sometimes', 'boolean'],
             'doctors_set_prices' => ['sometimes', 'boolean'],
+            'sms_enabled' => ['sometimes', 'boolean'],
             'booking_slug' => ['sometimes', 'nullable', 'string', 'max:60'],
             'booking_page_enabled' => ['sometimes', 'boolean'],
             'days_ahead' => ['sometimes', 'required', 'integer', 'min:0', 'max:'.BookingRules::MAX_DAYS_AHEAD],

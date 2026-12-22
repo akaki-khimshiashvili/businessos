@@ -77,7 +77,7 @@ enum StaffPermission: string
      */
     public function existsFor(Shop $shop): bool
     {
-        return ! in_array($this, [self::ManageDoctors, self::OwnVisits, self::Handover], true) || $shop->isClinic();
+        return ! in_array($this, [self::ManageDoctors, self::OwnVisits, self::Handover], true) || $shop->hasBookings();
     }
 
     /**
@@ -108,6 +108,8 @@ enum StaffPermission: string
      */
     public function description(BusinessType $businessType = BusinessType::Shop): string
     {
+        $businessType = $businessType->hasBookings() ? BusinessType::Clinic : $businessType;
+
         $own = match ([$businessType, $this]) {
             [BusinessType::Responder, self::Chats] => 'Read and answer customers’ Instagram, Facebook and WhatsApp chats.',
             [BusinessType::Responder, self::Customers] => 'See the people who wrote to you: their contacts and who is a lead, and add and edit them.',

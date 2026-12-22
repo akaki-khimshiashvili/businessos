@@ -30,14 +30,18 @@ class SecurityHeaders
             // Only the clinic Studio and its preview load the web fonts a clinic site may choose (the published site is not ours).
             $clinicFonts = $request->routeIs('clinic-website.studio', 'clinic-website.preview');
 
+            // Only the public booking page and the sign-up and password-reset forms show the Cloudflare Turnstile captcha (its script, frame and check request).
+            $turnstile = $request->routeIs('book.show', 'register', 'password.request') ? ' https://challenges.cloudflare.com' : '';
+
             $response->headers->set('Content-Security-Policy', implode('; ', [
                 "default-src 'self'",
                 // The clinic site preview is a finished page with its own inline script and styles.
-                $request->routeIs('clinic-website.preview') ? "script-src 'self' 'unsafe-inline'" : "script-src 'self' 'nonce-{$nonce}'",
+                $request->routeIs('clinic-website.preview') ? "script-src 'self' 'unsafe-inline'" : "script-src 'self' 'nonce-{$nonce}'{$turnstile}",
                 $clinicFonts ? "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com" : "style-src 'self' 'unsafe-inline'",
                 "img-src 'self' data: blob:",
                 $clinicFonts ? "font-src 'self' https://fonts.gstatic.com" : "font-src 'self'",
-                "connect-src 'self'",
+                "connect-src 'self'{$turnstile}",
+                $turnstile === '' ? "frame-src 'self'" : "frame-src 'self'{$turnstile}",
                 $framable ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
                 "base-uri 'self'",
                 "form-action 'self'",

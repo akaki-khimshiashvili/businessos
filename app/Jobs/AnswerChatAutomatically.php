@@ -15,6 +15,7 @@ use App\Services\Assistant\AssistantAllowance;
 use App\Services\Assistant\AssistantDecision;
 use App\Services\Assistant\AssistantMessage;
 use App\Services\Assistant\ChatAssistant;
+use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Catalog\StockRequests;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
@@ -44,6 +45,12 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
     public int $uniqueFor = 120;
 
+    /** Tag of the holding message sent to a buyer who writes while the chat waits for a person. */
+    public const HOLD_TAG = 'handoff_hold';
+
+    /** A buyer who keeps writing to a chat waiting for a person is told this at most once in this many minutes. */
+    public const HOLD_MINUTES = 30;
+
     public function __construct(public int $conversationId) {}
 
     public function uniqueId(): string
@@ -64,6 +71,8 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             $conversation->load('channelConnection');
 
             if (! $this->isAssistantsTurn($conversation, $shop)) {
+                $this->sendHoldingNote($conversation, $shop, $sender);
+
                 return;
             }
 
@@ -105,7 +114,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             // Another page's post, reel or story: the assistant speaks only for this business's own, so a person answers.
             $decision = $this->asksAboutSomeoneElsesPost($conversation)
                 ? AssistantDecision::handOff(HandoffReason::Unsure)
-                : $assistant->decide($conversation);
+                : $this->withoutStrayHandoff($conversation, $shop, $assistant->decide($conversation));
 
             // How interested the buyer is, from the same answer. A handover already tells the team, so no second alert.
             if ($decision->lead !== null && $conversation->customer_id !== null) {
@@ -197,6 +206,53 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
     }
 
     /**
+     * The chat waits for a person and the buyer wrote again: one short holding message, at most once per HOLD_MINUTES. The
+     * assistant does not answer (the team owns the chat), and nothing is said to a buyer whose last message is a comment
+     * or that the team already answered.
+     */
+    private function sendHoldingNote(ChatConversation $conversation, Shop $shop, ChannelReplySender $sender): void
+    {
+        $last = collect($conversation->messages)->reject(fn (array $message): bool => ($message['comment'] ?? false) === true)->last();
+
+        if (! $shop->aiRepliesEnabled() || $conversation->status !== ChatStatus::Open || ! $conversation->isWaitingForPerson() || $conversation->personWroteRecently() || $last === null || $last['fromShop'] || ! $conversation->canReplyInApp()) {
+            return;
+        }
+
+        $recently = collect($conversation->messages)->contains(fn (array $message): bool => ($message['assistantTag'] ?? null) === self::HOLD_TAG
+            && isset($message['at']) && CarbonImmutable::parse($message['at'])->greaterThan(now()->subMinutes(self::HOLD_MINUTES)));
+
+        if ($recently) {
+            return;
+        }
+
+        try {
+            $sender->send($conversation, __('Our team has your message and will reply soon.', [], $conversation->assistantLocale()), sender: null, byAssistant: true, assistantTag: self::HOLD_TAG);
+        } catch (MetaApiException $exception) {
+            Log::warning('Assistant holding note failed', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+        }
+    }
+
+    /**
+     * A handover the buyer did not cause: "asked for a person" after an ordinary answer, when the buyer never mentioned
+     * one (only in a shop or responder: in a clinic or appointments business a "requested" handover is a booking the team takes), and "unsure" for a message with no words at all (an emoji). The answer stays, the handover goes.
+     */
+    private function withoutStrayHandoff(ChatConversation $conversation, Shop $shop, AssistantDecision $decision): AssistantDecision
+    {
+        $latest = collect($conversation->currentMessages())->reverse()->first(fn (array $message): bool => ! $message['fromShop'] && trim($message['text']) !== '');
+        $text = (string) ($latest['text'] ?? '');
+
+        if (($shop->isShop() || $shop->isResponder()) && $decision->handoff === HandoffReason::Requested && $decision->reply !== null && ! AssistantMessage::saysTeamTakesOver($decision) && ! RuleBasedChatAssistant::mentionsPerson($text)) {
+            return $decision->withoutHandoff();
+        }
+
+        if ($decision->handoff === HandoffReason::Unsure && $text !== '' && preg_match('/[\p{L}\p{N}]/u', $text) !== 1) {
+            return $decision->withoutHandoff();
+        }
+
+        return $decision;
+    }
+
+    /**
      * Whether a message still waiting for an answer shares or links a post that is not the business's own (see MessageEnricher).
      */
     private function asksAboutSomeoneElsesPost(ChatConversation $conversation): bool
@@ -260,7 +316,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         // Someone from the team handed the chat back on purpose ("Let AI answer"): the limits start again from there.
         $resumedAt = $conversation->ai_resumed_at;
         $isReply = fn (array $message): bool => ($message['byAssistant'] ?? false) === true
-            && ($message['assistantTag'] ?? null) !== OrderConfirmationMessage::TAG
+            && ! in_array($message['assistantTag'] ?? null, [OrderConfirmationMessage::TAG, self::HOLD_TAG], true)
             && ($resumedAt === null || (isset($message['at']) && CarbonImmutable::parse($message['at'])->greaterThan($resumedAt)));
         $inSession = collect($conversation->currentMessages())->filter($isReply)->count();
         $inLastDay = collect($conversation->messages)
@@ -277,7 +333,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
     private function sendHandoffNote(ChatConversation $conversation, ChannelReplySender $sender, string $note): void
     {
         try {
-            $sender->send($conversation, __($note, [], $conversation->buyerLocale()), sender: null, byAssistant: true);
+            $sender->send($conversation, __($note, [], $conversation->assistantLocale()), sender: null, byAssistant: true);
         } catch (MetaApiException $exception) {
             Log::warning('Assistant handover note failed', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
         }

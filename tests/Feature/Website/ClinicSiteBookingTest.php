@@ -5,7 +5,6 @@ use App\Models\Appointment;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\RateLimiter;
 
 /*
@@ -86,7 +85,7 @@ it('answers an invalid booking with a 422 JSON error that carries the CORS heade
     $response = $this->post('/storefront/smile-clinic/booking/appointments', bookingPayload($service, ['name' => '', 'consent' => false]))
         ->assertStatus(422)->assertHeader('Access-Control-Allow-Origin', '*')->assertJsonValidationErrors(['name', 'consent']);
 
-    $this->post('/storefront/smile-clinic/booking/appointments', bookingPayload($service, ['form_token' => Crypt::encryptString((string) now()->timestamp)]))
+    $this->post('/storefront/smile-clinic/booking/appointments', bookingPayload($service, ['form_token' => bookingFormToken($service, 0)]))
         ->assertStatus(422)->assertJsonValidationErrors(['form_token']);
 });
 
@@ -97,7 +96,7 @@ it('refuses a service of another clinic', function () {
     $foreign = clinicService($otherShop, 30, ['name' => 'Elsewhere']);
 
     $this->getJson('/storefront/smile-clinic/booking/availability?service_id='.$foreign->id.'&'.siteRange())->assertStatus(409)->assertJsonPath('reason', 'service_gone')->assertHeader('Access-Control-Allow-Origin', '*');
-    $this->postJson('/storefront/smile-clinic/booking/appointments', bookingPayload($foreign))->assertStatus(409)->assertJsonPath('reason', 'service_gone');
+    $this->postJson('/storefront/smile-clinic/booking/appointments', bookingPayload($foreign, ['form_token' => bookingFormToken($service)]))->assertStatus(409)->assertJsonPath('reason', 'service_gone');
     expect(inShop($otherShop, fn () => Appointment::query()->count()))->toBe(0);
 });
 

@@ -1,6 +1,6 @@
 import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, usePage } from '@inertiajs/react';
-import { Clock, ConciergeBell, Plus, Stethoscope, Trash2 } from 'lucide-react';
+import { Clock, ConciergeBell, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Page } from '@/Components/Page';
 import { AutofillPrompt } from '@/Components/profile/AutofillPrompt';
@@ -15,7 +15,8 @@ import { Toggle } from '@/Components/ui/Toggle';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
 import { formatMoney } from '@/lib/money';
-import { useIsResponder, useMoneyAdornment } from '@/lib/shop';
+import { formatDuration } from '@/lib/duration';
+import { useIsAppointments, useIsResponder, useMoneyAdornment, useServiceIcon } from '@/lib/shop';
 
 interface Service {
     id: number;
@@ -44,6 +45,8 @@ type DoctorLink = { duration: string; price: string; note: string };
 
 interface Props {
     services: Service[];
+    /** An appointments business's own starting services (by kind); null for a clinic, which keeps the dental ones. */
+    exampleServices: { name: string; duration: number; category: string }[] | null;
     doctors: ClinicDoctor[];
     canManage: boolean;
     profileDraft?: { status: string } | null;
@@ -102,8 +105,9 @@ const chipClasses = (selected: boolean) =>
         selected ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-2 hover:text-fg',
     );
 
-export default function ServicesIndex({ services, doctors, canManage, profileDraft }: Props) {
+export default function ServicesIndex({ services, exampleServices, doctors, canManage, profileDraft }: Props) {
     const t = useT();
+    const ServiceIcon = useServiceIcon();
     const isResponder = useIsResponder();
     const { url } = usePage();
     const [editing, setEditing] = useState<Editing | null>(null);
@@ -133,10 +137,10 @@ export default function ServicesIndex({ services, doctors, canManage, profileDra
         return all;
     }, []);
 
-    const addExample = (name: string, duration: number) => {
+    const addExample = (name: string, duration: number, category = '') => {
         router.post(
             route('services.store'),
-            { name: t(name), category: '', description: '', price: '', price_from: false, duration_minutes: duration, is_active: true },
+            { name: t(name), category: category === '' ? '' : t(category), description: '', price: '', price_from: false, duration_minutes: duration, is_active: true },
             { preserveScroll: true, onStart: () => setAdding(name), onFinish: () => setAdding(null) },
         );
     };
@@ -160,7 +164,7 @@ export default function ServicesIndex({ services, doctors, canManage, profileDra
 
             {services.length === 0 ? (
                 <EmptyState
-                    icon={isResponder ? <ConciergeBell /> : <Stethoscope />}
+                    icon={isResponder ? <ConciergeBell /> : <ServiceIcon />}
                     title={t('No services yet')}
                     description={isResponder ? t('Add what you offer. Until then the assistant cannot describe your services or quote a price.') : t('Add what your clinic offers. Until then the assistant cannot quote a price.')}
                     action={
@@ -168,12 +172,12 @@ export default function ServicesIndex({ services, doctors, canManage, profileDra
                             <div className="flex max-w-md flex-col items-center gap-3">
                                 <p className="text-footnote text-fg-3">{isResponder ? t('Tap an example to add it, then write the information about it.') : t('Tap an example to add it, then set its price.')}</p>
                                 <div className="flex flex-wrap justify-center gap-2">
-                                    {(isResponder ? RESPONDER_EXAMPLES : EXAMPLES).map((example) => (
+                                    {(isResponder ? RESPONDER_EXAMPLES : (exampleServices ?? EXAMPLES)).map((example) => (
                                         <button
                                             key={example.name}
                                             type="button"
                                             disabled={adding !== null}
-                                            onClick={() => addExample(example.name, example.duration)}
+                                            onClick={() => addExample(example.name, example.duration, 'category' in example ? String(example.category) : '')}
                                             className={cn(chipClasses(false), 'gap-1.5 disabled:opacity-50')}
                                         >
                                             <Plus className="size-4" aria-hidden="true" />
@@ -209,7 +213,7 @@ export default function ServicesIndex({ services, doctors, canManage, profileDra
                 </div>
             )}
 
-            <ServiceSheet editing={editing} onChange={setEditing} doctors={doctors} categories={[...new Set(services.flatMap((service) => (service.category ? [service.category] : [])))]} />
+            <ServiceSheet editing={editing} onChange={setEditing} doctors={doctors} exampleName={exampleServices?.[0]?.name ?? 'Consultation'} categories={[...new Set(services.flatMap((service) => (service.category ? [service.category] : [])))]} />
         </Page>
     );
 }
@@ -217,8 +221,8 @@ export default function ServicesIndex({ services, doctors, canManage, profileDra
 function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Service; canManage: boolean; isResponder: boolean; onEdit: () => void }) {
     const t = useT();
     const locale = useLocale();
-    const amount = service.price === null ? null : formatMoney(service.price, locale);
-    const price = amount === null ? t('Price on request') : service.priceFrom ? t('from :price', { price: amount }) : amount;
+    const amount = service.price === null ? null : service.price === 0 ? t('Free') : formatMoney(service.price, locale);
+    const price = amount === null ? t('Price on request') : service.priceFrom && service.price !== 0 ? t('from :price', { price: amount }) : amount;
 
     const body = (
         <span className={cn('flex min-w-0 flex-1 items-start gap-4 text-left', !service.isActive && 'opacity-55')}>
@@ -230,7 +234,7 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
                 ) : (
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-footnote text-fg-3">
                         <Clock className="size-3.5" aria-hidden="true" />
-                        {t(':count min', { count: service.duration })}
+                        {formatDuration(t, service.duration)}
                         {!service.isActive && <span>· {t('Switched off')}</span>}
                         {service.isActive && service.doctorsCount === 0 && <span className="text-warning">· {t('No doctor yet')}</span>}
                     </span>
@@ -261,9 +265,10 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
     );
 }
 
-function ServiceSheet({ editing, onChange, categories, doctors }: { editing: Editing | null; onChange: (editing: Editing | null) => void; categories: string[]; doctors: ClinicDoctor[] }) {
+function ServiceSheet({ editing, onChange, categories, doctors, exampleName }: { editing: Editing | null; onChange: (editing: Editing | null) => void; categories: string[]; doctors: ClinicDoctor[]; exampleName: string }) {
     const t = useT();
     const isResponder = useIsResponder();
+    const isAppointments = useIsAppointments();
     const adornment = useMoneyAdornment();
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
@@ -324,7 +329,7 @@ function ServiceSheet({ editing, onChange, categories, doctors }: { editing: Edi
                         value={editing.name}
                         onChange={(e) => onChange({ ...editing, name: e.target.value })}
                         error={errors.name}
-                        placeholder={isResponder ? t('e.g. Consultation') : t('e.g. Teeth cleaning')}
+                        placeholder={isResponder ? t('e.g. Consultation') : isAppointments ? t('e.g. :service', { service: t(exampleName) }) : t('e.g. Teeth cleaning')}
                         maxLength={160}
                         autoFocus={editing.id === null}
                     />

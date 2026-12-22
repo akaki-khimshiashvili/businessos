@@ -13,6 +13,7 @@ use App\Services\Booking\ClinicTime;
 use App\Services\Booking\DoctorScheduleSaver;
 use App\Support\BookingRules;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -148,7 +149,7 @@ class MyScheduleController extends Controller
         Inertia::flash('success', __('Services saved.'));
 
         if ($orphans > 0) {
-            Inertia::flash('error', __('No doctor does some services now, so patients cannot book them.'));
+            Inertia::flash('error', Terms::current()->t('No doctor does some services now, so patients cannot book them.'));
         }
 
         return back();

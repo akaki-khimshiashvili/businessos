@@ -40,7 +40,8 @@
         if (cur === 'GEL') { return n + ' \u20BE'; }
         try { return new Intl.NumberFormat(locale, { style: 'currency', currency: cur, minimumFractionDigits: a % 1 ? 2 : 0 }).format(a); } catch (e) { return n + ' ' + cur; }
     }
-    function priceText(p) { return p ? (p.from ? t('from :amount', { amount: money(p.amount) }) : money(p.amount)) : ''; }
+    function priceText(p) { return p ? (p.amount === 0 ? t('Free') : p.from ? t('from :amount', { amount: money(p.amount) }) : money(p.amount)) : ''; }
+    function dur(m) { if (m < 60) { return m + ' ' + t('min'); } var h = Math.floor(m / 60), r = m % 60; return r ? t(':hours h :minutes min', { hours: h, minutes: r }) : t(':hours h', { hours: h }); }
     function parse(day) { var a = day.split('-'); return new Date(Date.UTC(+a[0], a[1] - 1, +a[2])); }
     function addDays(day, n) { var x = parse(day); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
     /* Georgian names are built in: some browsers answer a "ka" date in English. */
@@ -226,7 +227,7 @@
             groups[c].forEach(function (s) {
                 var m = minutesOf(s, S.doctor), p = priceText(priceOf(s, S.doctor));
                 html += '<li data-i data-search="' + esc((s.name + ' ' + (s.description || '') + ' ' + c).toLowerCase()) + '"><button type="button" class="bk-row" data-act="svc" data-id="' + esc(s.id) + '"><span class="bk-row-main"><span class="bk-row-title">' + esc(s.name) + '</span>'
-                    + (m ? '<span class="bk-row-sub">' + esc(m + ' ' + t('min')) + '</span>' : '') + '</span>' + (p ? '<span class="bk-row-price">' + esc(p) + '</span>' : '') + '</button></li>';
+                    + (m ? '<span class="bk-row-sub">' + esc(dur(m)) + '</span>' : '') + '</span>' + (p ? '<span class="bk-row-price">' + esc(p) + '</span>' : '') + '</button></li>';
             });
             html += '</ul></section>';
         });
@@ -253,7 +254,7 @@
             + '<li><button type="button" class="bk-row" data-act="doc" data-id=""><span class="bk-avatar" aria-hidden="true">\u2726</span><span class="bk-row-main"><span class="bk-row-title">' + esc(t('Any doctor')) + '</span><span class="bk-row-sub">' + esc(t('First available doctor')) + '</span></span></button></li>';
         docs.forEach(function (x) {
             var sub = [];
-            if (differs) { var p = priceText(priceOf(s, x.id)), m = minutesOf(s, x.id); if (p) { sub.push(p); } if (m) { sub.push(m + ' ' + t('min')); } }
+            if (differs) { var p = priceText(priceOf(s, x.id)), m = minutesOf(s, x.id); if (p) { sub.push(p); } if (m) { sub.push(dur(m)); } }
             html += '<li><button type="button" class="bk-row" data-act="doc" data-id="' + esc(x.id) + '"><span class="bk-avatar" aria-hidden="true">' + (x.photoUrl ? '<img src="' + esc(x.photoUrl) + '" alt="" width="44" height="44">' : esc((x.name || '?').charAt(0).toUpperCase())) + '</span>'
                 + '<span class="bk-row-main"><span class="bk-row-title">' + esc(x.name) + '</span>' + (x.specialty ? '<span class="bk-row-sub">' + esc(x.specialty) + '</span>' : '') + (sub.length ? '<span class="bk-row-sub">' + esc(sub.join(' \u00B7 ')) + '</span>' : '') + '</span></button></li>';
         });
@@ -345,6 +346,45 @@
         setStep(4, true);
     }
 
+    /* Cloudflare Turnstile: only while the clinic's app has it switched on (cfg.turnstileSiteKey); the token works once. */
+    var tsLoad = null, tsWidget = null;
+    function needCaptcha() { return !!(cfg && cfg.turnstileSiteKey); }
+    function loadTurnstile() {
+        if (window.turnstile) { return Promise.resolve(); }
+        if (!tsLoad) {
+            tsLoad = new Promise(function (ok, no) {
+                var sc = document.createElement('script');
+                sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; sc.async = true;
+                sc.onload = function () { ok(); };
+                sc.onerror = function () { sc.remove(); tsLoad = null; no(new Error('turnstile')); };
+                document.head.appendChild(sc);
+            });
+        }
+        return tsLoad;
+    }
+    function captchaButton() { var b = document.getElementById('bk-submit'); if (b) { b.disabled = !!S.busy || (needCaptcha() && !S.cf); } }
+    function mountCaptcha() {
+        var box = document.getElementById('bk-captcha');
+        if (!box || !needCaptcha()) { return; }
+        box.innerHTML = ''; S.cf = null; tsWidget = null; captchaButton();
+        loadTurnstile().then(function () {
+            if (!document.body.contains(box)) { return; }
+            tsWidget = window.turnstile.render(box, {
+                sitekey: cfg.turnstileSiteKey, theme: 'auto', size: 'flexible', language: locale,
+                callback: function (tok) { S.cf = tok; captchaButton(); },
+                'expired-callback': function () { S.cf = null; captchaButton(); },
+                'timeout-callback': function () { S.cf = null; captchaButton(); },
+                'error-callback': function () { S.cf = null; captchaButton(); }
+            });
+        }, function () {
+            box.innerHTML = '<p class="bk-fe" role="alert">' + esc(t('Could not load the security check. Check your connection and try again.')) + '</p><button type="button" class="btn btn-quiet press" data-act="captcha-retry">' + esc(t('Try the security check again')) + '</button>';
+        });
+    }
+    function resetCaptcha() {
+        S.cf = null; captchaButton();
+        if (tsWidget !== null && window.turnstile) { try { window.turnstile.reset(tsWidget); } catch (e) {} }
+    }
+
     /* Details and sending */
     function visitLine() {
         var doc = S.doctor != null ? findDoctor(S.doctor) : (S.slotDoctor ? findDoctor(S.slotDoctor) : soleDoctor());
@@ -370,9 +410,10 @@
             + field('note', t('Note for the clinic (optional)'), '', 'textarea')
             + '<div class="bk-hp" aria-hidden="true"><label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>'
             + '<label class="bk-consent"><input type="checkbox" name="consent" id="bk-f-consent"' + (S.form.consent ? ' checked' : '') + '><span>' + esc(t('I agree to the')) + ' <a href="' + esc(links.terms) + '" target="_blank" rel="noopener">' + esc(t('Terms of Service')) + '</a> ' + esc(t('and')) + ' <a href="' + esc(links.privacy) + '" target="_blank" rel="noopener">' + esc(t('Privacy Policy')) + '</a></span></label>'
-            + '<p class="bk-fe" id="bk-e-consent"></p>' + tzNote() + '</form>',
+            + '<p class="bk-fe" id="bk-e-consent"></p>' + (needCaptcha() ? '<div class="bk-captcha" id="bk-captcha"></div>' : '') + tzNote() + '</form>',
             '<button type="button" class="btn btn-lg press" data-act="submit" id="bk-submit">' + esc(t('Confirm booking')) + '</button>');
         if (S.errors._banner) { showBanner(S.errors._banner); }
+        mountCaptcha();
     }
     function readForm() {
         var f = document.getElementById('bk-form');
@@ -385,7 +426,7 @@
         S.busy = on;
         var b = document.getElementById('bk-submit');
         if (!b) { return; }
-        b.disabled = on;
+        b.disabled = on || (needCaptcha() && !S.cf);
         b.innerHTML = on ? '<span class="bk-spin" aria-hidden="true"></span>' + esc(t('Booking…')) : esc(t('Confirm booking'));
     }
     function showErrors(errors) {
@@ -401,7 +442,7 @@
         return [].map.call(a, function (b) { return 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.charAt(b % 62); }).join('');
     }
     function submit() {
-        if (S.busy) { return; }
+        if (S.busy || (needCaptcha() && !S.cf)) { return; }
         readForm();
         var errors = {};
         if (!S.form.consent) { errors.consent = [t('Please accept to continue')]; }
@@ -412,15 +453,17 @@
         if (!S.key) { S.key = newKey(); }
         var wait = Math.max(0, 3300 - (Date.now() - cfgAt));
         var payload = { service_id: S.service.id, doctor_id: S.doctor != null ? S.doctor : null, date: S.date, time: S.time, name: S.form.name, phone: S.form.phone, email: S.form.email || null, note: S.form.note || null, consent: true, website: S.form.website || '', form_token: cfg.formToken, idempotency_key: S.key };
+        if (needCaptcha()) { payload.cf_turnstile_response = S.cf; }
         setTimeout(function () {
             fetch(cfg.links.store, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload) })
                 .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, json: j }; }); })
-                .then(handleReply, function () { setBusy(false); showBanner(t('Could not reach the clinic. Check your connection and try again.')); });
+                .then(handleReply, function () { resetCaptcha(); setBusy(false); showBanner(t('Could not reach the clinic. Check your connection and try again.')); });
         }, wait);
     }
     function handleReply(r) {
         var j = r.json || {};
         if (r.status === 201 || r.status === 200) { S.key = null; S.done = j; S.step = 5; S.stack = []; render5(); return; }
+        resetCaptcha();
         setBusy(false);
         if (r.status === 429) { showBanner(t('Too many attempts. Please try again later.')); return; }
         S.key = null;
@@ -445,7 +488,7 @@
         var v = (S.done && S.done.visit) || {}, conf = S.done && S.done.needsConfirmation;
         head2(t('Booked'), 5);
         setBack(false);
-        var p = typeof v.price === 'number' ? money(v.price) : '';
+        var p = typeof v.price === 'number' ? (v.price === 0 ? t('Free') : money(v.price)) : '';
         var html = '<div class="bk-done"><svg class="bk-check" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="34"/><path d="M22 37l10 10 18-22"/></svg>'
             + '<h3>' + esc(conf ? t('Your request is sent') : t('Your visit is booked')) + '</h3>' + (conf ? '<p>' + esc(t('The clinic will confirm your visit shortly.')) + '</p>' : '')
             + '<div class="bk-ticket"><b>' + esc(v.serviceName || S.service.name) + '</b><span>' + ((v.doctor && v.doctor.name) ? esc(v.doctor.name) + ' \u00B7 ' : '') + esc(dayLabel(v.date || S.date)) + ' \u00B7 ' + esc((v.time || S.time) + (v.endTime ? '\u2013' + v.endTime : '')) + '</span>' + (p ? '<span>' + esc(p) + '</span>' : '') + '</div>'
@@ -469,6 +512,7 @@
         else if (act === 'slot') { pickSlot(el.dataset.time, el.dataset.end, el.dataset.doc || null); }
         else if (act === 'retry') { stepTime(); }
         else if (act === 'submit') { submit(); }
+        else if (act === 'captcha-retry') { mountCaptcha(); }
     }
     document.addEventListener('click', function (e) {
         var a = e.target.closest ? e.target.closest('[data-book]') : null;

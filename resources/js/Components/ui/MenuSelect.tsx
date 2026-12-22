@@ -31,6 +31,8 @@ interface MenuSelectProps<T extends string> {
     searchPlaceholder?: string;
     /** The list shows this many rows at most and scrolls beyond that. */
     maxRows?: number;
+    /** Shown, muted, while nothing is chosen. */
+    placeholder?: string;
 }
 
 /** One row is min-h-11 (2.75rem). */
@@ -57,7 +59,7 @@ function OptionIcon({ icon: Icon, tone }: { icon?: LucideIcon; tone?: GlossTone 
  * A select with a designed menu: icons, group headings and a check on the current choice.
  * Looks like Select when closed; use the native Select where a plain list is enough.
  */
-export function MenuSelect<T extends string>({ label, value, onChange, groups, disabled = false, className, compact = false, searchPlaceholder, maxRows }: MenuSelectProps<T>) {
+export function MenuSelect<T extends string>({ label, value, onChange, groups, disabled = false, className, compact = false, searchPlaceholder, maxRows, placeholder }: MenuSelectProps<T>) {
     const t = useT();
     const labelId = useId();
     const searchField = useRef<HTMLInputElement>(null);
@@ -95,7 +97,7 @@ export function MenuSelect<T extends string>({ label, value, onChange, groups, d
                     )}
                 >
                     <OptionIcon icon={selected?.icon} tone={selected?.tone} />
-                    <span className={cn('min-w-0 flex-1 truncate', !selected?.icon && 'pl-1.5')}>{selected?.label}</span>
+                    <span className={cn('min-w-0 flex-1 truncate', !selected?.icon && 'pl-1.5', !selected && 'text-fg-3')}>{selected?.label ?? placeholder}</span>
                     <ChevronsUpDown className="size-4 shrink-0 text-fg-3 transition-colors group-hover:text-fg-2" aria-hidden="true" />
                 </DropdownMenu.Trigger>
 

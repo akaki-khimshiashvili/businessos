@@ -1,9 +1,9 @@
 @php
     $themePreference = auth()->user()?->theme?->value ?? request()->cookie('theme') ?? 'system';
     $themePreference = in_array($themePreference, ['system', 'light', 'dark'], true) ? $themePreference : 'system';
-    // Clinic accounts (and signing one up) have their own colours: marked before first paint, so nothing flashes.
+    // Clinic accounts (and signing one up, and their booking pages) have their own colours; an appointments business keeps the plain shop ones: marked before first paint, so nothing flashes.
     $isClinic = app(\App\Support\Tenancy\CurrentShop::class)->get()?->isClinic() === true
-        || request()->routeIs('book.*')
+        || (request()->routeIs('book.*') && ! \App\Models\Shop::query()->where('booking_slug', request()->route('slug'))->where('business_type', 'appointments')->exists())
         || (request()->routeIs('register') && request()->query('type') === 'clinic');
 @endphp
 <!DOCTYPE html>

@@ -15,7 +15,7 @@ import { MenuSelect, type MenuSelectOption } from '@/Components/ui/MenuSelect';
 import { cn } from '@/lib/cn';
 import { useCatalog } from '@/lib/catalog';
 import { useLocale, useT } from '@/lib/i18n';
-import { useIsClinic, useIsResponder, useIsShop, usePersonLabel } from '@/lib/shop';
+import { useHasBookings, useIsResponder, useIsShop, usePersonLabel } from '@/lib/shop';
 import { formatMoney } from '@/lib/money';
 
 type StockState = 'in' | 'low' | 'out' | 'choose' | 'missing';
@@ -137,7 +137,7 @@ interface AiDrafts {
 }
 
 export default function InboxShow({ conversation, canDelete, aiDrafts, savedReplies }: { conversation: ChatDetail; canDelete: boolean; aiDrafts: AiDrafts; savedReplies: SavedReplies }) {
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isShop = useIsShop();
     const t = useT();
     const done = conversation.status === 'done';
@@ -423,7 +423,7 @@ function QuotedMessage({ quote, buyer }: { quote: NonNullable<Message['quote']>;
  * Who has the chat, at the top of the thread: the AI assistant (with "Take over"), or a person and why it came to them.
  */
 function HandlerBar({ conversation }: { conversation: ChatDetail }) {
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const t = useT();
     const [busy, setBusy] = useState<string | null>(null);
@@ -631,7 +631,7 @@ function Card({ title, aside, children, className }: { title?: ReactNode; aside?
 
 function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMove: (intent: ChatIntent) => void }) {
     const t = useT();
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const sorted = conversation.confidence === 100;
 
@@ -706,7 +706,7 @@ function Composer({ conversation, aiDrafts, savedReplies, done, onStatus }: { co
     const aiAnswering = conversation.handler === 'ai' && conversation.isImported && !conversation.blocked && !done;
     // Only the owner manages the plan.
     const canManageShop = usePage().props.can.manageShop;
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const suggestion = useHttp<Record<string, never>, { reply: string | null }>({});
     const [suggestionNote, setSuggestionNote] = useState<string | null>(null);
@@ -1050,7 +1050,7 @@ function StockBadge({ item }: { item: ChatItem }) {
 function BuyerCard({ conversation }: { conversation: ChatDetail }) {
     const t = useT();
     // A clinic has no customer pages and sends nothing to an address: just the name and phone.
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isShop = useIsShop();
     const isResponder = useIsResponder();
     const { can } = usePage().props;
@@ -1093,7 +1093,7 @@ function BuyerCard({ conversation }: { conversation: ChatDetail }) {
  */
 function LeadCard({ conversation, customer }: { conversation: ChatDetail; customer: NonNullable<ChatDetail['customer']> }) {
     const t = useT();
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isShop = useIsShop();
     const { can } = usePage().props;
     const [busy, setBusy] = useState(false);

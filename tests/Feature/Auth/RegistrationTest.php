@@ -110,7 +110,7 @@ it('still checks a phone number when one is given', function () {
 
 it('offers clinics at sign-up outside production and preselects them from the link', function () {
     $this->get('/register?type=clinic')->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('signupTypes', ['shop', 'clinic', 'responder'])
+        ->where('signupTypes', ['shop', 'clinic', 'appointments', 'responder'])
         ->where('businessType', 'clinic'));
 });
 

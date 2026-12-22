@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Clinic;
 
 use App\Models\Doctor;
+use App\Rules\NoMarkup;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -41,7 +42,7 @@ class SaveDoctorProfileRequest extends FormRequest
         return [
             'bio' => ['nullable', 'string', 'max:1500'],
             'languages' => ['nullable', 'array', 'max:'.self::MAX_LANGUAGES],
-            'languages.*' => ['string', 'min:2', 'max:30'],
+            'languages.*' => ['string', new NoMarkup, 'min:2', 'max:30'],
             'experience_years' => ['nullable', 'integer', 'min:0', 'max:70'],
             'show_on_booking_page' => ['boolean'],
             'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],

@@ -3,6 +3,7 @@ import { CalendarPlus, ChevronDown, Copy, Check, ExternalLink, MapPin, Phone, Se
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BookingSheet } from '@/Components/book/BookingSheet';
 import { CategoryChips, DoctorFilter, DoctorResults, SearchBar } from '@/Components/book/Browse';
+import { TurnstileWidget } from '@/Components/book/TurnstileWidget';
 import { Field, Reveal, prefersReducedMotion } from '@/Components/book/kit';
 import { ServiceRow, type Hints } from '@/Components/book/ServiceRow';
 import { Notice } from '@/Components/clinic/shared';
@@ -20,6 +21,7 @@ interface Props {
     rules: { daysAhead: number; confirmation: 'auto' | 'manual'; cancelNoticeHours: number };
     today: string;
     formToken: string;
+    turnstile: { siteKey: string | null };
     links: { availability: string; nextFree: string; store: string; terms: string; privacy: string };
 }
 
@@ -36,7 +38,7 @@ const doctorWords = (doctor: PublicDoctor): string[] => [doctor.name, doctor.spe
  * The public booking page: a hero with live facts, a search, category chips, services as inset groups that open in
  * place to doctor, day and time, an action bar once a time is chosen, and a sheet for the patient's details.
  */
-export default function Show({ clinic, services, doctors, rules, today, formToken, links }: Props) {
+export default function Show({ clinic, services, doctors, rules, today, formToken, turnstile, links }: Props) {
     const t = useT();
     const locale = useLocale();
     const [openService, setOpenService] = useState<number | null>(null);
@@ -57,6 +59,8 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
     const [activeCategory, setActiveCategory] = useState<string | null>(null);
     const [hoursOpen, setHoursOpen] = useState(false);
     const key = useRef(newKey());
+    const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+    const [captchaReset, setCaptchaReset] = useState(0);
     const chipsBar = useRef<HTMLDivElement>(null);
     const [stuck, setStuck] = useState(false);
 
@@ -189,7 +193,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
     const submit = async (event: FormEvent) => {
         event.preventDefault();
 
-        if (!picked || sending) {
+        if (!picked || sending || (turnstile.siteKey !== null && captchaToken === null)) {
             return;
         }
 
@@ -230,6 +234,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
             website: details.website,
             form_token: formToken,
             idempotency_key: key.current,
+            ...(turnstile.siteKey !== null ? { cf_turnstile_response: captchaToken } : {}),
         });
 
         setSending(false);
@@ -239,6 +244,9 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
 
             return;
         }
+
+        // A check works once: a failed send needs a new one.
+        setCaptchaReset((current) => current + 1);
 
         if (reply.status === 422 && reply.data?.errors) {
             setErrors(Object.fromEntries(Object.entries(reply.data.errors).map(([field, list]) => [field, list[0]])));
@@ -265,7 +273,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
 
     const set = <K extends keyof Details>(field: K, value: Details[K]) => setDetails((current) => ({ ...current, [field]: value }));
     const description = [clinic.name, clinic.address, clinic.city].filter(Boolean).join(', ');
-    const jsonLd = JSON.stringify({ '@context': 'https://schema.org', '@type': 'MedicalBusiness', name: clinic.name, telephone: clinic.phone ?? undefined, address: clinic.address ? { '@type': 'PostalAddress', streetAddress: clinic.address, addressLocality: clinic.city ?? undefined } : undefined, url: clinic.url }).replaceAll('<', '\\u003c');
+    const jsonLd = JSON.stringify({ '@context': 'https://schema.org', '@type': clinic.businessType === 'appointments' ? 'LocalBusiness' : 'MedicalBusiness', name: clinic.name, telephone: clinic.phone ?? undefined, address: clinic.address ? { '@type': 'PostalAddress', streetAddress: clinic.address, addressLocality: clinic.city ?? undefined } : undefined, url: clinic.url }).replaceAll('<', '\\u003c');
     const shown = picked ?? lastPicked.current;
     const shownOffer = shown?.service.offers.find((entry) => entry.doctorId === shown.slot.doctorId);
     const shownPrice = shown ? (shownOffer ? price(shownOffer.price, shownOffer.priceFrom) : price(shown.service.price, shown.service.priceFrom)) : '';
@@ -319,9 +327,11 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                         )}
                     </div>
                 </Reveal>
+                {services.length > 0 && (
                 <Reveal index={3}>
                     <SearchBar value={search.typed} onChange={search.type} onSubmit={() => search.commit()} count={resultCount} />
                 </Reveal>
+                )}
                 {offeringDoctors.length > 1 && (
                     <Reveal index={4}>
                         <div className="mt-3">
@@ -344,7 +354,15 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
             )}
 
             <div className="flex flex-col gap-8" role="region" aria-label={t('Services')}>
-                {services.length === 0 && <p className="rounded-3xl bg-surface p-5 text-[0.9375rem] text-fg-2 shadow-card">{t('There is nothing to book online right now.')}{clinic.phone ? ` ${t('Call :phone.', { phone: clinic.phone })}` : ''}</p>}
+                {services.length === 0 && (
+                    <div className="flex flex-col gap-1.5 rounded-3xl bg-surface p-6 text-center shadow-card">
+                        <h2 className="text-[1.25rem] font-semibold text-fg">{t('Booking opens soon')}</h2>
+                        <p className="text-[0.9375rem] text-pretty text-fg-2">
+                            {t('There is nothing to book online right now.')}
+                            {clinic.phone ? ` ${t('Call :phone.', { phone: clinic.phone })}` : ''}
+                        </p>
+                    </div>
+                )}
 
                 {query.trim() !== '' && !doctorFilter && doctorHits.length > 0 && (
                     <DoctorResults
@@ -399,6 +417,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                 ))}
             </div>
 
+            {services.length > 0 && (
             <div
                 data-shown={picked !== null && !sheet}
                 inert={picked === null || sheet}
@@ -419,6 +438,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                     </button>
                 </div>
             </div>
+            )}
 
             <BookingSheet open={sheet} onClose={closeSheet} label={done ? t('Your visit is booked') : t('Your details')}>
                 {done ? (
@@ -472,8 +492,9 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                                 </label>
                                 {errors.consent && <p className="px-1 text-[0.8125rem] text-danger" role="alert">{errors.consent}</p>}
                             </div>
+                            {turnstile.siteKey !== null && <TurnstileWidget siteKey={turnstile.siteKey} onToken={setCaptchaToken} resetKey={captchaReset} />}
                             <p className="text-[0.8125rem] text-fg-3">{rules.confirmation === 'manual' ? t('The clinic confirms your visit after you send this.') : t('Your visit is confirmed at once.')}</p>
-                            <button type="submit" disabled={sending} aria-busy={sending} className="pressable sheen relative flex h-14 w-full items-center justify-center rounded-full bg-accent text-[1.0625rem] font-semibold text-accent-fg disabled:opacity-70">
+                            <button type="submit" disabled={sending || (turnstile.siteKey !== null && captchaToken === null)} aria-busy={sending} className="pressable sheen relative flex h-14 w-full items-center justify-center rounded-full bg-accent text-[1.0625rem] font-semibold text-accent-fg disabled:opacity-70">
                                 <span className={cn('transition-opacity duration-150', sending && 'opacity-0')}>{rules.confirmation === 'manual' ? t('Send booking request') : t('Confirm booking')}</span>
                                 {sending && (
                                     <span className="absolute inset-0 flex items-center justify-center gap-2.5">

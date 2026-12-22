@@ -12,6 +12,7 @@ use App\Services\Booking\AppointmentService;
 use App\Services\Booking\ClinicTime;
 use App\Services\Booking\ScheduleReview;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -93,7 +94,7 @@ class ClosedDayController extends Controller
             $this->appointments->waitForTurn($shop);
 
             if (TimeOff::query()->whereNull('doctor_id')->where('starts_at', '<=', $start)->where('ends_at', '>=', $end)->exists()) {
-                throw ValidationException::withMessages(['date' => __('The clinic is already closed on this day.')]);
+                throw ValidationException::withMessages(['date' => Terms::current()->t('The clinic is already closed on this day.')]);
             }
 
             TimeOff::create([

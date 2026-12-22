@@ -10,8 +10,10 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\User;
 use App\Notifications\AppointmentNotification;
+use App\Services\Sms\AppointmentSms;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 
@@ -21,7 +23,7 @@ use Illuminate\Support\Facades\Notification;
  */
 class ClinicNotifier
 {
-    public function __construct(private CurrentShop $currentShop) {}
+    public function __construct(private CurrentShop $currentShop, private AppointmentSms $sms) {}
 
     public function booked(Appointment $appointment, ?User $actor): void
     {
@@ -48,12 +50,15 @@ class ClinicNotifier
     }
 
     /**
-     * An email to a patient who booked online and gave one. Never fails the booking: a mail problem is only logged.
+     * Tells the patient: a text message to a Georgian mobile number (any source, when the owner switched it on) and an
+     * email to a patient who booked online and gave one. Never fails the booking: a problem is only logged.
      *
      * @param  string  $kind  One of PatientAppointmentMail::KINDS
      */
     public function patientTold(Appointment $appointment, string $kind): void
     {
+        $this->sms->told($appointment, $kind);
+
         if ($appointment->source !== AppointmentSource::Online || $appointment->patient_email === null) {
             return;
         }
@@ -74,6 +79,7 @@ class ClinicNotifier
                 Doctor::query()->find($appointment->doctor_id)?->name,
                 ClinicTime::local($shop, $appointment->starts_at)->toIso8601String(),
                 $link,
+                $shop->isAppointments(),
             ));
         } catch (\Throwable $exception) {
             report($exception);
@@ -93,6 +99,27 @@ class ClinicNotifier
     public function cancelled(Appointment $appointment, ?User $actor): void
     {
         $this->toDoctor($appointment->doctor_id, $appointment, 'cancelled', $actor);
+        $this->assistantBookingCancelledSoon($appointment, $actor);
+    }
+
+    /**
+     * A gentle signal: a visit the assistant booked was cancelled soon after (it may have been booked wrongly). The team
+     * is told at most once a day per shop, so a busy day never turns into a stream.
+     */
+    private function assistantBookingCancelledSoon(Appointment $appointment, ?User $actor): void
+    {
+        if ($appointment->source !== AppointmentSource::Assistant || ! AssistantBookingReport::cancelledWithin($appointment, AssistantBookingReport::SOON_HOURS)) {
+            return;
+        }
+
+        $shop = $this->currentShop->get();
+        $key = 'assistant-booking-cancelled-soon:'.$shop->id.':'.ClinicTime::today($shop);
+
+        if (! Cache::add($key, true, now()->addHours(26))) {
+            return;
+        }
+
+        $this->toTeam($this->notification($appointment, 'ai_booking_cancelled_soon'), $actor);
     }
 
     public function sick(Doctor $doctor, CarbonImmutable $from, ?User $actor): void

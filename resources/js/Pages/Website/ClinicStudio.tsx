@@ -301,6 +301,7 @@ export default function ClinicStudio(props: StudioProps) {
                                     words={values.words}
                                     limits={limits}
                                     clinicName={clinic.name}
+                                    defaultTagline={clinic.defaultTagline ?? null}
                                     errors={{ headline: errors['words.headline'], tagline: errors['words.tagline'], about: errors['words.about'], ctaLabel: errors['words.ctaLabel'] }}
                                     onChange={(key, value) => change({ words: { ...values.words, [key]: value } })}
                                 />

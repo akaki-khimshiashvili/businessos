@@ -17,6 +17,7 @@
 | **Shop:** shop details, products, stock, orders, finances, team | To run the shop's tools | Contract with the shop |
 | **Buyers:** names or usernames, messages, photos, voice messages and comments from Instagram, Facebook and WhatsApp; name, phone and address for an order | To answer buyers and record orders for the shop | Contract with the shop (we follow its instructions) |
 | **Ads and posts:** statistics of the shop's ads and posts from Meta | To show results and give advice | Contract with the shop |
+| **Appointment text messages:** the client's phone number (the one given when booking), what is sent (shop name, date and time, cancel link) and its delivery status | To confirm, change or cancel a booking, only when the business has switched text messages on | Contract with the shop (we follow its instructions) |
 | **Billing:** plan, payments, invoices, refunds, and for a saved card the payment provider's token, the card brand and masked number (never the full card number) | To bill and keep accounting records | Contract; legal obligation |
 
 We use **no advertising or analytics trackers**.
@@ -37,6 +38,7 @@ Clinic chats can reveal health information, for example the service a patient as
 | Our hosting provider | App, database and files | {{hosting}} |
 | Proservice | Our mail server: login codes and notifications | Georgia |
 | Google (Gmail) | Reading and answering support emails you send us | EU and United States |
+| UBill | Appointment text messages to clients, only when the business has switched them on: confirmation, change or cancellation of a booking, sent to the phone number the client gave when booking | Georgia |
 | Flitt | Card payments for plans, saved cards for renewals and refunds (we never see full card numbers) | Georgia and EU |
 
 Data sent to providers outside Georgia and the EU, such as Anthropic in the United States, is sent because it is needed to answer a buyer's request or take their order. Where the law requires more, we also rely on contractual safeguards (such as standard data protection clauses). We disclose data to authorities only when the law obliges us.
@@ -48,6 +50,7 @@ Data sent to providers outside Georgia and the EU, such as Anthropic in the Unit
 - **Clinic visit chats:** deleted {{booking_chat_days}} days after the visit. **Appointment records:** kept until the clinic deletes them or deletes its shop.
 - **Notifications:** {{notification_days}} days. **Security log:** {{security_log_months}} months. **Login codes:** {{auth_code_hours}} hours after they expire.
 - **Unfinished product imports:** {{abandoned_import_days}} days. **Meta deletion records:** {{deletion_request_months}} months.
+- **Appointment text messages:** the phone number and delivery status are deleted **{{sms_days}} days** after the message is made; the text is not kept after it is sent.
 - **Billing records:** as long as tax law requires. **Backups:** {{backup_days}} days.
 
 ## 6. Security and cookies

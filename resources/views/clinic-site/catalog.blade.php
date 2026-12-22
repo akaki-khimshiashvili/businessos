@@ -6,20 +6,22 @@
     bool; a section switched off is left out, or in a preview kept and marked data-off) and $preview.
 --}}
 @php
+    $say = fn (string $key, array $replace = []): string => isset($site) ? $site->t($key, $replace) : __($key, $replace);
     $sections = $sections ?? [];
     $preview = $preview ?? false;
     $showServices = $sections['services'] ?? true;
     $showDoctors = $sections['doctors'] ?? true;
+    $canBook = $canBook ?? true;
 @endphp
-<div class="catalog" data-count-services="{{ collect($services)->flatten(1)->count() }}" data-count-doctors="{{ count($doctors) }}" data-count-languages="{{ collect($doctors)->pluck('languages')->filter()->flatMap(fn (string $languages): array => explode(' · ', $languages))->unique()->count() }}">
+<div class="catalog"@if (! $canBook) data-booking="off"@endif data-count-services="{{ collect($services)->flatten(1)->count() }}" data-count-doctors="{{ count($doctors) }}" data-count-languages="{{ collect($doctors)->pluck('languages')->filter()->flatMap(fn (string $languages): array => explode(' · ', $languages))->unique()->count() }}">
     @if (count($services) > 0 && ($preview || $showServices))
         <section class="section" id="services" aria-labelledby="services-title" data-group-section data-section="services"@if (! $showServices) data-off @endif>
             <div class="wrap">
                 <h2 class="section-title reveal" id="services-title">{{ __('Services') }}</h2>
                 @php $offering = collect($doctors)->filter(fn (array $doctor): bool => collect($services)->flatten(1)->contains(fn (array $service): bool => in_array($doctor['id'], $service['doctorIds'], true))); @endphp
                 @if ($offering->count() > 1)
-                    <div class="doctor-filter reveal" role="group" aria-label="{{ __('Choose doctor') }}" data-doctor-filter>
-                        <button type="button" class="chip" aria-pressed="true" data-pick="">{{ __('Any doctor') }}</button>
+                    <div class="doctor-filter reveal" role="group" aria-label="{{ $say('Choose doctor') }}" data-doctor-filter>
+                        <button type="button" class="chip" aria-pressed="true" data-pick="">{{ $say('Any doctor') }}</button>
                         @foreach ($offering as $doctor)
                             <button type="button" class="chip" aria-pressed="false" data-pick="{{ $doctor['id'] }}">{{ $doctor['name'] }}</button>
                         @endforeach
@@ -33,7 +35,7 @@
                         <ul class="list reveal">
                             @foreach ($items as $service)
                                 <li data-item data-search="{{ mb_strtolower(trim($service['name'].' '.$service['description'].' '.$category)) }}" data-doctors="{{ mb_strtolower((string) $service['doctors']) }}" data-doctor-ids="{{ implode(',', $service['doctorIds']) }}">
-                                    <a class="row" data-book data-service="{{ $service['id'] }}" href="{{ $bookUrl }}">
+                                    <{{ $canBook ? 'a' : 'div' }} class="row"@if ($canBook) data-book data-service="{{ $service['id'] }}" href="{{ $bookUrl }}"@endif>
                                         <span class="row-main">
                                             <span class="row-title">{{ $service['name'] }}</span>
                                             @if ($service['description'])
@@ -47,10 +49,14 @@
                                             @if ($service['price'])
                                                 <span class="row-price">{{ $service['price'] }}</span>
                                             @endif
-                                            <svg class="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                            @if ($canBook)
+                                                <svg class="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                            @endif
                                         </span>
-                                        <span class="sr-only">{{ __('Book') }}</span>
-                                    </a>
+                                        @if ($canBook)
+                                            <span class="sr-only">{{ __('Book') }}</span>
+                                        @endif
+                                    </{{ $canBook ? 'a' : 'div' }}>
                                 </li>
                             @endforeach
                         </ul>
@@ -63,7 +69,7 @@
     @if (count($doctors) > 0 && ($preview || $showDoctors))
         <section class="section" id="doctors" aria-labelledby="doctors-title" data-group-section data-section="doctors"@if (! $showDoctors) data-off @endif>
             <div class="wrap">
-                <h2 class="section-title reveal" id="doctors-title">{{ __('Our doctors') }}</h2>
+                <h2 class="section-title reveal" id="doctors-title">{{ $say('Our doctors') }}</h2>
             </div>
             <div class="wrap wrap-rail">
                 <ul class="doctors">
@@ -94,7 +100,9 @@
                                 @if ($doctor['bio'])
                                     <p class="doctor-bio">{{ $doctor['bio'] }}</p>
                                 @endif
-                                <a class="text-link" data-book data-doctor="{{ $doctor['id'] }}" href="{{ $bookUrl }}">{{ __('Book with :name', ['name' => collect(preg_split('/\s+/u', trim($doctor['name'])))->reject(fn (string $word): bool => in_array(mb_strtolower($word), ['dr', 'dr.', 'doctor', 'ექიმი'], true))->first() ?? $doctor['name']]) }}</a>
+                                @if ($canBook)
+                                    <a class="text-link" data-book data-doctor="{{ $doctor['id'] }}" href="{{ $bookUrl }}">{{ __('Book with :name', ['name' => collect(preg_split('/\s+/u', trim($doctor['name'])))->reject(fn (string $word): bool => in_array(mb_strtolower($word), ['dr', 'dr.', 'doctor', 'ექიმი'], true))->first() ?? $doctor['name']]) }}</a>
+                                @endif
                             </div>
                         </li>
                     @endforeach

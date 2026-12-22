@@ -33,7 +33,8 @@ import { useT } from "@/lib/i18n";
 export default function MoreIndex() {
     const t = useT();
     const { auth, shop, can, features } = usePage().props;
-    const isClinic = shop?.businessType === "clinic";
+    // The booking engine: a clinic or an appointments business (their words come through t()).
+    const isClinic = shop?.businessType === "clinic" || shop?.businessType === "appointments";
     const isResponder = shop?.businessType === "responder";
     // A clinic's doctor opens only their calendar, their account and the help.
     const isDoctor = shop?.role === "doctor";

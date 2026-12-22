@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import { Check, Pipette, RotateCcw, Sparkles } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Thumbnail } from '@/Components/clinic/DesignPicker';
@@ -274,7 +275,7 @@ export function TypeShapeStep({ look, defaults, options, onChange }: { look: Cli
 type WordKey = keyof ClinicWords;
 
 /** Step 4: the headline, tagline, about text and button label, each with a counter and a way back to the default. */
-export function WordsStep({ words, limits, onChange, clinicName, errors }: { words: ClinicWords; limits: StudioProps['limits']; onChange: (key: WordKey, value: string) => void; clinicName: string; errors?: Partial<Record<WordKey, string>> }) {
+export function WordsStep({ words, limits, onChange, clinicName, defaultTagline = null, errors }: { words: ClinicWords; limits: StudioProps['limits']; onChange: (key: WordKey, value: string) => void; clinicName: string; defaultTagline?: string | null; errors?: Partial<Record<WordKey, string>> }) {
     const t = useT();
 
     const counter = (key: WordKey) => `${(words[key]).length} / ${limits[key]}`;
@@ -288,7 +289,7 @@ export function WordsStep({ words, limits, onChange, clinicName, errors }: { wor
                 {reset('headline')}
             </div>
             <div className="flex flex-col gap-1">
-                <TextField label={t('Short line under the headline')} value={words.tagline} onChange={(event) => onChange('tagline', event.target.value)} maxLength={limits.tagline} placeholder={t('Leave empty for the default line')} hint={counter('tagline')} error={errors?.tagline} />
+                <TextField label={t('Short line under the headline')} value={words.tagline} onChange={(event) => onChange('tagline', event.target.value)} maxLength={limits.tagline} placeholder={defaultTagline ?? t('Leave empty for the default line')} hint={counter('tagline')} error={errors?.tagline} />
                 {reset('tagline')}
             </div>
             <div className="flex flex-col gap-1">
@@ -306,10 +307,11 @@ export function WordsStep({ words, limits, onChange, clinicName, errors }: { wor
 /** Step 5: which parts of the page are shown. */
 export function SectionsStep({ sections, onChange }: { sections: ClinicSections; onChange: (key: keyof ClinicSections, value: boolean) => void }) {
     const t = useT();
+    const everyday = usePage().props.shop?.businessType === 'appointments';
     const rows: { key: keyof ClinicSections; label: string; description: string }[] = [
-        { key: 'search', label: 'Search bar', description: 'Visitors search services and doctors, in English or Georgian letters.' },
+        { key: 'search', label: 'Search bar', description: everyday ? 'Visitors search services and the team, in English or Georgian letters.' : 'Visitors search services and doctors, in English or Georgian letters.' },
         { key: 'services', label: 'Services', description: 'The list of services with prices.' },
-        { key: 'doctors', label: 'Doctors', description: 'Photos, specialties and a Book button for each.' },
+        { key: 'doctors', label: everyday ? 'Our team' : 'Doctors', description: everyday ? 'Photos, roles and a Book button for each.' : 'Photos, specialties and a Book button for each.' },
         { key: 'hours', label: 'Opening hours', description: 'When the clinic is open.' },
     ];
 

@@ -9,6 +9,7 @@ use App\Http\Requests\Team\UpdateMemberPermissionsRequest;
 use App\Models\Doctor;
 use App\Models\User;
 use App\Support\Tenancy\CurrentShop;
+use App\Support\Terms;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -68,7 +69,7 @@ class InviteDoctorRequest extends FormRequest
                 $existing = User::query()->where('email', $this->input('email'))->first();
 
                 if ($this->route('doctor')->user_id !== null) {
-                    $validator->errors()->add('email', __('This doctor already has a login.'));
+                    $validator->errors()->add('email', Terms::current()->t('This doctor already has a login.'));
                 } elseif ($existing !== null && $existing->memberships()->where('shop_id', app(CurrentShop::class)->id())->exists()) {
                     $validator->errors()->add('email', __('This person is already on your team.'));
                 }

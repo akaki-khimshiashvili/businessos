@@ -1,12 +1,12 @@
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
-import { ArrowRight, Stethoscope, Store } from "lucide-react";
+import { ArrowRight, Stethoscope, Store, Users } from "lucide-react";
 import type { FormEvent } from "react";
 import { Button, LinkButton } from "@/Components/ui/Button";
 import { AuthField, AuthPasswordField } from "@/Components/ui/AuthField";
 import { AuthHeading } from "@/Layouts/AuthLayout";
 import { TermsConsent } from "@/Components/legal/TermsConsent";
 import { RoleGuide } from "@/Components/team/RoleGuide";
-import { useT } from "@/lib/i18n";
+import { AppointmentsTerms, useT } from "@/lib/i18n";
 
 interface Props {
     token: string;
@@ -16,10 +16,18 @@ interface Props {
     phone: string | null;
     alreadyMember: boolean;
     role: "staff" | "doctor";
-    businessType: "shop" | "clinic" | "responder";
+    businessType: "shop" | "clinic" | "appointments" | "responder";
 }
 
-export default function Accept({
+export default function Accept(props: Props) {
+    return (
+        <AppointmentsTerms.Provider value={props.businessType === "appointments"}>
+            <AcceptBody {...props} />
+        </AppointmentsTerms.Provider>
+    );
+}
+
+function AcceptBody({
     token,
     shopName,
     inviterName,
@@ -30,6 +38,8 @@ export default function Accept({
     businessType,
 }: Props) {
     const t = useT();
+    const isAppointments = businessType === "appointments";
+    const hasBookings = businessType === "clinic" || isAppointments;
     const { auth } = usePage().props;
     const form = useForm({
         name: "",
@@ -56,20 +66,20 @@ export default function Accept({
                 align="center"
                 icon={
                     <div className="flex size-14 items-center justify-center rounded-2xl border border-line bg-surface-2/70 text-fg">
-                        {role === "doctor" ? <Stethoscope className="size-6" aria-hidden="true" /> : <Store className="size-6" aria-hidden="true" />}
+                        {role === "doctor" && !isAppointments ? <Stethoscope className="size-6" aria-hidden="true" /> : role === "doctor" ? <Users className="size-6" aria-hidden="true" /> : <Store className="size-6" aria-hidden="true" />}
                     </div>
                 }
                 title={t("Join :shop", { shop: shopName })}
                 subtitle={
                     role === "doctor"
                         ? t(":name invited you to see your patients’ visits in the clinic calendar.", { name: inviterName })
-                        : businessType === "clinic"
+                        : hasBookings
                           ? t(":name invited you to run the front desk of the clinic on BusinessOS.", { name: inviterName })
                           : t(":name invited you to help run the shop on BusinessOS.", { name: inviterName })
                 }
             />
 
-            {businessType === "clinic" && <RoleGuide role={role === "doctor" ? "doctor" : "operator"} defaultOpen className="mb-5" />}
+            {hasBookings && <RoleGuide role={role === "doctor" ? "doctor" : "operator"} defaultOpen className="mb-5" />}
 
             {errors.invite && (
                 <p

@@ -75,7 +75,8 @@ export interface StudioProps {
     limits: { headline: number; tagline: number; about: number; ctaLabel: number };
     canManage: boolean;
     previewUrl: string;
-    clinic: { name: string };
+    /** The business's name; for an appointments business also the line its kind gives the hero until the owner writes one. */
+    clinic: { name: string; defaultTagline?: string | null };
     /** Where a first deploy is addressed; only present before the website exists. */
     host?: { key: 'netlify' | 'local'; pattern: string };
     suggestion?: string | null;

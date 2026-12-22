@@ -6,6 +6,7 @@ use App\Enums\Support\SupportCategory;
 use App\Enums\Support\SupportStatus;
 use App\Models\SupportMessage;
 use App\Models\SupportRequest;
+use App\Rules\NoMarkup;
 use App\Services\Health\Alerter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Builder;
@@ -79,7 +80,7 @@ class SupportRequestController extends Controller
     {
         $data = $request->validate([
             'category' => ['required', Rule::enum(SupportCategory::class)],
-            'subject' => ['required', 'string', 'max:160'],
+            'subject' => ['required', 'string', new NoMarkup, 'max:160'],
             'message' => ['required', 'string', 'min:10', 'max:5000'],
             'page_url' => ['nullable', 'string', 'max:2048'],
         ]);

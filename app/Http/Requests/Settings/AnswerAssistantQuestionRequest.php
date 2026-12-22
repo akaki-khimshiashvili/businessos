@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Settings;
 
 use App\Models\Shop;
+use App\Rules\NoMarkup;
 use App\Support\Tenancy\CurrentShop;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -24,7 +25,7 @@ class AnswerAssistantQuestionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'question' => ['required', 'string', 'max:200'],
+            'question' => ['required', 'string', new NoMarkup, 'max:200'],
             'answer' => ['required', 'string', 'max:1000'],
         ];
     }

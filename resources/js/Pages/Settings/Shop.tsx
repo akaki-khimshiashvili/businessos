@@ -21,7 +21,7 @@ import { SHOP_TYPES } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 import { phoneFieldProps } from "@/lib/phone";
-import { useMoneyAdornment, useIsClinic, useIsResponder } from "@/lib/shop";
+import { useMoneyAdornment, useHasBookings, useIsResponder } from "@/lib/shop";
 import type { CurrencyCode, ShopType } from "@/types/global";
 
 interface CountryOption {
@@ -155,7 +155,7 @@ export default function ShopSettings({ details, autofill, presets, countries, li
     const t = useT();
     const moneyAdornment = useMoneyAdornment();
     // A clinic sells no products and takes no orders: those cards are not there, and their values are not sent.
-    const isClinic = useIsClinic();
+    const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const isShop = !isClinic && !isResponder;
     const detectedType = details.detectedType;

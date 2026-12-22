@@ -31,6 +31,7 @@ use App\Services\Assistant\BuyerGreeting;
 use App\Services\Assistant\ChatAssistant;
 use App\Services\Assistant\GeorgianEditor;
 use App\Services\Assistant\OrderCheck;
+use App\Services\Assistant\ReplyGuard;
 use App\Services\Assistant\SignOffReplies;
 use App\Services\Channels\MetaClient;
 use App\Services\Chat\ChatPresenter;
@@ -1242,7 +1243,8 @@ it('keeps a chat a person took over with the person when the buyer writes after 
     expect($chat->handoff_reason)->toBe(HandoffReason::Return)
         ->and($chat->isAnsweredByAi())->toBeFalse()
         ->and($chat->request_from)->toBe(1)
-        ->and(repliesSent())->toBe([]);
+        // Only the holding line, never an answer.
+        ->and(repliesSent())->toBe(['თქვენი შეტყობინება ჩვენს გუნდს აქვს, მალე გიპასუხებთ.']);
 });
 
 it('does not take the assistant’s own replies from an earlier session for something the shop wrote first', function () {
@@ -2018,7 +2020,7 @@ it('does not allow more visits from one chat with another phone number', functio
     buyerSends($connection, 'კიდევ, 599000000');
 
     expect(visitsOf($shop))->toHaveCount(1)
-        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Requested);
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
 });
 
 it('asks for the phone number before booking', function () {
@@ -2563,4 +2565,110 @@ it('books at the doctor’s own price when the assistant books', function () {
     buyerSends($connection, 'ხვალ 10:00-ზე ჩამწერეთ, ანა 555 12 34 56');
 
     expect(visitsOf($shop)->sole()->price)->toBe(9000);
+});
+
+/**
+ * A barbershop that books in the chat (see clinicThatBooks).
+ *
+ * @return array{0: Shop, 1: ChannelConnection}
+ */
+function barbershopThatBooks(): array
+{
+    [$shop, $connection] = clinicThatBooks();
+    $shop->update(['business_type' => 'appointments', 'address' => 'Chavchavadze Ave 37', 'settings' => [...$shop->settings, 'appointment_kind' => 'barbershop']]);
+
+    return [$shop, $connection];
+}
+
+it('writes the booking confirmation of a Georgian chat in Georgian, also when it is typed in Latin letters', function () {
+    [$shop, $connection] = barbershopThatBooks();
+    claudeAnswers([bookAt('2026-12-15', '10:00', ['name' => 'Ana', 'phone' => '555 12 34 56'])]);
+
+    buyerSends($connection, 'chamicerit xval 10:00-ze, Ana 555 12 34 56');
+
+    expect(visitsOf($shop))->toHaveCount(1)
+        ->and(repliesSent()[0])->toContain('ჩაგწერეთ')->toContain('მისამართი')->not->toContain('Address')->not->toContain('You are booked');
+});
+
+it('hands the chat of an appointments business with no services to the team', function () {
+    [$shop, $connection] = barbershopThatBooks();
+    inShop($shop, fn () => Service::query()->update(['is_active' => false]));
+    claudeAnswers([['language' => 'English', 'reply' => 'I do not have the service list yet.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'how much is a haircut');
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Unsure);
+});
+
+it('keeps a chat of an appointments business with services at the assistant when it answers a price', function () {
+    [$shop, $connection] = barbershopThatBooks();
+    claudeAnswers([['language' => 'English', 'reply' => 'A haircut costs 25 GEL.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'how much is a haircut');
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
+});
+
+it('mends a wrong weekday in a reply in code, without asking Claude again', function () {
+    [, $connection] = clinicThatBooks();
+    $requests = claudeAnswers([clinicAnswer('none', reply: 'ხვალ, ოთხშაბათს, 15 დეკემბერს, რომელი დრო გაწყობთ?')]);
+
+    buyerSends($connection, 'ხვალ მინდა');
+
+    expect(count($requests))->toBe(1)
+        ->and(repliesSent()[0])->toContain('სამშაბათს')->not->toContain('ოთხშაბათს');
+});
+
+it('asks Claude once more when a reply names a time that is in no data', function () {
+    [, $connection] = clinicThatBooks();
+    $requests = claudeAnswers([
+        clinicAnswer('none', reply: 'ხვალ 13:17 თავისუფალია.'),
+        clinicAnswer('none', reply: 'რომელი დრო გაწყობთ ხვალ?'),
+    ]);
+
+    buyerSends($connection, 'ხვალ რომელი დროა თავისუფალი?');
+
+    expect(count($requests))->toBe(2)
+        ->and(json_encode(claudeRequest($requests, 1), JSON_UNESCAPED_UNICODE))->toContain('13:17')->toContain('was not sent')
+        ->and(repliesSent()[0])->toContain('რომელი დრო გაწყობთ')->not->toContain('13:17');
+});
+
+it('hands the chat to the team with a safe line when the second reply fails the guard too', function () {
+    [$shop, $connection] = clinicThatBooks();
+    claudeAnswers([
+        clinicAnswer('none', reply: 'ხვალ 13:17 თავისუფალია.'),
+        clinicAnswer('none', reply: 'ჩვენ არ ვთავაზობთ ასეთ მომსახურებას.'),
+    ]);
+
+    buyerSends($connection, 'ხვალ რომელი დროა თავისუფალი?');
+
+    expect(repliesSent()[0])->toContain('თქვენი შეტყობინება ჩვენს გუნდს აქვს')->not->toContain('13:17')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Unsure)
+        ->and(ReplyGuard::regenerationsToday($shop->id))->toBeGreaterThan(0);
+});
+
+it('asks once more when a return is handed over without stating the written return conditions', function () {
+    [$shop, $connection] = shopForClaude();
+    $shop->update(['settings' => [...$shop->settings, 'return_policy' => '14 days, tag on']]);
+    $requests = claudeAnswers([
+        ['language' => 'English', 'reply' => '', 'handoff' => 'return'],
+        ['language' => 'English', 'reply' => 'You can return it within 14 days with the tag on.', 'handoff' => 'return'],
+    ]);
+
+    buyerSends($connection, 'I bought a dress last week and it does not fit. Can I return it?');
+
+    expect(count($requests))->toBe(2)
+        ->and(repliesSent()[0])->toContain('14 days')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Return);
+});
+
+it('lists sold-out sizes next to the sizes in stock without the reply guard handing the chat over', function () {
+    [$shop, $connection] = shopForClaude();
+    $requests = claudeAnswers([['language' => 'English', 'reply' => 'Size 38 is sold out. We have sizes 37, 39 and 40 in stock.', 'handoff' => 'none']]);
+
+    buyerSends($connection, 'Do you have the dress in size 38?');
+
+    expect(count($requests))->toBe(1)
+        ->and(repliesSent()[0])->toContain('37, 39 and 40')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
 });
