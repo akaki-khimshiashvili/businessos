@@ -126,6 +126,8 @@ final class ChatEvalFixtures
         $shop = $factory->create([
             'name' => self::PREFIX.$name,
             'phone' => '+995322123456',
+            'booking_slug' => $type === 'shop' || $type === 'responder' ? null : 'eval-'.Str::lower(Str::random(8)),
+            'booking_page_enabled' => $type !== 'shop' && $type !== 'responder',
             'address' => 'რუსთაველის გამზირი 12, თბილისი',
             'city' => 'თბილისი',
             'settings' => [...$settings, 'ai_replies' => true, 'ai_setup_done' => true, 'ai_replies_per_month' => 100000],

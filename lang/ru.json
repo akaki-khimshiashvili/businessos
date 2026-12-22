@@ -68,5 +68,6 @@
     "Please wait :seconds seconds before asking for a new code.": "Подождите :seconds сек. перед запросом нового кода.",
     "This booking was not verified in time and is cancelled. Please book again.": "Запись не подтверждена вовремя и отменена. Запишитесь заново.",
     "This booking does not need a code.": "Этой записи код не нужен.",
-    "Cancelled: phone number not verified": "Отменено: номер телефона не подтверждён"
+    "Cancelled: phone number not verified": "Отменено: номер телефона не подтверждён",
+    "You can also book yourself here: :url": "Если удобнее, можно записаться самостоятельно по ссылке: :url"
 }

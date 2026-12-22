@@ -29,6 +29,18 @@ it('asks about the idea, size and placement for a tattoo studio', function () {
     expect(inShop($shop, fn (): string => app(AppointmentsPrompt::class)->instructions($shop, true)))->toContain('placement', 'consultation');
 });
 
+it('lets the assistant offer the booking page as another way to book, only when the page is on', function () {
+    [, $shop] = barbershopSiteForPrompt(AppointmentKind::Barbershop);
+    $url = route('book.show', 'sharp-barbers');
+    $prompt = fn (): string => inShop($shop, fn (): string => app(AppointmentsPrompt::class)->instructions($shop->refresh(), true));
+
+    expect($prompt())->not->toContain('Online booking page');
+
+    $shop->forceFill(['booking_slug' => 'sharp-barbers', 'booking_page_enabled' => true])->save();
+
+    expect($prompt())->toContain('Online booking page of the business: '.$url, 'The app itself adds a line');
+});
+
 it('words the answer\'s fields for a client without renaming them', function () {
     [, $shop] = barbershopSiteForPrompt(AppointmentKind::Barbershop);
     $schema = app(AppointmentsPrompt::class)->schema($shop, true);

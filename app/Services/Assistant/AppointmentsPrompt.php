@@ -149,6 +149,8 @@ class AppointmentsPrompt
 
             {$this->clinic->website($shop, 'business')}
 
+            {$this->clinic->bookingPage($shop, 'business')}
+
             {$this->clinic->knowledge('business')}
 
             {$this->clinic->faq($shop, 'business')}

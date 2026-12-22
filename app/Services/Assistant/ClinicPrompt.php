@@ -188,6 +188,8 @@ class ClinicPrompt
 
             {$this->website($shop, 'clinic')}
 
+            {$this->bookingPage($shop, 'clinic')}
+
             {$this->knowledge()}
 
             {$this->faq($shop)}
@@ -327,6 +329,23 @@ class ClinicPrompt
         return <<<TEXT
             Website of the {$owner}: {$url}
             You MAY point the customer to this website, giving exactly this address as plain text and no other link (never invent or change links), when it really helps: a full price list, detailed pages of the services, a gallery or portfolio, online booking or ordering if the site offers it, a map or contacts, or when the answer is not in your facts but the site likely has it. Mention it at most once per conversation unless the customer asks again. Never use it to dodge a question you can answer from the facts, and the rules for handing the chat to a person stay the same.
+            TEXT;
+    }
+
+    /**
+     * The business's own online booking page, which the assistant may offer as another way to book.
+     */
+    public function bookingPage(Shop $shop, string $owner = 'clinic'): string
+    {
+        if (! $shop->booking_page_enabled || blank($shop->booking_slug)) {
+            return '';
+        }
+
+        $url = route('book.show', $shop->booking_slug);
+
+        return <<<TEXT
+            Online booking page of the {$owner}: {$url}
+            Clients can also book themselves there, any time. The app itself adds a line with this address when it offers free times, so never add it then. Give it (exactly this address as plain text, no other link) only when the client asks how to book online or by themselves, or asks for a link to book; add that the website works too when the website above offers online booking. Example: "You can also book yourself here: {$url}". It is only an extra choice: keep booking in the chat as the Booking rules say.
             TEXT;
     }
 

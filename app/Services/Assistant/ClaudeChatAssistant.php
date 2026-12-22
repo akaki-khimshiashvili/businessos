@@ -780,7 +780,27 @@ class ClaudeChatAssistant implements ChatAssistant
             }
         }
 
+        if ($reply !== null && ($action['type'] ?? 'none') === 'find_times' && $outcome['handoff'] === null) {
+            $reply = $this->withBookingPage($reply, $conversation, $shop, $locale);
+        }
+
         return new AssistantDecision($reply, $outcome['handoff'], language: $language ?? ($locale === 'ka' ? 'ka' : null), teamTold: $outcome['told'] ?? false);
+    }
+
+    /**
+     * Tells a client who is booking in the chat that they can also book themselves on the business's booking page: once
+     * per chat, in the app's own words, and only while the page is on.
+     */
+    private function withBookingPage(string $reply, ChatConversation $conversation, Shop $shop, string $locale): string
+    {
+        if (! $shop->booking_page_enabled || blank($shop->booking_slug)) {
+            return $reply;
+        }
+
+        $url = route('book.show', $shop->booking_slug);
+        $said = collect($conversation->currentMessages())->contains(fn (array $message): bool => $message['fromShop'] && str_contains((string) ($message['text'] ?? ''), $url));
+
+        return $said || str_contains($reply, $url) ? $reply : $reply."\n".__('You can also book yourself here: :url', ['url' => $url], $locale);
     }
 
     /**
