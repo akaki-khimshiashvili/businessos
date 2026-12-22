@@ -140,6 +140,7 @@ class ClinicSiteBundle
                 'category' => (string) ($service['category'] ?? ''),
                 'name' => $service['name'],
                 'description' => $service['description'],
+                'includes' => $service['includes'] === [] ? null : __('Includes: :services', ['services' => implode(', ', $service['includes'])]),
                 'price' => $price === null ? null : ($from && $price !== 0 ? __('from :amount', ['amount' => Money::price($price, null, $currency)]) : Money::price($price, null, $currency)),
                 'duration' => $minutes ? Duration::format((int) $minutes) : null,
                 'doctorIds' => $offers->pluck('doctorId')->unique()->values()->all(),

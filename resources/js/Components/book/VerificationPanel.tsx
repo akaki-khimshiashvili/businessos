@@ -141,6 +141,7 @@ export function VerificationPanel<V extends { verification: Verification | null 
                 <p className="text-[0.9375rem] text-pretty text-fg-2">
                     {state.phoneEnd ? t('Enter the code we sent to the number ending in :end.', { end: state.phoneEnd }) : t('Enter the code we sent you.')}
                 </p>
+                <p className="text-[0.9375rem] text-pretty text-fg-2">{t('After verification you can see your booking details right here.')}</p>
             </div>
 
             <label htmlFor="booking-code" className="sr-only">{t('Code from the text message')}</label>

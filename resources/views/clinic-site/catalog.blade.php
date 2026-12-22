@@ -41,10 +41,13 @@
                         @endif
                         <ul class="list reveal">
                             @foreach ($items as $service)
-                                <li data-item data-search="{{ mb_strtolower(trim($service['name'].' '.$service['description'].' '.$category)) }}" data-doctors="{{ mb_strtolower((string) $service['doctors']) }}" data-doctor-ids="{{ implode(',', $service['doctorIds']) }}">
+                                <li data-item data-search="{{ mb_strtolower(trim($service['name'].' '.$service['includes'].' '.$service['description'].' '.$category)) }}" data-doctors="{{ mb_strtolower((string) $service['doctors']) }}" data-doctor-ids="{{ implode(',', $service['doctorIds']) }}">
                                     <{{ $canBook ? 'a' : 'div' }} class="row"@if ($canBook) data-book data-service="{{ $service['id'] }}" href="{{ $bookUrl }}"@endif>
                                         <span class="row-main">
                                             <span class="row-title">{{ $service['name'] }}</span>
+                                            @if ($service['includes'])
+                                                <span class="row-text">{{ $service['includes'] }}</span>
+                                            @endif
                                             @if ($service['description'])
                                                 <span class="row-text">{{ $service['description'] }}</span>
                                             @endif

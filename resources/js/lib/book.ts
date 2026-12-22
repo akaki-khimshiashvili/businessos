@@ -34,6 +34,8 @@ export interface PublicService {
     name: string;
     category: string | null;
     description: string | null;
+    /** The services inside a group; empty for an ordinary service. */
+    includes: string[];
     price: number | null;
     wasPrice: number | null;
     priceFrom: boolean;

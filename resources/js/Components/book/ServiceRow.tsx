@@ -90,6 +90,7 @@ export function ServiceRow({ service, open, onToggle, doctors, hints, clinic, to
                             {service.name}
                             {was !== null && <span className="ml-2 inline-block rounded-full bg-success-soft px-2 py-0.5 align-[0.1em] text-[0.6875rem] font-bold text-success">{t('Sale')}</span>}
                         </span>
+                        {service.includes.length > 0 && <span className="text-[0.8125rem] leading-snug text-pretty text-fg-2">{t('Includes: :services', { services: service.includes.join(', ') })}</span>}
                         <span className="flex items-center gap-1.5 text-[0.8125rem] text-fg-3">
                             <Clock className="size-3.5" aria-hidden="true" />
                             <span>{durationText(t, minutes)}</span>

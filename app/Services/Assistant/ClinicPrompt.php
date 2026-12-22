@@ -279,7 +279,7 @@ class ClinicPrompt
 
     public function services(Shop $shop): string
     {
-        $services = Service::query()->where('is_active', true)->orderByRaw('category is null')->orderBy('category')->orderBy('name')->limit(self::MAX_SERVICES)->get();
+        $services = Service::query()->with('items')->where('is_active', true)->orderByRaw('category is null')->orderBy('category')->orderBy('name')->limit(self::MAX_SERVICES)->get();
 
         if ($services->isEmpty()) {
             return 'Services: none are listed yet. For any question about services or prices, hand off with "unsure".';
@@ -289,7 +289,9 @@ class ClinicPrompt
             $rows = $group->map(function (Service $service) use ($shop): string {
                 $price = ClinicBooking::priceText($service->currentPrice(), (bool) $service->price_from, $shop, $service->isOnSale() ? $service->price : null);
 
-                return "- {$service->name}: {$price}, {$service->duration_minutes} min".(filled($service->description) ? '. '.preg_replace('/\s+/u', ' ', $service->description) : '');
+                $group = $service->items->isEmpty() ? '' : ' (a group, includes: '.implode(', ', $service->includedNames()).')';
+
+                return "- {$service->name}{$group}: {$price}, {$service->duration_minutes} min".(filled($service->description) ? '. '.preg_replace('/\s+/u', ' ', $service->description) : '');
             })->implode("\n");
 
             return "[{$category}]\n{$rows}";
@@ -298,7 +300,10 @@ class ClinicPrompt
         $sale = $services->contains(fn (Service $service): bool => $service->isOnSale())
             ? "A price marked \"ON SALE now\" is a discount running today: it is what the customer pays. Whenever you give that price, or are asked about discounts, say it is on sale and give the regular price too. Only the services so marked are on sale.\n"
             : '';
-        $lines = $sale.$lines;
+        $groups = $services->contains(fn (Service $service): bool => $service->items->isNotEmpty())
+            ? "A \"group\" is one ready-made service holding several: one visit, one person does all of it, and its price and length are for the whole. When someone wants those services together, offer and book the group by its own name (no also_services), and say what it includes and what it costs.\n"
+            : '';
+        $lines = $groups.$sale.$lines;
 
         return $shop->isAppointments()
             ? "Services (a price marked \"(fixed price)\" is exactly what it costs, never a minimum; only \"(a starting price)\" is a \"from\" price whose final amount depends on the visit):\n{$lines}"

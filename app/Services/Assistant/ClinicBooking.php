@@ -51,6 +51,9 @@ class ClinicBooking
     /** Most services in one visit; more is for the team. */
     private const MAX_EXTRA_SERVICES = 3;
 
+    /** Named together in one request: a group may hold up to this many, though separately booked ones stay capped above. */
+    private const MAX_NAMED_SERVICES = 10;
+
     /** How many days' dates are spelled out for Claude, so it never works out a weekday itself. */
     private const CALENDAR_DAYS = 14;
 
@@ -454,7 +457,7 @@ class ClinicBooking
             $names = collect(is_array($action['also_services'] ?? null) ? $action['also_services'] : [])->filter(fn (mixed $name): bool => is_string($name) && trim($name) !== '')->map(fn (string $name): string => trim($name))->values();
             $all = Service::query()->where('is_active', true)->get()->toBase();
 
-            foreach ($names->take(self::MAX_EXTRA_SERVICES) as $name) {
+            foreach ($names->take(self::MAX_NAMED_SERVICES) as $name) {
                 $extra = $this->named($all, $name);
 
                 if (! $extra instanceof Service) {
@@ -463,6 +466,16 @@ class ClinicBooking
 
                 $extras[] = $extra;
             }
+
+            // Asked for one by one, but the business offers exactly these as a group: one visit, at the group's price.
+            $group = $extras === [] ? null : $this->groupOf([$service, ...$extras], $doctor);
+
+            if ($group instanceof Service) {
+                $service = $group;
+                $extras = [];
+            }
+
+            $extras = array_slice($extras, 0, self::MAX_EXTRA_SERVICES);
 
             if ($extras !== [] && $this->doctorsFor([$service, ...$extras], $doctor)->isEmpty()) {
                 return $this->retry('Nothing was booked: no single specialist does all of these services'.($doctor !== null ? ' (or the one asked for does not)' : '').'. Say so honestly. Offer to book the first service now and ask about the other separately, or say the team can arrange it (then hand off with "requested"). Never say they are booked.', $this->say('team_books', $locale));
@@ -840,6 +853,21 @@ class ClinicBooking
         $details = mb_substr($this->field($action, 'details'), 0, 300);
 
         return $details === '' ? null : $details;
+    }
+
+    /**
+     * The group made of exactly these services that someone (or the asked-for doctor) can do, if there is one.
+     *
+     * @param  list<Service>  $services
+     */
+    private function groupOf(array $services, ?Doctor $doctor): ?Service
+    {
+        $wanted = collect($services)->map(fn (Service $service): int => $service->id)->unique()->sort()->values()->all();
+
+        return Service::query()->with('items')->where('is_active', true)->whereHas('items')->orderBy('id')->get()->first(
+            fn (Service $group): bool => $group->items->pluck('id')->sort()->values()->all() === $wanted
+                && ($doctor !== null ? $doctor->offers($group) : $this->bookableDoctors()->contains(fn (Doctor $one): bool => $one->offers($group))),
+        );
     }
 
     /**

@@ -16,21 +16,21 @@ class AppointmentSmsText
     public const BUSINESS_NAME_LIMIT = 20;
 
     /**
-     * The text with the code that proves a website booking's phone number: the code, the shop, the time and the manage link.
+     * The text with the code that proves a website booking's phone number: the shop, the code and the manage link, in one
+     * message (70 characters in Georgian). The shop's name gives way where they would not fit.
      */
     public function verification(Appointment $appointment, Shop $shop, string $code): string
     {
         $locale = $appointment->patient_locale ?: $shop->buyerLanguage();
-        $at = ClinicTime::local($shop, $appointment->starts_at);
+        $link = ManageLink::urlFor($appointment);
+        $name = Str::limit(trim($shop->name), self::BUSINESS_NAME_LIMIT, '');
 
-        return strtr(__(':business: your code is :code. Enter it to confirm your booking on :date :time. Valid :minutes min. :link', [], $locale), [
-            ':business' => Str::limit(trim($shop->name), self::BUSINESS_NAME_LIMIT, ''),
-            ':code' => $code,
-            ':date' => $at->format('d.m'),
-            ':time' => $at->format('H:i'),
-            ':minutes' => (string) config('businessos.booking.verification_minutes'),
-            ':link' => ManageLink::urlFor($appointment),
-        ]);
+        do {
+            $text = strtr(__(':business: code :code :link', [], $locale), [':business' => rtrim($name), ':code' => $code, ':link' => $link]);
+            $name = mb_substr($name, 0, -1);
+        } while (Segments::count($text) > 1 && $name !== '');
+
+        return $text;
     }
 
     /**

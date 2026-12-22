@@ -9,6 +9,7 @@ use App\Support\Tenancy\CurrentShop;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -79,6 +80,22 @@ class SaveServiceRequest extends FormRequest
             }],
             'duration_minutes' => [$this->isResponder() ? 'nullable' : 'required', 'integer', 'min:5', 'max:720'],
             'is_active' => ['boolean'],
+            // Only a group of services sends this: the services inside it. Groups do not hold groups.
+            'items' => ['sometimes', 'array', 'min:2', 'max:10', function (string $attribute, mixed $value, Closure $fail): void {
+                $service = $this->route('service');
+
+                // A service already inside a group cannot become a group itself.
+                if ($service instanceof Service && DB::table('service_group_items')->where('service_id', $service->id)->exists()) {
+                    $fail(__('This service is part of a group, so it cannot be a group itself.'));
+                }
+            }],
+            'items.*' => ['required', 'integer', 'distinct', Rule::exists('services', 'id')->where('shop_id', app(CurrentShop::class)->id()), function (string $attribute, mixed $value, Closure $fail): void {
+                $service = $this->route('service');
+
+                if (($service instanceof Service && (int) $value === $service->id) || DB::table('service_group_items')->where('group_id', (int) $value)->exists()) {
+                    $fail(__('A group cannot be put inside a group.'));
+                }
+            }],
             // Who does the service, with their own time, price and note. Left out: the doctors stay as they are.
             'doctors' => ['sometimes', 'array', 'max:100'],
             'doctors.*.id' => ['required', 'integer', 'distinct', Rule::exists('doctors', 'id')->where('shop_id', app(CurrentShop::class)->id())->where('is_active', true)],
@@ -102,6 +119,7 @@ class SaveServiceRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'items.min' => __('Choose at least two services.'),
             'price.integer' => __('Enter a price like 25 or 25.50.'),
             'sale_price.integer' => __('Enter a price like 25 or 25.50.'),
             'sale_price.min' => __('A price cannot be negative.'),
@@ -116,6 +134,21 @@ class SaveServiceRequest extends FormRequest
             'doctors.*.price.integer' => __('Enter a price like 25 or 25.50.'),
             'doctors.*.price.min' => __('A price cannot be negative.'),
         ];
+    }
+
+    /**
+     * The services of a group with their order, for the pivot; null when the request is not about a group.
+     *
+     * @return array<int, array{position: int}>|null
+     */
+    public function groupItems(): ?array
+    {
+        if ($this->isResponder() || ! $this->has('items')) {
+            return null;
+        }
+
+        return collect((array) $this->validated('items', []))->values()
+            ->mapWithKeys(fn (mixed $id, int $position): array => [(int) $id => ['position' => $position]])->all();
     }
 
     /**

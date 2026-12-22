@@ -32,6 +32,7 @@ class ServiceController extends Controller
         $isAppointments = $shop?->isAppointments() ?? false;
 
         $query = Service::query()
+            ->with('items')
             ->withCount(['doctors' => fn ($query) => $query->where('is_active', true)])
             ->when($isClinic, fn ($query) => $query->with(['doctors' => fn ($doctors) => $doctors->where('is_active', true)]));
 
@@ -58,6 +59,9 @@ class ServiceController extends Controller
                     'priceFrom' => $service->price_from,
                     'duration' => $service->duration_minutes,
                     'isActive' => $service->is_active,
+                    // A group's services, in order; empty for an ordinary service.
+                    'items' => $service->items->pluck('id')->all(),
+                    'includes' => $service->includedNames(),
                     'doctorsCount' => (int) $service->getAttribute('doctors_count'),
                     'doctors' => $isClinic ? $service->doctors->map(fn (Doctor $doctor): array => [
                         'id' => $doctor->id,
@@ -77,6 +81,7 @@ class ServiceController extends Controller
     {
         DB::transaction(function () use ($request): void {
             $service = Service::create($request->serviceAttributes());
+            $this->syncItems($service, $request->groupItems());
             $this->syncDoctors($service, $request->doctorLinks());
         });
 
@@ -93,6 +98,7 @@ class ServiceController extends Controller
     {
         DB::transaction(function () use ($request, $service): void {
             $service->update($request->serviceAttributes());
+            $this->syncItems($service, $request->groupItems());
             $this->syncDoctors($service, $request->doctorLinks());
         });
 
@@ -103,6 +109,16 @@ class ServiceController extends Controller
         Inertia::flash('success', __('Service saved.'));
 
         return back();
+    }
+
+    /**
+     * @param  array<int, array{position: int}>|null  $items
+     */
+    private function syncItems(Service $service, ?array $items): void
+    {
+        if ($items !== null) {
+            $service->items()->sync($items);
+        }
     }
 
     /**

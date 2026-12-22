@@ -40,6 +40,16 @@ const section: HelpSection = {
             link: { route: 'doctors.index', label: 'Doctors', can: 'manageShop' },
         },
         {
+            id: 'groups',
+            q: { en: 'Can two services be booked as one visit, or put on sale?', ka: 'შეიძლება ორი სერვისი ერთ ვიზიტად ჩაიწეროს ან ფასდაკლება გაკეთდეს?' },
+            a: { en: 'Yes. A group is several services sold as one: it has its own price and length, and one person does all of it in one visit. To put a service or group on sale, open it and press {Sale}. Only the owner can change prices. After a change, press {Publish} on your website so its booking window shows it too.', ka: 'დიახ. კომპლექსი რამდენიმე სერვისია ერთად: მას თავისი ფასი და ხანგრძლივობა აქვს და ყველაფერს ერთი ადამიანი აკეთებს ერთ ვიზიტზე. ფასდაკლებისთვის გახსენით სერვისი ან კომპლექსი და დააჭირეთ {Sale}. ფასის შეცვლა მხოლოდ მფლობელს შეუძლია. ცვლილების შემდეგ ვებსაიტზე დააჭირეთ {Publish}, რომ ჩაწერის ფანჯარამაც აჩვენოს.' },
+            steps: {
+                en: ['Open {Services} and press {Add group}.', 'Give it a name, pick at least two services, check the price and length, and choose who does it.', 'Press {Save}.'],
+                ka: ['გახსენით {Services} და დააჭირეთ {Add group}.', 'დაარქვით სახელი, აირჩიეთ მინიმუმ ორი სერვისი, შეამოწმეთ ფასი და ხანგრძლივობა და აირჩიეთ, ვინ აკეთებს.', 'დააჭირეთ {Save}.'],
+            },
+            link: { route: 'services.index', label: 'Services', can: 'manageShop' },
+        },
+        {
             id: 'rules',
             q: { en: 'How far ahead can patients book?', ka: 'რამდენი ხნით ადრე შეუძლიათ პაციენტებს ჩაწერა?' },
             a: { en: 'You decide in {Booking settings}: how many days ahead, the shortest notice, whether your team confirms each booking, and how late a patient may cancel. These limits are for patients only.', ka: 'ამას თქვენ წყვეტთ გვერდზე {Booking settings}: რამდენი დღით ადრე, მინიმუმ რამდენი ხნით ადრე, სჭირდება თუ არა ჩაწერას თქვენი გუნდის დადასტურება და როდემდე შეუძლია პაციენტს გაუქმება. ეს შეზღუდვები მხოლოდ პაციენტებს ეხება.' },

@@ -266,7 +266,8 @@ return [
         'verification_minutes' => (int) env('BOOKING_VERIFICATION_MINUTES', 5),
         'verification_max_attempts' => 5,
         'verification_max_resends' => 2,
-        'verification_resend_seconds' => 60,
+        // How long before another code may be asked for; 0 lets it be asked for at once. The resends stay limited above.
+        'verification_resend_seconds' => (int) env('BOOKING_VERIFICATION_RESEND_SECONDS', 0),
     ],
 
     'stock' => [

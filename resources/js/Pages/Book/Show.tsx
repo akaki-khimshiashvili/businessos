@@ -97,7 +97,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                     return false;
                 }
 
-                return matches(query, service.name, service.description, service.category, ...people.flatMap(doctorWords));
+                return matches(query, service.name, service.includes.join(' '), service.description, service.category, ...people.flatMap(doctorWords));
             }),
         [services, doctors, query, doctorFilter],
     );
@@ -452,6 +452,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                             <div className="flex items-start gap-3 rounded-2xl bg-surface-2 p-4">
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                     <p className="text-[1rem] font-semibold text-fg">{shown.service.name}</p>
+                                    {shown.service.includes.length > 0 && <p className="text-[0.8125rem] text-pretty text-fg-3">{t('Includes: :services', { services: shown.service.includes.join(', ') })}</p>}
                                     <p className="text-[0.875rem] text-fg-2">{shown.slot.doctorName}</p>
                                     <p className="text-[0.875rem] text-fg-2 tabular-nums">{longDate(shown.date, locale)} · {shown.slot.time}–{shown.slot.endTime}</p>
                                 </div>

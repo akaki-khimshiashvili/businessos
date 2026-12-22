@@ -43,6 +43,7 @@
     }
     function priceText(p) { return p ? (p.amount === 0 ? t('Free') : p.from ? t('from :amount', { amount: money(p.amount) }) : money(p.amount)) : ''; }
     function priceHtml(p) { return (p && p.was ? '<s class="bk-was">' + esc(money(p.was)) + '</s> ' : '') + esc(priceText(p)); }
+    function includesText(s) { return s.includes && s.includes.length ? t('Includes: :services', { services: s.includes.join(', ') }) : ''; }
     function dur(m) { if (m < 60) { return m + ' ' + t('min'); } var h = Math.floor(m / 60), r = m % 60; return r ? t(':hours h :minutes min', { hours: h, minutes: r }) : t(':hours h', { hours: h }); }
     function parse(day) { var a = day.split('-'); return new Date(Date.UTC(+a[0], a[1] - 1, +a[2])); }
     function addDays(day, n) { var x = parse(day); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
@@ -229,7 +230,7 @@
             groups[c].forEach(function (s) {
                 var m = minutesOf(s, S.doctor), p = priceHtml(priceOf(s, S.doctor));
                 html += '<li data-i data-search="' + esc((s.name + ' ' + (s.description || '') + ' ' + c).toLowerCase()) + '"><button type="button" class="bk-row" data-act="svc" data-id="' + esc(s.id) + '"><span class="bk-row-main"><span class="bk-row-title">' + esc(s.name) + '</span>'
-                    + (m ? '<span class="bk-row-sub">' + esc(dur(m)) + '</span>' : '') + '</span>' + (p ? '<span class="bk-row-price">' + p + '</span>' : '') + '</button></li>';
+                    + (includesText(s) ? '<span class="bk-row-sub">' + esc(includesText(s)) + '</span>' : '') + (m ? '<span class="bk-row-sub">' + esc(dur(m)) + '</span>' : '') + '</span>' + (p ? '<span class="bk-row-price">' + p + '</span>' : '') + '</button></li>';
             });
             html += '</ul></section>';
         });
@@ -252,7 +253,7 @@
         head2(t('Choose a doctor'), 2);
         var s = S.service, docs = doctorsFor(s);
         var differs = docs.some(function (x) { var a = priceOf(s, x.id), b = priceOf(s, docs[0].id); return JSON.stringify(a) !== JSON.stringify(b) || minutesOf(s, x.id) !== minutesOf(s, docs[0].id); });
-        var html = '<p class="bk-pick"><b>' + esc(s.name) + '</b></p><ul class="bk-list">'
+        var html = '<p class="bk-pick"><b>' + esc(s.name) + '</b>' + (includesText(s) ? '<span>' + esc(includesText(s)) + '</span>' : '') + '</p><ul class="bk-list">'
             + '<li><button type="button" class="bk-row" data-act="doc" data-id=""><span class="bk-avatar" aria-hidden="true">\u2726</span><span class="bk-row-main"><span class="bk-row-title">' + esc(t('Any doctor')) + '</span><span class="bk-row-sub">' + esc(t('First available doctor')) + '</span></span></button></li>';
         docs.forEach(function (x) {
             var sub = [];
@@ -414,7 +415,7 @@
         head2(t('Your details'), 4);
         var p = priceHtml(priceOf(S.service, S.doctor));
         var links = cfg.links;
-        put('<div class="bk-ticket"><b>' + esc(S.service.name) + '</b><span>' + visitLine() + '</span>' + (p ? '<span>' + p + '</span>' : '') + '</div>'
+        put('<div class="bk-ticket"><b>' + esc(S.service.name) + '</b>' + (includesText(S.service) ? '<span>' + esc(includesText(S.service)) + '</span>' : '') + '<span>' + visitLine() + '</span>' + (p ? '<span>' + p + '</span>' : '') + '</div>'
             + '<div class="bk-banner" id="bk-err" role="alert" hidden></div>'
             + '<form id="bk-form" novalidate>'
             + field('name', t('Full name'), 'type="text" autocomplete="name" maxlength="120"')

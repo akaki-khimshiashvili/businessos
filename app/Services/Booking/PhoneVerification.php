@@ -135,7 +135,7 @@ class PhoneVerification
     }
 
     /**
-     * A new code, and the time held for another full window. At most twice, and not more often than once a minute.
+     * A new code, and the time held for another full window. At most twice, and no sooner than the configured wait.
      *
      * @throws VerificationRefused
      */

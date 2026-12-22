@@ -1,6 +1,6 @@
 import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, usePage } from '@inertiajs/react';
-import { Clock, ConciergeBell, Plus, Tag, Trash2 } from 'lucide-react';
+import { Clock, ConciergeBell, Layers, Plus, Tag, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Page } from '@/Components/Page';
 import { AutofillPrompt } from '@/Components/profile/AutofillPrompt';
@@ -31,6 +31,9 @@ interface Service {
     priceFrom: boolean;
     duration: number;
     isActive: boolean;
+    /** A group's services, by id and by name; empty for an ordinary service. */
+    items: number[];
+    includes: string[];
     /** How many active doctors do it. */
     doctorsCount: number;
     /** The active doctors who do it, with their own time, price and note. */
@@ -70,6 +73,10 @@ type Editing = {
     isActive: boolean;
     /** Who does it, by doctor id. */
     doctors: Record<number, DoctorLink>;
+    /** The services of a group, in the order picked; null for an ordinary service. */
+    items: number[] | null;
+    /** What the owner has set by hand in a new group: the rest keeps following the services picked. */
+    touched: { price?: boolean; duration?: boolean; doctors?: boolean };
 };
 
 const DURATIONS = [15, 30, 45, 60, 90];
@@ -89,7 +96,10 @@ const RESPONDER_EXAMPLES: { name: string; duration: number }[] = [
     { name: 'Premium package', duration: 30 },
 ];
 
-const blank: Editing = { id: null, name: '', category: '', description: '', price: '', onSale: false, salePrice: '', priceFrom: false, duration: '30', customDuration: false, isActive: true, doctors: {} };
+const blank: Editing = { id: null, name: '', category: '', description: '', price: '', onSale: false, salePrice: '', priceFrom: false, duration: '30', customDuration: false, isActive: true, doctors: {}, items: null, touched: {} };
+
+/** A group being made: its price, length and people follow the services picked until the owner sets them. */
+const blankGroup = (category: string): Editing => ({ ...blank, category, items: [] });
 
 const toEditing = (service: Service): Editing => ({
     id: service.id,
@@ -103,6 +113,8 @@ const toEditing = (service: Service): Editing => ({
     duration: String(service.duration),
     customDuration: !DURATIONS.includes(service.duration),
     isActive: service.isActive,
+    items: service.items.length > 0 ? service.items : null,
+    touched: { price: true, duration: true, doctors: true },
     doctors: Object.fromEntries(service.doctors.map((one) => [one.id, { duration: one.duration === null ? '' : String(one.duration), price: one.priceInput ?? '', note: one.note ?? '' }])),
 });
 
@@ -130,6 +142,9 @@ export default function ServicesIndex({ services, exampleServices, doctors, canM
             window.history.replaceState(window.history.state, '', route('services.index'));
         }
     }, [url, canManage]);
+
+    // What a group can be made of: the ordinary services.
+    const parts = services.filter((service) => service.items.length === 0);
 
     // The server sends them sorted by category, so each group is one run.
     const groups = services.reduce<{ name: string | null; services: Service[] }[]>((all, service) => {
@@ -159,9 +174,16 @@ export default function ServicesIndex({ services, exampleServices, doctors, canM
                 subtitle={isResponder ? t('The AI assistant tells customers about these services and prices.') : t('The AI assistant tells patients these prices and durations.')}
                 actions={
                     canManage && (
-                        <Button onClick={() => setEditing(blank)} icon={<Plus className="size-4.5" />}>
-                            {t('Add service')}
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                            {!isResponder && parts.length >= 2 && (
+                                <Button variant="secondary" onClick={() => setEditing(blankGroup(t('Packages')))} icon={<Layers className="size-4.5" />}>
+                                    {t('Add group')}
+                                </Button>
+                            )}
+                            <Button onClick={() => setEditing(blank)} icon={<Plus className="size-4.5" />}>
+                                {t('Add service')}
+                            </Button>
+                        </div>
                     )
                 }
             />
@@ -220,7 +242,7 @@ export default function ServicesIndex({ services, exampleServices, doctors, canM
                 </div>
             )}
 
-            <ServiceSheet editing={editing} onChange={setEditing} doctors={doctors} exampleName={exampleServices?.[0]?.name ?? 'Consultation'} categories={[...new Set(services.flatMap((service) => (service.category ? [service.category] : [])))]} />
+            <ServiceSheet editing={editing} onChange={setEditing} doctors={doctors} parts={parts} exampleName={exampleServices?.[0]?.name ?? 'Consultation'} categories={[...new Set(services.flatMap((service) => (service.category ? [service.category] : [])))]} />
         </Page>
     );
 }
@@ -236,6 +258,12 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
         <span className={cn('flex min-w-0 flex-1 items-start gap-4 text-left', !service.isActive && 'opacity-55')}>
             <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="text-callout font-semibold text-pretty break-words text-fg">{service.name}</span>
+                {service.includes.length > 0 && (
+                    <span className="flex items-start gap-1.5 text-footnote text-fg-2">
+                        <Layers className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
+                        <span className="min-w-0 text-pretty">{t('Includes: :services', { services: service.includes.join(', ') })}</span>
+                    </span>
+                )}
                 {service.description && <span className="line-clamp-2 text-footnote text-fg-2">{service.description}</span>}
                 {isResponder ? (
                     !service.isActive && <span className="text-footnote text-fg-3">{t('Switched off')}</span>
@@ -279,7 +307,7 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
     );
 }
 
-function ServiceSheet({ editing, onChange, categories, doctors, exampleName }: { editing: Editing | null; onChange: (editing: Editing | null) => void; categories: string[]; doctors: ClinicDoctor[]; exampleName: string }) {
+function ServiceSheet({ editing, onChange, categories, doctors, parts, exampleName }: { editing: Editing | null; onChange: (editing: Editing | null) => void; categories: string[]; doctors: ClinicDoctor[]; parts: Service[]; exampleName: string }) {
     const t = useT();
     const isResponder = useIsResponder();
     const isAppointments = useIsAppointments();
@@ -308,6 +336,7 @@ function ServiceSheet({ editing, onChange, categories, doctors, exampleName }: {
             price_from: editing.priceFrom,
             duration_minutes: editing.duration,
             is_active: editing.isActive,
+            ...(editing.items !== null ? { items: editing.items } : {}),
             // Who does it: only sent where doctors exist, so a service without the list keeps its doctors.
             ...(doctors.length > 0
                 ? { doctors: Object.entries(editing.doctors).map(([id, link]) => ({ id: Number(id), duration_minutes: link.duration, price: link.price, note: link.note })) }
@@ -336,18 +365,19 @@ function ServiceSheet({ editing, onChange, categories, doctors, exampleName }: {
     };
 
     return (
-        <Sheet open={editing !== null} onOpenChange={(open) => !open && close()} title={editing?.id ? t('Edit service') : t('Add service')}>
+        <Sheet open={editing !== null} onOpenChange={(open) => !open && close()} title={editing?.items != null ? (editing.id ? t('Edit group') : t('Add group')) : editing?.id ? t('Edit service') : t('Add service')}>
             {editing !== null && (
                 <form onSubmit={save} className="flex flex-col gap-4" noValidate>
                     <TextField
-                        label={t('Service name')}
+                        label={editing.items !== null ? t('Group name') : t('Service name')}
                         value={editing.name}
                         onChange={(e) => onChange({ ...editing, name: e.target.value })}
                         error={errors.name}
-                        placeholder={isResponder ? t('e.g. Consultation') : isAppointments ? t('e.g. :service', { service: t(exampleName) }) : t('e.g. Teeth cleaning')}
+                        placeholder={editing.items !== null ? t('e.g. Full care') : isResponder ? t('e.g. Consultation') : isAppointments ? t('e.g. :service', { service: t(exampleName) }) : t('e.g. Teeth cleaning')}
                         maxLength={160}
                         autoFocus={editing.id === null}
                     />
+                    {editing.items !== null && <ItemsPicker editing={editing} onChange={onChange} parts={parts} doctors={doctors} error={errors.items ?? Object.entries(errors).find(([key]) => key.startsWith('items.'))?.[1]} />}
                     {!isResponder && (
                     <>
                     <div className="flex flex-col gap-2">
@@ -379,7 +409,7 @@ function ServiceSheet({ editing, onChange, categories, doctors, exampleName }: {
                         label={t('Price (optional)')}
                         inputMode="decimal"
                         value={editing.price}
-                        onChange={(e) => onChange({ ...editing, price: e.target.value })}
+                        onChange={(e) => onChange({ ...editing, price: e.target.value, touched: { ...editing.touched, price: true } })}
                         error={errors.price}
                         hint={t('Leave empty for “price on request”.')}
                         {...adornment}
@@ -421,13 +451,13 @@ function ServiceSheet({ editing, onChange, categories, doctors, exampleName }: {
                                     key={minutes}
                                     type="button"
                                     aria-pressed={!editing.customDuration && editing.duration === String(minutes)}
-                                    onClick={() => onChange({ ...editing, duration: String(minutes), customDuration: false })}
+                                    onClick={() => onChange({ ...editing, duration: String(minutes), customDuration: false, touched: { ...editing.touched, duration: true } })}
                                     className={chipClasses(!editing.customDuration && editing.duration === String(minutes))}
                                 >
                                     {minutes}
                                 </button>
                             ))}
-                            <button type="button" aria-pressed={editing.customDuration} onClick={() => onChange({ ...editing, customDuration: true })} className={chipClasses(editing.customDuration)}>
+                            <button type="button" aria-pressed={editing.customDuration} onClick={() => onChange({ ...editing, customDuration: true, touched: { ...editing.touched, duration: true } })} className={chipClasses(editing.customDuration)}>
                                 {t('Other')}
                             </button>
                         </div>
@@ -437,7 +467,7 @@ function ServiceSheet({ editing, onChange, categories, doctors, exampleName }: {
                                 hideLabel
                                 inputMode="numeric"
                                 value={editing.duration}
-                                onChange={(e) => onChange({ ...editing, duration: e.target.value.replace(/\D/g, '') })}
+                                onChange={(e) => onChange({ ...editing, duration: e.target.value.replace(/\D/g, ''), touched: { ...editing.touched, duration: true } })}
                             />
                         )}
                         {errors.duration_minutes && (
@@ -476,6 +506,80 @@ function ServiceSheet({ editing, onChange, categories, doctors, exampleName }: {
     );
 }
 
+/** A new group's price, length and people, worked out from the services picked, where the owner has not set them. */
+function fromItems(editing: Editing, items: number[], parts: Service[], doctors: ClinicDoctor[]): Editing {
+    const chosen = items.map((id) => parts.find((part) => part.id === id)).filter((part): part is Service => part !== undefined);
+    const next: Editing = { ...editing, items };
+
+    if (!editing.touched.price) {
+        const known = chosen.length > 0 && chosen.every((part) => part.price !== null);
+        next.price = known ? String(chosen.reduce((sum, part) => sum + (part.salePrice ?? part.price ?? 0), 0) / 100) : '';
+        next.priceFrom = known && chosen.some((part) => part.priceFrom);
+    }
+
+    if (!editing.touched.duration && chosen.length > 0) {
+        const minutes = chosen.reduce((sum, part) => sum + part.duration, 0);
+        next.duration = String(minutes);
+        next.customDuration = !DURATIONS.includes(minutes);
+    }
+
+    // Those who already do every one of them.
+    if (!editing.touched.doctors) {
+        const able = chosen.length < 2 ? [] : doctors.filter((doctor) => chosen.every((part) => part.doctors.some((one) => one.id === doctor.id)));
+        next.doctors = Object.fromEntries(able.map((doctor) => [doctor.id, { duration: '', price: '', note: '' }]));
+    }
+
+    return next;
+}
+
+/** "Services in this group": tap to add or remove; the numbers show the order they are done in. */
+function ItemsPicker({ editing, onChange, parts, doctors, error }: { editing: Editing; onChange: (editing: Editing) => void; parts: Service[]; doctors: ClinicDoctor[]; error?: string }) {
+    const t = useT();
+    const locale = useLocale();
+    const items = editing.items ?? [];
+    const chosen = parts.filter((part) => items.includes(part.id));
+    const total = chosen.reduce((sum, part) => sum + (part.salePrice ?? part.price ?? 0), 0);
+
+    return (
+        <fieldset className="flex flex-col gap-2">
+            <legend className="px-1 pb-2 text-footnote font-medium text-fg-2">{t('Services in this group')}</legend>
+            <div className="flex flex-wrap gap-2">
+                {parts
+                    .filter((part) => part.id !== editing.id && (part.isActive || items.includes(part.id)))
+                    .map((part) => {
+                        const at = items.indexOf(part.id);
+
+                        return (
+                            <button
+                                key={part.id}
+                                type="button"
+                                aria-pressed={at !== -1}
+                                onClick={() => onChange(fromItems(editing, at === -1 ? [...items, part.id] : items.filter((id) => id !== part.id), parts, doctors))}
+                                className={cn(chipClasses(at !== -1), 'h-auto min-h-10 gap-2 py-1.5 text-left')}
+                            >
+                                {at !== -1 && <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-fg/15 text-caption">{at + 1}</span>}
+                                {part.name}
+                            </button>
+                        );
+                    })}
+            </div>
+            {error ? (
+                <p role="alert" className="px-1 text-footnote text-danger">
+                    {error}
+                </p>
+            ) : (
+                <p className="px-1 text-footnote text-fg-3">
+                    {chosen.length < 2
+                        ? t('Pick at least two. A client books the group as one visit with one person.')
+                        : chosen.every((part) => part.price !== null)
+                          ? t('Booked separately they would cost :price.', { price: formatMoney(total, locale) })
+                          : t('A client books the group as one visit with one person.')}
+                </p>
+            )}
+        </fieldset>
+    );
+}
+
 /** "Who does this service": the doctors, each with an optional time, price and note of their own. */
 function DoctorsPicker({ editing, onChange, doctors, errors }: { editing: Editing; onChange: (editing: Editing) => void; doctors: ClinicDoctor[]; errors: Record<string, string> }) {
     const t = useT();
@@ -491,7 +595,7 @@ function DoctorsPicker({ editing, onChange, doctors, errors }: { editing: Editin
             delete next[id];
         }
 
-        onChange({ ...editing, doctors: next });
+        onChange({ ...editing, doctors: next, touched: { ...editing.touched, doctors: true } });
     };
     const change = (id: number, part: Partial<DoctorLink>) => onChange({ ...editing, doctors: { ...editing.doctors, [id]: { ...editing.doctors[id], ...part } } });
     // Errors come keyed by the position in the list that was sent.
@@ -500,6 +604,7 @@ function DoctorsPicker({ editing, onChange, doctors, errors }: { editing: Editin
     return (
         <fieldset className="flex flex-col gap-3">
             <legend className="px-1 text-footnote font-medium text-fg-2">{t('Who does this service')}</legend>
+            {editing.items !== null && <p className="px-1 text-footnote text-fg-3">{t('Each visit is done from start to end by one of them.')}</p>}
             <div className="flex flex-wrap gap-2">
                 {doctors.map((doctor) => (
                     <button key={doctor.id} type="button" aria-pressed={editing.doctors[doctor.id] !== undefined} onClick={() => toggle(doctor.id)} className={chipClasses(editing.doctors[doctor.id] !== undefined)}>

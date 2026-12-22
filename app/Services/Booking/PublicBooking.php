@@ -98,7 +98,7 @@ class PublicBooking
         $doctors = $this->doctors();
         $services = [];
 
-        $active = Service::query()->where('is_active', true);
+        $active = Service::query()->with('items')->where('is_active', true);
 
         // An appointments business shows its services in the owner's order; a clinic keeps them alphabetical.
         $list = $shop->isAppointments()
@@ -128,6 +128,8 @@ class PublicBooking
                 'name' => $service->name,
                 'category' => $service->category,
                 'description' => $service->description,
+                // What a group is made of; empty for an ordinary service.
+                'includes' => $service->includedNames(),
                 'price' => $service->currentPrice(),
                 'wasPrice' => $service->isOnSale() ? $service->price : null,
                 'priceFrom' => $service->price_from,

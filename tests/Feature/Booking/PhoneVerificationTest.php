@@ -14,7 +14,9 @@ use App\Models\SmsMessage;
 use App\Notifications\AppointmentNotification;
 use App\Services\Booking\AppointmentService;
 use App\Services\Booking\ClinicTime;
+use App\Services\Sms\AppointmentSmsText;
 use App\Services\Sms\ManageLink;
+use App\Services\Sms\Segments;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Mail;
@@ -58,7 +60,7 @@ function freshVisit(Shop $shop, Appointment $visit): Appointment
     return inShop($shop, fn (): Appointment => Appointment::withoutGlobalScopes()->findOrFail($visit->id));
 }
 
-it('books a website visit as awaiting verification and texts one code with the manage link', function () {
+it('books a website visit as awaiting verification and texts one short message with the code and the manage link', function () {
     [$shop, , , $visit, $token, $code] = awaitingBooking();
 
     expect($visit->status)->toBe(AppointmentStatus::Pending)
@@ -69,12 +71,24 @@ it('books a website visit as awaiting verification and texts one code with the m
         ->and($code)->toMatch('/^\d{6}$/');
 
     $texts = verificationTexts($shop);
-    expect($texts)->toHaveCount(1)->and($texts[0]->kind)->toBe('verification')->and($texts[0]->text)->toContain('Smile Clinic')->toContain('/c/');
+    expect($texts)->toHaveCount(1)->and($texts[0]->kind)->toBe('verification')->and($texts[0]->text)->toStartWith("Smile Clinic: code {$code} ")->toContain('/c/')->and($texts[0]->segments)->toBe(1);
 
     Notification::assertNothingSent();
     Mail::assertNothingQueued();
 
     $this->get("/book/smile/visit/{$token}")->assertInertia(fn ($page) => $page->where('visit.verification.attemptsLeft', 5)->where('visit.verification.resendsLeft', 2)->where('visit.status', 'pending'));
+});
+
+it('keeps the Georgian code text to one message, shortening a long business name', function () {
+    [$shop, , , $visit] = awaitingBooking();
+
+    $text = inShop($shop, function () use ($shop, $visit): string {
+        $shop->forceFill(['name' => 'სტომატოლოგიური კლინიკა']);
+
+        return app(AppointmentSmsText::class)->verification(freshVisit($shop, $visit)->forceFill(['patient_locale' => 'ka']), $shop, '123456');
+    });
+
+    expect($text)->toContain('კოდი 123456')->toEndWith(ManageLink::urlFor($visit))->and(Segments::count($text))->toBe(1);
 });
 
 it('sends the code even when the owner has the shop’s own texts switched off', function () {
@@ -133,7 +147,14 @@ it('refuses a code that is not six digits', function () {
     $this->postJson("/book/smile/visit/{$token}/verify", ['code' => '12ab'])->assertStatus(422)->assertJsonValidationErrors('code');
 });
 
-it('limits resends to a minute apart and two in all, each with a new code and a fresh five minutes', function () {
+it('lets a new code be asked for at once', function () {
+    [, , , , $token] = awaitingBooking();
+
+    $this->postJson("/book/smile/visit/{$token}/resend")->assertOk()->assertJsonPath('visit.verification.resendsLeft', 1);
+});
+
+it('keeps resends a set time apart when one is configured, and two in all, each with a new code and a fresh five minutes', function () {
+    config(['businessos.booking.verification_resend_seconds' => 60]);
     [$shop, , , $visit, $token, $first] = awaitingBooking();
 
     $this->postJson("/book/smile/visit/{$token}/resend")->assertStatus(422)->assertJsonPath('reason', 'cooldown');

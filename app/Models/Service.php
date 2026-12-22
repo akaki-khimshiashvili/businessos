@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
 /**
- * One of a clinic's services: what it is, what it costs and how long the visit takes.
+ * One of a clinic's services: what it is, what it costs and how long the visit takes. A group of services is one too
+ * (see items()): it has its own price, length and people, and is booked as a single visit.
  *
  * @property int $id
  * @property int $shop_id
@@ -57,6 +58,26 @@ class Service extends Model
             'duration_minutes' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * The services inside a group, in the owner's order. Empty for an ordinary service.
+     *
+     * @return BelongsToMany<Service, $this>
+     */
+    public function items(): BelongsToMany
+    {
+        return $this->belongsToMany(Service::class, 'service_group_items', 'group_id', 'service_id')->withPivot('position')->orderByPivot('position');
+    }
+
+    /**
+     * The names of a group's services ("what is included"); empty for an ordinary service.
+     *
+     * @return list<string>
+     */
+    public function includedNames(): array
+    {
+        return array_values($this->loadMissing('items')->items->map(fn (Service $item): string => $item->name)->all());
     }
 
     public function isOnSale(): bool
