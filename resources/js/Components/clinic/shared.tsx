@@ -45,7 +45,7 @@ export function StatusBadge({ status }: { status: Status }) {
 export const chipClasses = (selected: boolean) =>
     cn(
         'pressable inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full px-3.5 text-footnote font-semibold tabular-nums disabled:opacity-50',
-        selected ? 'bg-accent text-accent-fg *:data-doc:ring-2 *:data-doc:ring-accent-fg' : 'bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
+        selected ? 'bg-primary text-primary-fg *:data-doc:ring-2 *:data-doc:ring-primary-fg' : 'bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
     );
 
 /** A refusal or warning from the server, with what can be done about it. */

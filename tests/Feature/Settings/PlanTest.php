@@ -23,7 +23,7 @@ it('shows the owner the plans with prices, AI replies and the current plan', fun
         ->where('current.plan', 'start')
         ->where('current.period', 'monthly')
         ->has('plans', 3)
-        ->where('plans.0', ['id' => 'start', 'name' => 'Starter', 'pitch' => 'For a shop that is just starting.', 'monthly' => 19900, 'regular' => 29000, 'yearly' => 199000, 'aiReplies' => 6000, 'teamSeats' => 2, 'doctorSeats' => null, 'aiAdvice' => 1, 'productLimit' => 60, 'change' => ['mode' => 'now', 'opensOn' => null], 'popular' => false])
+        ->where('plans.0', ['id' => 'start', 'name' => 'Starter', 'pitch' => 'For a shop that is just starting.', 'monthly' => 19900, 'regular' => 29000, 'yearly' => 199000, 'aiReplies' => 6000, 'teamSeats' => 2, 'doctorSeats' => null, 'aiAdvice' => 1, 'productLimit' => 60, 'change' => ['mode' => 'now', 'opensOn' => null], 'byAgreement' => false, 'popular' => false])
         ->where('plans.1.id', 'business')
         ->where('plans.1.monthly', 29900)
         ->where('plans.1.yearly', 299000)

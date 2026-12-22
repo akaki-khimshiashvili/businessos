@@ -113,8 +113,11 @@ class AppointmentService
                 throw new BookingRefused('too_many');
             }
 
+            // Whether the team has to confirm it: the business confirms by hand, or the number could not be checked.
+            $byHand = $audience === BookingAudience::Patient && ($schedule->rules->confirmation === 'manual' || ($data['needs_confirmation'] ?? false) === true);
+
             // A clinic that confirms by hand is not flooded: one visit waiting for an answer per patient.
-            if ($source === AppointmentSource::Online && $schedule->rules->confirmation === 'manual'
+            if ($source === AppointmentSource::Online && $byHand
                 && ($this->patientQuery($customer?->id, $phone, true)?->where('starts_at', '>', now())->where('status', AppointmentStatus::Pending)->holdingTime()->exists() ?? false)) {
                 throw new BookingRefused('pending_exists');
             }
@@ -134,7 +137,7 @@ class AppointmentService
                 'starts_at' => $start,
                 'ends_at' => $end,
                 // Waiting for the code texted to the patient: held as pending, and nobody is told until it is entered.
-                'status' => $verification !== null || ($audience === BookingAudience::Patient && $schedule->rules->confirmation === 'manual') ? AppointmentStatus::Pending : AppointmentStatus::Confirmed,
+                'status' => $verification !== null || $byHand ? AppointmentStatus::Pending : AppointmentStatus::Confirmed,
                 'verification_code_hash' => $verification['code_hash'] ?? null,
                 'verification_expires_at' => $verification['expires_at'] ?? null,
                 'verification_sent_at' => $verification !== null ? now() : null,

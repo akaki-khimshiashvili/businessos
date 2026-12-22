@@ -165,7 +165,7 @@ function Panel({ children, className, ...props }: ComponentProps<"section">) {
 function Step({ number, title, text }: { number: number; title: string; text: string }) {
     return (
         <li className="flex gap-3 rounded-xl bg-surface p-4 shadow-card">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-footnote font-bold text-accent-fg tabular-nums">{number}</span>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-footnote font-bold text-primary-fg tabular-nums">{number}</span>
             <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-callout font-semibold text-pretty text-fg">{title}</span>
                 <span className="text-footnote text-pretty text-fg-2">{text}</span>
@@ -250,7 +250,7 @@ function StartPanel({ accounts, recent }: { accounts: Account[]; recent: Recent 
     if (!hasAccounts) {
         return (
             <Panel className="items-center py-10 text-center">
-                <div className="flex size-14 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <div className="flex size-14 items-center justify-center rounded-xl icon-tile">
                     <Plug className="size-6" aria-hidden="true" />
                 </div>
                 <div className="flex max-w-md flex-col gap-1">
@@ -1084,7 +1084,7 @@ function ProductEditor({ item, extra, draft, checked, onToggle, onChange, onAddE
                                     >
                                         <img src={photo.url} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
                                         {isChosen && (
-                                            <span className="absolute top-0.5 left-0.5 flex size-4 items-center justify-center rounded-full bg-accent text-caption leading-none font-bold text-accent-fg tabular-nums">
+                                            <span className="absolute top-0.5 left-0.5 flex size-4 items-center justify-center rounded-full bg-primary text-caption leading-none font-bold text-primary-fg tabular-nums">
                                                 {order + 1}
                                             </span>
                                         )}
@@ -1132,7 +1132,7 @@ function ProductEditor({ item, extra, draft, checked, onToggle, onChange, onAddE
                                         type="button"
                                         aria-pressed={isCurrent}
                                         onClick={() => onChange({ category: isCurrent ? "" : name })}
-                                        className={cn("pressable min-h-8 rounded-full px-3 text-caption font-semibold", isCurrent ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2 hover:text-fg")}
+                                        className={cn("pressable min-h-8 rounded-full px-3 text-caption font-semibold", isCurrent ? "bg-primary text-primary-fg" : "bg-surface-2 text-fg-2 hover:text-fg")}
                                     >
                                         {name}
                                     </button>

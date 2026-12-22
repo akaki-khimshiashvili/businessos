@@ -48,7 +48,7 @@ const section: HelpSection = {
         {
             id: 'plans',
             q: { en: 'How do clinic plans differ?', ka: 'რით განსხვავდება კლინიკის ტარიფები?' },
-            a: { en: 'Every plan has the whole app. They differ in the number of active doctors, team seats and AI replies a month. A doctor’s own login never takes a team seat.', ka: 'ყველა ტარიფში მთელი აპია. განსხვავდება აქტიური ექიმების რაოდენობა, გუნდის ადგილები და თვიური AI პასუხები. ექიმის საკუთარი შესვლა გუნდის ადგილს არ იკავებს.' },
+            a: { en: 'Every plan has the whole app. They differ in the number of active doctors, team seats and AI replies a month. A doctor’s own login never takes a team seat. The price is agreed with you: write to us from {Help and ideas}.', ka: 'ყველა ტარიფში მთელი აპია. განსხვავდება აქტიური ექიმების რაოდენობა, გუნდის ადგილები და თვიური AI პასუხები. ექიმის საკუთარი შესვლა გუნდის ადგილს არ იკავებს. ფასზე ვთანხმდებით თქვენთან: მოგვწერეთ გვერდიდან {Help and ideas}.' },
             link: { route: 'settings.plan', label: 'Plan', can: 'manageShop' },
         },
     ],

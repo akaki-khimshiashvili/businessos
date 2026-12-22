@@ -385,8 +385,8 @@ export function Assistant({ hideButton }: { hideButton: boolean }) {
                             </motion.div>
                         )}
                     </AnimatePresence>
-                    <button type="button" onClick={openChat} aria-label={t('Ask the assistant')} className="group pressable rounded-full outline-offset-4">
-                        <AssistantIcon interactive className="size-14" />
+                    <button type="button" onClick={openChat} aria-label={t('Ask the assistant')} className="group pressable rounded-full bg-surface text-fg shadow-raised outline-offset-4 hover:bg-primary hover:text-primary-fg">
+                        <AssistantIcon interactive className="size-12" />
                     </button>
                 </div>
             )}

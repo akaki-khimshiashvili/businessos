@@ -1,9 +1,8 @@
 import { Link, router } from '@inertiajs/react';
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ChevronDown, TriangleAlert } from 'lucide-react';
-import { Fragment, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, type MouseEvent, type ReactNode } from 'react';
 import { OrderProgress } from '@/Components/orders/OrderProgress';
 import { ChannelIcon, PAYMENT_TYPES, PAYMENT_TYPES_SHORT, PaymentBadge, STATUSES, StatusBadge, type OrderCardData } from '@/Components/orders/shared';
-import { GLOSS } from '@/Components/ui/Glass';
 import { Spinner } from '@/Components/ui/Spinner';
 import { cn } from '@/lib/cn';
 import { useLocale, useT } from '@/lib/i18n';
@@ -194,8 +193,7 @@ function Row({
                     aria-label={t('Order #:number, :name', { number: order.number, name: order.customerName })}
                 >
                     <span
-                        style={{ '--tone': GLOSS[meta.tone] } as CSSProperties}
-                        className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)"
+                        className="flex size-8 shrink-0 items-center justify-center rounded-lg icon-tile"
                         aria-hidden="true"
                     >
                         <meta.icon className="size-4" strokeWidth={2.2} />
@@ -256,8 +254,7 @@ function Row({
                             onClick={() => onAdvance(order)}
                             disabled={advancing}
                             title={t(STATUSES[order.next].action)}
-                            style={{ '--tone': GLOSS[STATUSES[order.next].tone] } as CSSProperties}
-                            className="pressable inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] px-2.5 text-footnote font-semibold whitespace-nowrap text-(--tone) hover:bg-[color-mix(in_oklab,var(--tone)_22%,transparent)] disabled:opacity-60 @6xl:px-3.5"
+                            className="pressable inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg bg-surface shadow-[inset_0_0_0_1px_var(--line),0_1px_2px_rgb(20_22_28/0.04)] px-2.5 text-footnote font-semibold whitespace-nowrap text-fg hover:bg-primary hover:text-primary-fg disabled:opacity-60 @6xl:px-3.5"
                         >
                             {advancing ? <Spinner /> : <ArrowRight className="size-4 shrink-0" aria-hidden="true" />}
                             {/* Icon only (named on hover) until the table is wide enough to spell it out in full. */}

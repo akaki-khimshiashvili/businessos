@@ -54,7 +54,7 @@ class AdInsights
                 'name' => $ad->name,
                 'campaign' => $ad->campaign_name,
                 'status' => $ad->status,
-                'imageUrl' => $ad->thumbnail_url ?? ($ad->product !== null ? ProductService::imageUrl($ad->product) : null),
+                'imageUrl' => $ad->thumbnail_url ?? ($ad->product !== null ? ProductService::thumbUrl($ad->product) : null),
                 'product' => $ad->product !== null ? ['id' => $ad->product->id, 'name' => $ad->product->name] : null,
                 'spend' => $spend,
                 'impressions' => $impressions,

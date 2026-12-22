@@ -516,7 +516,7 @@ class PublicBookingController extends Controller
      */
     protected function refused(Shop $shop, BookingRefused $refusal): JsonResponse
     {
-        $callUs = ['too_many', 'pending_exists', 'phone_limit', 'shop_limit', 'too_late', 'booking_off', 'not_bookable', 'bad_status'];
+        $callUs = ['too_many', 'pending_exists', 'phone_limit', 'shop_limit', 'code_limit', 'code_unavailable', 'too_late', 'booking_off', 'not_bookable', 'bad_status'];
         $stale = ['taken', 'held', 'not_a_slot', 'too_soon', 'too_far', 'clinic_closed', 'doctor_off', 'outside_hours', 'day_full', 'no_doctor', 'service_gone', 'doctor_inactive', 'service_not_offered', 'service_inactive', 'patient_busy'];
         $message = $refusal->getMessage();
 

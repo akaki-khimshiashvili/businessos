@@ -226,7 +226,7 @@ class PromotionController extends Controller
                 'id' => $product->id,
                 'name' => $product->name,
                 'price' => $product->sell_price,
-                'imageUrl' => ProductService::imageUrl($product),
+                'imageUrl' => ProductService::thumbUrl($product),
                 'isActive' => $product->is_active,
             ])->values()->all();
     }

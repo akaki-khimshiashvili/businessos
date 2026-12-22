@@ -13,13 +13,14 @@ use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Sms\AppointmentSms;
+use App\Support\AtomicLimit;
 use App\Support\BookingRules;
+use App\Support\SmsNumber;
 use App\Support\Terms;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -243,53 +244,86 @@ class PublicBooking
             throw new BookingRefused('booking_off');
         }
 
+        // Counted before the booking is made, so requests made at the same moment cannot all get through; given back below
+        // when no booking comes of it.
         $limit = "book-phone:{$shop->id}:{$phone}";
 
-        if (RateLimiter::tooManyAttempts($limit, self::PER_PHONE_PER_DAY)) {
+        if (! AtomicLimit::take($limit, self::PER_PHONE_PER_DAY, 86400)) {
             throw new BookingRefused('phone_limit');
         }
 
         $shopLimit = "book-shop:{$shop->id}";
+        $perHour = (int) config('businessos.booking.public_per_hour', 40);
 
-        if (RateLimiter::tooManyAttempts($shopLimit, (int) config('businessos.booking.public_per_hour', 40))) {
+        if (! AtomicLimit::take($shopLimit, $perHour, 3600)) {
+            AtomicLimit::giveBack($limit, self::PER_PHONE_PER_DAY, 86400);
+
             throw new BookingRefused('shop_limit');
         }
 
-        $service = Service::query()->find($input['service_id']);
-
-        if ($service === null || ! $service->is_active) {
-            throw new BookingRefused('service_gone');
-        }
-
-        // Always on for a booking made online: it is not real until the code texted to the number is entered (unless the
-        // platform cannot send texts at all, then it is made at once).
-        $code = $this->sms->canVerifyByText($phone) ? PhoneVerification::newCode() : null;
+        $booked = false;
+        $codeTaken = false;
 
         try {
-            $appointment = $this->appointments->book([
-                'doctor_id' => $input['doctor_id'] ?? null,
-                'service_id' => $service->id,
-                'starts_at' => ClinicTime::at($shop, $input['date'], $input['time']),
-                'patient_name' => $input['name'],
-                'patient_phone' => $phone,
-                'patient_email' => $input['email'] ?? null,
-                'patient_locale' => $input['locale'],
-                'note' => $input['note'] ?? null,
-                'public_token_hash' => self::hash(self::tokenFor($shop->id, $input['idempotency_key'])),
-                'idempotency_key' => $input['idempotency_key'],
-                'verification' => $code !== null ? ['code_hash' => $code['code_hash'], 'expires_at' => $code['expires_at']] : null,
-            ], BookingAudience::Patient, AppointmentSource::Online);
-        } catch (UniqueConstraintViolationException) {
-            return $this->sameRequest(Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->where('idempotency_key', $input['idempotency_key'])->firstOrFail(), $phone);
+            $service = Service::query()->find($input['service_id']);
+
+            if ($service === null || ! $service->is_active) {
+                throw new BookingRefused('service_gone');
+            }
+
+            // Always on for a booking made online: it is not real until the code texted to the number is entered (unless
+            // the platform cannot send texts at all, then it is made at once). Over a limit, it is refused.
+            $code = null;
+
+            if ($this->sms->canVerifyByText($phone)) {
+                if (($refused = $this->sms->takeVerification($phone)) !== null) {
+                    throw new BookingRefused($refused);
+                }
+
+                $codeTaken = true;
+                $code = PhoneVerification::newCode();
+            }
+
+            // A Georgian business texts its codes to Georgian numbers only, so a foreign number cannot be checked: the
+            // team confirms such a visit by hand, or anyone could fill the calendar with made-up numbers.
+            $unverifiable = $shop->country === 'GE' && $this->sms->canSend() && SmsNumber::forGeorgia($phone) === null;
+
+            try {
+                $appointment = $this->appointments->book([
+                    'doctor_id' => $input['doctor_id'] ?? null,
+                    'service_id' => $service->id,
+                    'starts_at' => ClinicTime::at($shop, $input['date'], $input['time']),
+                    'patient_name' => $input['name'],
+                    'patient_phone' => $phone,
+                    'patient_email' => $input['email'] ?? null,
+                    'patient_locale' => $input['locale'],
+                    'note' => $input['note'] ?? null,
+                    'public_token_hash' => self::hash(self::tokenFor($shop->id, $input['idempotency_key'])),
+                    'idempotency_key' => $input['idempotency_key'],
+                    'verification' => $code !== null ? ['code_hash' => $code['code_hash'], 'expires_at' => $code['expires_at']] : null,
+                    'needs_confirmation' => $unverifiable,
+                ], BookingAudience::Patient, AppointmentSource::Online);
+            } catch (UniqueConstraintViolationException) {
+                return $this->sameRequest(Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->where('idempotency_key', $input['idempotency_key'])->firstOrFail(), $phone);
+            }
+
+            // Sent twice at once: the second waited its turn and got the first one's visit.
+            if (! $appointment->wasRecentlyCreated) {
+                return $this->sameRequest($appointment, $phone);
+            }
+
+            $booked = true;
+        } finally {
+            if (! $booked) {
+                AtomicLimit::giveBack($limit, self::PER_PHONE_PER_DAY, 86400);
+                AtomicLimit::giveBack($shopLimit, $perHour, 3600);
+
+                if ($codeTaken) {
+                    $this->sms->returnVerification($phone);
+                }
+            }
         }
 
-        // Sent twice at once: the second waited its turn and got the first one's visit.
-        if (! $appointment->wasRecentlyCreated) {
-            return $this->sameRequest($appointment, $phone);
-        }
-
-        RateLimiter::hit($limit, 86400);
-        RateLimiter::hit($shopLimit, 3600);
         $this->forgetCached($shop);
 
         if ($code !== null && $appointment->isAwaitingVerification()) {

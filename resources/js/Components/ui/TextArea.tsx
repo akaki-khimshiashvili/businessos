@@ -23,9 +23,9 @@ export function TextArea({ label, error, hint, className, id, rows = 3, ...props
                 aria-invalid={error ? true : undefined}
                 aria-describedby={hint && !error ? `${inputId}-hint` : undefined}
                 className={cn(
-                    'resize-y rounded-lg border bg-surface-2 px-4 py-3 text-body text-fg outline-none transition-[border-color,background-color,box-shadow] duration-150 ease-out placeholder:text-fg-3',
-                    'focus:border-accent focus:bg-surface focus:shadow-[0_0_0_4px_var(--accent-soft)]',
-                    error ? 'border-danger' : 'border-transparent',
+                    'resize-y rounded-lg border bg-surface px-4 py-3 text-body text-fg outline-none transition-[border-color,background-color,box-shadow] duration-150 ease-out placeholder:text-fg-3',
+                    'focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-soft)]',
+                    error ? 'border-danger' : 'border-line hover:border-(--scrollbar-thumb)',
                 )}
                 {...props}
             />

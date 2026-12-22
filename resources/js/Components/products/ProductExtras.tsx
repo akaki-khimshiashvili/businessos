@@ -1,4 +1,4 @@
-import { Link, router } from "@inertiajs/react";
+import { Link, router, usePage } from "@inertiajs/react";
 import { BellRing, Check, Download, Megaphone, MessageCircle, Phone, Send, Sparkles, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ChannelLabel, type ChatChannel } from "@/Components/inbox/shared";
@@ -38,7 +38,7 @@ function Card({ id, icon, title, description, children }: { id?: string; icon: R
     return (
         <section id={id} className="flex scroll-mt-24 flex-col gap-4 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent [&_svg]:size-5" aria-hidden="true">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl icon-tile [&_svg]:size-5" aria-hidden="true">
                     {icon}
                 </span>
                 <div className="min-w-0">
@@ -86,6 +86,7 @@ export function WaitingBuyers({ waiting }: { waiting: WaitingBuyer[] }) {
 export function WaitingList({ waiting }: { waiting: WaitingBuyer[] }) {
     const t = useT();
     const [sending, setSending] = useState<number | null>(null);
+    const { can } = usePage().props;
 
     const tell = (entry: WaitingBuyer) => {
         setSending(entry.id);
@@ -119,7 +120,7 @@ export function WaitingList({ waiting }: { waiting: WaitingBuyer[] }) {
                             {t("Chat")}
                         </span>
                     </Link>
-                    {entry.status === "send" && (
+                    {entry.status === "send" && can.chats && (
                         <button
                             type="button"
                             onClick={() => tell(entry)}

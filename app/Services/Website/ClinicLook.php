@@ -8,7 +8,7 @@ use App\Rules\NoMarkup;
 use Illuminate\Validation\Rule;
 
 /**
- * What a clinic owner may change on top of one of the four clinic designs (the Studio): five colours (accent, second
+ * What a clinic owner may change on top of one of the clinic designs (the Studio): five colours (accent, second
  * button, background, text, closing band), two fonts (one for titles, one for everything else), corners, the page's
  * first theme, the text size, a few words and which sections show. Each design is a starting point; every
  * value left empty follows the design. Holds the option lists and rules, cleans what is stored, and turns a look into the
@@ -60,8 +60,8 @@ class ClinicLook
 
     public const SECTIONS = ['doctors', 'services', 'search', 'hours'];
 
-    /** Twelve accents to pick from, with each design's own among them. */
-    public const ACCENTS = ['#0f766e', '#7c2d2d', '#6d5bd0', '#c8f23a', '#2563eb', '#0891b2', '#16a34a', '#d97706', '#dc2626', '#db2777', '#9333ea', '#1e293b'];
+    /** Sixteen accents to pick from, with each design's own among them. */
+    public const ACCENTS = ['#0f766e', '#7c2d2d', '#6d5bd0', '#c8f23a', '#2563eb', '#0891b2', '#16a34a', '#d97706', '#dc2626', '#db2777', '#9333ea', '#1e293b', '#8a6320', '#47663f', '#b0356a', '#c2410c'];
 
     private const LIGHT_INK = '#0b0b0c';
 
@@ -93,6 +93,26 @@ class ClinicLook
             'kind' => 'bold', 'accent' => '#c8f23a', 'headingFont' => 'sans', 'bodyFont' => 'sans',
             'bg' => ['#ffffff', '#000000'], 'surface' => ['#f2f2ef', '#0e0e0f'], 'card' => ['#ffffff', '#000000'], 'text' => ['#0b0b0c', '#ffffff'], 'tint' => [38, 16], 'line' => [20, 22],
             'radii' => ['sharp' => [0, 0, 0, 0, 0], 'soft' => [8, 8, 8, 8, 8], 'round' => [14, 18, 24, 28, 999]],
+        ],
+        'clinic-noir' => [
+            'kind' => 'calm', 'accent' => '#8a6320', 'headingFont' => 'serif', 'bodyFont' => 'sans',
+            'bg' => ['#f6f2ea', '#0f0e0c'], 'surface' => ['#ede7da', '#17150f'], 'card' => ['#fdfbf6', '#1a1813'], 'text' => ['#17140f', '#f4efe4'], 'tint' => [10, 18], 'line' => [14, 14],
+            'radii' => ['sharp' => [0, 0, 0, 0, 0], 'soft' => [2, 2, 4, 4, 2], 'round' => [10, 14, 20, 28, 999]],
+        ],
+        'clinic-botanical' => [
+            'kind' => 'calm', 'accent' => '#47663f', 'headingFont' => 'serif', 'bodyFont' => 'sans',
+            'bg' => ['#faf8f1', '#111511'], 'surface' => ['#eef0e5', '#171d17'], 'card' => ['#fffefa', '#1d241d'], 'text' => ['#1d241b', '#edf0e6'], 'tint' => [10, 22], 'line' => [11, 12],
+            'radii' => ['sharp' => [2, 2, 4, 4, 4], 'soft' => [12, 16, 24, 32, 999], 'round' => [18, 24, 32, 40, 999]],
+        ],
+        'clinic-blush' => [
+            'kind' => 'calm', 'accent' => '#b0356a', 'headingFont' => 'rounded', 'bodyFont' => 'rounded',
+            'bg' => ['#fffafb', '#171016'], 'surface' => ['#fbeef2', '#201620'], 'card' => ['#ffffff', '#281c27'], 'text' => ['#2b1a26', '#f8eef4'], 'tint' => [9, 22], 'line' => [10, 12],
+            'radii' => ['sharp' => [2, 4, 6, 8, 6], 'soft' => [12, 16, 24, 32, 999], 'round' => [20, 28, 36, 44, 999]],
+        ],
+        'clinic-motor' => [
+            'kind' => 'calm', 'accent' => '#c2410c', 'headingFont' => 'sans', 'bodyFont' => 'sans',
+            'bg' => ['#f5f6f8', '#101215'], 'surface' => ['#e9ebef', '#171a1f'], 'card' => ['#ffffff', '#1d2127'], 'text' => ['#14171c', '#f2f4f7'], 'tint' => [10, 20], 'line' => [13, 13],
+            'radii' => ['sharp' => [0, 0, 0, 0, 0], 'soft' => [6, 6, 8, 8, 6], 'round' => [14, 18, 24, 28, 999]],
         ],
     ];
 

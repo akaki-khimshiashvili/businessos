@@ -122,6 +122,8 @@ return [
         'enabled' => (bool) env('SMS_ENABLED', false),
         // All shops together a day: a bug or abuse cannot burn the credit.
         'max_per_month' => (int) env('SMS_MAX_PER_MONTH', 0),
+        // Booking codes to all shops together a day: caps what abuse of the public booking page can cost. 0 = no limit.
+        'max_verifications_per_day' => (int) env('SMS_MAX_VERIFICATIONS_PER_DAY', 300),
         // The operators are alerted when the provider balance drops below this many messages.
         'low_balance' => (int) env('SMS_LOW_BALANCE', 200),
         'ubill' => [

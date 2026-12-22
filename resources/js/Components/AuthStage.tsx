@@ -1,6 +1,6 @@
-import { gsap } from 'gsap';
 import { useLayoutEffect, useRef } from 'react';
 import { LogoSymbol, MONOGRAM_PATH, MONOGRAM_VIEWBOX } from '@/Components/Logo';
+import { loadedGsap } from '@/lib/gsap';
 import { useT } from '@/lib/i18n';
 
 /** What the product does, in the words the sign-up page already uses. */
@@ -17,8 +17,10 @@ export function AuthStage({ ready }: { ready: boolean }) {
 
     useLayoutEffect(() => {
         const element = root.current;
+        // Fetched by the layout before it says ready; without it the stage stays as drawn.
+        const gsap = loadedGsap();
 
-        if (!element || !ready) {
+        if (!element || !ready || !gsap) {
             return;
         }
 

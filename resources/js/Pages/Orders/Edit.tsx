@@ -379,7 +379,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                 <div className="flex flex-col gap-5">
                     {isNew && !fromChat && (
                         <button type="button" onClick={() => setImportOpen(true)} className="glass pressable group flex items-center gap-4 rounded-xl p-5 text-left">
-                            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg">
+                            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-fg">
                                 <MessageSquareText className="size-6" aria-hidden="true" />
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col">
@@ -410,7 +410,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                         {selectedCustomer ? (
                             <div className="flex flex-col gap-3">
                                 <div className="flex items-center gap-3 rounded-xl bg-surface-2 p-3.5">
-                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full icon-tile">
                                         <UserRound className="size-5" aria-hidden="true" />
                                     </span>
                                     <span className="flex min-w-0 flex-1 flex-col">

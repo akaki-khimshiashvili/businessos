@@ -19,7 +19,7 @@ import {
     type LucideIcon,
 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusDot } from "@/Components/orders/shared";
 import {
     RevenueChart,
@@ -173,7 +173,7 @@ export default function MoneyIndex({ report }: { report: Report }) {
 
             {/* Period controls: one row, above everything they filter. */}
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="glass rounded-xl p-1 sm:w-80">
+                <div>
                     <SegmentedControl<Range>
                         label={t("Period")}
                         value={report.range}
@@ -753,7 +753,7 @@ function SectionNav({ showTax }: { showTax: boolean }) {
     return (
         <nav aria-label={t("Sections")} className="sticky top-[calc(var(--safe-top,0px)+3rem)] z-20 mb-6 lg:top-4">
             {/* Phones: one scrollable row with full labels (five columns would cut Georgian words). Wider: five equal columns. */}
-            <div ref={strip} className={cn("material no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-line p-1 shadow-card sm:grid sm:overflow-visible", showTax ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
+            <div ref={strip} className={cn("no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1 sm:grid sm:overflow-visible", showTax ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
                 {sections.map((section) => {
                     const active = section.id === current;
 
@@ -764,13 +764,12 @@ function SectionNav({ showTax }: { showTax: boolean }) {
                             type="button"
                             onClick={() => jump(section.id)}
                             aria-current={active ? "true" : undefined}
-                            style={{ "--tone": GLOSS[section.tone] } as CSSProperties}
                             className={cn(
                                 "pressable flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-footnote font-semibold whitespace-nowrap transition-colors duration-150 sm:min-w-0 sm:shrink sm:gap-2 sm:px-1",
-                                active ? "bg-surface text-fg shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-surface-3" : "text-fg-2 hover:bg-surface-2/70 hover:text-fg",
+                                active ? "bg-surface text-fg shadow-card dark:bg-surface-3" : "text-fg-2 hover:text-fg",
                             )}
                         >
-                            <section.icon className={cn("size-4.5 shrink-0", active ? "text-(--tone)" : "text-fg-3")} strokeWidth={2.2} aria-hidden="true" />
+                            <section.icon className={cn("size-4.5 shrink-0", active ? "text-fg" : "text-fg-3")} strokeWidth={1.8} aria-hidden="true" />
                             <span className="max-w-full truncate">{t(section.label)}</span>
                         </button>
                     );

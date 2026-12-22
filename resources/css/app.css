@@ -12,24 +12,29 @@
 :root {
     color-scheme: light;
 
-    /* Light: #F4F5F7 page, #FFFFFF cards, #202633 ink, #315EEA accent, #A9BAFF secondary. */
-    --canvas: #f4f5f7;
+    /* Light: near-white page, white cards, neutral ink. Blue (#315EEA) is only for links, selection and data. */
+    --canvas: #fcfcfd;
     /* The frame around the page panel on desktop (sidebar sits on it). */
-    --frame: #e6e8ed;
+    --frame: #f4f4f6;
     --surface: #ffffff;
-    --surface-2: #eceef3;
-    --surface-3: #dfe2e9;
-    --line: rgb(32 38 51 / 0.1);
-    --separator: rgb(32 38 51 / 0.16);
+    --surface-2: #f4f4f6;
+    --surface-3: #e9eaee;
+    --line: rgb(20 22 28 / 0.08);
+    --separator: rgb(20 22 28 / 0.09);
 
-    --fg: #202633;
-    --fg-2: #4d5568;
-    --fg-3: #5c6477;
+    --fg: #15171c;
+    --fg-2: #4b505b;
+    --fg-3: #676c78;
 
     --accent: #315eea;
     --accent-hover: #2650d0;
     --accent-fg: #ffffff;
     --accent-soft: rgb(49 94 234 / 0.1);
+
+    /* Main actions are ink, not blue: one solid button per screen carries the weight. */
+    --primary: #15171c;
+    --primary-hover: #30343d;
+    --primary-fg: #ffffff;
 
     --success: #1a8f4c;
     --success-soft: rgb(26 143 76 / 0.12);
@@ -39,30 +44,30 @@
     --danger-soft: rgb(212 37 28 / 0.1);
 
     /* Translucent chrome (tab bar, sheets' grabber area) */
-    --material: rgb(244 245 247 / 0.8);
+    --material: rgb(252 252 253 / 0.8);
     --material-edge: rgb(255 255 255 / 0.6);
     --scrim: rgb(10 12 16 / 0.36);
 
-    /* Cards are lit from above: bright top edge, hairline ring, a close contact shadow and a soft far one. */
-    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(32 38 51 / 0.05), 0 1px 2px rgb(32 38 51 / 0.04), 0 10px 28px -14px rgb(32 38 51 / 0.14);
-    --shadow-raised: 0 0 0 1px rgb(32 38 51 / 0.05), 0 12px 32px -6px rgb(32 38 51 / 0.16), 0 2px 6px rgb(32 38 51 / 0.05);
-    --shadow-sheet: 0 -8px 40px rgb(32 38 51 / 0.14);
+    /* Cards are drawn by a hairline and a whisper of contact shadow; depth is kept for things that really float. */
+    --shadow-card: 0 0 0 1px rgb(20 22 28 / 0.075), 0 1px 2px rgb(20 22 28 / 0.03);
+    --shadow-raised: 0 0 0 1px rgb(20 22 28 / 0.1), 0 10px 28px -10px rgb(20 22 28 / 0.16), 0 2px 4px rgb(20 22 28 / 0.04);
+    --shadow-sheet: 0 -8px 40px rgb(20 22 28 / 0.12);
 
     /* Chart series (validated pair: CVD-safe in both modes). Text never uses these. */
     --chart-revenue: #315eea;
     --chart-profit: #1b9e6e;
-    --chart-grid: rgb(32 38 51 / 0.08);
+    --chart-grid: rgb(20 22 28 / 0.07);
 
     /* Matte panels: an opaque top-lit gradient rather than tinted glass. */
     --glass-fill: #ffffff;
-    --glass-shadow: 0 0 0 1px rgb(32 38 51 / 0.07), 0 1px 2px rgb(32 38 51 / 0.05), 0 10px 22px -14px rgb(32 38 51 / 0.2);
-    --glass-well: rgb(32 38 51 / 0.04);
-    --glass-well-edge: rgb(32 38 51 / 0.06);
+    --glass-shadow: var(--shadow-card);
+    --glass-well: rgb(20 22 28 / 0.03);
+    --glass-well-edge: rgb(20 22 28 / 0.05);
     /* Glossy glass: mostly white, a little see-through. */
     /* Dashboard tiles: a flat solid surface with a hairline edge (user, 2026-12-05: the glossy tiles looked cheap). */
     --gloss-fill: #ffffff;
     --gloss-sheen: none;
-    --gloss-shadow: 0 0 0 1px rgb(32 38 51 / 0.07), 0 1px 2px rgb(32 38 51 / 0.05), 0 10px 22px -14px rgb(32 38 51 / 0.2);
+    --gloss-shadow: var(--shadow-card);
     /* Dot grid behind every page. */
     --dots: rgb(32 38 51 / 0.1);
     /* No background glow: plain canvas (user, 2026-12-03). */
@@ -70,12 +75,12 @@
     --grain-opacity: 0.022;
 
     /* Scrollbars: a quiet pill that firms up under the pointer. */
-    --scrollbar-thumb: rgb(32 38 51 / 0.18);
-    --scrollbar-thumb-hover: rgb(32 38 51 / 0.32);
-    --scrollbar-thumb-active: rgb(32 38 51 / 0.44);
+    --scrollbar-thumb: rgb(20 22 28 / 0.16);
+    --scrollbar-thumb-hover: rgb(20 22 28 / 0.3);
+    --scrollbar-thumb-active: rgb(20 22 28 / 0.42);
 
     /* Large titles: ink fading slightly into graphite. */
-    --title-ink: linear-gradient(180deg, #202633 30%, #315eea 140%);
+    --title-ink: none;
 
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -89,23 +94,27 @@
 :root[data-theme='dark'] {
     color-scheme: dark;
 
-    /* Dark: #111318 page, #1C2029 cards, #F0F2F8 ink, #6285FF accent, #9EB1FF secondary. */
-    --canvas: #111318;
-    --frame: #181b22;
-    --surface: #1c2029;
-    --surface-2: #262b36;
-    --surface-3: #313744;
-    --line: rgb(240 242 248 / 0.08);
-    --separator: rgb(240 242 248 / 0.12);
+    /* Dark: near-black page, charcoal cards, soft white ink. Same roles as light. */
+    --canvas: #0e0f12;
+    --frame: #08090b;
+    --surface: #15171b;
+    --surface-2: #1e2126;
+    --surface-3: #2a2d34;
+    --line: rgb(255 255 255 / 0.08);
+    --separator: rgb(255 255 255 / 0.085);
 
-    --fg: #f0f2f8;
-    --fg-2: #b7bdcb;
-    --fg-3: #959cac;
+    --fg: #f1f2f5;
+    --fg-2: #b1b5bf;
+    --fg-3: #8d929e;
 
     --accent: #6285ff;
     --accent-hover: #7e9bff;
     --accent-fg: #0a0f1f;
     --accent-soft: rgb(98 133 255 / 0.16);
+
+    --primary: #f1f2f5;
+    --primary-hover: #ffffff;
+    --primary-fg: #15171c;
 
     --success: #34c46a;
     --success-soft: rgb(52 196 106 / 0.16);
@@ -114,26 +123,26 @@
     --danger: #ff6b61;
     --danger-soft: rgb(255 107 97 / 0.16);
 
-    --material: rgb(24 27 34 / 0.82);
+    --material: rgb(14 15 18 / 0.8);
     --material-edge: rgb(255 255 255 / 0.06);
     --scrim: rgb(4 5 8 / 0.62);
 
-    /* Cards are lit from above: a hairline highlight on the top edge, a soft drop below. */
-    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.055), 0 2px 6px rgb(0 0 0 / 0.3), 0 16px 32px -18px rgb(0 0 0 / 0.7);
-    --shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.55);
-    --shadow-sheet: 0 0 0 1px rgb(255 255 255 / 0.06), 0 -12px 40px rgb(0 0 0 / 0.6);
+    /* On black a shadow is invisible: the hairline alone draws the card. */
+    --shadow-card: inset 0 0 0 1px rgb(255 255 255 / 0.075);
+    --shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.12), 0 14px 36px -8px rgb(0 0 0 / 0.7);
+    --shadow-sheet: 0 0 0 1px rgb(255 255 255 / 0.08), 0 -12px 40px rgb(0 0 0 / 0.6);
 
     --chart-revenue: #9eb1ff;
     --chart-profit: #2fae78;
     --chart-grid: rgb(255 255 255 / 0.08);
 
-    --glass-fill: #1c2029;
-    --glass-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 22px -14px rgb(0 0 0 / 0.7);
+    --glass-fill: #15171b;
+    --glass-shadow: var(--shadow-card);
     --glass-well: rgb(0 0 0 / 0.22);
     --glass-well-edge: rgb(255 255 255 / 0.05);
-    --gloss-fill: #1c2029;
+    --gloss-fill: #15171b;
     --gloss-sheen: none;
-    --gloss-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 22px -14px rgb(0 0 0 / 0.7);
+    --gloss-shadow: var(--shadow-card);
     --dots: rgb(200 212 235 / 0.07);
     --ambient: none;
     --grain-opacity: 0.03;
@@ -168,13 +177,17 @@
     --accent-fg: #ffffff;
     --accent-soft: rgb(52 120 185 / 0.11);
 
+    --primary: #17365c;
+    --primary-hover: #234a7a;
+    --primary-fg: #ffffff;
+
     --material: rgb(242 246 252 / 0.82);
     --material-edge: rgb(255 255 255 / 0.7);
     --scrim: rgb(14 32 58 / 0.36);
 
     /* Shadows are tinted with the ink blue, so cards float on the wash instead of looking grey. */
-    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(23 54 92 / 0.07), 0 1px 2px rgb(23 54 92 / 0.06), 0 14px 32px -16px rgb(23 54 92 / 0.26);
-    --shadow-raised: 0 0 0 1px rgb(23 54 92 / 0.08), 0 14px 34px -8px rgb(23 54 92 / 0.24), 0 2px 6px rgb(23 54 92 / 0.07);
+    --shadow-card: 0 0 0 1px rgb(23 54 92 / 0.09), 0 1px 2px rgb(23 54 92 / 0.04);
+    --shadow-raised: 0 0 0 1px rgb(23 54 92 / 0.12), 0 10px 28px -10px rgb(23 54 92 / 0.2), 0 2px 4px rgb(23 54 92 / 0.05);
     --shadow-sheet: 0 -8px 40px rgb(23 54 92 / 0.18);
 
     --chart-revenue: #3478b9;
@@ -182,11 +195,11 @@
     --chart-grid: rgb(23 54 92 / 0.1);
 
     --glass-fill: #ffffff;
-    --glass-shadow: 0 0 0 1px rgb(23 54 92 / 0.09), 0 1px 2px rgb(23 54 92 / 0.05), 0 14px 32px -18px rgb(23 54 92 / 0.28);
+    --glass-shadow: var(--shadow-card);
     --glass-well: rgb(52 120 185 / 0.07);
     --glass-well-edge: rgb(52 120 185 / 0.1);
     --gloss-fill: #ffffff;
-    --gloss-shadow: 0 0 0 1px rgb(23 54 92 / 0.09), 0 14px 32px -18px rgb(23 54 92 / 0.28);
+    --gloss-shadow: var(--shadow-card);
     --dots: rgb(52 120 185 / 0.11);
     --ambient: none;
 
@@ -216,11 +229,15 @@
     --accent-fg: #0a1626;
     --accent-soft: rgb(85 166 232 / 0.16);
 
+    --primary: #e5edf8;
+    --primary-hover: #ffffff;
+    --primary-fg: #101b2d;
+
     --material: rgb(21 34 54 / 0.84);
     --material-edge: rgb(229 237 248 / 0.08);
     --scrim: rgb(4 9 17 / 0.66);
 
-    --shadow-card: inset 0 1px 0 rgb(229 237 248 / 0.06), 0 0 0 1px rgb(229 237 248 / 0.07), 0 2px 6px rgb(0 0 0 / 0.3), 0 18px 36px -18px rgb(0 0 0 / 0.7);
+    --shadow-card: inset 0 0 0 1px rgb(229 237 248 / 0.09);
     --shadow-raised: 0 0 0 1px rgb(229 237 248 / 0.1), 0 14px 34px rgb(0 0 0 / 0.5);
     --shadow-sheet: 0 0 0 1px rgb(229 237 248 / 0.09), 0 -12px 40px rgb(0 0 0 / 0.55);
 
@@ -229,11 +246,11 @@
     --chart-grid: rgb(229 237 248 / 0.1);
 
     --glass-fill: #192a42;
-    --glass-shadow: inset 0 0 0 1px rgb(229 237 248 / 0.09), 0 16px 32px -20px rgb(0 0 0 / 0.75);
+    --glass-shadow: var(--shadow-card);
     --glass-well: rgb(0 0 0 / 0.22);
     --glass-well-edge: rgb(229 237 248 / 0.07);
     --gloss-fill: #192a42;
-    --gloss-shadow: inset 0 0 0 1px rgb(229 237 248 / 0.09), 0 16px 32px -20px rgb(0 0 0 / 0.75);
+    --gloss-shadow: var(--shadow-card);
     --dots: rgb(229 237 248 / 0.07);
     --ambient: none;
 
@@ -264,6 +281,9 @@
     --color-accent-hover: var(--accent-hover);
     --color-accent-fg: var(--accent-fg);
     --color-accent-soft: var(--accent-soft);
+    --color-primary: var(--primary);
+    --color-primary-hover: var(--primary-hover);
+    --color-primary-fg: var(--primary-fg);
     --color-success: var(--success);
     --color-success-soft: var(--success-soft);
     --color-warning: var(--warning);
@@ -342,6 +362,13 @@
     @media (max-width: 350px) {
         html {
             font-size: 87.5%;
+        }
+    }
+
+    /* The lane beside the page (the scrollbar's gutter) takes the colour of the frame it touches. */
+    @media (min-width: 64rem) {
+        html:has(.app-frame) {
+            background: var(--frame);
         }
     }
 
@@ -471,6 +498,7 @@
         transform 160ms var(--ease-out),
         background-color 150ms ease,
         color 150ms ease,
+        box-shadow 150ms ease,
         opacity 150ms ease;
 
     &:active:not(:disabled) {
@@ -556,22 +584,41 @@
     box-shadow: none;
 }
 
-/* Interactive cards: lift a touch under a mouse; press settles them back.
-   Only transform here: pair with `hover:shadow-raised` so the shadow composes with any ring. */
+/* Interactive cards: the edge firms up and a soft shadow opens under a mouse; the card itself stays put, so rows of
+   cards never jitter. Press settles it. */
 @utility lift {
     transition:
-        transform 200ms var(--ease-out),
+        transform 160ms var(--ease-out),
+        background-color 150ms ease,
         box-shadow 200ms ease;
 
     @media (hover: hover) and (pointer: fine) {
         &:hover {
-            transform: translateY(-2px);
+            --tw-shadow: var(--shadow-raised);
+            box-shadow: var(--tw-ring-shadow, 0 0 #0000), var(--shadow-raised);
         }
     }
 
     &:active {
-        transform: scale(0.98);
-        transition-duration: 120ms;
+        transform: scale(0.985);
+    }
+}
+
+/* The one tile an icon sits on, everywhere: quiet and monochrome, so the figures and the status badges carry the colour. */
+@utility icon-tile {
+    background-color: var(--surface-2);
+    color: var(--fg-2);
+}
+
+/* An arrow at the end of something clickable: it leans the way it leads when its `group` is hovered. */
+@utility nudge {
+    transition: transform 180ms var(--ease-out);
+
+    @media (hover: hover) and (pointer: fine) {
+        .group:hover > &,
+        .group:focus-visible > & {
+            transform: translateX(3px);
+        }
     }
 }
 
@@ -584,15 +631,15 @@
        scrolling. Real blur stays on the translucent chrome (tab bar, sticky header), where it shows. */
 }
 
-/* Column headers of tables and table-like lists: a tinted band with secondary ink, so the labels read as
-   a separate layer from the rows instead of blending into them. Opaque, so it also works when sticky. */
+/* Column headers of tables and table-like lists: small quiet labels over a hairline. Opaque, so it also works when
+   sticky. */
 @utility table-head {
-    background-color: var(--surface-2);
-    color: var(--fg-2);
+    background-color: var(--surface);
+    color: var(--fg-3);
     font-size: var(--text-footnote);
     line-height: var(--text-footnote--line-height);
     letter-spacing: 0.01em;
-    font-weight: 600;
+    font-weight: 500;
     border-bottom: 1px solid var(--separator);
 }
 
@@ -812,9 +859,9 @@
         }
     }
 
-    .lift:hover,
-    .lift:active {
-        transform: none;
+    .lift:active,
+    .nudge {
+        transform: none !important;
     }
 
     .progress-sweep {

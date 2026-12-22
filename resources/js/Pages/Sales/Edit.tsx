@@ -507,7 +507,7 @@ function QuickDate({ children, onClick, active = false }: { children: ReactNode;
             onClick={onClick}
             className={cn(
                 'pressable inline-flex h-9 items-center rounded-full px-3.5 text-footnote font-semibold transition-colors duration-150',
-                active ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
+                active ? 'bg-primary text-primary-fg' : 'bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg',
             )}
         >
             {children}

@@ -154,7 +154,7 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
                 <span
                     className={cn(
                         "flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-200",
-                        isOn ? "sheen bg-accent text-accent-fg" : "bg-surface-2 text-fg-3",
+                        isOn ? "bg-primary text-primary-fg" : "bg-surface-2 text-fg-3",
                         "max-sm:hidden",
                     )}
                     aria-hidden="true"
@@ -203,7 +203,7 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
 function Fact({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
     return (
         <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent [&>svg]:size-4.5" aria-hidden="true">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg icon-tile [&>svg]:size-4.5" aria-hidden="true">
                 {icon}
             </span>
             <div className="min-w-0">

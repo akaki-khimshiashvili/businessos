@@ -102,7 +102,7 @@ const toEditing = (service: Service): Editing => ({
 const chipClasses = (selected: boolean) =>
     cn(
         'pressable inline-flex h-10 items-center rounded-full px-4 text-footnote font-semibold tabular-nums',
-        selected ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-2 hover:text-fg',
+        selected ? 'bg-primary text-primary-fg' : 'bg-surface-2 text-fg-2 hover:text-fg',
     );
 
 export default function ServicesIndex({ services, exampleServices, doctors, canManage, profileDraft }: Props) {

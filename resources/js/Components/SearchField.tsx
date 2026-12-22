@@ -52,8 +52,8 @@ export function SearchField({ value, onSearch, placeholder, className, inputMode
         <div
             role="search"
             className={cn(
-                'flex h-11 items-center gap-2 rounded-lg bg-surface px-3 shadow-[inset_0_0_0_1px_var(--separator)] transition-[box-shadow] duration-150',
-                'focus-within:shadow-[0_0_0_4px_var(--accent-soft),0_0_0_1px_var(--accent)]',
+                'flex h-10 items-center gap-2 rounded-lg bg-surface px-3 shadow-[inset_0_0_0_1px_var(--line)] transition-[box-shadow] duration-150 hover:shadow-[inset_0_0_0_1px_var(--scrollbar-thumb)]',
+                'focus-within:shadow-[0_0_0_3px_var(--accent-soft),inset_0_0_0_1px_var(--accent)]!',
                 className,
             )}
         >

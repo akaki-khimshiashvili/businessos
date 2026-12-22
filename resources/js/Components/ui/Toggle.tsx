@@ -26,17 +26,17 @@ export function Toggle({ checked, onChange, label, description, className, compa
                 <span
                     className={cn(
                         'rounded-full transition-colors duration-200 ease-out',
-                        compact ? 'h-[22px] w-[38px]' : 'h-[31px] w-[51px]',
+                        compact ? 'h-[22px] w-[38px]' : 'h-[26px] w-[44px]',
                         'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent',
-                        checked ? 'bg-success' : 'bg-surface-3',
+                        checked ? 'bg-accent' : 'bg-fg/18',
                     )}
                 />
                 <span
                     className={cn(
-                        'absolute top-[2px] left-[2px] rounded-full bg-white shadow-[0_3px_8px_rgb(0_0_0/0.15),0_1px_1px_rgb(0_0_0/0.16)]',
-                        compact ? 'size-[18px]' : 'size-[27px]',
+                        'absolute top-[2px] left-[2px] rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.22)]',
+                        compact ? 'size-[18px]' : 'size-[22px]',
                         'transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]',
-                        checked && (compact ? 'translate-x-4' : 'translate-x-5'),
+                        checked && (compact ? 'translate-x-4' : 'translate-x-[18px]'),
                     )}
                 />
             </span>

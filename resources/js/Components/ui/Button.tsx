@@ -7,21 +7,22 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-soft' | 's
 type Size = 'sm' | 'md' | 'lg';
 
 const variants: Record<Variant, string> = {
-    primary: 'sheen bg-accent text-accent-fg hover:bg-accent-hover',
-    secondary: 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3',
-    ghost: 'bg-transparent text-accent hover:bg-accent-soft',
-    danger: 'bg-danger text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_6px_16px_-8px_var(--danger)] hover:opacity-90',
-    'danger-soft': 'bg-danger-soft text-danger hover:opacity-80',
+    // Ink, not blue: the one solid button on a screen. Blue stays for links and selection.
+    primary: 'bg-primary text-primary-fg hover:bg-primary-hover',
+    secondary: 'bg-surface text-fg shadow-[inset_0_0_0_1px_var(--line),0_1px_2px_rgb(20_22_28/0.04)] hover:bg-surface-2',
+    ghost: 'bg-transparent text-fg-2 hover:bg-fg/5 hover:text-fg',
+    danger: 'bg-danger text-white hover:bg-[color-mix(in_oklab,var(--danger)_88%,black)] dark:text-[#2a0805]',
+    'danger-soft': 'bg-danger-soft text-danger hover:bg-danger/18',
     // Moving a sale forward (creating an order): green, like money coming in. Dark text on the brighter dark-mode green.
-    success: 'sheen bg-success text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_6px_16px_-8px_var(--success)] hover:brightness-105 dark:text-[#06210f]',
+    success: 'bg-success text-white hover:bg-[color-mix(in_oklab,var(--success)_88%,black)] dark:text-[#06210f]',
     'success-soft': 'bg-success-soft text-success hover:bg-success/20',
 };
 
 /* Heights keep tap targets at 44px+ on phones. */
 const sizes: Record<Size, string> = {
     sm: 'h-9 px-3.5 text-footnote font-semibold rounded-lg gap-1.5',
-    md: 'h-12 px-5 text-callout font-semibold rounded-lg gap-2',
-    lg: 'h-14 px-6 text-headline rounded-xl gap-2',
+    md: 'h-11 px-5 text-callout font-semibold rounded-lg gap-2',
+    lg: 'h-13 px-6 text-headline rounded-lg gap-2',
 };
 
 export function buttonClasses(variant: Variant = 'primary', size: Size = 'md', fullWidth = false, className?: string) {

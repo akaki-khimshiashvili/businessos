@@ -4,6 +4,7 @@ namespace App\Services\Booking;
 
 use App\Enums\AppointmentStatus;
 use App\Events\AppointmentUpdated;
+use App\Exceptions\BookingRefused;
 use App\Exceptions\VerificationRefused;
 use App\Models\Appointment;
 use App\Models\Scopes\VerifiedBookingScope;
@@ -141,8 +142,9 @@ class PhoneVerification
     public function resend(Appointment $appointment): Appointment
     {
         $new = self::newCode();
+        $refused = null;
 
-        DB::transaction(function () use (&$appointment, $new): void {
+        DB::transaction(function () use (&$appointment, $new, &$refused): void {
             $appointment = Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->lockForUpdate()->findOrFail($appointment->id);
             $this->assertWaiting($appointment);
 
@@ -156,6 +158,13 @@ class PhoneVerification
                 throw new VerificationRefused('cooldown', __('Please wait :seconds seconds before asking for a new code.', ['seconds' => $wait]), $wait);
             }
 
+            $phone = (string) $appointment->patient_phone;
+
+            // Over a limit: nothing changes, and the code already sent keeps counting.
+            if ($this->sms->canVerifyByText($phone) && ($refused = $this->sms->takeVerification($phone)) !== null) {
+                return;
+            }
+
             $appointment->update([
                 'verification_code_hash' => $new['code_hash'],
                 'verification_expires_at' => $new['expires_at'],
@@ -164,6 +173,10 @@ class PhoneVerification
                 'verification_resends' => $appointment->verification_resends + 1,
             ]);
         });
+
+        if ($refused !== null) {
+            throw new VerificationRefused($refused, (new BookingRefused($refused))->getMessage());
+        }
 
         $this->sms->verification($appointment, $new['code']);
 

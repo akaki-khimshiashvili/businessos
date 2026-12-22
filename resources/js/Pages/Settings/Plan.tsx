@@ -5,7 +5,7 @@ import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { PlanIncludes } from "@/Components/plan/PlanIncludes";
 import type { AiUsage } from "@/Components/plan/UsageMeter";
-import { Button } from "@/Components/ui/Button";
+import { Button, LinkButton } from "@/Components/ui/Button";
 import { Group, Row } from "@/Components/ui/Group";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Sheet } from "@/Components/ui/Sheet";
@@ -56,6 +56,8 @@ interface PlanOffer {
      * starts when it ends), or "locked" (AI replies are left: it can be bought from opensOn, or once they run out).
      */
     change: { mode: "now" | "queue" | "locked"; opensOn: string | null };
+    /** No listed price: it is agreed with us. */
+    byAgreement: boolean;
 }
 
 /** The free trial: running, or ended without a plan. Null once a plan is bought. */
@@ -83,6 +85,8 @@ interface Props {
     freeMonths: number;
     /** Switching and top-ups work here: through Flitt, or for free on local machines. */
     selfServe: boolean;
+    /** Clinics: the price is agreed with us, so nothing is listed or bought here. */
+    byAgreement: boolean;
     /** "flitt": pay at Flitt's checkout; "free": local machines switch for free; "off": coming soon. */
     billing: { mode: "flitt" | "free" | "off"; testMode: boolean };
     subscription: Subscription | null;
@@ -160,7 +164,7 @@ export default function PlanSettings(props: Props) {
     );
 }
 
-function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonths, selfServe, billing, subscription, card, refund, returnedPayment, payments, currency }: Props) {
+function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonths, selfServe, billing, subscription, card, refund, returnedPayment, payments, currency, byAgreement }: Props) {
     const t = useT();
     const locale = useLocale();
     const money = useMoney();
@@ -238,7 +242,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonth
                             <h2 className="text-title text-fg">
                                 {trial ? (trial.ended ? t("No plan yet") : t(":plan free trial", { plan: trial.plan })) : current.isCustom ? t("Custom") : currentPlan?.name}
                             </h2>
-                            {currentPlan && !current.isCustom && !trial && (
+                            {currentPlan && !byAgreement && !current.isCustom && !trial && (
                                 <span className="text-callout text-fg-2 tabular-nums">
                                     {current.period === "yearly"
                                         ? t(":price a year", { price: money(currentPlan.yearly) })
@@ -247,25 +251,26 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonth
                             )}
                         </div>
                     </div>
-                    {trial && <TrialStatus trial={trial} />}
+                    {trial && <TrialStatus trial={trial} byAgreement={byAgreement} />}
                     {!trial?.ended && (
                         <Link href={route("settings.ai")} className="hit-area inline-flex items-center gap-0.5 self-start text-callout font-semibold text-accent hover:text-accent-hover">
                             {t("AI replies and limits")}
                             <ChevronRight className="size-4" aria-hidden="true" />
                         </Link>
                     )}
-                    {subscription && <SubscriptionStatus subscription={subscription} card={card} />}
+                    {subscription && <SubscriptionStatus subscription={subscription} card={card} byAgreement={byAgreement} />}
                 </section>
 
                 <aside className="flex flex-col gap-8">
-                    {viaFlitt && <PaymentCard card={card} />}
+                    {viaFlitt && !byAgreement && <PaymentCard card={card} />}
                     {refund && <RefundOffer refund={refund} />}
 
                     <Group>
                         <Row
                             icon={<Building2 />}
                             iconTint="bg-[#8e8e93]"
-                            label={t("For custom plans, contact us")}
+                            label={byAgreement ? t("Talk to us about your price") : t("For custom plans, contact us")}
+                            href={route("support.index")}
                         />
                     </Group>
 
@@ -292,7 +297,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonth
                     <div className="flex min-w-0 flex-col gap-1">
                         <p className="text-callout text-pretty text-fg-2">{isResponder ? t("Every plan has the whole app and an AI that answers your customers. Bigger plans fit a bigger team and have more AI replies.") : isClinic ? t("Every plan has the whole app and an AI that answers your patients. Bigger plans fit more doctors and staff and have more AI replies.") : t("Every plan has the whole app and AI that sorts your chats. Bigger plans answer more buyers and fit a bigger team.")}</p>
                     </div>
-                    <SegmentedControl<Period>
+                    {!byAgreement && <SegmentedControl<Period>
                         label={t("Billing period")}
                         value={period}
                         onChange={setPeriod}
@@ -301,7 +306,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonth
                             { value: "yearly", label: t("Yearly") },
                         ]}
                         className="h-10 w-full shrink-0 sm:w-60 [&>button]:text-callout"
-                    />
+                    />}
                 </div>
 
                 {/* The cards: stacked, then side by side (shops have three plans; clinics have four, two by two before one row,
@@ -322,6 +327,11 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonth
                                 isTrial={trial !== null && !trial.ended && plan.id === trial.planId}
                                 startsOn={action.isQueued ? (subscription?.endsOn ?? null) : null}
                                 action={
+                                    plan.byAgreement ? (
+                                        <LinkButton href={route("support.index")} variant={plan.popular ? "primary" : "secondary"} size="lg" className="w-full">
+                                            {t("Talk to us")}
+                                        </LinkButton>
+                                    ) : (
                                     <Button
                                         variant={plan.popular && !action.isUnchanged ? "primary" : "secondary"}
                                         size="lg"
@@ -334,6 +344,7 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonth
                                     >
                                         {action.label}
                                     </Button>
+                                    )
                                 }
                             />
                         );
@@ -355,6 +366,9 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonth
                 )}
 
                 <div className="flex flex-col gap-2 px-1">
+                    {byAgreement ? (
+                        <p className="text-footnote text-pretty text-fg-3">{t("The price is agreed with you. Write to us and we will set up your plan.")}</p>
+                    ) : (
                     <p className="text-footnote text-pretty text-fg-3">
                         {[
                             !selfServe ? t("Prices in :currency. Online payment is coming soon: until then your plan stays as it is.", { currency: t(CURRENCY_NAMES[currency]) }) : t("Prices in :currency. Change your plan any time.", { currency: t(CURRENCY_NAMES[currency]) }),
@@ -364,19 +378,20 @@ function PlanSettingsPage({ current, trial, plans, usage, topUp, sale, freeMonth
                             .filter(Boolean)
                             .join(" ")}
                     </p>
-                    {viaFlitt && (
+                    )}
+                    {viaFlitt && !byAgreement && (
                         <p className="flex items-start gap-1.5 text-footnote text-fg-3">
                             <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                             {t("Secure card payment by Flitt. Your card is saved for renewals; cancel any time.")}
                         </p>
                     )}
-                    {selfServe && (
+                    {selfServe && !byAgreement && (
                         <p className="flex items-start gap-1.5 text-footnote text-fg-3">
                             <Undo2 className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                             {t("You can get the full amount of your last payment back within 24 hours of paying, right here. After that, payments are not refunded.")}
                         </p>
                     )}
-                    {billing.testMode && (
+                    {billing.testMode && !byAgreement && (
                         <p className="rounded-xl bg-warning-soft px-4 py-3 text-footnote text-warning">
                             {t("Test mode: no real money moves. Pay with card 4444 5555 1111 6666, any date and CVV.")}
                         </p>
@@ -567,6 +582,12 @@ function PlanCard({
             </div>
 
             {/* The amount actually paid is the big number: a year's price when paying yearly, with the monthly cost under it. */}
+            {plan.byAgreement ? (
+                <div className="flex flex-col gap-1">
+                    <span className="text-title text-fg">{t("Price by agreement")}</span>
+                    <p className="text-footnote leading-relaxed text-fg-3">{t("We work it out with you")}</p>
+                </div>
+            ) : (
             <div className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <span className="text-[clamp(1.875rem,1.6rem+1vw,2.375rem)] leading-none font-semibold tracking-tight text-fg tabular-nums">
@@ -580,6 +601,7 @@ function PlanCard({
                     {price.was !== null && price.was > price.now && <s className="ml-2">{money(price.was)}</s>}
                 </p>
             </div>
+            )}
 
             <div className="flex flex-col gap-3 border-t border-separator pt-4">
                 <p className="text-footnote leading-relaxed text-fg-2">{intro ?? t("What’s included:")}</p>
@@ -716,7 +738,7 @@ function ChangePlanSheet({
 /**
  * The free trial in plain words: how long it runs and what it includes, or that it ended and the AI waits for a plan.
  */
-function TrialStatus({ trial }: { trial: Trial }) {
+function TrialStatus({ trial, byAgreement }: { trial: Trial; byAgreement: boolean }) {
     const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const t = useT();
@@ -724,7 +746,9 @@ function TrialStatus({ trial }: { trial: Trial }) {
     if (trial.ended) {
         return (
             <Notice tone="warning" icon={<PauseCircle />}>
-                {trial.repeat
+                {byAgreement
+                    ? t("Your free trial has ended, so the AI assistant is paused. Chats and everything else still work. Write to us to agree on your plan.")
+                    : trial.repeat
                     ? t("This phone number already had a free trial, so this shop starts without one. Choose a plan to turn on the AI assistant.")
                     : (isClinic || isResponder ? t("Your free trial has ended, so the AI assistant is paused. Chats and everything else still work. Choose a plan to turn it back on.") : t("Your free trial has ended, so the AI assistant is paused. Orders, chats and everything else still work. Choose a plan to turn it back on."))}
             </Notice>
@@ -746,7 +770,7 @@ function TrialStatus({ trial }: { trial: Trial }) {
 /**
  * Where the paid plan stands: renews on a date, ends on a date, waits for a card, or has ended; with the one action that fits.
  */
-function SubscriptionStatus({ subscription, card }: { subscription: Subscription; card: SavedCard | null }) {
+function SubscriptionStatus({ subscription, card, byAgreement }: { subscription: Subscription; card: SavedCard | null; byAgreement: boolean }) {
     const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const t = useT();
@@ -762,6 +786,17 @@ function SubscriptionStatus({ subscription, card }: { subscription: Subscription
 
     const cancel = () => router.delete(route("settings.plan.cancel"), options);
     const resume = () => router.post(route("settings.plan.resume"), {}, options);
+
+    // Paid outside the app: no card, no renewal, only the date it runs to.
+    if (byAgreement) {
+        return subscription.aiActive ? (
+            <p className="border-t border-separator pt-4 text-callout text-fg tabular-nums">{t("Paid until :date", { date: subscription.endsOn })}</p>
+        ) : (
+            <Notice tone="danger" icon={<CircleAlert />}>
+                {t("Your plan ended on :date, so the AI assistant is off. Chats and everything else still work. Write to us to continue it.", { date: subscription.endsOn })}
+            </Notice>
+        );
+    }
 
     if (!subscription.aiActive) {
         return (

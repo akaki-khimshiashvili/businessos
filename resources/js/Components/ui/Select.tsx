@@ -21,9 +21,9 @@ export function Select({ label, error, hint, className, id, children, ...props }
             </label>
             <div
                 className={cn(
-                    'relative flex h-12 items-center rounded-lg border bg-surface-2 transition-[border-color,background-color,box-shadow] duration-150 ease-out',
-                    'focus-within:border-accent focus-within:bg-surface focus-within:shadow-[0_0_0_4px_var(--accent-soft)]',
-                    error ? 'border-danger' : 'border-transparent',
+                    'relative flex h-11 items-center rounded-lg border bg-surface transition-[border-color,background-color,box-shadow] duration-150 ease-out',
+                    'focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--accent-soft)]',
+                    error ? 'border-danger' : 'border-line hover:border-(--scrollbar-thumb)',
                 )}
             >
                 <select

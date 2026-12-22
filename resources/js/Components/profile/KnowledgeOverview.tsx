@@ -47,7 +47,7 @@ function Tile({ icon: Icon, title, action, className, children }: { icon: Lucide
     return (
         <section className={cn('flex min-w-0 flex-col gap-4 rounded-xl bg-surface p-4 shadow-card sm:p-5', className)}>
             <header className="flex items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg icon-tile">
                     <Icon className="size-4.5" aria-hidden="true" />
                 </span>
                 <h3 className="min-w-0 flex-1 text-headline text-fg">{title}</h3>

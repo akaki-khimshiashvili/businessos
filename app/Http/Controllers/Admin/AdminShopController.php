@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\Billing\SubscriptionStatus;
+use App\Enums\Plan;
 use App\Http\Controllers\Controller;
 use App\Models\ChannelConnection;
 use App\Models\Payment;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -80,7 +82,10 @@ class AdminShopController extends Controller
                 'aiReplies' => ($shop->settings['ai_replies'] ?? false) === true,
                 'aiReplyCredits' => $shop->aiReplyCredits(),
                 'customAiReplies' => isset($shop->settings['ai_replies_per_month']) ? (int) $shop->settings['ai_replies_per_month'] : null,
+                'planId' => $shop->plan()->value,
             ],
+            // Plans whose price is agreed (clinics): staff pick the size when they add the paid days. Empty otherwise.
+            'agreedPlans' => array_map(fn (Plan $plan): array => ['id' => $plan->value, 'name' => $plan->label(), 'doctors' => $plan->doctorSeats()], self::agreedPlans($shop)),
             'members' => $shop->members->map(fn (ShopMember $member): array => [
                 'name' => $member->user->name,
                 'email' => $member->user->email,
@@ -104,11 +109,29 @@ class AdminShopController extends Controller
     }
 
     /**
-     * Adds free days to the shop's paid period (starting a comped subscription on its current plan if it never paid).
+     * Adds days to the shop's paid period (starting a subscription on its current plan if it never paid). For a plan
+     * whose price is agreed (clinics), "plan" switches the agreed size on and ends the free trial.
      */
     public function extend(Request $request, Shop $shop, SubscriptionBilling $billing): RedirectResponse
     {
-        $days = (int) $request->validate(['days' => ['required', 'integer', 'min:1', 'max:366']])['days'];
+        $validated = $request->validate([
+            'days' => ['required', 'integer', 'min:1', 'max:366'],
+            'plan' => ['nullable', Rule::in(array_column(self::agreedPlans($shop), 'value'))],
+        ]);
+        $days = (int) $validated['days'];
+        $plan = Plan::tryFrom((string) ($validated['plan'] ?? ''));
+
+        if ($plan !== null) {
+            if ($plan->doctorSeats() !== null && $shop->activeDoctorCount() > $plan->doctorSeats()) {
+                throw ValidationException::withMessages(['plan' => "This plan allows {$plan->doctorSeats()} doctors and the clinic has {$shop->activeDoctorCount()} active."]);
+            }
+
+            $shop->update(['settings' => [
+                ...Shop::withoutTrial($shop->settings ?? []),
+                'plan' => $plan->value,
+                ...($shop->trial() !== null ? ['ai_usage_from' => now()->toIso8601String()] : []),
+            ]]);
+        }
 
         $subscription = $shop->subscription ?? Subscription::query()->create([
             'shop_id' => $shop->id,
@@ -118,8 +141,12 @@ class AdminShopController extends Controller
             'current_period_ends_at' => now(),
         ]);
 
+        if ($plan !== null) {
+            $subscription->update(['plan' => $plan, 'pending_plan' => null, 'pending_period' => null, 'switch_at' => null]);
+        }
+
         $billing->extend($subscription, $days);
-        Log::info('Admin gave free days', ['shop_id' => $shop->id, 'days' => $days, 'admin' => Auth::guard('admin')->user()?->email]);
+        Log::info('Admin gave free days', ['shop_id' => $shop->id, 'days' => $days, 'plan' => $plan?->value, 'admin' => Auth::guard('admin')->user()?->email]);
 
         Inertia::flash('success', "{$days} free days added. Paid until {$subscription->refresh()->current_period_ends_at->format('j M Y')}.");
 
@@ -142,5 +169,13 @@ class AdminShopController extends Controller
         Inertia::flash('success', number_format($replies)." AI replies added to {$shop->name}.");
 
         return back();
+    }
+
+    /**
+     * @return list<Plan>
+     */
+    private static function agreedPlans(Shop $shop): array
+    {
+        return array_values(array_filter(Plan::forType($shop->business_type), fn (Plan $plan): bool => $plan->isByAgreement()));
     }
 }

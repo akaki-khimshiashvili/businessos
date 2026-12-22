@@ -52,7 +52,7 @@ export default function MoreIndex() {
             {/* Phones: one column. Desktop: the shop on the left, help and account on the right. */}
             <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start">
                 <div className="flex items-center gap-4 rounded-xl bg-surface p-4 shadow-card lg:col-span-2 lg:p-5">
-                    <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-headline text-accent">
+                    <span className="flex size-14 shrink-0 items-center justify-center rounded-full icon-tile text-headline">
                         {initials}
                     </span>
                     <div className="min-w-0">

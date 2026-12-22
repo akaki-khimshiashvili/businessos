@@ -576,7 +576,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
 function Fact({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
     return (
         <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent [&>svg]:size-4.5" aria-hidden="true">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg icon-tile [&>svg]:size-4.5" aria-hidden="true">
                 {icon}
             </span>
             <div className="min-w-0">

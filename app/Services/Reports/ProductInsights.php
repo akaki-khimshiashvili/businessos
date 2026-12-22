@@ -413,7 +413,7 @@ class ProductInsights
             'id' => $product?->id,
             'name' => $product->name ?? $fallbackName,
             'category' => $product?->category,
-            'imageUrl' => $product !== null ? ProductService::imageUrl($product) : null,
+            'imageUrl' => $product !== null ? ProductService::thumbUrl($product) : null,
             'exists' => $product !== null,
         ];
     }

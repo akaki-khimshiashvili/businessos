@@ -285,8 +285,7 @@ export function OrderRow({
 
             {/* Status icon (wide screens): the order's step at a glance, in its color. */}
             <span
-                style={toneStyle(order.status)}
-                className="hidden size-10 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone) md:flex"
+                className="hidden size-10 items-center justify-center rounded-lg icon-tile md:flex"
                 aria-hidden="true"
             >
                 <meta.icon className="size-5" strokeWidth={2.2} />
@@ -325,8 +324,7 @@ export function OrderRow({
                         type="button"
                         onClick={() => onAdvance(order)}
                         disabled={advancing}
-                        style={toneStyle(order.next)}
-                        className="pressable relative z-10 inline-flex h-9 items-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] px-3.5 text-footnote font-semibold text-(--tone) hover:bg-[color-mix(in_oklab,var(--tone)_22%,transparent)] disabled:opacity-60"
+                        className="pressable relative z-10 inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface shadow-[inset_0_0_0_1px_var(--line),0_1px_2px_rgb(20_22_28/0.04)] px-3.5 text-footnote font-semibold text-fg hover:bg-primary hover:text-primary-fg disabled:opacity-60"
                     >
                         {advancing ? <Spinner /> : <ArrowRight className="size-4" aria-hidden="true" />}
                         <span className="max-w-[min(16rem,60vw)] truncate md:max-w-36">{t(STATUSES[order.next].action)}</span>

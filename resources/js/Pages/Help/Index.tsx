@@ -45,7 +45,7 @@ export default function HelpIndex({ aiSearch }: { aiSearch: boolean }) {
                                     href={route('help.show', section.slug)}
                                     className="pressable flex w-full items-center gap-3.5 rounded-xl bg-surface p-4 shadow-card transition-colors duration-100 hover:bg-surface-2"
                                 >
-                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg icon-tile">
                                         <Icon className="size-5" aria-hidden="true" />
                                     </span>
                                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">

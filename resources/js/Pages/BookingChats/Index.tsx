@@ -152,7 +152,7 @@ export default function BookingChatsIndex({ chats, today, keptDays }: Props) {
                                     }}
                                     className={cn(
                                         'pressable inline-flex min-h-10 items-center gap-2 rounded-full px-4 text-footnote font-semibold transition-colors duration-150',
-                                        activeStatus === pill.key ? 'bg-accent text-accent-fg' : 'bg-surface text-fg-2 shadow-card hover:text-fg',
+                                        activeStatus === pill.key ? 'bg-primary text-primary-fg' : 'bg-surface text-fg-2 shadow-card hover:text-fg',
                                     )}
                                 >
                                     {pill.label}
@@ -214,14 +214,14 @@ function DayChip({ active, onClick, top, big, count, today, past }: { active: bo
             onClick={onClick}
             className={cn(
                 'pressable relative flex h-[4.5rem] w-14 shrink-0 flex-col items-center justify-center rounded-2xl',
-                active ? 'bg-accent text-accent-fg' : 'bg-surface text-fg shadow-card hover:bg-surface-2',
+                active ? 'bg-primary text-primary-fg' : 'bg-surface text-fg shadow-card hover:bg-surface-2',
                 past && !active && 'opacity-60',
             )}
         >
             <span className={cn('text-caption font-semibold uppercase', active ? 'text-accent-fg/80' : 'text-fg-3')}>{top}</span>
             <span className="text-title3 font-semibold tabular-nums">{big}</span>
             {count !== undefined && (
-                <span className={cn('absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full text-caption font-semibold tabular-nums', active ? 'bg-surface text-accent' : 'bg-accent text-accent-fg')}>{count}</span>
+                <span className={cn('absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full text-caption font-semibold tabular-nums', active ? 'bg-surface text-accent' : 'bg-primary text-primary-fg')}>{count}</span>
             )}
             {today && <span className={cn('absolute bottom-1.5 size-1 rounded-full', active ? 'bg-accent-fg' : 'bg-accent')} aria-hidden="true" />}
         </button>
@@ -277,7 +277,7 @@ function PatientCard({ chat }: { chat: KeptChat }) {
             <div className={cn('flex flex-col overflow-hidden rounded-2xl bg-surface shadow-card', chat.isOver && 'opacity-75', open && 'ring-1 ring-accent/40')}>
             <div className="flex items-center gap-3 px-4 pt-4">
                 <span className="relative shrink-0">
-                    <span className="flex size-12 items-center justify-center rounded-full bg-accent-soft text-headline font-semibold text-accent" aria-hidden="true">
+                    <span className="flex size-12 items-center justify-center rounded-full icon-tile text-headline font-semibold" aria-hidden="true">
                         {Array.from(chat.patientName.trim())[0]?.toUpperCase()}
                     </span>
                     {chat.channel !== 'other' && (

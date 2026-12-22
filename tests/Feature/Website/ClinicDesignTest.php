@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
-| A clinic picks its website's look from four designs: the choice is kept on an existing site, travels with the first
+| A clinic picks its website's look from eight designs: the choice is kept on an existing site, travels with the first
 | deploy, and a preview shows the clinic's own data in any of them without saving or publishing anything.
 */
 
@@ -33,11 +33,11 @@ function publicDesignClinic(): array
     return [$owner, $shop->refresh()];
 }
 
-it('lists the four designs with a preview address each', function () {
+it('lists the eight designs with a preview address each', function () {
     [$owner] = bookingClinic();
 
     $this->actingAs($owner)->get(route('clinic-website.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('template', 'clinic')->where('publishedTemplate', null)->has('templates', 4)
+        ->where('template', 'clinic')->where('publishedTemplate', null)->has('templates', 8)
         ->where('templates.0.value', 'clinic')->where('templates.0.label', 'Calm')->has('templates.0.description')
         ->where('templates.1.value', 'clinic-editorial')->where('templates.2.value', 'clinic-soft')->where('templates.3.value', 'clinic-bold')
         ->where('templates.3.previewUrl', route('clinic-website.preview', 'clinic-bold', false)));
@@ -48,7 +48,7 @@ it('keeps every clinic design out of the shop template choices', function () {
     ShopWebsite::factory()->live()->create(['shop_id' => $shop->id]);
 
     expect(WebsiteTemplate::values())->not->toContain('clinic', 'clinic-editorial', 'clinic-soft', 'clinic-bold')
-        ->and(WebsiteTemplate::clinicOptions())->toHaveCount(4)
+        ->and(WebsiteTemplate::clinicOptions())->toHaveCount(8)
         ->and(WebsiteTemplate::Atelier->isClinic())->toBeFalse()
         ->and(WebsiteTemplate::ClinicSoft->isClinic())->toBeTrue();
 

@@ -18,7 +18,7 @@ class PostMediaController extends Controller
         $found = Post::withoutGlobalScope(ShopScope::class)->find($post);
         $path = $found?->media[$index]['path'] ?? null;
 
-        abort_if($path === null, 404);
+        abort_if($path === null || ! Storage::disk(config('filesystems.default'))->exists($path), 404);
 
         return Storage::disk(config('filesystems.default'))->response($path, "post-{$post}-{$index}.jpg", [
             'Content-Type' => 'image/jpeg',

@@ -569,7 +569,7 @@ export default function ProductEdit({
                                         aria-pressed={active}
                                         className={cn(
                                             "h-9 rounded-full px-3.5 text-footnote font-semibold tabular-nums transition-colors duration-150",
-                                            active ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2 hover:bg-surface-3",
+                                            active ? "bg-primary text-primary-fg" : "bg-surface-2 text-fg-2 hover:bg-surface-3",
                                         )}
                                     >
                                         {chip} {t("kg")}

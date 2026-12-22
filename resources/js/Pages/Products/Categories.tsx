@@ -121,7 +121,7 @@ export default function ProductCategories({
             <div className="max-w-3xl">
                 {categories.length === 0 ? (
                     <section className="flex flex-col items-center gap-4 rounded-xl bg-surface px-6 py-12 text-center shadow-card sm:px-10">
-                        <span className="flex size-14 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                        <span className="flex size-14 items-center justify-center rounded-xl icon-tile">
                             <Tags className="size-7" />
                         </span>
                         <h2 className="text-title text-fg">
@@ -498,7 +498,7 @@ function CategoryForm({
                             className={cn(
                                 "pressable h-8 rounded-full px-3 text-footnote font-semibold",
                                 form.data.name === name
-                                    ? "bg-accent text-accent-fg"
+                                    ? "bg-primary text-primary-fg"
                                     : "bg-surface-2 text-fg-2 hover:text-fg",
                             )}
                         >
@@ -589,7 +589,7 @@ function CategoryForm({
                                         className={cn(
                                             "flex size-6 shrink-0 items-center justify-center rounded-full transition-colors duration-150",
                                             isPicked
-                                                ? "bg-accent text-accent-fg"
+                                                ? "bg-primary text-primary-fg"
                                                 : "shadow-[inset_0_0_0_1.5px_var(--separator)]",
                                         )}
                                         aria-hidden="true"

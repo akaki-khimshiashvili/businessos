@@ -7,6 +7,7 @@ use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
 use App\Services\Website\ProductPhotos;
 use App\Support\Tenancy\CurrentShop;
+use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -124,15 +125,19 @@ class ProductService
         }
     }
 
+    /** The width of the small copy the app's lists draw. */
+    public const THUMB_WIDTH = 400;
+
     /**
-     * Short-lived signed link to one of the product's extra photos.
+     * Short-lived signed link to one of the product's extra photos, or to its small copy.
      */
-    public static function photoUrl(ProductPhoto $photo): string
+    public static function photoUrl(ProductPhoto $photo, bool $thumb = false): string
     {
-        return URL::temporarySignedRoute('products.photo', now()->addMinutes(30), [
+        return URL::temporarySignedRoute('products.photo', self::linkExpiry(), array_filter([
             'product' => $photo->product_id,
             'photo' => $photo->id,
-        ]);
+            'w' => $thumb ? self::THUMB_WIDTH : null,
+        ]));
     }
 
     private function forgetFile(string $path): void
@@ -144,18 +149,36 @@ class ProductService
     /**
      * Short-lived signed link to the private image.
      */
-    public static function imageUrl(Product $product, bool $download = false): ?string
+    public static function imageUrl(Product $product, bool $download = false, bool $thumb = false): ?string
     {
         if ($product->image_path === null) {
             return null;
         }
 
-        return URL::temporarySignedRoute('products.image', now()->addMinutes(30), array_filter([
+        return URL::temporarySignedRoute('products.image', self::linkExpiry(), array_filter([
             'product' => $product->id,
             'v' => substr(md5($product->image_path), 0, 8),
             // Saved as a file (post kit) instead of shown.
             'download' => $download ? 1 : null,
+            'w' => $thumb ? self::THUMB_WIDTH : null,
         ]));
+    }
+
+    /**
+     * A small copy of the image, for lists and pickers.
+     */
+    public static function thumbUrl(Product $product): ?string
+    {
+        return self::imageUrl($product, thumb: true);
+    }
+
+    /**
+     * The same for a whole hour, so a link stays the same between page views and the browser keeps the picture; it works
+     * for one to two hours more.
+     */
+    private static function linkExpiry(): CarbonInterface
+    {
+        return now()->startOfHour()->addHours(2);
     }
 
     /**

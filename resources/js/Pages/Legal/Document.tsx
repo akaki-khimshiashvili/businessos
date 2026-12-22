@@ -36,7 +36,7 @@ export default function LegalDocument({ slug, title, html, version, documents, l
                         aria-current={document.slug === slug ? "page" : undefined}
                         className={cn(
                             "pressable inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-footnote font-semibold whitespace-nowrap",
-                            document.slug === slug ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2 hover:text-fg",
+                            document.slug === slug ? "bg-primary text-primary-fg" : "bg-surface-2 text-fg-2 hover:text-fg",
                         )}
                     >
                         {document.title}

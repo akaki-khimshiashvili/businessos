@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ShopType;
 use App\Http\Requests\Products\SaveProductRequest;
 use App\Jobs\TranslateCatalog;
+use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ProductImport;
 use App\Models\ProductPhoto;
@@ -16,6 +17,7 @@ use App\Services\Catalog\ProductCategories;
 use App\Services\Catalog\ProductLimit;
 use App\Services\Catalog\ProductService;
 use App\Services\Catalog\StockRequests;
+use App\Services\Website\ProductPhotos;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Eloquent\Builder;
@@ -75,7 +77,7 @@ class ProductController extends Controller
             'canTranslate' => app(CatalogTranslator::class)->available() && ($request->user()?->can('create', Product::class) ?? false),
             // Buyers still waiting for a sold-out size, or back in stock and not told yet: the "Waiting for restock" list.
             'shopify' => $this->shopifyProps($request),
-            'waitingCount' => StockRequest::query()->whereNull('told_at')
+            'waitingCount' => ! Gate::allows('viewAny', Customer::class) ? 0 : StockRequest::query()->whereNull('told_at')
                 ->where(fn (Builder $query) => $query->whereNull('wants_reminder')->orWhere('wants_reminder', true))
                 ->count(),
         ]);
@@ -185,7 +187,7 @@ class ProductController extends Controller
                 'isActive' => $product->is_active,
                 'imageUrl' => ProductService::imageUrl($product),
                 'imageDownloadUrl' => ProductService::imageUrl($product, download: true),
-                'photos' => $product->photos->map(fn (ProductPhoto $photo): array => ['id' => $photo->id, 'url' => ProductService::photoUrl($photo)])->all(),
+                'photos' => $product->photos->map(fn (ProductPhoto $photo): array => ['id' => $photo->id, 'url' => ProductService::photoUrl($photo, thumb: true)])->all(),
                 'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
                     'id' => $variant->id,
                     'size' => $variant->size ?? '',
@@ -199,7 +201,7 @@ class ProductController extends Controller
             'canDelete' => $request->user()?->can('delete', $product) ?? false,
             'otherNames' => $this->otherNames($product),
             // Buyers who asked for a sold-out size of it, from still waiting to told it is back (see StockRequests::present).
-            'waiting' => $stockRequests->present(StockRequest::query()
+            'waiting' => ! Gate::allows('viewAny', Customer::class) ? [] : $stockRequests->present(StockRequest::query()
                 ->where('product_id', $product->id)
                 ->with(StockRequests::presentWith())
                 ->latest()
@@ -278,7 +280,7 @@ class ProductController extends Controller
     /**
      * Streams the private product image. Reached only through a short-lived signed link.
      */
-    public function image(Request $request, Product $product): StreamedResponse
+    public function image(Request $request, Product $product, ProductPhotos $photos): StreamedResponse
     {
         Gate::authorize('view', $product);
 
@@ -288,7 +290,12 @@ class ProductController extends Controller
         $download = $request->boolean('download');
         $name = $download ? (Str::slug($product->name) ?: 'product').'.'.pathinfo($product->image_path, PATHINFO_EXTENSION) : null;
 
-        return Storage::disk(config('filesystems.default'))->response($product->image_path, $name, [
+        // A photo GD cannot read is sent as it was uploaded.
+        $path = ! $download && $request->integer('w') === ProductService::THUMB_WIDTH
+            ? ($photos->resized($product->image_path, ProductService::THUMB_WIDTH) ?? $product->image_path)
+            : $product->image_path;
+
+        return Storage::disk(config('filesystems.default'))->response($path, $name, [
             'Cache-Control' => 'private, max-age=1800',
         ], $download ? 'attachment' : 'inline');
     }
@@ -296,13 +303,17 @@ class ProductController extends Controller
     /**
      * Streams one of the product's extra photos. Reached only through a short-lived signed link.
      */
-    public function photo(Product $product, ProductPhoto $photo): StreamedResponse
+    public function photo(Request $request, Product $product, ProductPhoto $photo, ProductPhotos $photos): StreamedResponse
     {
         Gate::authorize('view', $product);
 
         abort_unless($photo->product_id === $product->id, 404);
 
-        return Storage::disk(config('filesystems.default'))->response($photo->path, null, ['Cache-Control' => 'private, max-age=1800']);
+        $path = $request->integer('w') === ProductService::THUMB_WIDTH
+            ? ($photos->resized($photo->path, ProductService::THUMB_WIDTH) ?? $photo->path)
+            : $photo->path;
+
+        return Storage::disk(config('filesystems.default'))->response($path, null, ['Cache-Control' => 'private, max-age=1800']);
     }
 
     /**
@@ -355,7 +366,7 @@ class ProductController extends Controller
                 'stock' => $variant->stock_qty,
             ])->values()->all(),
             'colorCount' => $colors->count(),
-            'imageUrl' => ProductService::imageUrl($product),
+            'imageUrl' => ProductService::thumbUrl($product),
             'isActive' => $product->is_active,
         ];
     }

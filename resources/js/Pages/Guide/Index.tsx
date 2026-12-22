@@ -453,7 +453,7 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
                     <ul className="grid grid-cols-1 gap-x-2 rounded-xl bg-surface p-2 shadow-card sm:grid-cols-2">
                         {before[network].map((item) => (
                             <li key={item.text} className="flex items-center gap-3 rounded-xl px-3 py-3">
-                                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent [&_svg]:size-4.5" aria-hidden="true">
+                                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg icon-tile [&_svg]:size-4.5" aria-hidden="true">
                                     {item.icon}
                                 </span>
                                 <span className="min-w-0 text-callout leading-snug text-pretty text-fg">{item.text}</span>
@@ -472,7 +472,7 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
                         <li key={`${network}-${index}`} className={cn("grid grid-cols-1 items-start gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6 md:gap-8", !hasPhotos && "md:grid-cols-[minmax(0,1fr)_16.5rem]")}>
                             <div className="flex min-w-0 flex-col gap-3">
                                 <div className="flex items-center gap-3">
-                                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-callout font-semibold text-accent-fg tabular-nums">{index + 1}</span>
+                                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-callout font-semibold text-primary-fg tabular-nums">{index + 1}</span>
                                     <h3 className="text-headline text-pretty text-fg">{step.title}</h3>
                                 </div>
                                 {"phoneOnly" in how[network][index] && (
@@ -493,7 +493,7 @@ export default function GuideIndex({ canConnect }: { canConnect: boolean }) {
 
                 {/* The way to do it now, or who to ask. */}
                 <section className="flex flex-col items-start gap-4 rounded-xl bg-accent-soft p-5 sm:flex-row sm:items-center sm:p-6">
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg" aria-hidden="true">
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-fg" aria-hidden="true">
                         <Plug className="size-5" />
                     </span>
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">

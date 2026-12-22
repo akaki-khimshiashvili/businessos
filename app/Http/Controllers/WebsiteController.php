@@ -83,7 +83,7 @@ class WebsiteController extends Controller
             ...$this->pageProps($website, true),
             // Products with a photo, for "Use a product photo" in the Photos step.
             'heroProducts' => Product::query()->where('is_active', true)->whereNotNull('image_path')->latest()->limit(300)->get(['id', 'name', 'image_path'])
-                ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name, 'imageUrl' => ProductService::imageUrl($product)])->all(),
+                ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name, 'imageUrl' => ProductService::imageUrl($product), 'thumbUrl' => ProductService::thumbUrl($product)])->all(),
         ]);
     }
 

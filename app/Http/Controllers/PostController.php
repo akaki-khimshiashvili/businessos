@@ -164,7 +164,7 @@ class PostController extends Controller
             'products' => $sellsProducts ? Product::query()->where('is_active', true)->orderBy('name')->limit(500)->get(['id', 'name', 'image_path'])->map(fn (Product $item): array => [
                 'id' => $item->id,
                 'name' => $item->name,
-                'imageUrl' => ProductService::imageUrl($item),
+                'imageUrl' => ProductService::thumbUrl($item),
             ])->all() : [],
             // Opened from a product's page or a tip: the first photo starts labelled with it.
             'productId' => $product?->is_active ? $product->id : null,

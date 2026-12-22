@@ -141,9 +141,9 @@ export default function InboxIndex({ conversations, filters, leadCounts, periodC
     const connectNudge = !hasConnections && can.manageShop && (
         <Link prefetch
             href={route('settings.channels')}
-            className="pressable lift flex items-center gap-3.5 rounded-xl bg-surface p-4 shadow-card hover:shadow-raised sm:p-5"
+            className="group lift flex items-center gap-3.5 rounded-xl bg-surface p-4 shadow-card sm:p-5"
         >
-            <span className="sheen flex size-11 shrink-0 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#f9a03f,#e0457b_55%,#8a3ab9)] text-white" aria-hidden="true">
+            <span className="icon-tile flex size-10 shrink-0 items-center justify-center rounded-lg" aria-hidden="true">
                 <Plug className="size-5" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
@@ -532,7 +532,7 @@ function CardShell({ conversation, children, footer, headline, aside, quiet = fa
                 <div className="flex items-center gap-2">
                     <span
                         className={cn(
-                            'flex shrink-0 items-center justify-center rounded-md bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)',
+                            'flex shrink-0 items-center justify-center rounded-md icon-tile',
                             'size-6 [&_svg]:size-3.5',
                         )}
                         aria-hidden="true"

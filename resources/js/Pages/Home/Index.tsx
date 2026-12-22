@@ -283,7 +283,7 @@ export default function HomeIndex({ overview, setup }: { overview: Overview; set
                     <GlassPanel gloss>
                         <Heading icon={Sparkles} tone="steel" title={t("AI assistant")} href={route("settings.ai")} link={t("Settings")} />
                         <div className="mt-4 flex items-center gap-4">
-                            <Tile icon={Bot} tone={ai.enabled ? "green" : "slate"} size="lg" />
+                            <Tile icon={Bot} tone={ai.enabled ? "green" : "slate"} size="md" />
                             <div className="min-w-0">
                                 <p className="text-title text-fg">{ai.enabled ? t("On") : t("Off")}</p>
                                 <p className="text-footnote text-pretty text-fg-2">
@@ -311,10 +311,10 @@ function Tile({ icon: Icon, tone, size = "md" }: { icon: LucideIcon; tone: Gloss
     return (
         <span
             style={{ "--tone": GLOSS[tone] } as CSSProperties}
-            className={cn("flex shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)", sizes[size])}
+            className={cn("flex shrink-0 items-center justify-center rounded-lg icon-tile", sizes[size])}
             aria-hidden="true"
         >
-            <Icon strokeWidth={2} />
+            <Icon strokeWidth={1.8} />
         </span>
     );
 }
@@ -322,7 +322,7 @@ function Tile({ icon: Icon, tone, size = "md" }: { icon: LucideIcon; tone: Gloss
 /** A buyer's first letter in a round badge, so a list of people reads as people. */
 function Avatar({ name, className }: { name: string; className?: string }) {
     return (
-        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-callout font-semibold text-accent uppercase", className)} aria-hidden="true">
+        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full icon-tile text-callout font-semibold uppercase", className)} aria-hidden="true">
             {Array.from(name.trim())[0] ?? "?"}
         </span>
     );
@@ -331,7 +331,7 @@ function Avatar({ name, className }: { name: string; className?: string }) {
 function Block({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section>
-            <h2 className="mb-3 px-1 text-headline text-fg">{title}</h2>
+            <h2 className="mb-3 text-headline text-fg">{title}</h2>
             {children}
         </section>
     );
@@ -344,9 +344,9 @@ function Heading({ icon, tone, title, href, link }: { icon: LucideIcon; tone: Gl
             <Tile icon={icon} tone={tone} size="sm" />
             <h2 className="min-w-0 flex-1 text-callout leading-snug font-semibold text-pretty text-fg">{title}</h2>
             {href && link && (
-                <Link prefetch href={href} className="hit-area inline-flex shrink-0 items-center gap-0.5 text-footnote font-semibold text-accent hover:underline">
+                <Link prefetch href={href} className="group hit-area inline-flex shrink-0 items-center gap-0.5 text-footnote font-medium text-fg-3 transition-colors duration-150 hover:text-fg">
                     {link}
-                    <ChevronRight className="size-4" aria-hidden="true" />
+                    <ChevronRight className="nudge size-4" aria-hidden="true" />
                 </Link>
             )}
         </div>
@@ -378,7 +378,7 @@ function Figure({ icon, tone, label, value, hint, href, clear = false }: { icon:
     const layout = "flex min-w-0 flex-col p-4 sm:p-5";
 
     return href ? (
-        <Link prefetch href={href} className={cn(layout, "transition-colors duration-150 hover:bg-surface-2! active:bg-surface-3!")}>
+        <Link prefetch href={href} className={cn(layout, "transition-colors duration-150 hover:bg-surface-2/70! active:bg-surface-2!")}>
             {body}
         </Link>
     ) : (

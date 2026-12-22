@@ -114,7 +114,7 @@ export function ClinicWebsiteCard({ panel, only }: { panel: ClinicWebsitePanel; 
         <section className="flex flex-col gap-5 rounded-xl bg-surface p-5 shadow-card sm:p-6">
             <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl icon-tile">
                         <Globe className="size-5" />
                     </span>
                     <div>

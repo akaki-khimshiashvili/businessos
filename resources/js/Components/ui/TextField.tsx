@@ -28,10 +28,10 @@ export function TextField({ label, error, hint, prefix, trailing, hideLabel = fa
             </label>
             <div
                 className={cn(
-                    compact ? 'h-10' : 'h-12',
-                    'flex items-center rounded-lg border bg-surface-2 transition-[border-color,background-color,box-shadow] duration-150 ease-out',
-                    'focus-within:border-accent focus-within:bg-surface focus-within:shadow-[0_0_0_4px_var(--accent-soft)]',
-                    error ? 'border-danger' : 'border-transparent',
+                    compact ? 'h-10' : 'h-11',
+                    'flex items-center rounded-lg border bg-surface transition-[border-color,background-color,box-shadow] duration-150 ease-out',
+                    'focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--accent-soft)]',
+                    error ? 'border-danger' : 'border-line hover:border-(--scrollbar-thumb)',
                 )}
             >
                 {prefix && <span className="pl-4 text-body text-fg-3 tabular-nums select-none">{prefix}</span>}

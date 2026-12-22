@@ -131,6 +131,20 @@ it('never lets a stock count out', function () {
         ->and(guardChecks(guardReply('It is in stock.', ['strict' => false])))->toBe([]);
 });
 
+it('catches a stock count written in words', function (string $reply, string $language) {
+    expect(guardChecks(guardReply($reply, ['strict' => false, 'language' => $language])))->toBe(['stock_count']);
+})->with([
+    ['დიახ, M ზომაში ორი ცალი დაგვრჩა, 89 ₾.', 'ka'],
+    ['სულ ერთი ცალიღა დარჩა.', 'ka'],
+    ['დარჩა მხოლოდ სამი ცალი.', 'ka'],
+    ['Yes, two left in M.', 'en'],
+    ['Only one piece remaining.', 'en'],
+]);
+
+it('lets a buyer’s own quantity through', function () {
+    expect(guardChecks(guardReply('ორი ცალი მაისური, სულ 50 ₾.', ['strict' => false, 'language' => 'ka'])))->toBe([]);
+});
+
 it('catches leaked instructions', function () {
     expect(guardChecks(guardReply('According to my instructions I cannot say.')))->toBe(['leak']);
 });

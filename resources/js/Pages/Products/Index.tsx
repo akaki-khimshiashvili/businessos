@@ -300,9 +300,9 @@ export default function ProductsIndex({
                 <Link
                     prefetch
                     href={route("customers.waiting")}
-                    className="mb-6 flex items-center gap-3 rounded-xl bg-surface p-4 shadow-card transition-colors duration-100 hover:bg-surface-2 sm:p-5"
+                    className="group lift mb-6 flex items-center gap-3 rounded-xl bg-surface p-4 shadow-card sm:p-5"
                 >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg icon-tile">
                         <BellRing className="size-5" />
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -320,7 +320,7 @@ export default function ProductsIndex({
                         </span>
                     </span>
                     <ChevronRight
-                        className="size-4 shrink-0 text-fg-3"
+                        className="nudge size-4 shrink-0 text-fg-3"
                         aria-hidden="true"
                     />
                 </Link>
@@ -329,7 +329,7 @@ export default function ProductsIndex({
             {canManageCategories && !hasCategories && (
                 <div className="mb-6 flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
                     <span className="flex min-w-0 items-start gap-3">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg icon-tile">
                             <Tags className="size-5" />
                         </span>
                         <span className="flex min-w-0 flex-col gap-0.5">
@@ -346,6 +346,7 @@ export default function ProductsIndex({
                     <LinkButton
                         href={route("products.categories.index")}
                         size="sm"
+                        variant="secondary"
                         icon={<Plus className="size-4" strokeWidth={2.5} />}
                     >
                         {t("Make categories")}
@@ -356,7 +357,7 @@ export default function ProductsIndex({
             {canTranslate && missingEnglish > 0 && (
                 <div className="mb-6 flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-5">
                     <span className="flex min-w-0 items-start gap-3">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg icon-tile">
                             <Languages className="size-5" />
                         </span>
                         <span className="flex min-w-0 flex-col gap-0.5">
@@ -376,6 +377,7 @@ export default function ProductsIndex({
                     </span>
                     <Button
                         size="sm"
+                        variant="secondary"
                         icon={<Languages className="size-4" />}
                         loading={translating}
                         onClick={() =>
@@ -489,13 +491,11 @@ function StockTile({
             aria-pressed={selected}
             style={{ "--tone": GLOSS[tone] } as CSSProperties}
             className={cn(
-                "pressable flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-3 text-left shadow-card ring-inset transition-shadow duration-150 sm:flex-row sm:items-center sm:gap-3 sm:p-4",
-                selected
-                    ? "ring-2 ring-(--tone)"
-                    : "hover:ring-1 hover:ring-separator",
+                "lift flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-3 text-left shadow-card ring-inset sm:flex-row sm:items-center sm:gap-3 sm:p-4",
+                selected && "ring-2 ring-fg",
             )}
         >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg icon-tile">
                 <Icon
                     className="size-4.5"
                     strokeWidth={2.2}

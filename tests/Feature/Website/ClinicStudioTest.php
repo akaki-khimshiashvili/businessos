@@ -67,8 +67,8 @@ it('opens the Studio for an owner with the draft, the saved values, the designs 
         ->where('values.template', 'clinic-editorial')->where('values.look.accent', '#7c2d2d')->where('values.look.corners', null)
         ->where('values.words.tagline', 'Old line')->where('values.words.headline', '')->where('values.sections.search', true)
         ->where('saved.words.tagline', 'Old line')
-        ->has('designs', 4)->where('designs.0.value', 'clinic')->where('designs.0.defaults.accent', '#0f766e')->where('designs.3.defaults.accent', '#c8f23a')->where('designs.1.defaults.headingFont', 'serif')
-        ->has('options.fonts', 10)->where('options.fonts.0.id', 'sans')->where('options.fonts.3.web', true)->where('options.fontsHref', fn ($href) => str_contains($href, 'family=Inter'))->has('options.accents', 12)->has('options.corners', 3)->has('options.themes', 3)->has('options.textSizes', 3)
+        ->has('designs', 8)->where('designs.0.value', 'clinic')->where('designs.0.defaults.accent', '#0f766e')->where('designs.3.defaults.accent', '#c8f23a')->where('designs.1.defaults.headingFont', 'serif')
+        ->has('options.fonts', 10)->where('options.fonts.0.id', 'sans')->where('options.fonts.3.web', true)->where('options.fontsHref', fn ($href) => str_contains($href, 'family=Inter'))->has('options.accents', 16)->has('options.corners', 3)->has('options.themes', 3)->has('options.textSizes', 3)
         ->where('limits.headline', 60)->where('limits.ctaLabel', 24)->where('canManage', true)
         ->where('previewUrl', '/clinic-website/preview')->where('clinic.name', 'Smile Clinic'));
 

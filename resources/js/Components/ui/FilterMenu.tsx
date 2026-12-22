@@ -43,9 +43,9 @@ export function FilterMenu<T extends string>({ label, value, options, onChange, 
             <DropdownMenu.Trigger
                 aria-label={selected ? `${label}: ${selected.label}` : label}
                 className={cn(
-                    'group pressable inline-flex h-10 min-w-0 items-center justify-between gap-1.5 rounded-full px-3.5 text-footnote font-semibold ring-1 transition-[background-color,color,box-shadow] duration-150 outline-none ring-inset',
+                    'group pressable inline-flex h-10 min-w-0 items-center justify-between gap-1.5 rounded-lg px-3.5 text-footnote font-medium ring-1 transition-[background-color,color,box-shadow] duration-150 outline-none ring-inset',
                     'focus-visible:ring-2 focus-visible:ring-accent',
-                    isSet ? 'bg-fg text-canvas ring-transparent' : 'bg-surface text-fg-2 ring-separator hover:text-fg data-[state=open]:text-fg',
+                    isSet ? 'bg-primary text-primary-fg ring-transparent' : 'bg-surface text-fg-2 ring-line hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2 data-[state=open]:text-fg',
                     className,
                 )}
             >

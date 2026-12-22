@@ -53,16 +53,14 @@ class SendSmsMessage implements ShouldBeUnique, ShouldQueue
 
         $currentShop->runAs($shop, function () use ($message, $provider, $texts, $shop): void {
             $month = SmsUsage::monthOf($shop, $message->created_at);
-            // The verification code is a platform text: its words were made with the code (which is not kept), and it never touches the shop's usage.
+            // The verification code is a platform text: its words were made with the code (which is not kept), and it never touches the shop's segments (only the message count).
             $counted = $message->kind !== 'verification';
             $appointment = $message->appointment_id !== null ? Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->find($message->appointment_id) : null;
 
             if ($appointment === null || ! AppointmentSms::stillWanted($appointment, $message->kind)) {
                 $message->update(['status' => 'skipped_stale', 'text' => null]);
 
-                if ($counted) {
-                    SmsUsage::adjust($shop->id, $month, -$message->segments, -1);
-                }
+                SmsUsage::adjust($shop->id, $month, $counted ? -$message->segments : 0, -1);
 
                 return;
             }
@@ -87,8 +85,8 @@ class SendSmsMessage implements ShouldBeUnique, ShouldQueue
                 ? ['status' => 'sent', 'text' => null, 'provider_id' => $result->providerId !== null ? Str::limit($result->providerId, 80, '') : null, 'sent_at' => now()]
                 : ['status' => 'failed', 'text' => null, 'error' => Str::limit((string) $result->error, 240, '')]);
 
-            if (! $result->accepted && $counted) {
-                SmsUsage::adjust($shop->id, $month, -$message->segments, -1);
+            if (! $result->accepted) {
+                SmsUsage::adjust($shop->id, $month, $counted ? -$message->segments : 0, -1);
             }
         });
     }

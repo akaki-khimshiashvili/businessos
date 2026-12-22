@@ -8,9 +8,9 @@ export function Group({ title, footer, children, className }: { title?: ReactNod
     return (
         <section className={cn('flex flex-col gap-2.5', className)}>
             {/* Normal case on purpose: uppercase turns Georgian into harder-to-read Mtavruli capitals. */}
-            {title && <h2 className="px-5 text-footnote font-semibold text-fg-2">{title}</h2>}
-            <div className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">{children}</div>
-            {footer && <p className="px-5 text-footnote text-fg-3">{footer}</p>}
+            {title && <h2 className="px-1 text-footnote font-medium text-fg-3">{title}</h2>}
+            <div className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-line">{children}</div>
+            {footer && <p className="px-1 text-footnote text-fg-3">{footer}</p>}
         </section>
     );
 }
@@ -36,7 +36,7 @@ export function Row({ icon, label, detail, value, href, method, onClick, danger,
         <>
             {icon && (
                 // Plain monochrome icon: no tint, so long lists stay calm.
-                <span className={cn('flex size-8 shrink-0 items-center justify-center [&>svg]:size-5 [&>svg]:stroke-[1.8]', danger ? 'text-danger' : 'text-fg-2')}>
+                <span className={cn('flex size-8 shrink-0 items-center justify-center [&>svg]:size-5 [&>svg]:stroke-[1.8]', danger ? 'text-danger' : 'text-fg-3 transition-colors duration-150 group-hover:text-fg')}>
                     {icon}
                 </span>
             )}
@@ -46,13 +46,13 @@ export function Row({ icon, label, detail, value, href, method, onClick, danger,
             </span>
             {value && <span className="shrink-0 text-callout text-fg-3">{value}</span>}
             {trailing}
-            {href && !trailing && <ChevronRight className="size-5 shrink-0 text-fg-3" aria-hidden="true" />}
+            {href && !trailing && <ChevronRight className="nudge size-4 shrink-0 text-fg-3" aria-hidden="true" />}
         </>
     );
 
     const classes = cn(
-        'flex min-h-14 w-full items-center gap-3.5 px-5 py-3 text-left',
-        interactive && 'transition-colors duration-100 active:bg-surface-2 hover:bg-surface-2/60',
+        'group flex min-h-13 w-full items-center gap-3 px-5 py-2.5 text-left',
+        interactive && 'transition-colors duration-150 hover:bg-surface-2/70 active:bg-surface-2',
     );
 
     if (href) {

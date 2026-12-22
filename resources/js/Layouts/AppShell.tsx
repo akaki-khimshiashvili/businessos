@@ -432,12 +432,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
     useChatSounds();
 
     return (
-        <div className="min-h-dvh lg:flex lg:bg-frame">
+        <div className="app-frame min-h-dvh lg:flex lg:bg-frame">
             <DailyGreeting />
             {/* Desktop sidebar: a plain column on the frame. Shop card, the main action, then the sections. */}
-            <aside className="sticky top-0 z-30 hidden h-dvh w-64 shrink-0 flex-col gap-3 p-3 lg:flex">
-                <div className="flex items-center gap-3 rounded-xl bg-surface p-2 shadow-card">
-                    <LogoMark className="size-10 shrink-0" />
+            <aside className="sticky top-0 z-30 hidden h-dvh w-64 shrink-0 flex-col gap-3 px-3 py-4 lg:flex">
+                <div className="flex items-center gap-2.5 px-2 pb-1">
+                    <LogoMark className="size-9 shrink-0" />
                     <div className="min-w-0 flex-1">
                         <p className="text-caption text-fg-3">
                             {shop?.role === "owner"
@@ -460,19 +460,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
                             key={item.key}
                             href={item.href}
                             prefetch="hover"
-                            className="pressable flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-accent text-callout font-semibold text-accent-fg hover:bg-accent-hover"
+                            // Quiet on purpose: the page itself carries the one solid button.
+                            className="pressable flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-surface text-callout font-medium text-fg shadow-card hover:shadow-raised"
                         >
-                            <item.icon className="size-4.5" strokeWidth={2.2} />
+                            <item.icon className="size-4 text-fg-3" strokeWidth={2.2} />
                             {item.actionLabel}
                         </Link>
                     ))}
                 <nav
-                    className="scroll-area -mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1"
+                    className="scroll-area -mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1 pt-2"
                     aria-label={t("Main")}
                 >
                     {sidebarSections.map((section) => (
-                        <div key={section.group} className="flex flex-col gap-1">
-                            <p className="px-3 pt-3 pb-1 text-caption font-semibold tracking-wide text-fg-3 first:pt-0">
+                        <div key={section.group} className="flex flex-col gap-0.5">
+                            <p className="px-2.5 pb-1.5 text-caption text-fg-3">
                                 {groupLabels[section.group]}
                             </p>
                             {section.items.map((item) => (
@@ -482,14 +483,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                     prefetch={["mount", "hover", "click"]}
                                     aria-current={item.active ? "page" : undefined}
                                     className={cn(
-                                        "flex h-10 shrink-0 items-center gap-3 rounded-lg border px-3 text-callout transition-colors duration-150",
+                                        "group flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-callout transition-colors duration-150",
                                         item.active
-                                            ? "border-transparent bg-surface font-medium text-fg shadow-card"
-                                            : "border-transparent text-fg-2 hover:bg-fg/5 hover:text-fg",
+                                            ? "bg-fg/7 font-medium text-fg"
+                                            : "text-fg-2 hover:bg-fg/4 hover:text-fg",
                                     )}
                                 >
                                     <item.icon
-                                        className="size-4.5 shrink-0"
+                                        className={cn("size-4.5 shrink-0 transition-colors duration-150", item.active ? "text-fg" : "text-fg-3 group-hover:text-fg")}
                                         strokeWidth={1.7}
                                         aria-hidden="true"
                                     />
@@ -514,7 +515,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </aside>
 
             <main className="min-w-0 flex-1 pb-[calc(var(--tabbar-height)+var(--safe-bottom)+2.75rem)] lg:py-3 lg:pr-3 lg:pb-3">
-                <div className="min-h-dvh lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-2xl lg:border lg:border-line lg:bg-canvas lg:shadow-[0_1px_2px_rgb(16_20_28/0.06),0_12px_32px_-18px_rgb(16_20_28/0.25)]">
+                <div className="min-h-dvh lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-2xl lg:border lg:border-line lg:bg-canvas lg:shadow-[0_1px_2px_rgb(16_20_28/0.03)]">
                     <div className="mx-auto w-full max-w-7xl px-4 pb-14 sm:px-6 lg:px-10">
                         {/* A short fade-and-rise when the page changes (not when the same page reloads its data). */}
                         <div key={component} className="page-enter">
@@ -530,7 +531,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             {/* Phone dock: a floating translucent pill inset from the screen edges; content scrolls underneath. */}
             <nav
                 aria-label={t("Main")}
-                className="material fixed inset-x-1.5 bottom-[max(0.75rem,var(--safe-bottom))] z-40 mx-auto max-w-lg rounded-xl px-0.5 min-[380px]:inset-x-3 min-[380px]:px-1 shadow-[inset_0_1px_0_var(--material-edge),0_0_0_1px_var(--line),0_18px_40px_-12px_rgb(0_0_0/0.35)] lg:hidden"
+                className="material fixed inset-x-1.5 bottom-[max(0.75rem,var(--safe-bottom))] z-40 mx-auto max-w-lg rounded-xl px-0.5 min-[380px]:inset-x-3 min-[380px]:px-1 shadow-[inset_0_1px_0_var(--material-edge),0_0_0_1px_var(--line),0_14px_32px_-14px_rgb(0_0_0/0.3)] lg:hidden"
             >
                 <ul className="flex h-(--tabbar-height) items-stretch">
                     {items
@@ -552,7 +553,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                         aria-label={item.actionLabel}
                                         className="flex flex-1 items-center justify-center"
                                     >
-                                        <span className="pressable sheen flex size-11 items-center justify-center rounded-full bg-accent text-accent-fg">
+                                        <span className="pressable flex size-11 items-center justify-center rounded-full bg-primary text-primary-fg">
                                             <item.icon
                                                 className="size-6"
                                                 strokeWidth={2.5}
@@ -572,7 +573,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                             // The whole tab (icon and label) sits on a soft pill when active; no animation, tab switches must feel instant.
                                             "my-1.5 flex min-w-0 flex-1 flex-col min-[360px]:mx-0.5 items-center justify-center gap-0.5 rounded-xl text-[clamp(9.5px,2.7vw,11px)] font-medium tracking-[-0.02em] min-[400px]:tracking-[0.01em]",
                                             (item.activeOnPhone ?? item.active)
-                                                ? "bg-accent-soft font-semibold text-accent"
+                                                ? "bg-fg/7 font-semibold text-fg"
                                                 : "text-fg-3",
                                         )}
                                     >

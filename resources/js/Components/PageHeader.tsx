@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, House } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChatsShortcut } from '@/Components/inbox/ChatsShortcut';
 import { NotificationBell } from '@/Components/notifications/NotificationBell';
@@ -54,7 +54,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                         {back && (
                             <Link prefetch
                                 href={back.href}
-                                className="pressable -ml-2 flex h-11 max-w-full items-center gap-0.5 rounded-lg pr-2 text-callout font-medium text-accent"
+                                className="pressable -ml-2 flex h-11 max-w-full items-center gap-0.5 rounded-lg pr-2 text-callout font-medium text-fg-2"
                             >
                                 <ChevronLeft className="size-6 shrink-0" strokeWidth={2.2} aria-hidden="true" />
                                 <span className="truncate">{back.label}</span>
@@ -74,28 +74,21 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
                     </div>
                 </div>
             </div>
-            <div className="relative flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pt-2 pb-8 lg:pt-8 lg:pb-7">
+            <div className="relative flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pt-2 pb-7 lg:pt-10 lg:pb-8">
                 {/* A bare title only needs its longest word, so the actions stay beside it on a phone. With a subtitle the block
                     keeps ~14rem, so the sentence is not squeezed into a sliver; the actions then take their own row. */}
                 <div className={subtitle ? 'min-w-0 flex-[1_1_14rem]' : 'flex-[1_1_0%]'}>
-                    {/* Desktop breadcrumb: home, the page it came from (if any), this page. */}
-                    <nav aria-label={t('Breadcrumb')} className="mb-5 hidden items-center gap-2 text-footnote text-fg-3 lg:flex">
-                        <Link prefetch href={route('home')} aria-label={t('Home')} className="flex size-7 items-center justify-center rounded-md hover:bg-fg/5 hover:text-fg">
-                            <House className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                        </Link>
-                        {back && !back.mobileOnly && (
-                            <>
-                                <ChevronRight className="size-3.5" aria-hidden="true" />
-                                <Link prefetch href={back.href} className="rounded-md px-1.5 py-0.5 hover:text-fg">
-                                    {back.label}
-                                </Link>
-                            </>
-                        )}
-                        <ChevronRight className="size-3.5" aria-hidden="true" />
-                        <span className="max-w-64 truncate rounded-md bg-surface-2 px-2 py-0.5 font-medium text-fg">{title}</span>
-                    </nav>
+                    {/* Desktop: the way back to the page above. A section's own page needs none: the sidebar shows where you are. */}
+                    {back && !back.mobileOnly && (
+                        <nav aria-label={t('Breadcrumb')} className="mb-3 hidden lg:block">
+                            <Link prefetch href={back.href} className="hit-area inline-flex items-center gap-1 text-footnote font-medium text-fg-3 transition-colors duration-150 hover:text-fg">
+                                <ChevronLeft className="size-4" aria-hidden="true" />
+                                {back.label}
+                            </Link>
+                        </nav>
+                    )}
                     <h1 className="title-ink text-large-title">{title}</h1>
-                    {subtitle && <p className="mt-2 text-callout text-fg-2">{subtitle}</p>}
+                    {subtitle && <p className="mt-1.5 text-callout text-fg-3">{subtitle}</p>}
                 </div>
                 {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
                 {/* When this passes under the compact bar, the bar fades in. */}

@@ -701,7 +701,7 @@ export function Avatar({
             className={
                 size === "lg"
                     ? "flex size-16 shrink-0 items-center justify-center rounded-full bg-accent-soft text-title text-accent"
-                    : "flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-footnote font-semibold text-accent"
+                    : "flex size-10 shrink-0 items-center justify-center rounded-full icon-tile text-footnote font-semibold"
             }
             aria-hidden="true"
         >

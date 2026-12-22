@@ -188,7 +188,7 @@ export default function AiTest({ messages, left, limit, accounts }: Props) {
                 <div ref={scroller} className="scroll-area flex h-[min(58dvh,34rem)] min-h-72 flex-col gap-4 overflow-y-auto p-4 sm:p-5" aria-live="polite">
                     {messages.length === 0 && sending === null ? (
                         <div className="m-auto flex max-w-sm flex-col items-center gap-5 py-6 text-center">
-                            <span className="sheen flex size-14 items-center justify-center rounded-2xl bg-accent text-accent-fg" aria-hidden="true">
+                            <span className="sheen flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-fg" aria-hidden="true">
                                 <Bot className="size-7" />
                             </span>
                             <div>
@@ -306,7 +306,7 @@ export default function AiTest({ messages, left, limit, accounts }: Props) {
                             type="submit"
                             disabled={(text.trim() === "" && photos.length === 0 && post === null) || sending !== null || left === 0}
                             aria-label={t("Send")}
-                            className="pressable sheen flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg transition-opacity disabled:pointer-events-none disabled:opacity-40"
+                            className="pressable sheen flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-fg transition-opacity disabled:pointer-events-none disabled:opacity-40"
                         >
                             <ArrowUp className="size-5" strokeWidth={2.4} aria-hidden="true" />
                         </button>
@@ -402,7 +402,7 @@ function PostPicker({ accounts, onPick }: { accounts: Account[]; onPick: (post: 
                                     setAccount(option.id);
                                 }
                             }}
-                            className={cn("pressable min-h-11 min-w-0 rounded-full px-4 text-footnote font-medium", option.id === account ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3")}
+                            className={cn("pressable min-h-11 min-w-0 rounded-full px-4 text-footnote font-medium", option.id === account ? "bg-primary text-primary-fg" : "bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3")}
                         >
                             {option.provider === "instagram" ? "Instagram" : "Facebook"} · {option.name}
                         </button>

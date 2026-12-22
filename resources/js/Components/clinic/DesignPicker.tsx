@@ -56,7 +56,7 @@ export function Thumbnail({ design }: { design: ClinicDesign }) {
 }
 
 /**
- * The four designs a clinic's website comes in, each as a live miniature. Picking one saves it right away on a site that
+ * The designs a clinic's website comes in, each as a live miniature. Picking one saves it right away on a site that
  * exists; before the first deploy it is only kept here and goes along with the Deploy press.
  */
 export function DesignPicker({ designs, value, onSelect, disabled }: { designs: ClinicDesign[]; value: string; onSelect: (value: string) => void; disabled?: boolean }) {

@@ -41,7 +41,7 @@ export function DailyGreeting() {
                 <Dialog.Overlay className="fixed inset-0 z-[70] bg-[var(--scrim)]" />
                 <Dialog.Content aria-describedby="greeting-message" className="pointer-events-none fixed inset-0 z-[70] flex items-end justify-center p-4 outline-none sm:items-center">
                     <div className="pointer-events-auto flex w-full max-w-sm flex-col items-center gap-5 rounded-2xl bg-surface p-6 pb-[max(1.5rem,var(--safe-bottom))] text-center shadow-sheet">
-                        <span className="flex size-14 items-center justify-center rounded-full bg-accent-soft text-accent" aria-hidden="true">
+                        <span className="flex size-14 items-center justify-center rounded-full icon-tile" aria-hidden="true">
                             <Icon className="size-7" />
                         </span>
                         <div className="flex flex-col gap-1.5">

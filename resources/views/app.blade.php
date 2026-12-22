@@ -12,8 +12,8 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <meta name="color-scheme" content="light dark">
-        <meta name="theme-color" content="{{ $isClinic ? '#f2f6fc' : '#f4f5f7' }}" media="(prefers-color-scheme: light)">
-        <meta name="theme-color" content="{{ $isClinic ? '#101b2d' : '#111318' }}" media="(prefers-color-scheme: dark)">
+        <meta name="theme-color" content="{{ $isClinic ? '#f2f6fc' : '#fcfcfd' }}" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="{{ $isClinic ? '#101b2d' : '#0e0f12' }}" media="(prefers-color-scheme: dark)">
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="default">
         <meta name="apple-mobile-web-app-title" content="BusinessOS">

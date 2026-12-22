@@ -105,6 +105,14 @@ enum Plan: string
     }
 
     /**
+     * No listed price: it is agreed with each business, so it cannot be bought or renewed by card.
+     */
+    public function isByAgreement(): bool
+    {
+        return config("businessos.plans.{$this->value}.price") === null;
+    }
+
+    /**
      * Monthly price in minor units (tetri / cents) in the given currency; null means the billing currency of the
      * current shop, else lari. A legacy plain number in the config counts as lari.
      */

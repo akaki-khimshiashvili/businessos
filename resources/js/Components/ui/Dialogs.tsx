@@ -153,7 +153,7 @@ function ConfirmPanel({ options, onAnswer }: { options: ConfirmOptions; onAnswer
             aria-describedby="dialog-message"
             className="pointer-events-none fixed inset-0 z-[70] flex items-end justify-center p-4 outline-none sm:items-center"
         >
-            <motion.div {...motionProps} className="pointer-events-auto flex w-full max-w-sm flex-col items-center gap-5 rounded-2xl bg-surface p-6 pb-[max(1.5rem,var(--safe-bottom))] text-center shadow-sheet">
+            <motion.div {...motionProps} className="pointer-events-auto flex w-full max-w-sm flex-col items-center gap-5 rounded-xl bg-surface p-6 pb-[max(1.5rem,var(--safe-bottom))] text-center shadow-sheet">
                 <span className={cn('flex size-14 items-center justify-center rounded-full', destructive ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-accent')} aria-hidden="true">
                     <TriangleAlert className="size-7" />
                 </span>
@@ -182,7 +182,7 @@ function InfoPanel({ options, onDone }: { options: InfoOptions; onDone: () => vo
 
     return (
         <Dialog.Content forceMount aria-describedby="dialog-info" className="pointer-events-none fixed inset-0 z-[70] flex items-end justify-center p-4 outline-none sm:items-center">
-            <motion.div {...motionProps} className="pointer-events-auto flex w-full max-w-sm flex-col items-center gap-5 rounded-2xl bg-surface p-6 pb-[max(1.5rem,var(--safe-bottom))] text-center shadow-sheet">
+            <motion.div {...motionProps} className="pointer-events-auto flex w-full max-w-sm flex-col items-center gap-5 rounded-xl bg-surface p-6 pb-[max(1.5rem,var(--safe-bottom))] text-center shadow-sheet">
                 <span className="flex size-14 items-center justify-center rounded-full bg-surface-2 text-fg-2" aria-hidden="true">
                     <Info className="size-7" />
                 </span>
@@ -229,7 +229,7 @@ function CopyPanel({ options, onDone }: { options: CopyOptions; onDone: () => vo
             }}
             className="pointer-events-none fixed inset-0 z-[70] flex items-end justify-center p-4 outline-none sm:items-center"
         >
-            <motion.div {...motionProps} className="pointer-events-auto flex w-full max-w-md flex-col gap-4 rounded-2xl bg-surface p-6 pb-[max(1.5rem,var(--safe-bottom))] shadow-sheet">
+            <motion.div {...motionProps} className="pointer-events-auto flex w-full max-w-md flex-col gap-4 rounded-xl bg-surface p-6 pb-[max(1.5rem,var(--safe-bottom))] shadow-sheet">
                 <Dialog.Title className="text-title text-fg">{options.title}</Dialog.Title>
                 <textarea
                     ref={field}

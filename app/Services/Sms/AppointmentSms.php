@@ -11,6 +11,7 @@ use App\Models\SmsMessage;
 use App\Models\SmsUsage;
 use App\Notifications\AppointmentNotification;
 use App\Services\Health\Alerter;
+use App\Support\AtomicLimit;
 use App\Support\BookingRules;
 use App\Support\Daytime;
 use App\Support\SmsNumber;
@@ -34,6 +35,9 @@ class AppointmentSms
 
     /** Statuses that spend the shop's allowance and the day's total. */
     private const SPENDING = ['queued', 'sending', 'sent'];
+
+    /** Booking codes one phone number is sent in 24 hours, by all shops together. */
+    public const CODES_PER_PHONE_PER_DAY = 5;
 
     public function __construct(private CurrentShop $currentShop, private AppointmentSmsText $texts, private Alerter $alerter) {}
 
@@ -68,6 +72,41 @@ class AppointmentSms
     }
 
     /**
+     * Takes one booking code out of the limits (per number, per day and per month, all shops together), before the code is
+     * made or sent. Null when it may be sent, else why not (a BookingRefused / VerificationRefused reason).
+     */
+    public function takeVerification(string $phone): ?string
+    {
+        if ($this->monthlyCapReached()) {
+            return 'code_unavailable';
+        }
+
+        if (! AtomicLimit::take($this->phoneLimit($phone), self::CODES_PER_PHONE_PER_DAY, 86400)) {
+            return 'code_limit';
+        }
+
+        $max = (int) config('services.sms.max_verifications_per_day');
+
+        if (! AtomicLimit::take('sms-verify-day', $max, 86400)) {
+            AtomicLimit::giveBack($this->phoneLimit($phone), self::CODES_PER_PHONE_PER_DAY, 86400);
+            $this->alerter->raise('sms-verification-cap', 'error', 'The daily limit of booking codes was reached', 'Online bookings that need a code are refused until it resets. Raise SMS_MAX_VERIFICATIONS_PER_DAY if this is real traffic, and look for abuse of the booking pages if it is not.', ['limit' => $max], remindAfterMinutes: 1440);
+
+            return 'code_unavailable';
+        }
+
+        return null;
+    }
+
+    /**
+     * Gives back a code taken from the limits that was never sent (the booking was not made).
+     */
+    public function returnVerification(string $phone): void
+    {
+        AtomicLimit::giveBack($this->phoneLimit($phone), self::CODES_PER_PHONE_PER_DAY, 86400);
+        AtomicLimit::giveBack('sms-verify-day', (int) config('services.sms.max_verifications_per_day'), 86400);
+    }
+
+    /**
      * Texts the booking's verification code right away. Recorded like any text message, but it does not count against the
      * shop's allowance and is not held back by the shop's settings. Never fails the booking.
      */
@@ -94,6 +133,8 @@ class AppointmentSms
             $message = $this->store([...$row, 'status' => 'queued']);
 
             if ($message !== null) {
+                // Counts toward the platform's monthly messages; no segments, so the shop's allowance is untouched.
+                SmsUsage::adjust($shop->id, SmsUsage::monthOf($shop, $message->created_at), 0, 1);
                 SendSmsMessage::dispatch($message->id);
             }
 
@@ -144,6 +185,27 @@ class AppointmentSms
         return SmsUsage::messagesIn(CarbonImmutable::now('Asia/Tbilisi')->format('Y-m'));
     }
 
+    /**
+     * Whether all shops together have used this month's messages (SMS_MAX_PER_MONTH); the operators are told when so.
+     */
+    private function monthlyCapReached(): bool
+    {
+        $limit = (int) config('services.sms.max_per_month');
+
+        if ($limit <= 0 || $this->sentThisMonth() < $limit) {
+            return false;
+        }
+
+        $this->alerter->raise('sms-monthly-cap', 'error', 'The monthly text message limit was reached', 'No more SMS go out this month. Raise SMS_MAX_PER_MONTH (and buy more credit) if this is real traffic, and look for a loop if it is not.', ['limit' => $limit], remindAfterMinutes: 1440);
+
+        return true;
+    }
+
+    private function phoneLimit(string $phone): string
+    {
+        return 'sms-verify-phone:'.(SmsNumber::forGeorgia($phone) ?? $phone);
+    }
+
     private function queue(Appointment $appointment, string $kind): ?SmsMessage
     {
         $shop = $this->currentShop->get();
@@ -190,9 +252,7 @@ class AppointmentSms
                 return $this->store([...$row, 'status' => 'skipped_cap', 'error' => 'Monthly limit of '.$limit.' reached']);
             }
 
-            if ((int) config('services.sms.max_per_month') > 0 && $this->sentThisMonth() >= (int) config('services.sms.max_per_month')) {
-                $this->alerter->raise('sms-monthly-cap', 'error', 'The monthly text message limit was reached', 'No more SMS go out this month. Raise SMS_MAX_PER_MONTH (and buy more credit) if this is real traffic, and look for a loop if it is not.', ['limit' => (int) config('services.sms.max_per_month')], remindAfterMinutes: 1440);
-
+            if ($this->monthlyCapReached()) {
                 return $this->store([...$row, 'status' => 'skipped_cap', 'error' => 'Monthly limit reached']);
             }
 

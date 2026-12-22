@@ -46,7 +46,7 @@ function OptionIcon({ icon: Icon, tone }: { icon?: LucideIcon; tone?: GlossTone 
 
     return (
         <span
-            className="flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone) [&_svg]:size-4"
+            className="flex size-7 shrink-0 items-center justify-center rounded-[9px] icon-tile [&_svg]:size-4"
             style={{ '--tone': tone ? GLOSS[tone] : 'var(--fg-2)' } as CSSProperties}
             aria-hidden="true"
         >
@@ -89,9 +89,9 @@ export function MenuSelect<T extends string>({ label, value, onChange, groups, d
                     disabled={disabled}
                     aria-labelledby={labelId}
                     className={cn(
-                        cn('group flex w-full items-center gap-3 rounded-lg border border-transparent bg-surface-2 pr-3 text-left text-body', compact ? 'h-10 pl-1' : 'h-12 pl-2.5'),
+                        cn('group flex w-full items-center gap-3 rounded-lg border border-line bg-surface pr-3 text-left text-body', compact ? 'h-10 pl-1' : 'h-11 pl-2.5'),
                         ' text-fg outline-none',
-                        'transition-[border-color,background-color,box-shadow] duration-150 ease-out hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-60',
+                        'transition-[border-color,background-color,box-shadow] duration-150 ease-out hover:border-(--scrollbar-thumb) disabled:cursor-not-allowed disabled:opacity-60',
                         'focus-visible:border-accent focus-visible:bg-surface focus-visible:shadow-[0_0_0_4px_var(--accent-soft)]',
                         'data-[state=open]:border-accent data-[state=open]:bg-surface data-[state=open]:shadow-[0_0_0_4px_var(--accent-soft)]',
                     )}

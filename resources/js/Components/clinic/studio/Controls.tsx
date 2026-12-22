@@ -26,7 +26,7 @@ export function ResetLink({ show, onClick, label }: { show: boolean; onClick: ()
     );
 }
 
-/** Step 1: the four designs as live miniatures. */
+/** Step 1: the designs as live miniatures. */
 export function DesignControls({ designs, value, onChange }: { designs: StudioDesign[]; value: string; onChange: (value: string) => void }) {
     const t = useT();
     const selected = designs.find((design) => design.value === value) ?? designs[0];

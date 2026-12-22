@@ -253,7 +253,7 @@ class NotificationPresenter
             default => $plan?->next(),
         };
 
-        if ($next !== null) {
+        if ($next !== null && ! $next->isByAgreement()) {
             $body .= ' '.__(':plan gives :count AI replies a month for :price.', [
                 'plan' => __($next->label()),
                 'count' => number_format($next->aiReplies(), 0, '.', ' '),

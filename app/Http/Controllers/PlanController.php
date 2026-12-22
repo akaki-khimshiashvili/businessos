@@ -77,6 +77,7 @@ class PlanController extends Controller
                 'productLimit' => $plan->productLimit(),
                 // How it can be bought now while a paid plan runs (see SubscriptionBilling::changeRule).
                 'change' => $this->changeProps($shop, $plan),
+                'byAgreement' => $plan->isByAgreement(),
                 'popular' => $plan->isPopular(),
             ], Plan::forType($shop->business_type)),
             'usage' => $allowance->usage($shop),
@@ -85,6 +86,8 @@ class PlanController extends Controller
             'topUp' => ['aiReplies' => (int) $topUp['ai_replies'], 'price' => Plan::amountIn($topUp['price'], $currency) ?? 0],
             'sale' => $sale,
             'freeMonths' => 12 - (int) config('businessos.billing.yearly_months'),
+            // The price is agreed with us (clinics): nothing is listed or bought here.
+            'byAgreement' => $current->isByAgreement(),
             'selfServe' => $this->billing->isEnabled() || (bool) config('businessos.billing.self_serve'),
             // "flitt": owners pay at Flitt's checkout; "free": switching is free (local); "off": coming soon.
             'billing' => [
@@ -115,6 +118,12 @@ class PlanController extends Controller
         $shop = $this->currentShop->get();
         $plan = Plan::from($request->validated('plan'));
         $period = (string) $request->validated('period');
+
+        if ($plan->isByAgreement()) {
+            Inertia::flash('error', __('The price of this plan is agreed with us. Write to us and we will set it up.'));
+
+            return back();
+        }
 
         // A plan with fewer doctor seats than the clinic has active doctors is refused.
         $seats = $plan->doctorSeats();

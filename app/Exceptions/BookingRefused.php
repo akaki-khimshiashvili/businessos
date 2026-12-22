@@ -45,6 +45,8 @@ class BookingRefused extends RuntimeException
             'pending_exists' => __('This patient already has a visit waiting for the clinic’s confirmation.'),
             'phone_limit' => __('Too many bookings were made with this number today. Please call the clinic.'),
             'shop_limit' => __('Many bookings are being made through this page right now. Please try again a little later.'),
+            'code_limit' => __('Too many verification codes were sent to this number today. Please call the clinic.'),
+            'code_unavailable' => __('We cannot send verification codes right now. Please call the clinic to book.'),
             'service_gone' => __('This service is no longer available online.'),
             'too_late' => __('It is too close to the visit to change it online. Please call the clinic.'),
             'busy' => __('Many bookings are being made right now. Please try again in a moment.'),

@@ -28,6 +28,7 @@ export interface HeroProduct {
     id: number;
     name: string;
     imageUrl: string | null;
+    thumbUrl: string | null;
 }
 
 /** The part of a photo the owner framed, as fractions of the whole photo. */
@@ -412,9 +413,9 @@ function ProductPicker({
                             className="pressable group flex min-w-0 flex-col gap-1.5 text-left"
                         >
                             <span className="block aspect-square w-full overflow-hidden rounded-lg bg-surface-2">
-                                {product.imageUrl && (
+                                {product.thumbUrl && (
                                     <img
-                                        src={product.imageUrl}
+                                        src={product.thumbUrl}
                                         alt=""
                                         loading="lazy"
                                         className="size-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"

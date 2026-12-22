@@ -347,6 +347,15 @@ class SubscriptionBilling
             return null;
         }
 
+        // An agreed price is paid outside the app: nothing to charge, the plan just ends when its days do.
+        if ($subscription->renewalPlan()->isByAgreement()) {
+            if (! $subscription->current_period_ends_at->isFuture()) {
+                $subscription->update(['status' => SubscriptionStatus::Expired, 'next_attempt_at' => null]);
+            }
+
+            return null;
+        }
+
         $shop = $subscription->shop;
 
         // While a refund is on its way nothing new is charged.

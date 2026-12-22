@@ -361,7 +361,7 @@ function Entry({
             style={{ "--tone": GLOSS[look.tone] } as CSSProperties}
         >
             <span
-                className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_15%,transparent)] text-(--tone)"
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg icon-tile"
                 title={look.label ? t(look.label) : undefined}
             >
                 <look.icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />

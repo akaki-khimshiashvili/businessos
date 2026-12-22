@@ -252,7 +252,7 @@ function VisitCard({ warning, original, item, pick, ticked, when, open, today, l
     return (
         <li className="flex flex-col overflow-hidden rounded-2xl bg-surface shadow-[inset_0_0_0_1px_var(--line)]">
             <div className="flex items-start gap-3 px-4 pt-4">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-callout font-semibold text-accent" aria-hidden="true">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full icon-tile text-callout font-semibold" aria-hidden="true">
                     {Array.from(appointment.patientName.trim())[0]?.toUpperCase()}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -343,7 +343,7 @@ function VisitCard({ warning, original, item, pick, ticked, when, open, today, l
                                     onClick={() => onPick({ doctorId: option.doctorId, doctorName: option.doctorName, date: option.date, time: option.time })}
                                     className={cn(
                                         'pressable flex min-h-12 flex-col items-start justify-center rounded-xl px-3.5 py-1.5 text-left',
-                                        on ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3',
+                                        on ? 'bg-primary text-primary-fg' : 'bg-surface-2 text-fg shadow-[inset_0_0_0_1px_var(--line)] hover:bg-surface-3',
                                     )}
                                 >
                                     <span className="text-footnote font-semibold tabular-nums">

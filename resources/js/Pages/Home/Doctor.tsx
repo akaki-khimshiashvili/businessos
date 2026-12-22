@@ -133,7 +133,7 @@ function Spotlight({ today, canBook }: { today: Today; canBook: boolean }) {
     return (
         <div className="flex flex-col items-start gap-3 rounded-2xl bg-surface px-5 py-5 shadow-card">
             <div className="flex items-center gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full icon-tile">
                     <Coffee className="size-5" aria-hidden="true" />
                 </span>
                 <p className="text-headline text-fg">{today.visits.length === 0 ? t('No visits today') : t('All of today’s visits are done. Well done!')}</p>

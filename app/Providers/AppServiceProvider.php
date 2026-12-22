@@ -111,6 +111,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // A word where a record's number belongs is a page that does not exist, not a database error.
+        Route::patterns(array_fill_keys(['order', 'product', 'customer', 'conversation', 'promotion'], '[0-9]+'));
+
         // The Vite dev server is only reachable from this computer: through the dev tunnel, pages use the built assets.
         if ($this->app->environment('local') && ! in_array(request()->getHost(), ['localhost', '127.0.0.1', '::1', '[::1]'], true)) {
             Vite::useHotFile(storage_path('framework/vite-hot-disabled'));
@@ -180,6 +183,9 @@ class AppServiceProvider extends ServiceProvider
         // AI calls cost money: one person's hourly total across every AI feature (each route also has a per-minute limit).
         RateLimiter::for('ai-hourly', fn (Request $request) => Limit::perHour((int) config('throttle.ai_per_hour'))
             ->by('ai-hourly:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        // Shop website photos (routes/storefront.php): one page asks for dozens at once.
+        RateLimiter::for('storefront-images', fn (Request $request): Limit => Limit::perMinute(1200)->by($request->ip()));
 
         // Everything in the web group: far above normal use and polling (the fastest poll is every 2.5 seconds),
         // and a tighter one for private-channel authorization.

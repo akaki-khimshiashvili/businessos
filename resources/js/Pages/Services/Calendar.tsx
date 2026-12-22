@@ -94,7 +94,7 @@ export default function ServiceCalendar({ service, today, page, pages, windowDay
                                         <button
                                             type="button"
                                             onClick={() => book(slot.doctorId, slot.date, slot.time)}
-                                            className="pressable lift flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-xl bg-surface p-4 text-left shadow-card hover:shadow-raised"
+                                            className="lift flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-xl bg-surface p-4 text-left shadow-card"
                                         >
                                             <span className="text-footnote text-fg-2">{slot.date === today ? t('Today') : `${slot.weekday}, ${slot.label}`}</span>
                                             <span className="text-title text-fg tabular-nums">{slot.time}</span>

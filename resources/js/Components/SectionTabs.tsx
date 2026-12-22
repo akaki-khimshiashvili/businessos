@@ -7,7 +7,14 @@ import { useT } from "@/lib/i18n";
 import { spring } from "@/lib/motion";
 
 /** Where the pill last was. Each tab is its own page, so the bar remounts: the new one starts here and glides to its tab. */
-let lastPill: { section: Section; x: number; width: number } | null = null;
+let lastPill: ({ section: Section } & Pill) | null = null;
+
+interface Pill {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
 
 export type Section = "products" | "customers" | "marketing";
 
@@ -65,6 +72,7 @@ const SECTIONS: Record<Section, Tab[]> = {
             icon: Hourglass,
             route: "customers.waiting",
             matches: ["customers.waiting"],
+            permission: "customers",
         },
     ],
     marketing: [
@@ -116,7 +124,7 @@ export function SectionTabs({
         tab.matches.some((name) => route().current(name)),
     )?.route;
     const selected = pending ?? current;
-    const [pill, setPill] = useState<{ x: number; width: number } | null>(
+    const [pill, setPill] = useState<Pill | null>(
         lastPill?.section === section ? lastPill : null,
     );
 
@@ -125,22 +133,9 @@ export function SectionTabs({
             const item = selected ? items.current.get(selected) : undefined;
 
             if (item) {
-                const next = { x: item.offsetLeft, width: item.offsetWidth };
+                const next = { x: item.offsetLeft, y: item.offsetTop, width: item.offsetWidth, height: item.offsetHeight };
                 lastPill = { section, ...next };
                 setPill(next);
-
-                // On a narrow phone the row scrolls: keep the open tab fully visible.
-                const nav = item.closest("nav");
-
-                if (nav) {
-                    const end = next.x + next.width + 8;
-
-                    if (end > nav.scrollLeft + nav.clientWidth) {
-                        nav.scrollLeft = end - nav.clientWidth;
-                    } else if (next.x < nav.scrollLeft) {
-                        nav.scrollLeft = next.x;
-                    }
-                }
             }
         };
 
@@ -156,18 +151,19 @@ export function SectionTabs({
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <nav
                 aria-label={t("Sections")}
-                className="material no-scrollbar min-w-0 max-w-full self-start overflow-x-auto rounded-xl border border-line p-1 shadow-card"
+                className="min-w-0 max-w-full self-start rounded-xl bg-surface-2 p-1"
             >
-                <ul className="relative flex w-max gap-1">
+                {/* Tabs that do not fit a narrow phone go to a second line: none is ever cut off. */}
+                <ul className="relative flex flex-wrap gap-1">
                     {pill && (
                         <motion.span
                             aria-hidden="true"
                             initial={false}
-                            animate={{ x: pill.x, width: pill.width }}
+                            animate={{ x: pill.x, y: pill.y, width: pill.width, height: pill.height }}
                             transition={
                                 reduceMotion ? { duration: 0 } : spring.default
                             }
-                            className="absolute inset-y-0 left-0 rounded-lg bg-surface shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-surface-3"
+                            className="absolute top-0 left-0 rounded-lg bg-surface shadow-card dark:bg-surface-3"
                         />
                     )}
                     {tabs.map((tab) => {
@@ -190,15 +186,15 @@ export function SectionTabs({
                                     aria-current={active ? "page" : undefined}
                                     onClick={() => setPending(tab.route)}
                                     className={cn(
-                                        "relative flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-footnote font-semibold whitespace-nowrap sm:px-4 transition-colors duration-150",
+                                        "relative flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-footnote font-semibold whitespace-nowrap sm:px-4 transition-colors duration-150",
                                         active
                                             ? "text-fg"
                                             : "text-fg-2 hover:text-fg",
                                     )}
                                 >
                                     <tab.icon
-                                        className={cn("size-4.5 shrink-0", active ? "text-accent" : "text-fg-3")}
-                                        strokeWidth={2.2}
+                                        className={cn("size-4.5 shrink-0", active ? "text-fg" : "text-fg-3")}
+                                        strokeWidth={1.8}
                                         aria-hidden="true"
                                     />
                                     {t(tab.label)}

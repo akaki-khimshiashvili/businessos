@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ChatConversation;
 use App\Models\StockRequest;
 use App\Services\Catalog\StockRequests;
 use App\Services\Channels\MetaApiException;
@@ -22,6 +23,8 @@ class StockRequestController extends Controller
     public function tell(Request $request, StockRequest $stockRequest, StockRequests $stockRequests): RedirectResponse
     {
         Gate::authorize('update', $stockRequest->product()->firstOrFail());
+        // It writes into the buyer's chat.
+        Gate::authorize('viewAny', ChatConversation::class);
 
         if ($stockRequest->told_at !== null) {
             return back();

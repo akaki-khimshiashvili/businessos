@@ -65,6 +65,13 @@ class TrialNotification extends ShopNotification
     {
         $date = Carbon::parse($endsAt)->locale(app()->getLocale())->translatedFormat('j F');
         $trialPlan = Plan::tryFrom($plan) ?? Plan::Business;
+
+        if ($trialPlan->isByAgreement()) {
+            return $stage === 'ended'
+                ? [__('Your free trial has ended'), __('The AI assistant is paused. Chats and everything else still work. Write to us to agree on your plan and turn the AI back on.')]
+                : [__('Your free trial ends on :date', ['date' => $date]), __('Write to us before then to agree on your plan and keep the AI answering your patients.')];
+        }
+
         $price = $trialPlan->monthlyPrice($currency);
         $offer = __(':plan gives :count AI replies a month for :price.', [
             'plan' => __($trialPlan->label()),

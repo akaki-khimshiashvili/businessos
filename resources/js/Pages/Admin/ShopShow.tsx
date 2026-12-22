@@ -14,7 +14,10 @@ interface Props {
         aiReplies: boolean;
         aiReplyCredits: number;
         customAiReplies: number | null;
+        planId: string;
     };
+    /** Plans whose price is agreed (clinics); empty for everyone else. */
+    agreedPlans: { id: string; name: string; doctors: number | null }[];
     members: { name: string; email: string; role: string; verified: boolean }[];
     counts: Record<"products" | "customers" | "orders" | "chat_conversations" | "expenses", number>;
     channels: { provider: string; name: string; status: string; lastError: string | null; demo: boolean }[];
@@ -25,7 +28,7 @@ interface Props {
 /**
  * One shop: billing, usage, team, connected accounts and payments, plus the two support actions (free days, AI replies).
  */
-export default function AdminShopShow({ shop, members, counts, channels, payments, monthlyOrders }: Props) {
+export default function AdminShopShow({ shop, members, counts, channels, payments, monthlyOrders, agreedPlans }: Props) {
     return (
         <div className="flex flex-col gap-6">
             <Head title={`${shop.name} · Console`} />
@@ -43,7 +46,7 @@ export default function AdminShopShow({ shop, members, counts, channels, payment
             </header>
 
             <div className="stat-strip grid-cols-2 lg:grid-cols-4">
-                <StatTile label="Plan" value={shop.plan} detail={shop.mrr > 0 ? `${money(shop.mrr, shop.currency)} a month · ${shop.period}` : "Not paying"} />
+                <StatTile label="Plan" value={shop.plan} detail={shop.mrr > 0 ? `${money(shop.mrr, shop.currency)} a month · ${shop.period}` : agreedPlans.length > 0 ? "Price by agreement" : "Not paying"} />
                 <StatTile
                     label="Paid until"
                     value={shop.paidUntil ?? "—"}
@@ -56,7 +59,11 @@ export default function AdminShopShow({ shop, members, counts, channels, payment
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <Panel title="Support actions">
-                    <AddForm label="Give free days" unit="days" field="days" max={366} action={route("admin.shops.extend", shop.id)} hint="Extends the paid period (starts one on the current plan if the shop never paid)." />
+                    {agreedPlans.length > 0 ? (
+                        <AgreedPlanForm plans={agreedPlans} current={shop.planId} action={route("admin.shops.extend", shop.id)} />
+                    ) : (
+                        <AddForm label="Give free days" unit="days" field="days" max={366} action={route("admin.shops.extend", shop.id)} hint="Extends the paid period (starts one on the current plan if the shop never paid)." />
+                    )}
                     <AddForm label="Give AI replies" unit="replies" field="replies" max={200000} action={route("admin.shops.credits", shop.id)} hint="Extra replies never expire." />
                 </Panel>
 
@@ -139,6 +146,51 @@ export default function AdminShopShow({ shop, members, counts, channels, payment
                 </Table>
             </Panel>
         </div>
+    );
+}
+
+/** For a price agreed outside the app: the plan size and how many days are paid. */
+function AgreedPlanForm({ plans, current, action }: { plans: Props["agreedPlans"]; current: string; action: string }) {
+    const form = useForm({ plan: current, days: "" });
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.post(action, { preserveScroll: true, onSuccess: () => form.setData("days", "") });
+    };
+
+    return (
+        <form onSubmit={submit} className="flex flex-col gap-2">
+            <label className="flex flex-col gap-1.5 text-footnote font-semibold text-fg-2">
+                Agreed plan
+                <select value={form.data.plan} onChange={(event) => form.setData("plan", event.target.value)} className="h-11 rounded-xl border border-separator bg-surface px-3 text-callout text-fg">
+                    {plans.map((plan) => (
+                        <option key={plan.id} value={plan.id}>
+                            {plan.name} · {plan.doctors} {plan.doctors === 1 ? "doctor" : "doctors"}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            {form.errors.plan && <p className="text-footnote text-danger">{form.errors.plan}</p>}
+            <div className="flex items-end gap-2">
+                <TextField
+                    label="Days paid or free"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={366}
+                    required
+                    value={form.data.days}
+                    onChange={(event) => form.setData("days", event.target.value)}
+                    error={form.errors.days}
+                    trailing={<span className="text-footnote text-fg-3">days</span>}
+                    className="flex-1"
+                />
+                <Button type="submit" variant="secondary" loading={form.processing} disabled={form.data.days === ""}>
+                    Add
+                </Button>
+            </div>
+            <p className="text-footnote text-fg-3">Switches the clinic to this plan, ends its trial and extends the paid period. No card is charged.</p>
+        </form>
     );
 }
 

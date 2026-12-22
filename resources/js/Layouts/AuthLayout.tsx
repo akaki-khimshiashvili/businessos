@@ -1,9 +1,9 @@
 import { Link, usePage } from "@inertiajs/react";
-import { gsap } from "gsap";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AuthStage } from "@/Components/AuthStage";
 import { Logo, LogoSymbol } from "@/Components/Logo";
 import { LanguageSwitcher, ThemeSwitcher } from "@/Components/Preferences";
+import { loadedGsap, loadGsap } from "@/lib/gsap";
 import { useT } from "@/lib/i18n";
 import { pageIsReady, whenPageReady } from "@/lib/pageReady";
 
@@ -15,15 +15,28 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
     const t = useT();
     const { url } = usePage();
     const body = useRef<HTMLDivElement>(null);
-    // The first sign-in screen of a visit waits behind the loader until fonts and files are in; only then do the entrances play.
-    const [ready, setReady] = useState(pageIsReady);
+    // The first sign-in screen of a visit waits behind the loader until fonts, files and GSAP are in; only then do the
+    // entrances play, so nothing is shown and then hidden again.
+    const [ready, setReady] = useState(() => pageIsReady() && loadedGsap() !== null);
     const link = "hit-area text-footnote text-fg-3 transition-colors duration-100 hover:text-fg";
 
     useEffect(() => {
         if (!ready) {
-            void whenPageReady().then(() => setReady(true));
+            let gone = false;
+            let timeout = 0;
+            // A slow or failed download must not hold the form back.
+            const gsapOrGiveUp = Promise.race([loadGsap(), new Promise<void>((done) => (timeout = window.setTimeout(done, 4000)))]);
 
-            return;
+            void Promise.all([whenPageReady(), gsapOrGiveUp]).then(() => {
+                if (!gone) {
+                    setReady(true);
+                }
+            });
+
+            return () => {
+                gone = true;
+                window.clearTimeout(timeout);
+            };
         }
 
         // The page was inert behind the loader (so the browser's saved-accounts list could not pop up over it):
@@ -43,8 +56,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
     // Each sign-in page plays its own entrance: the heading word by word, then the form's rows.
     useLayoutEffect(() => {
         const element = body.current;
+        const gsap = loadedGsap();
 
-        if (!element || !ready) {
+        if (!element || !ready || !gsap) {
             return;
         }
 

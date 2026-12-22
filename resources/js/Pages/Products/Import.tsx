@@ -154,7 +154,7 @@ export default function ProductImport({ recent }: { recent: RecentImport[] }) {
                         form.errors.file && "border-danger",
                     )}
                 >
-                    <div className="mb-4 flex size-16 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                    <div className="mb-4 flex size-16 items-center justify-center rounded-xl icon-tile">
                         <FileSpreadsheet className="size-7" />
                     </div>
                     <h2 className="text-headline text-fg">{t("Drop your file here")}</h2>
@@ -288,7 +288,7 @@ export default function ProductImport({ recent }: { recent: RecentImport[] }) {
 function Step({ number, title, text }: { number: number; title: string; text: string }) {
     return (
         <li className="flex gap-3 rounded-xl bg-surface p-4 shadow-card">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-footnote font-bold text-accent-fg tabular-nums">{number}</span>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-footnote font-bold text-primary-fg tabular-nums">{number}</span>
             <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-callout font-semibold text-fg">{title}</span>
                 <span className="text-footnote text-fg-2">{text}</span>
@@ -300,7 +300,7 @@ function Step({ number, title, text }: { number: number; title: string; text: st
 function Rule({ icon: Icon, tone, title, text }: { icon: LucideIcon; tone: GlossTone; title: string; text: string }) {
     return (
         <div className="flex gap-3 rounded-xl bg-surface p-4 shadow-card" style={{ "--tone": GLOSS[tone] } as CSSProperties}>
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg icon-tile">
                 <Icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
             </span>
             <span className="flex min-w-0 flex-col gap-0.5">

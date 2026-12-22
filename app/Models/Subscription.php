@@ -126,6 +126,11 @@ class Subscription extends Model
      */
     public function monthlyValue(): int
     {
+        // An agreed price is not recorded here, so it is left out of the revenue figures.
+        if ($this->plan->isByAgreement()) {
+            return 0;
+        }
+
         return $this->paysYearly() ? intdiv($this->plan->yearlyPrice($this->billingCurrency()), 12) : $this->plan->monthlyPrice($this->billingCurrency());
     }
 }

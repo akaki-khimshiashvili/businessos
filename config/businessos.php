@@ -126,15 +126,16 @@ return [
         'business' => ['price' => ['GEL' => 29900, 'USD' => 11900, 'EUR' => 10900], 'regular' => ['GEL' => 43000, 'USD' => 17000, 'EUR' => 16000], 'ai_replies' => 12000, 'products' => 150, 'team' => 5, 'ai_advice' => 4],
         'pro' => ['price' => ['GEL' => 49900, 'USD' => 19900, 'EUR' => 17900], 'regular' => ['GEL' => 72000, 'USD' => 29000, 'EUR' => 26000], 'ai_replies' => 20000, 'products' => 350, 'team' => null, 'ai_advice' => 8],
 
-        /* Clinics: priced by bookable (active) doctors ("doctors"). Doctor logins never use "team" seats. */
-        'clinic_solo' => ['price' => ['GEL' => 7900, 'USD' => 2900, 'EUR' => 2700], 'regular' => null, 'ai_replies' => 4000, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0, 'sms' => 1000],
-        'clinic_practice' => ['price' => ['GEL' => 17900, 'USD' => 6900, 'EUR' => 6500], 'regular' => null, 'ai_replies' => 12000, 'team' => 4, 'doctors' => 4, 'ai_advice' => 0, 'sms' => 1000],
-        'clinic_team' => ['price' => ['GEL' => 32900, 'USD' => 12900, 'EUR' => 11900], 'regular' => null, 'ai_replies' => 30000, 'team' => 10, 'doctors' => 10, 'ai_advice' => 0, 'sms' => 1000],
+        /* Clinics: sized by bookable (active) doctors ("doctors"). Doctor logins never use "team" seats. No listed price:
+           it is agreed with each clinic, and staff switch the plan on in the admin console. */
+        'clinic_solo' => ['price' => null, 'regular' => null, 'ai_replies' => 4000, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0, 'sms' => 1000],
+        'clinic_practice' => ['price' => null, 'regular' => null, 'ai_replies' => 12000, 'team' => 4, 'doctors' => 4, 'ai_advice' => 0, 'sms' => 1000],
+        'clinic_team' => ['price' => null, 'regular' => null, 'ai_replies' => 30000, 'team' => 10, 'doctors' => 10, 'ai_advice' => 0, 'sms' => 1000],
         'appointments_solo' => ['price' => ['GEL' => 9900, 'USD' => 3700, 'EUR' => 3500], 'regular' => null, 'ai_replies' => 3000, 'team' => 2, 'doctors' => 1, 'ai_advice' => 0, 'sms' => 1000],
         'appointments_team' => ['price' => ['GEL' => 14900, 'USD' => 5500, 'EUR' => 5300], 'regular' => null, 'ai_replies' => 5000, 'team' => 5, 'doctors' => 5, 'ai_advice' => 0, 'sms' => 1000],
         'appointments_studio' => ['price' => ['GEL' => 24900, 'USD' => 9300, 'EUR' => 8800], 'regular' => null, 'ai_replies' => 12000, 'team' => 10, 'doctors' => 10, 'ai_advice' => 0, 'sms' => 1000],
         'appointments_network' => ['price' => ['GEL' => 39900, 'USD' => 14900, 'EUR' => 14100], 'regular' => null, 'ai_replies' => 25000, 'team' => null, 'doctors' => 20, 'ai_advice' => 0, 'sms' => 1000],
-        'clinic_center' => ['price' => ['GEL' => 59900, 'USD' => 22900, 'EUR' => 20900], 'regular' => null, 'ai_replies' => 70000, 'team' => null, 'doctors' => 25, 'ai_advice' => 0, 'sms' => 1000],
+        'clinic_center' => ['price' => null, 'regular' => null, 'ai_replies' => 70000, 'team' => null, 'doctors' => 25, 'ai_advice' => 0, 'sms' => 1000],
 
         /* AI responders: only answer questions in chats; priced by AI replies. No "products" or "doctors". */
         'responder_start' => ['price' => ['GEL' => 9900, 'USD' => 3900, 'EUR' => 3500], 'regular' => null, 'ai_replies' => 3000, 'team' => 2, 'ai_advice' => 0],

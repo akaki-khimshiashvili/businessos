@@ -6,7 +6,8 @@
     var(--font-display) for titles and var(--font-body) for everything else. The small
     script at the end adds the search, the open/closed status, the scroll reveal and the mobile Book bar.
     Expects: $clinic, $meta, $accent, $catalogHtml, $stats, $bookingApi, $liveUrl (null: no refresh), $locale, and optionally
-    $template (clinic | clinic-editorial | clinic-soft | clinic-bold; default clinic). The design's CSS lives in clinic-site/themes/*.
+    $template (clinic | clinic-editorial | clinic-soft | clinic-bold |
+    clinic-noir | clinic-botanical | clinic-blush | clinic-motor; default clinic). The design's CSS lives in clinic-site/themes/*.
     The owner's Studio choices arrive as $lookCss (CSS variables over the design), $lookTheme (auto | light | dark),
     $sections (doctors, services, search, hours: bool) and $clinic['headline'] / ['ctaLabel']. With $preview the page keeps the
     sections that are switched off (marked data-off) and listens for changes from the editor (clinic-site/studio-listener).
@@ -30,6 +31,10 @@
         'clinic-editorial' => 'editorial',
         'clinic-soft' => 'soft',
         'clinic-bold' => 'bold',
+        'clinic-noir' => 'noir',
+        'clinic-botanical' => 'botanical',
+        'clinic-blush' => 'blush',
+        'clinic-motor' => 'motor',
         default => 'calm',
     };
     $fontHref = $fontHref ?? null;
@@ -37,6 +42,10 @@
         'clinic-editorial' => ['#f5f0e8', '#14110f'],
         'clinic-soft' => ['#fbf7f4', '#17141f'],
         'clinic-bold' => ['#ffffff', '#000000'],
+        'clinic-noir' => ['#f6f2ea', '#0f0e0c'],
+        'clinic-botanical' => ['#faf8f1', '#111511'],
+        'clinic-blush' => ['#fffafb', '#171016'],
+        'clinic-motor' => ['#f5f6f8', '#101215'],
         default => ['#fbfcfb', '#0b0f0e'],
     };
     $canBook = $clinic['canBook'] ?? true;

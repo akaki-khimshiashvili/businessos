@@ -59,7 +59,7 @@ class ProductCategoryController extends Controller
                     'id' => $product->id,
                     'name' => $product->name,
                     'category' => filled($product->category) ? $product->category : null,
-                    'imageUrl' => ProductService::imageUrl($product),
+                    'imageUrl' => ProductService::thumbUrl($product),
                     'isActive' => $product->is_active,
                 ])->all(),
             // Automatic sorting knows the words of each kind of shop; a shop of "other" things has none to go by.

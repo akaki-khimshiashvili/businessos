@@ -4,6 +4,7 @@ use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\Currency;
 use App\Enums\Plan;
 use App\Models\Payment;
+use App\Models\Shop;
 use App\Models\Subscription;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -85,6 +86,24 @@ it('shows one shop and lets the admin give free days and AI replies', function (
     expect($subscription?->status)->toBe(SubscriptionStatus::Active)
         ->and($subscription?->current_period_ends_at->isSameDay(now()->addDays(14)))->toBeTrue()
         ->and($shop->aiReplyCredits())->toBe(50);
+});
+
+it('switches a clinic onto the agreed plan and ends its trial', function () {
+    $admin = adminUser();
+    $clinic = Shop::factory()->clinic()->create();
+    $clinic->startTrial();
+
+    asAdmin($admin)->get("/admin/shops/{$clinic->id}")->assertInertia(fn (Assert $page) => $page->has('agreedPlans', 4));
+
+    asAdmin($admin)->post("/admin/shops/{$clinic->id}/extend", ['days' => 30, 'plan' => 'pro'])->assertSessionHasErrors('plan');
+    asAdmin($admin)->post("/admin/shops/{$clinic->id}/extend", ['days' => 30, 'plan' => 'clinic_solo'])->assertSessionHasNoErrors();
+
+    $clinic->refresh();
+
+    expect($clinic->plan())->toBe(Plan::ClinicSolo)
+        ->and($clinic->trial())->toBeNull()
+        ->and($clinic->subscription?->plan)->toBe(Plan::ClinicSolo)
+        ->and($clinic->subscription?->current_period_ends_at->isSameDay(now()->addDays(30)))->toBeTrue();
 });
 
 it('lists payments', function () {

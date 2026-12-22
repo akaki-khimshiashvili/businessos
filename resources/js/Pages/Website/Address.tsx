@@ -84,7 +84,7 @@ export default function WebsiteAddress({ current, isPublic, suggestion, shopName
 
             <form onSubmit={submit} className="flex flex-col gap-6 rounded-xl bg-surface p-5 shadow-card sm:p-8" noValidate>
                 <div className="flex flex-col gap-2">
-                    <span className="flex size-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                    <span className="flex size-12 items-center justify-center rounded-xl icon-tile">
                         <Globe className="size-6" />
                     </span>
                     <h2 className="mt-2 text-title text-fg">{t("Choose your website's address")}</h2>

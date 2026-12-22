@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Billing\SubscriptionStatus;
 use App\Enums\BusinessType;
 use App\Enums\Plan;
 use App\Models\Shop;
@@ -9,6 +10,7 @@ use App\Services\Billing\SubscriptionBilling;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -59,7 +61,9 @@ it('shows a clinic only the clinic plans', function () {
         ->has('plans', 4)
         ->where('plans.0.id', 'clinic_solo')
         ->where('plans.0.name', 'Solo')
-        ->where('plans.0.monthly', 7900)
+        ->where('byAgreement', true)
+        ->where('plans.0.byAgreement', true)
+        ->where('plans.0.monthly', 0)
         ->where('plans.0.regular', null)
         ->where('plans.0.doctorSeats', 1)
         ->where('plans.0.teamSeats', 2)
@@ -79,9 +83,6 @@ it('keeps the two plan families apart', function () {
     $this->actingAs($owner)->put('/settings/plan', ['plan' => 'business', 'period' => 'monthly'])->assertSessionHasErrors('plan');
     expect($clinic->fresh()->settings['plan'] ?? null)->toBeNull();
 
-    $this->put('/settings/plan', ['plan' => 'clinic_team', 'period' => 'monthly'])->assertSessionHasNoErrors();
-    expect($clinic->fresh()->plan())->toBe(Plan::ClinicTeam);
-
     [$shopOwner] = ownerWithShop();
 
     $this->actingAs($shopOwner)->put('/settings/plan', ['plan' => 'clinic_solo', 'period' => 'monthly'])->assertSessionHasErrors('plan');
@@ -90,6 +91,27 @@ it('keeps the two plan families apart', function () {
         ->where('plans.0.id', 'start')
         ->where('plans.2.id', 'pro')
         ->where('plans.2.doctorSeats', null));
+});
+
+it('does not let a clinic buy a plan itself, because the price is agreed', function () {
+    [$owner, $clinic] = clinicOwnerForPlans();
+
+    $this->actingAs($owner)->put('/settings/plan', ['plan' => 'clinic_team', 'period' => 'monthly'])->assertSessionHasNoErrors();
+
+    expect($clinic->fresh()->settings['plan'] ?? null)->toBeNull();
+});
+
+it('never charges a clinic card and lets the plan end with its paid days', function () {
+    config(['services.flitt.merchant_id' => '1549901', 'services.flitt.secret_key' => 'test']);
+    Http::fake();
+    [, $clinic] = clinicOwnerForPlans(['plan' => 'clinic_solo']);
+    $subscription = Subscription::factory()->for($clinic)->create(['plan' => Plan::ClinicSolo, 'current_period_ends_at' => now()->subHour()]);
+
+    expect(app(SubscriptionBilling::class)->renew($subscription))->toBeNull()
+        ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired)
+        ->and($subscription->monthlyValue())->toBe(0);
+
+    Http::assertNothingSent();
 });
 
 it('gives a new clinic a trial of the Clinic plan and ignores a stored plan of the other family', function () {

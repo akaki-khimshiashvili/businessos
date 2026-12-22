@@ -17,11 +17,15 @@ enum WebsiteTemplate: string
     case Nest = 'nest';
     case Market = 'market';
 
-    /** A clinic's site (a static page of services and doctors) comes in four designs; none is a choice a shop has. */
+    /** A clinic's site (a static page of services and doctors) comes in eight designs; none is a choice a shop has. */
     case Clinic = 'clinic';
     case ClinicEditorial = 'clinic-editorial';
     case ClinicSoft = 'clinic-soft';
     case ClinicBold = 'clinic-bold';
+    case ClinicNoir = 'clinic-noir';
+    case ClinicBotanical = 'clinic-botanical';
+    case ClinicBlush = 'clinic-blush';
+    case ClinicMotor = 'clinic-motor';
 
     public static function forShopType(ShopType $type): self
     {
@@ -65,7 +69,10 @@ enum WebsiteTemplate: string
      */
     public static function clinicOptions(): array
     {
-        return [self::Clinic, self::ClinicEditorial, self::ClinicSoft, self::ClinicBold];
+        return [
+            self::Clinic, self::ClinicEditorial, self::ClinicSoft, self::ClinicBold,
+            self::ClinicNoir, self::ClinicBotanical, self::ClinicBlush, self::ClinicMotor,
+        ];
     }
 
     /**
@@ -78,6 +85,10 @@ enum WebsiteTemplate: string
             self::ClinicEditorial => 'Editorial',
             self::ClinicSoft => 'Soft',
             self::ClinicBold => 'Bold',
+            self::ClinicNoir => 'Noir',
+            self::ClinicBotanical => 'Botanical',
+            self::ClinicBlush => 'Blush',
+            self::ClinicMotor => 'Motor',
             default => ucfirst($this->value),
         };
     }
@@ -92,6 +103,10 @@ enum WebsiteTemplate: string
             self::ClinicEditorial => 'Warm paper, serif headlines, a numbered price list.',
             self::ClinicSoft => 'Pastel colors and very rounded cards.',
             self::ClinicBold => 'High contrast, huge type, a strong grid.',
+            self::ClinicNoir => 'Black and brass, a price board with serif titles.',
+            self::ClinicBotanical => 'Sage and cream, arched shapes, a calm single column.',
+            self::ClinicBlush => 'Rose tones, services as a grid of cards.',
+            self::ClinicMotor => 'Graphite and orange, numbered tiles with big prices.',
             default => '',
         };
     }

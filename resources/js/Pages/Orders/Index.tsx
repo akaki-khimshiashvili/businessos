@@ -327,10 +327,10 @@ function Pipeline({ counts, filters, onPick }: { counts: Props['counts']; filter
                             style={{ '--tone': GLOSS[meta.tone] } as CSSProperties}
                             className={cn(
                                 'flex h-11 shrink-0 snap-start items-center gap-2 rounded-lg bg-surface px-3 whitespace-nowrap shadow-card ring-inset',
-                                selected ? 'ring-2 ring-(--tone)' : 'ring-1 ring-separator',
+                                selected && 'ring-2 ring-fg',
                             )}
                         >
-                            <meta.icon className="size-4 shrink-0 text-(--tone)" strokeWidth={2.2} aria-hidden="true" />
+                            <meta.icon className="size-4 shrink-0 text-fg-3" strokeWidth={2.2} aria-hidden="true" />
                             <span className="text-footnote font-semibold text-fg-2">{t(meta.label)}</span>
                             <span className={cn('text-callout font-semibold tabular-nums', count > 0 ? 'text-fg' : 'text-fg-3')}>{count}</span>
                         </button>
@@ -343,7 +343,7 @@ function Pipeline({ counts, filters, onPick }: { counts: Props['counts']; filter
                     className={cn(
                         'flex h-11 shrink-0 snap-start items-center gap-2 rounded-lg px-3 whitespace-nowrap shadow-card ring-inset',
                         awaiting > 0 ? 'bg-warning-soft' : 'bg-surface',
-                        awaitingSelected ? 'ring-2 ring-warning' : 'ring-1 ring-separator',
+                        awaitingSelected && 'ring-2 ring-warning',
                     )}
                 >
                     <Banknote className="size-4 shrink-0 text-warning" strokeWidth={2.2} aria-hidden="true" />
@@ -367,10 +367,10 @@ function Pipeline({ counts, filters, onPick }: { counts: Props['counts']; filter
                             style={{ '--tone': GLOSS[meta.tone] } as CSSProperties}
                             className={cn(
                                 'lift flex items-center gap-3 rounded-xl bg-surface p-3.5 text-left shadow-card ring-inset',
-                                selected ? 'ring-2 ring-(--tone) hover:shadow-raised' : 'hover:shadow-raised hover:ring-1 hover:ring-separator',
+                                selected && 'ring-2 ring-fg',
                             )}
                         >
-                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--tone)_14%,transparent)] text-(--tone)">
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg icon-tile">
                                 <meta.icon className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
                             </span>
                             <span className="flex min-w-0 flex-col">
@@ -387,10 +387,10 @@ function Pipeline({ counts, filters, onPick }: { counts: Props['counts']; filter
                     className={cn(
                         'lift col-span-2 flex items-center gap-3 rounded-xl p-3.5 text-left shadow-card sm:col-span-1',
                         awaiting > 0 ? 'bg-warning-soft' : 'bg-surface',
-                        'hover:shadow-raised', awaitingSelected && 'ring-2 ring-warning ring-inset',
+                        awaitingSelected && 'ring-2 ring-warning ring-inset',
                     )}
                 >
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning/15 text-warning">
+                    <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', awaiting > 0 ? 'bg-warning/15 text-warning' : 'icon-tile')}>
                         <Banknote className="size-4.5" strokeWidth={2.2} aria-hidden="true" />
                     </span>
                     <span className="flex min-w-0 flex-col">
