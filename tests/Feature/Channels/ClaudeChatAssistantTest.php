@@ -2609,6 +2609,23 @@ it('keeps a chat of an appointments business with services at the assistant when
     expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
 });
 
+it('hands a photo sent to an appointments business to the team instead of reading it', function () {
+    [$shop, $connection] = barbershopThatBooks();
+    claudeAnswers([['language' => 'English', 'reply' => 'Nice photo.', 'handoff' => 'none']]);
+    Http::fake(['cdn.example.com/*' => Http::response('', 404)]);
+
+    ProcessMetaWebhook::dispatchSync([
+        'object' => 'instagram',
+        'entry' => [['id' => $connection->external_id, 'messaging' => [[
+            'sender' => ['id' => 'igsid-1'], 'recipient' => ['id' => $connection->external_id], 'timestamp' => now()->getTimestampMs(),
+            'message' => ['mid' => 'm_'.fake()->uuid(), 'text' => 'I want this haircut', 'attachments' => [['type' => 'image', 'payload' => ['url' => 'https://cdn.example.com/cut.jpg']]]],
+        ]]]],
+    ]);
+
+    expect(repliesSent())->not->toContain('Nice photo.')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe(HandoffReason::Unsure);
+});
+
 it('mends a wrong weekday in a reply in code, without asking Claude again', function () {
     [, $connection] = clinicThatBooks();
     $requests = claudeAnswers([clinicAnswer('none', reply: 'ხვალ, ოთხშაბათს, 15 დეკემბერს, რომელი დრო გაწყობთ?')]);

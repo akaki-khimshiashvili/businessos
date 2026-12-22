@@ -82,7 +82,7 @@ it('does not store a kind for any other business type', function () {
     Mail::fake();
 
     $this->post('/register', [
-        'business_type' => 'clinic', 'appointment_kind' => 'nails', 'name' => 'Nino Beridze', 'shop_name' => 'Smile', 'country' => 'GE', 'email' => 'nino@example.com',
+        'business_type' => 'responder', 'appointment_kind' => 'nails', 'name' => 'Nino Beridze', 'shop_name' => 'Smile', 'country' => 'GE', 'email' => 'nino@example.com',
         'password' => 'Tbilisi-Shop-2026', 'password_confirmation' => 'Tbilisi-Shop-2026', 'terms' => '1',
     ])->assertRedirect(route('verification.notice'));
 
@@ -135,7 +135,7 @@ it('limits the specialists by the appointments plans', function () {
         ->and(Plan::defaultFor(BusinessType::Appointments))->toBe(Plan::AppointmentsTeam)
         ->and(Plan::AppointmentsTeam->isPopular())->toBeTrue()
         ->and(Plan::AppointmentsNetwork->doctorSeats())->toBe(20)
-        ->and(Plan::AppointmentsSolo->monthlyPrice(Currency::Gel))->toBe(4900);
+        ->and(Plan::AppointmentsSolo->monthlyPrice(Currency::Gel))->toBe(9900);
 
     clinicDoctor($shop, []);
     $this->actingAs($owner);

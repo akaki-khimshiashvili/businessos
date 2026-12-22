@@ -220,13 +220,13 @@ it('gives the assistant the Georgian and Latin-letter part-of-day rules, in the 
     expect(inShop($shop, fn (): string => app(AppointmentsPrompt::class)->instructions($shop, false)))->not->toContain('Part of the day');
 });
 
-it('tells the assistant to answer a photo without words and never to say a/an wrongly', function () {
+it('never tells the assistant to read a photo, and never to say a/an wrongly', function () {
     $shop = Shop::factory()->create(['business_type' => 'appointments', 'settings' => ['appointment_kind' => AppointmentKind::Nails->value]]);
 
     $prompt = inShop($shop, fn (): string => app(AppointmentsPrompt::class)->instructions($shop, true));
 
-    expect($prompt)->toContain('[a photo and no words]', 'Which service would you like and when?', 'no handoff', 'never "a appointment"')
-        ->and($prompt)->not->toContain('[photo] or [voice message]');
+    expect($prompt)->toContain('[a photo or a voice message]', 'never "a appointment"')
+        ->and($prompt)->not->toContain('[a photo and no words]', 'I can see your photo', 'the specialist can look at it at the appointment');
 });
 
 it('tells the assistant to write only the owner\'s names in their own script inside Georgian replies', function () {

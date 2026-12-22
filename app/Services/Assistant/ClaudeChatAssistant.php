@@ -483,6 +483,11 @@ class ClaudeChatAssistant implements ChatAssistant
             return AssistantDecision::handOff(HandoffReason::Unsure);
         }
 
+        // Photos are not read for appointments businesses and AI responders (for now): the team looks at them.
+        if (($shop->isAppointments() || $responder) && $this->buyerSentImage($conversation)) {
+            return AssistantDecision::handOff(HandoffReason::Unsure);
+        }
+
         $canBook = ! $responder && $this->booking->isOpen($shop);
         $locale = $this->patientLocale($conversation);
 
@@ -2275,6 +2280,24 @@ class ClaudeChatAssistant implements ChatAssistant
     /**
      * The buyer's messages since the shop last wrote.
      */
+    /**
+     * Whether the buyer's messages since the business last replied include a photo.
+     */
+    private function buyerSentImage(ChatConversation $conversation): bool
+    {
+        foreach (array_reverse($conversation->currentMessages()) as $message) {
+            if ($message['fromShop']) {
+                break;
+            }
+
+            if (($message['attachment'] ?? null) === 'image') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function latestBuyerText(ChatConversation $conversation): string
     {
         $texts = [];
