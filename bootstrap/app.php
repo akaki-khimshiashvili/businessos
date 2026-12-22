@@ -40,6 +40,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(RecordRequestMetrics::class);
         $middleware->append(CompressResponse::class);
 
+        // Written by the calendar in the browser: which data its view needs.
+        $middleware->encryptCookies(except: ['calendar_view']);
+
         $middleware->web(append: [
             SecurityHeaders::class,
             SetLocale::class,

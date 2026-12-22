@@ -1,11 +1,12 @@
 import { confirmDialog } from '@/Components/ui/Dialogs';
 import { router, usePage } from '@inertiajs/react';
-import { Clock, ConciergeBell, Plus, Trash2 } from 'lucide-react';
+import { Clock, ConciergeBell, Plus, Tag, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Page } from '@/Components/Page';
 import { AutofillPrompt } from '@/Components/profile/AutofillPrompt';
 import { ProfileDraftBanner } from '@/Components/profile/ProfileDraftBanner';
 import { PageHeader } from '@/Components/PageHeader';
+import { Badge } from '@/Components/ui/Badge';
 import { Button } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { Sheet } from '@/Components/ui/Sheet';
@@ -25,6 +26,8 @@ interface Service {
     description: string | null;
     price: number | null;
     priceInput: string | null;
+    salePrice: number | null;
+    salePriceInput: string | null;
     priceFrom: boolean;
     duration: number;
     isActive: boolean;
@@ -58,6 +61,8 @@ type Editing = {
     category: string;
     description: string;
     price: string;
+    onSale: boolean;
+    salePrice: string;
     priceFrom: boolean;
     duration: string;
     /** A length that is none of the quick ones, typed by hand. */
@@ -84,7 +89,7 @@ const RESPONDER_EXAMPLES: { name: string; duration: number }[] = [
     { name: 'Premium package', duration: 30 },
 ];
 
-const blank: Editing = { id: null, name: '', category: '', description: '', price: '', priceFrom: false, duration: '30', customDuration: false, isActive: true, doctors: {} };
+const blank: Editing = { id: null, name: '', category: '', description: '', price: '', onSale: false, salePrice: '', priceFrom: false, duration: '30', customDuration: false, isActive: true, doctors: {} };
 
 const toEditing = (service: Service): Editing => ({
     id: service.id,
@@ -92,6 +97,8 @@ const toEditing = (service: Service): Editing => ({
     category: service.category ?? '',
     description: service.description ?? '',
     price: service.priceInput ?? '',
+    onSale: service.salePrice !== null,
+    salePrice: service.salePriceInput ?? '',
     priceFrom: service.priceFrom,
     duration: String(service.duration),
     customDuration: !DURATIONS.includes(service.duration),
@@ -222,7 +229,8 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
     const t = useT();
     const locale = useLocale();
     const amount = service.price === null ? null : service.price === 0 ? t('Free') : formatMoney(service.price, locale);
-    const price = amount === null ? t('Price on request') : service.priceFrom && service.price !== 0 ? t('from :price', { price: amount }) : amount;
+    const now = service.salePrice === null ? amount : service.salePrice === 0 ? t('Free') : formatMoney(service.salePrice, locale);
+    const price = now === null ? t('Price on request') : service.priceFrom && (service.salePrice ?? service.price) !== 0 ? t('from :price', { price: now }) : now;
 
     const body = (
         <span className={cn('flex min-w-0 flex-1 items-start gap-4 text-left', !service.isActive && 'opacity-55')}>
@@ -235,12 +243,18 @@ function ServiceRow({ service, canManage, isResponder, onEdit }: { service: Serv
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-footnote text-fg-3">
                         <Clock className="size-3.5" aria-hidden="true" />
                         {formatDuration(t, service.duration)}
+                        {service.salePrice !== null && <Badge tone="success" className="ml-1 h-5 px-2">{t('Sale')}</Badge>}
                         {!service.isActive && <span>· {t('Switched off')}</span>}
                         {service.isActive && service.doctorsCount === 0 && <span className="text-warning">· {t('No doctor yet')}</span>}
                     </span>
                 )}
             </span>
-            {!isResponder && <span className="max-w-28 shrink-0 text-right text-callout font-semibold text-balance text-fg tabular-nums sm:max-w-none sm:whitespace-nowrap">{price}</span>}
+            {!isResponder && (
+                <span className="flex max-w-36 shrink-0 flex-wrap items-baseline justify-end gap-x-2 text-right tabular-nums sm:max-w-none sm:flex-nowrap sm:whitespace-nowrap">
+                    {service.salePrice !== null && <s className="text-footnote whitespace-nowrap text-fg-3">{amount}</s>}
+                    <span className="text-callout font-semibold text-balance text-fg">{price}</span>
+                </span>
+            )}
         </span>
     );
 
@@ -290,6 +304,7 @@ function ServiceSheet({ editing, onChange, categories, doctors, exampleName }: {
             category: editing.category,
             description: editing.description,
             price: editing.price,
+            sale_price: editing.onSale ? editing.salePrice : '',
             price_from: editing.priceFrom,
             duration_minutes: editing.duration,
             is_active: editing.isActive,
@@ -368,7 +383,30 @@ function ServiceSheet({ editing, onChange, categories, doctors, exampleName }: {
                         error={errors.price}
                         hint={t('Leave empty for “price on request”.')}
                         {...adornment}
+                        trailing={
+                            <button
+                                type="button"
+                                aria-pressed={editing.onSale}
+                                onClick={() => onChange({ ...editing, onSale: !editing.onSale })}
+                                className={cn(chipClasses(editing.onSale), 'mr-1 h-8 shrink-0 gap-1.5 px-3')}
+                            >
+                                <Tag className="size-3.5" aria-hidden="true" />
+                                {t('Sale')}
+                            </button>
+                        }
                     />
+                    {editing.onSale && (
+                        <TextField
+                            label={t('Sale price')}
+                            inputMode="decimal"
+                            value={editing.salePrice}
+                            onChange={(e) => onChange({ ...editing, salePrice: e.target.value })}
+                            error={errors.sale_price}
+                            hint={t('The old price is shown crossed out. It applies to everyone who does this service, on the booking page, your website and in the assistant’s replies. Press Sale again to end it.')}
+                            autoFocus={editing.salePrice === ''}
+                            {...adornment}
+                        />
+                    )}
                     <Toggle
                         checked={editing.priceFrom}
                         onChange={(priceFrom) => onChange({ ...editing, priceFrom })}

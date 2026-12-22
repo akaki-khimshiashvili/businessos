@@ -26,7 +26,6 @@ type Rules = {
     cancel_notice_hours: number;
     sick_policy: 'ask' | 'auto_same_time';
     hours: WeekRange[];
-    doctors_set_prices: boolean;
     sms_enabled: boolean;
 };
 
@@ -186,10 +185,6 @@ export default function BookingSettings({ rules, sms, page, clinicWebsite, today
                                 {data.sms_enabled && <p className="text-footnote text-fg-3">{t('Your plan includes :count text messages a month.', { count: sms.monthlyLimit })}</p>}
                             </Card>
                         )}
-
-                        <Card title={t('Doctors and prices')}>
-                            <Toggle checked={data.doctors_set_prices} onChange={(on) => form.setData('doctors_set_prices', on)} label={t('Doctors set their own prices')} description={t('Off: only you set prices, a doctor chooses their services, time and note. On: a doctor may also set their own price for each service.')} />
-                        </Card>
 
                         <Card title={t('Times in the calendar')} description={t('Which times patients can pick, and how visits sit next to each other in your calendar.')}>
                             <div className="grid gap-5 sm:grid-cols-2">

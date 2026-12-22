@@ -95,12 +95,13 @@ class MyScheduleController extends Controller
                 'daysAhead' => $rules->daysAhead,
             ],
             'shortestServiceMinutes' => $shortest,
-            'canSetPrices' => $this->currentShop->isOwner() || $request->user()->can('update', $doctor) || $rules->doctorsSetPrices,
+            'canSetPrices' => $this->currentShop->isOwner() || $request->user()->can('update', $doctor),
             'clinicServices' => Service::query()->where('is_active', true)->orderByRaw('category is null')->orderBy('category')->orderBy('name')->get()->map(fn (Service $service): array => [
                 'id' => $service->id,
                 'name' => $service->name,
                 'category' => $service->category,
-                'price' => $service->price,
+                'price' => $service->currentPrice(),
+                'onSale' => $service->isOnSale(),
                 'priceFrom' => $service->price_from,
                 'duration' => $service->duration_minutes,
             ])->values()->all(),
@@ -138,7 +139,7 @@ class MyScheduleController extends Controller
     }
 
     /**
-     * "My services": which of the clinic's services the doctor does, with their own time, note and (if allowed) price.
+     * "My services": which of the clinic's services the doctor does, with their own time and note (a price only from the owner or front desk).
      */
     public function services(SaveDoctorServicesRequest $request, Doctor $doctor, DoctorScheduleSaver $saver): RedirectResponse
     {

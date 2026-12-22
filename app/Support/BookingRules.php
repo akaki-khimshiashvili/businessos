@@ -38,7 +38,6 @@ final readonly class BookingRules
         public int $cancelNoticeHours = 12,
         public string $sickPolicy = 'ask',
         public array $hours = [],
-        public bool $doctorsSetPrices = false,
         public bool $smsEnabled = false,
     ) {}
 
@@ -72,7 +71,6 @@ final readonly class BookingRules
                 fn (array $row): array => ['weekday' => (int) $row['weekday'], 'start' => (string) $row['start'], 'end' => (string) $row['end']],
                 (array) ($stored['hours'] ?? []),
             )),
-            doctorsSetPrices: (bool) ($stored['doctors_set_prices'] ?? $defaults->doctorsSetPrices),
             smsEnabled: (bool) ($stored['sms_enabled'] ?? $defaults->smsEnabled),
         );
     }
@@ -91,7 +89,7 @@ final readonly class BookingRules
     }
 
     /**
-     * @return array{enabled: bool, days_ahead: int, min_notice_minutes: int, slot_step_minutes: int, buffer_minutes: int, confirmation: string, assignment: string, max_upcoming_per_patient: int, cancel_notice_hours: int, sick_policy: string, hours: list<array{weekday: int, start: string, end: string}>, doctors_set_prices: bool, sms_enabled: bool}
+     * @return array{enabled: bool, days_ahead: int, min_notice_minutes: int, slot_step_minutes: int, buffer_minutes: int, confirmation: string, assignment: string, max_upcoming_per_patient: int, cancel_notice_hours: int, sick_policy: string, hours: list<array{weekday: int, start: string, end: string}>, sms_enabled: bool}
      */
     public function toArray(): array
     {
@@ -107,7 +105,6 @@ final readonly class BookingRules
             'cancel_notice_hours' => $this->cancelNoticeHours,
             'sick_policy' => $this->sickPolicy,
             'hours' => $this->hours,
-            'doctors_set_prices' => $this->doctorsSetPrices,
             'sms_enabled' => $this->smsEnabled,
         ];
     }

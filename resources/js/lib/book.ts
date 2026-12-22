@@ -22,6 +22,8 @@ export interface PublicClinic {
 export interface Offer {
     doctorId: number;
     price: number | null;
+    /** The regular price while the service is on sale: shown struck through. */
+    wasPrice: number | null;
     priceFrom: boolean;
     durationMinutes: number;
     note: string | null;
@@ -33,6 +35,7 @@ export interface PublicService {
     category: string | null;
     description: string | null;
     price: number | null;
+    wasPrice: number | null;
     priceFrom: boolean;
     durationMinutes: number;
     offers: Offer[];

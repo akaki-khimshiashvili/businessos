@@ -27,9 +27,10 @@
     function scoped(s, doc) { var os = offersOf(s); return doc == null ? os : os.filter(function (o) { return same(o.doctorId, doc); }); }
     function priceOf(s, doc) {
         var os = scoped(s, doc), ps = os.map(function (o) { return o.price; }).filter(function (p) { return p != null; });
-        if (!ps.length) { return s.price == null ? null : { amount: s.price, from: !!s.priceFrom }; }
+        if (!ps.length) { return s.price == null ? null : { amount: s.price, from: !!s.priceFrom, was: s.wasPrice || null }; }
         var min = Math.min.apply(null, ps);
-        return { amount: min, from: os.some(function (o) { return o.priceFrom; }) || ps.some(function (p) { return p !== min; }) || (doc == null && !!s.priceFrom) };
+        var was = os.filter(function (o) { return o.price === min && o.wasPrice; }).map(function (o) { return o.wasPrice; });
+        return { amount: min, was: was.length ? Math.min.apply(null, was) : null, from: os.some(function (o) { return o.priceFrom; }) || ps.some(function (p) { return p !== min; }) || (doc == null && !!s.priceFrom) };
     }
     function minutesOf(s, doc) {
         var m = scoped(s, doc).map(function (o) { return o.durationMinutes; }).filter(Boolean);
@@ -41,6 +42,7 @@
         try { return new Intl.NumberFormat(locale, { style: 'currency', currency: cur, minimumFractionDigits: a % 1 ? 2 : 0 }).format(a); } catch (e) { return n + ' ' + cur; }
     }
     function priceText(p) { return p ? (p.amount === 0 ? t('Free') : p.from ? t('from :amount', { amount: money(p.amount) }) : money(p.amount)) : ''; }
+    function priceHtml(p) { return (p && p.was ? '<s class="bk-was">' + esc(money(p.was)) + '</s> ' : '') + esc(priceText(p)); }
     function dur(m) { if (m < 60) { return m + ' ' + t('min'); } var h = Math.floor(m / 60), r = m % 60; return r ? t(':hours h :minutes min', { hours: h, minutes: r }) : t(':hours h', { hours: h }); }
     function parse(day) { var a = day.split('-'); return new Date(Date.UTC(+a[0], a[1] - 1, +a[2])); }
     function addDays(day, n) { var x = parse(day); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
@@ -225,9 +227,9 @@
         order.forEach(function (c) {
             html += '<section class="bk-group" data-g>' + (c ? '<h3>' + esc(c) + '</h3>' : '') + '<ul class="bk-list">';
             groups[c].forEach(function (s) {
-                var m = minutesOf(s, S.doctor), p = priceText(priceOf(s, S.doctor));
+                var m = minutesOf(s, S.doctor), p = priceHtml(priceOf(s, S.doctor));
                 html += '<li data-i data-search="' + esc((s.name + ' ' + (s.description || '') + ' ' + c).toLowerCase()) + '"><button type="button" class="bk-row" data-act="svc" data-id="' + esc(s.id) + '"><span class="bk-row-main"><span class="bk-row-title">' + esc(s.name) + '</span>'
-                    + (m ? '<span class="bk-row-sub">' + esc(dur(m)) + '</span>' : '') + '</span>' + (p ? '<span class="bk-row-price">' + esc(p) + '</span>' : '') + '</button></li>';
+                    + (m ? '<span class="bk-row-sub">' + esc(dur(m)) + '</span>' : '') + '</span>' + (p ? '<span class="bk-row-price">' + p + '</span>' : '') + '</button></li>';
             });
             html += '</ul></section>';
         });
@@ -301,7 +303,9 @@
         var A = S.avail, dates = [];
         for (var x = cfg.today; x <= A.last; x = addDays(x, 1)) { dates.push(x); }
         if (!dates.some(function (x2) { return A.days[x2] > 0; })) { dyn.innerHTML = '<p class="bk-empty">' + esc(t('No free times soon. Please call the clinic.')) + '</p>'; return; }
-        var html = '<div class="bk-daywrap"><button type="button" class="bk-nav" data-nav="-1" aria-label="' + esc(t('Earlier days')) + '" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="bk-nav bk-nav-next" data-nav="1" aria-label="' + esc(t('Later days')) + '" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><div class="bk-days" role="group" aria-label="' + esc(fmt(S.date || cfg.today, { month: 'long', year: 'numeric' })) + '">';
+        /* The arrows sit in their own row above the days, never on top of one; a finger just swipes, so touch gets the month alone. */
+        var arrow = function (dir, label, path) { return '<button type="button" class="bk-nav" data-nav="' + dir + '" aria-label="' + esc(label) + '" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg></button>'; };
+        var html = '<div class="bk-daywrap"><div class="bk-dayhead"><span class="bk-month"></span><span class="bk-navs">' + arrow(-1, t('Earlier days'), 'M15 5l-7 7 7 7') + arrow(1, t('Later days'), 'M9 5l7 7-7 7') + '</span></div><div class="bk-days" role="group" aria-label="' + esc(fmt(S.date || cfg.today, { month: 'long', year: 'numeric' })) + '">';
         dates.forEach(function (x2) {
             var n = A.days[x2] || 0;
             html += '<button type="button" class="bk-day" data-act="day" data-date="' + x2 + '" aria-pressed="' + (x2 === S.date) + '"' + (n ? '' : ' disabled') + ' aria-label="' + esc(fmt(x2, { weekday: 'long', day: 'numeric', month: 'long' })) + '"><small>' + esc(fmt(x2, { weekday: 'short' })) + '</small><b>' + parse(x2).getUTCDate() + '</b></button>';
@@ -327,10 +331,19 @@
         var strip = dyn.querySelector('.bk-days'), prev = dyn.querySelector('.bk-nav[data-nav="-1"]'), next = dyn.querySelector('.bk-nav[data-nav="1"]');
         if (!strip || !prev || !next) { return; }
         var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var month = dyn.querySelector('.bk-month'), days = strip.querySelectorAll('.bk-day');
         function sync() {
-            var max = strip.scrollWidth - strip.clientWidth;
-            prev.hidden = strip.scrollLeft <= 2;
-            next.hidden = strip.scrollLeft >= max - 2;
+            var max = strip.scrollWidth - strip.clientWidth, edge = strip.getBoundingClientRect().left + 20;
+            prev.disabled = strip.scrollLeft <= 2;
+            next.disabled = strip.scrollLeft >= max - 2;
+            /* The month of the first day in view */
+            for (var i = 0; i < days.length; i++) {
+                if (days[i].getBoundingClientRect().right > edge) {
+                    var day = days[i].getAttribute('data-date');
+                    month.textContent = fmt(day, { month: 'long' }) + ' ' + day.slice(0, 4);
+                    break;
+                }
+            }
         }
         [prev, next].forEach(function (b) {
             b.addEventListener('click', function () {
@@ -399,9 +412,9 @@
     }
     function stepDetails() {
         head2(t('Your details'), 4);
-        var p = priceText(priceOf(S.service, S.doctor));
+        var p = priceHtml(priceOf(S.service, S.doctor));
         var links = cfg.links;
-        put('<div class="bk-ticket"><b>' + esc(S.service.name) + '</b><span>' + visitLine() + '</span>' + (p ? '<span>' + esc(p) + '</span>' : '') + '</div>'
+        put('<div class="bk-ticket"><b>' + esc(S.service.name) + '</b><span>' + visitLine() + '</span>' + (p ? '<span>' + p + '</span>' : '') + '</div>'
             + '<div class="bk-banner" id="bk-err" role="alert" hidden></div>'
             + '<form id="bk-form" novalidate>'
             + field('name', t('Full name'), 'type="text" autocomplete="name" maxlength="120"')

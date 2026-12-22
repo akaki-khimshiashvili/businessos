@@ -14,6 +14,13 @@
     $canBook = $canBook ?? true;
 @endphp
 <div class="catalog"@if (! $canBook) data-booking="off"@endif data-count-services="{{ collect($services)->flatten(1)->count() }}" data-count-doctors="{{ count($doctors) }}" data-count-languages="{{ collect($doctors)->pluck('languages')->filter()->flatMap(fn (string $languages): array => explode(' · ', $languages))->unique()->count() }}">
+{{-- Here, not in base-css: this part is fetched live, so a site published before there were sales still shows them properly. --}}
+@if (collect($services)->flatten(1)->contains(fn (array $one): bool => $one['was'] !== null))
+    <style>
+        .row-was { color: var(--muted); font-weight: 500; margin-right: 6px; }
+        .row-sale { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); font-size: .75rem; font-weight: 700; }
+    </style>
+@endif
     @if (count($services) > 0 && ($preview || $showServices))
         <section class="section" id="services" aria-labelledby="services-title" data-group-section data-section="services"@if (! $showServices) data-off @endif>
             <div class="wrap">
@@ -47,7 +54,7 @@
                                         </span>
                                         <span class="row-side">
                                             @if ($service['price'])
-                                                <span class="row-price">{{ $service['price'] }}</span>
+                                                <span class="row-price">@if ($service['was'])<span class="row-sale">{{ __('Sale') }}</span> <s class="row-was">{{ $service['was'] }}</s> @endif{{ $service['price'] }}</span>
                                             @endif
                                             @if ($canBook)
                                                 <svg class="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>

@@ -51,6 +51,7 @@ export interface ClinicService {
     category: string | null;
     duration: number;
     price: number | null;
+    salePrice: number | null;
     priceFrom: boolean;
     isActive: boolean;
 }

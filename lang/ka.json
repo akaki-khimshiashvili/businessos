@@ -4191,8 +4191,6 @@
     "A patient moved their visit online": "პაციენტმა ვიზიტი ონლაინ გადაიტანა",
     "Accept online bookings": "ონლაინ ჯავშნების მიღება",
     "Choose what you do, how long it takes you and what to tell patients about it.": "აირჩიეთ რას აკეთებთ, რამდენ ხანს გრძელდება და რა უნდა უთხრათ პაციენტებს.",
-    "Doctors and prices": "ექიმები და ფასები",
-    "Doctors set their own prices": "ექიმები თავად ადგენენ ფასებს",
     "Empty: the clinic’s :count min.": "ცარიელია: კლინიკის :count წთ.",
     "Empty: the clinic’s price.": "ცარიელია: კლინიკის ფასი.",
     "For example: includes X-ray.": "მაგალითად: რენტგენი შედის ფასში.",
@@ -4201,7 +4199,6 @@
     "No doctor does some services now, so patients cannot book them.": "ზოგ სერვისს ახლა არც ერთი ექიმი არ აკეთებს, ამიტომ პაციენტები მათ ვერ დაჯავშნიან.",
     "No free times soon": "უახლოეს დღეებში თავისუფალი დრო არ არის",
     "Note for patients (optional)": "შენიშვნა პაციენტებისთვის (არასავალდებულო)",
-    "Off: only you set prices, a doctor chooses their services, time and note. On: a doctor may also set their own price for each service.": "გამორთული: ფასებს მხოლოდ თქვენ ადგენთ, ექიმი ირჩევს სერვისებს, დროს და შენიშვნას. ჩართული: ექიმს შეუძლია თითოეულ სერვისზე საკუთარი ფასიც დაადგინოს.",
     "Off: patients cannot book you online. Visits already booked stay, and the clinic can still book you.": "გამორთული: პაციენტები ონლაინ ვერ დაგიჯავშნიან. უკვე დაჯავშნილი ვიზიტები რჩება, კლინიკას კი ისევ შეუძლია დაგიჯავშნოთ.",
     "Patients can book you on the booking page and through the AI assistant.": "პაციენტებს შეუძლიათ დაგიჯავშნონ ჯავშნის გვერდზე და AI ასისტენტის მეშვეობით.",
     "Patients will no longer be able to book :name online. Visits already booked stay.": "პაციენტები მეტად ვეღარ დაჯავშნიან :name-ს ონლაინ. უკვე დაჯავშნილი ვიზიტები რჩება.",
@@ -4748,5 +4745,9 @@
     "Price by agreement": "ფასი შეთანხმებით",
     "We work it out with you": "თქვენთან ერთად დავადგენთ",
     "Your free trial has ended, so the AI assistant is paused. Chats and everything else still work. Write to us to agree on your plan.": "უფასო საცდელი ვადა დასრულდა და AI ასისტენტი შეჩერებულია. ჩატები და სხვა ყველაფერი მუშაობს. მოგვწერეთ, შევთანხმდეთ ტარიფზე.",
-    "Your plan ended on :date, so the AI assistant is off. Chats and everything else still work. Write to us to continue it.": "თქვენი ტარიფი :date-ს დასრულდა, ამიტომ AI ასისტენტი გამორთულია. ჩატები და სხვა ყველაფერი მუშაობს. გასაგრძელებლად მოგვწერეთ."
+    "Your plan ended on :date, so the AI assistant is off. Chats and everything else still work. Write to us to continue it.": "თქვენი ტარიფი :date-ს დასრულდა, ამიტომ AI ასისტენტი გამორთულია. ჩატები და სხვა ყველაფერი მუშაობს. გასაგრძელებლად მოგვწერეთ.",
+    "Sale": "ფასდაკლება",
+    "Sale price": "ფასდაკლებული ფასი",
+    "The sale price must be lower than the price.": "ფასდაკლებული ფასი ძირითად ფასზე ნაკლები უნდა იყოს.",
+    "The old price is shown crossed out. It applies to everyone who does this service, on the booking page, your website and in the assistant’s replies. Press Sale again to end it.": "ძველი ფასი გადახაზული გამოჩნდება. მოქმედებს ყველასთვის, ვინც ამ სერვისს ასრულებს: დაჯავშნის გვერდზე, ვებსაიტზე და ასისტენტის პასუხებში. დასასრულებლად კვლავ დააჭირეთ „ფასდაკლებას“."
 }

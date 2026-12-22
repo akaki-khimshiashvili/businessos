@@ -53,6 +53,8 @@ class ServiceController extends Controller
                     'description' => $service->description,
                     'price' => $service->price,
                     'priceInput' => Money::toInput($service->price),
+                    'salePrice' => $service->isOnSale() ? $service->sale_price : null,
+                    'salePriceInput' => Money::toInput($service->isOnSale() ? $service->sale_price : null),
                     'priceFrom' => $service->price_from,
                     'duration' => $service->duration_minutes,
                     'isActive' => $service->is_active,

@@ -160,13 +160,32 @@ class Doctor extends Model
     }
 
     /**
-     * What the service costs with this doctor: their own price if they set one, else the service's (null: on request).
+     * What the service costs with this doctor today (null: on request). A sale holds for every doctor, so it beats a
+     * higher price of their own.
      */
     public function priceFor(Service $service): ?int
+    {
+        $regular = $this->regularPriceFor($service);
+
+        return $service->isOnSale() ? min($service->sale_price, $regular) : $regular;
+    }
+
+    /**
+     * The price before any sale: the doctor's own if one is set, else the service's.
+     */
+    public function regularPriceFor(Service $service): ?int
     {
         $own = $this->services->firstWhere('id', $service->id)?->pivot->price;
 
         return $own !== null ? (int) $own : $service->price;
+    }
+
+    /**
+     * The price struck through next to priceFor(); null when the service is not on sale.
+     */
+    public function wasPriceFor(Service $service): ?int
+    {
+        return $service->isOnSale() && $this->regularPriceFor($service) > $this->priceFor($service) ? $this->regularPriceFor($service) : null;
     }
 
     /**

@@ -228,3 +228,12 @@ it('lets one patient hold only one of two visits at the same time with different
     expect(tryBooking($shop, ['doctor_id' => $first->id, 'service_id' => $service->id, 'starts_at' => '2026-12-15 11:00']))->toBeInstanceOf(Appointment::class)
         ->and(tryBooking($shop, ['doctor_id' => $second->id, 'service_id' => $service->id, 'starts_at' => '2026-12-15 11:00']))->toBe('patient_busy');
 });
+
+it('sends the calendar the view this browser last used, unless the address names one', function () {
+    [$owner] = bookingClinic();
+    $this->actingAs($owner);
+
+    $this->get(route('calendar.index'))->assertInertia(fn (Assert $page) => $page->where('view', 'day'));
+    $this->withUnencryptedCookie('calendar_view', 'week')->get(route('calendar.index'))->assertInertia(fn (Assert $page) => $page->where('view', 'week'));
+    $this->withUnencryptedCookie('calendar_view', 'week')->get(route('calendar.index', ['view' => 'day']))->assertInertia(fn (Assert $page) => $page->where('view', 'day'));
+});

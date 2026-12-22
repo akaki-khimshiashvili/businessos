@@ -131,8 +131,12 @@ class ClinicSiteBundle
             $price = $prices->isEmpty() ? null : (int) $prices->min();
             $from = $price !== null && ($service['priceFrom'] || $prices->unique()->count() > 1 || $offers->contains(fn (array $offer): bool => $offer['priceFrom']));
 
+            // Struck through next to the price: the regular price behind the cheapest sale price shown.
+            $was = $offers->filter(fn (array $offer): bool => $offer['price'] === $price)->pluck('wasPrice')->filter()->min();
+
             return [
                 'id' => $service['id'],
+                'was' => $was === null ? null : Money::price((int) $was, null, $currency),
                 'category' => (string) ($service['category'] ?? ''),
                 'name' => $service['name'],
                 'description' => $service['description'],

@@ -220,7 +220,7 @@ export default function DoctorsIndex({ doctors, services, colors, clinicHours, s
                             .map((service) => {
                                 const own = find(profile)!.services.find((one) => one.id === service.id)!;
 
-                                return { id: service.id, name: service.name, duration: own.duration ?? service.duration, price: own.price ?? service.price, priceFrom: service.priceFrom, note: own.note };
+                                return { id: service.id, name: service.name, duration: own.duration ?? service.duration, price: service.salePrice != null ? Math.min(service.salePrice, own.price ?? service.salePrice) : (own.price ?? service.price), priceFrom: service.priceFrom, note: own.note };
                             })}
                     />
                 )}
@@ -262,7 +262,9 @@ function useHoursSummary(hours: WeekRange[]): string {
 
 /** The service's name, and the doctor's own price when it differs from the clinic's. */
 function priceLabel(service: ClinicService, doctor: Doctor, t: (key: string) => string): string {
-    const own = doctor.services.find((one) => one.id === service.id)?.price;
+    const set = doctor.services.find((one) => one.id === service.id)?.price;
+    // A sale holds for every doctor, so it beats a higher price of their own.
+    const own = set != null && service.salePrice != null ? Math.min(set, service.salePrice) : set;
 
     return own != null ? `${service.name} (${own === 0 ? t('Free') : formatMoney(own)})` : service.name;
 }

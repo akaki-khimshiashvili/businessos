@@ -6,6 +6,7 @@ use App\Models\Service;
 use App\Rules\NoMarkup;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -27,7 +28,7 @@ class SaveServiceRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         if ($this->isResponder()) {
-            $this->merge(['category' => null, 'price' => null, 'price_from' => false]);
+            $this->merge(['category' => null, 'price' => null, 'sale_price' => null, 'price_from' => false]);
 
             return;
         }
@@ -36,6 +37,12 @@ class SaveServiceRequest extends FormRequest
 
         if (is_string($price)) {
             $this->merge(['price' => trim($price) === '' ? null : (Money::parse($price) ?? $price)]);
+        }
+
+        $sale = $this->input('sale_price');
+
+        if (is_string($sale)) {
+            $this->merge(['sale_price' => trim($sale) === '' ? null : (Money::parse($sale) ?? $sale)]);
         }
 
         // Each doctor's own price arrives as typed text, like the service's.
@@ -63,6 +70,13 @@ class SaveServiceRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:1000'],
             'price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'price_from' => ['boolean'],
+            'sale_price' => ['nullable', 'integer', 'min:0', function (string $attribute, mixed $value, Closure $fail): void {
+                $price = $this->input('price');
+
+                if (! is_int($price) || (int) $value >= $price) {
+                    $fail(__('The sale price must be lower than the price.'));
+                }
+            }],
             'duration_minutes' => [$this->isResponder() ? 'nullable' : 'required', 'integer', 'min:5', 'max:720'],
             'is_active' => ['boolean'],
             // Who does the service, with their own time, price and note. Left out: the doctors stay as they are.
@@ -89,6 +103,8 @@ class SaveServiceRequest extends FormRequest
     {
         return [
             'price.integer' => __('Enter a price like 25 or 25.50.'),
+            'sale_price.integer' => __('Enter a price like 25 or 25.50.'),
+            'sale_price.min' => __('A price cannot be negative.'),
             'duration_minutes.integer' => __('Enter the duration in minutes, from 5 to 720.'),
             'duration_minutes.required' => __('Enter the duration in minutes, from 5 to 720.'),
             'duration_minutes.min' => __('Enter the duration in minutes, from 5 to 720.'),
@@ -122,7 +138,7 @@ class SaveServiceRequest extends FormRequest
     }
 
     /**
-     * @return array{name: string, category: string|null, description: string|null, price: int|null, price_from: bool, duration_minutes: int, is_active: bool}
+     * @return array{name: string, category: string|null, description: string|null, price: int|null, sale_price: int|null, price_from: bool, duration_minutes: int, is_active: bool}
      */
     public function serviceAttributes(): array
     {
@@ -134,6 +150,7 @@ class SaveServiceRequest extends FormRequest
             'category' => $blankToNull($this->validated('category')),
             'description' => $blankToNull($this->validated('description')),
             'price' => $price !== null ? (int) $price : null,
+            'sale_price' => $this->validated('sale_price') !== null ? (int) $this->validated('sale_price') : null,
             // "From" only means something with a price.
             'price_from' => $price !== null && $this->boolean('price_from'),
             'duration_minutes' => (int) ($this->validated('duration_minutes') ?? 30),

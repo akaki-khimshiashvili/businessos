@@ -112,7 +112,8 @@ class PublicBooking
                 return [
                     'doctorId' => $doctor->id,
                     'price' => $doctor->priceFor($service),
-                    'priceFrom' => ! $own && $service->price_from,
+                    'wasPrice' => $doctor->wasPriceFor($service),
+                    'priceFrom' => (! $own || $service->isOnSale()) && $service->price_from,
                     'durationMinutes' => $doctor->durationFor($service),
                     'note' => $doctor->noteFor($service),
                 ];
@@ -127,7 +128,8 @@ class PublicBooking
                 'name' => $service->name,
                 'category' => $service->category,
                 'description' => $service->description,
-                'price' => $service->price,
+                'price' => $service->currentPrice(),
+                'wasPrice' => $service->isOnSale() ? $service->price : null,
                 'priceFrom' => $service->price_from,
                 'durationMinutes' => $service->duration_minutes,
                 'offers' => $offers->all(),

@@ -66,6 +66,10 @@ export function ServiceRow({ service, open, onToggle, doctors, hints, clinic, to
     const lowest = prices.every((value) => value !== null) ? Math.min(...(prices as number[])) : null;
     const minutes = Math.min(...service.offers.map((entry) => entry.durationMinutes));
     const headline = differs && lowest !== null ? money(lowest, true) : money(prices[0], service.priceFrom && !differs);
+    // The regular price behind the cheapest price on sale, crossed out next to it.
+    const shownAmount = differs ? lowest : prices[0];
+    const wasPrices = service.offers.filter((entry) => entry.price === shownAmount && entry.wasPrice !== null).map((entry) => entry.wasPrice as number);
+    const was = wasPrices.length > 0 ? Math.min(...wasPrices) : null;
     const loaded = typeof hints === 'object' ? hints : null;
     const chosenDoctor = choice === 'any' ? null : choice;
     const earliest = loaded?.any ?? null;
@@ -82,13 +86,19 @@ export function ServiceRow({ service, open, onToggle, doctors, hints, clinic, to
                     className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-[scale,background-color] duration-[160ms] ease-(--ease-out) active:scale-[0.985] active:bg-surface-2 motion-reduce:active:scale-100"
                 >
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="text-[1rem] leading-snug font-semibold text-fg">{service.name}</span>
+                        <span className="text-[1rem] leading-snug font-semibold text-fg">
+                            {service.name}
+                            {was !== null && <span className="ml-2 inline-block rounded-full bg-success-soft px-2 py-0.5 align-[0.1em] text-[0.6875rem] font-bold text-success">{t('Sale')}</span>}
+                        </span>
                         <span className="flex items-center gap-1.5 text-[0.8125rem] text-fg-3">
                             <Clock className="size-3.5" aria-hidden="true" />
                             <span>{durationText(t, minutes)}</span>
                         </span>
                     </span>
-                    <span className="text-[0.9375rem] font-semibold whitespace-nowrap text-fg tabular-nums">{headline}</span>
+                    <span className="flex flex-col items-end text-[0.9375rem] font-semibold whitespace-nowrap text-fg tabular-nums">
+                        <span>{headline}</span>
+                        {was !== null && <s className="text-[0.8125rem] font-medium text-fg-3">{money(was, false)}</s>}
+                    </span>
                     <ChevronDown className={cn('size-5 shrink-0 text-fg-3 transition-[rotate] duration-200 ease-(--ease-out) motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
                 </button>
             </h3>
@@ -167,7 +177,7 @@ export function ServiceRow({ service, open, onToggle, doctors, hints, clinic, to
                                 </div>
                                 )}
                                 {choiceOffer && (choiceOffer.note || differs) && (
-                                    <p className="text-[0.8125rem] text-fg-3">{[money(choiceOffer.price, choiceOffer.priceFrom), durationText(t, choiceOffer.durationMinutes), choiceOffer.note].filter(Boolean).join(' · ')}</p>
+                                    <p className="text-[0.8125rem] text-fg-3">{choiceOffer.wasPrice !== null && <s className="mr-1.5">{money(choiceOffer.wasPrice, false)}</s>}{[money(choiceOffer.price, choiceOffer.priceFrom), durationText(t, choiceOffer.durationMinutes), choiceOffer.note].filter(Boolean).join(' · ')}</p>
                                 )}
                             </div>
 

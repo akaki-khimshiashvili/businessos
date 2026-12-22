@@ -314,6 +314,7 @@ class ShopLookup
             'services' => Service::query()->limit(100)->get()->map(fn (Service $service): array => [
                 'name' => $service->name,
                 'price' => $service->price === null ? 'on request' : $service->price / 100,
+                ...($service->isOnSale() ? ['sale_price' => $service->sale_price / 100] : []),
                 'minutes' => $service->duration_minutes,
                 'offered' => $service->is_active,
             ])->all(),

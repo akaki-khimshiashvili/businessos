@@ -4,7 +4,6 @@ namespace App\Http\Requests\Clinic;
 
 use App\Models\Doctor;
 use App\Models\Service;
-use App\Support\BookingRules;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -12,8 +11,8 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * Which of the clinic's active services a doctor does, each with their own time and note (and price, where the clinic lets
- * doctors set prices). A doctor never creates or deletes services.
+ * Which of the clinic's active services a doctor does, each with their own time and note. A doctor never creates or deletes
+ * services, and never sets a price.
  */
 class SaveDoctorServicesRequest extends FormRequest
 {
@@ -40,15 +39,15 @@ class SaveDoctorServicesRequest extends FormRequest
     }
 
     /**
-     * Whether this person may set the doctor's own prices: the owner (or reception allowed to change doctors) always, the
-     * doctor only when the clinic switched "Doctors set their own prices" on.
+     * Whether this person may set the doctor's own prices: the owner (or reception allowed to change doctors), never the
+     * doctor or specialist themselves.
      */
     public function mayPrice(): bool
     {
         $doctor = $this->route('doctor');
         $own = $doctor instanceof Doctor && $doctor->user_id === $this->user()?->id && ! app(CurrentShop::class)->isOwner();
 
-        return ! $own || BookingRules::for(app(CurrentShop::class)->get())->doctorsSetPrices;
+        return ! $own;
     }
 
     /**

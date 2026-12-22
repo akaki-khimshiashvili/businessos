@@ -287,13 +287,18 @@ class ClinicPrompt
 
         $lines = $services->groupBy(fn (Service $service): string => $service->category ?? 'Other')->map(function ($group, string $category) use ($shop): string {
             $rows = $group->map(function (Service $service) use ($shop): string {
-                $price = ClinicBooking::priceText($service->price, (bool) $service->price_from, $shop);
+                $price = ClinicBooking::priceText($service->currentPrice(), (bool) $service->price_from, $shop, $service->isOnSale() ? $service->price : null);
 
                 return "- {$service->name}: {$price}, {$service->duration_minutes} min".(filled($service->description) ? '. '.preg_replace('/\s+/u', ' ', $service->description) : '');
             })->implode("\n");
 
             return "[{$category}]\n{$rows}";
         })->implode("\n");
+
+        $sale = $services->contains(fn (Service $service): bool => $service->isOnSale())
+            ? "A price marked \"ON SALE now\" is a discount running today: it is what the customer pays. Whenever you give that price, or are asked about discounts, say it is on sale and give the regular price too. Only the services so marked are on sale.\n"
+            : '';
+        $lines = $sale.$lines;
 
         return $shop->isAppointments()
             ? "Services (a price marked \"(fixed price)\" is exactly what it costs, never a minimum; only \"(a starting price)\" is a \"from\" price whose final amount depends on the visit):\n{$lines}"

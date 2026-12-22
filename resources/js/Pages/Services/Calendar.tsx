@@ -24,7 +24,7 @@ interface ServiceDoctor {
 }
 
 interface Props {
-    service: { id: number; name: string; price: number | null; priceFrom: boolean; duration: number };
+    service: { id: number; name: string; price: number | null; wasPrice: number | null; priceFrom: boolean; duration: number };
     today: string;
     page: number;
     pages: number;
@@ -65,7 +65,14 @@ export default function ServiceCalendar({ service, today, page, pages, windowDay
                 title={service.name}
                 subtitle={
                     <span className="tabular-nums">
-                        {price} · {formatDuration(t, service.duration)} · {windowDays === 1 ? t('patients can book today only') : t('patients can book :count days ahead, today included', { count: windowDays })}
+                        {price}
+                        {service.wasPrice !== null && (
+                            <>
+                                {' '}
+                                <s>{formatMoney(service.wasPrice, locale)}</s> · {t('Sale')}
+                            </>
+                        )}{' '}
+                        · {formatDuration(t, service.duration)} · {windowDays === 1 ? t('patients can book today only') : t('patients can book :count days ahead, today included', { count: windowDays })}
                     </span>
                 }
                 back={{ href: route('services.index'), label: t('Services') }}

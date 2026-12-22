@@ -69,5 +69,9 @@
     "This booking was not verified in time and is cancelled. Please book again.": "Запись не подтверждена вовремя и отменена. Запишитесь заново.",
     "This booking does not need a code.": "Этой записи код не нужен.",
     "Cancelled: phone number not verified": "Отменено: номер телефона не подтверждён",
-    "You can also book yourself here: :url": "Если удобнее, можно записаться самостоятельно по ссылке: :url"
+    "You can also book yourself here: :url": "Если удобнее, можно записаться самостоятельно по ссылке: :url",
+    "Sale": "Скидка",
+    "Sale price": "Цена со скидкой",
+    "The sale price must be lower than the price.": "Цена со скидкой должна быть ниже обычной цены.",
+    "The old price is shown crossed out. It applies to everyone who does this service, on the booking page, your website and in the assistant’s replies. Press Sale again to end it.": "Старая цена показывается зачёркнутой. Действует для всех, кто оказывает эту услугу: на странице записи, на сайте и в ответах ассистента. Чтобы завершить, нажмите «Скидка» ещё раз."
 }

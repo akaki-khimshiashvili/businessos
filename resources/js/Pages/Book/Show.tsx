@@ -278,6 +278,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
     const shown = picked ?? lastPicked.current;
     const shownOffer = shown?.service.offers.find((entry) => entry.doctorId === shown.slot.doctorId);
     const shownPrice = shown ? (shownOffer ? price(shownOffer.price, shownOffer.priceFrom) : price(shown.service.price, shown.service.priceFrom)) : '';
+    const shownWas = shown ? (shownOffer ? shownOffer.wasPrice : shown.service.wasPrice) : null;
     const resultCount = searching ? visible.length + (doctorFilter ? 0 : doctorHits.length) : null;
     const address = [clinic.address, clinic.city].filter(Boolean).join(', ');
 
@@ -456,6 +457,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                                 </div>
                                 <div className="flex shrink-0 flex-col items-end gap-1">
                                     <span className="text-[0.9375rem] font-semibold text-fg tabular-nums">{shownPrice}</span>
+                                    {shownWas !== null && <s className="text-[0.8125rem] text-fg-3 tabular-nums">{price(shownWas, false)}</s>}
                                     <button type="button" onClick={closeSheet} className="text-[0.8125rem] font-semibold text-accent underline-offset-2 hover:underline">{t('Change')}</button>
                                 </div>
                             </div>

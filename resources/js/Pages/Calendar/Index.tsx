@@ -98,7 +98,7 @@ export default function CalendarIndex(props: Props) {
 
     // A visit booked anywhere (website, a chat, another screen) appears here at once, and flashes.
     useLiveVisits(['appointments', 'grid', 'days', 'attention', 'timeOff', 'holds', 'doctors', 'bookable']);
-    const fresh = useFreshVisitIds(appointments);
+    const fresh = useFreshVisitIds(appointments, `${view}:${view === 'week' ? days[0]?.date : date}:${mine}`);
     const { url } = usePage();
     const isDoctor = shop?.role === 'doctor';
     const desktop = useMedia('(min-width: 1024px)');
@@ -145,13 +145,16 @@ export default function CalendarIndex(props: Props) {
     const current = shown.find((doctor) => doctor.id === weekDoctor) ?? shown.find((doctor) => doctor.isMe) ?? shown[0];
     const oneDoctor = view === 'week' || shown.length === 1;
 
-    const visit = (next: { date?: string; view?: 'day' | 'week'; mine?: boolean }) => {
+    const visit = (next: { date?: string; view?: 'day' | 'week'; mine?: boolean }, done?: () => void) => {
         const to = { date, view, mine, ...next };
 
         router.get(
             route('calendar.index'),
-            { date: to.date, ...(to.view === 'week' ? { view: 'week' } : {}), ...(to.mine && !isDoctor ? { mine: 1 } : {}) },
-            { preserveState: true, preserveScroll: true, replace: true, onStart: () => setLoading(true), onFinish: () => setLoading(false) },
+            { date: to.date, view: to.view, ...(to.mine && !isDoctor ? { mine: 1 } : {}) },
+            { preserveState: true, preserveScroll: true, replace: true, onStart: () => setLoading(true), onFinish: () => {
+                setLoading(false);
+                done?.();
+            } },
         );
     };
 
@@ -164,10 +167,19 @@ export default function CalendarIndex(props: Props) {
         }
     };
 
+    // Remembered for the server too, so the next opening brings the right days at once.
+    const needs = serverView(shownView);
+    useEffect(() => {
+        document.cookie = `calendar_view=${needs}; path=/; max-age=31536000; SameSite=Lax`;
+    }, [needs]);
+
+    // Until the first fetch below has answered, the list would show one day and then redraw as the week.
+    const [catchingUp, setCatchingUp] = useState(() => serverView(shownView) !== view && shownView === 'list');
+
     // Opening on a view whose data is not what was sent (a phone's list needs the week): fetch it once.
     useEffect(() => {
         if (serverView(shownView) !== view) {
-            visit({ view: serverView(shownView) });
+            visit({ view: serverView(shownView) }, () => setCatchingUp(false));
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -389,6 +401,8 @@ export default function CalendarIndex(props: Props) {
                             description={isDoctor || mine ? t('Ask the clinic owner to link your login to your name in the list of doctors.') : t('Visits are booked with a doctor. Invite the first one to see the calendar.')}
                             action={abilities.manageDoctors && <LinkButton href={route('doctors.index')}>{t('Invite a doctor')}</LinkButton>}
                         />
+                    ) : catchingUp ? (
+                        <div className="min-h-96" />
                     ) : shownView === 'list' ? (
                         <AgendaList
                             days={view === 'week' ? days : days.filter((one) => one.date === date)}

@@ -123,7 +123,7 @@ class ClinicBooking
                 filled($doctor->bio) ? 'about: '.mb_strimwidth(trim((string) preg_replace('/\s+/u', ' ', (string) $doctor->bio)), 0, self::BIO_LENGTH, '…') : null,
             ]);
             $services = $doctor->services->where('is_active', true)->map(function (Service $service) use ($doctor, $shop): string {
-                $text = self::priceText($doctor->priceFor($service), (bool) $service->price_from, $shop);
+                $text = self::priceText($doctor->priceFor($service), (bool) $service->price_from, $shop, $doctor->wasPriceFor($service));
 
                 return "{$service->name} ({$text}, {$doctor->durationFor($service)} min".($doctor->noteFor($service) !== null ? '; '.$doctor->noteFor($service) : '').')';
             })->implode(', ');
@@ -133,17 +133,20 @@ class ClinicBooking
     }
 
     /**
-     * A price as the assistant is told it: "free" for nothing (never "0 ₾"), "from" only for a starting price.
+     * A price as the assistant is told it: "free" for nothing (never "0 ₾"), "from" only for a starting price. With a
+     * sale, $was is the regular price.
      */
-    public static function priceText(?int $price, bool $from, Shop $shop): string
+    public static function priceText(?int $price, bool $from, Shop $shop, ?int $was = null): string
     {
-        return match (true) {
+        $text = match (true) {
             $price === null => 'price on request',
             $price === 0 => 'free (no charge)',
             $from => 'from '.Money::format($price, 'en', $shop->currency()).($shop->isAppointments() ? ' (a starting price)' : ''),
             $shop->isAppointments() => Money::format($price, 'en', $shop->currency()).' (fixed price)',
             default => Money::format($price, 'en', $shop->currency()),
         };
+
+        return $was === null ? $text : $text.' ON SALE now (regular price '.Money::format($was, 'en', $shop->currency()).')';
     }
 
     private function languagesOf(Doctor $doctor): string

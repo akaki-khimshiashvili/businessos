@@ -20,13 +20,15 @@ use Illuminate\Support\Carbon;
  * @property string|null $category
  * @property string|null $description
  * @property int|null $price Minor units; null: price on request
+ * @property int|null $sale_price Minor units, below the price; null: not on sale. The owner's alone, and it holds for every doctor.
+ * @property int|null $sale_price Minor units, below the price; null: not on sale. The owner's alone, and it holds for every doctor.
  * @property bool $price_from The price is where it starts ("from 50 ₾")
  * @property int $duration_minutes
  * @property bool $is_active
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
-#[Fillable(['shop_id', 'name', 'category', 'description', 'price', 'price_from', 'duration_minutes', 'is_active'])]
+#[Fillable(['shop_id', 'name', 'category', 'description', 'price', 'sale_price', 'price_from', 'duration_minutes', 'is_active'])]
 class Service extends Model
 {
     /** @use HasFactory<ServiceFactory> */
@@ -50,10 +52,24 @@ class Service extends Model
     {
         return [
             'price' => 'integer',
+            'sale_price' => 'integer',
             'price_from' => 'boolean',
             'duration_minutes' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function isOnSale(): bool
+    {
+        return $this->sale_price !== null && $this->price !== null && $this->sale_price < $this->price;
+    }
+
+    /**
+     * What it costs today: the sale price while there is one.
+     */
+    public function currentPrice(): ?int
+    {
+        return $this->isOnSale() ? $this->sale_price : $this->price;
     }
 
     /**

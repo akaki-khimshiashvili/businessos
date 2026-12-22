@@ -17,6 +17,7 @@ export interface ClinicServiceChoice {
     category: string | null;
     price: number | null;
     priceFrom: boolean;
+    onSale?: boolean;
     duration: number;
 }
 
@@ -30,8 +31,8 @@ export interface DoctorServiceLink {
 type Row = { on: boolean; duration: string; price: string; note: string };
 
 /**
- * "My services": which of the clinic's services this doctor does, with their own time and note, and their own price when the
- * clinic lets doctors set prices. Services are made and removed by the clinic, never here.
+ * "My services": which of the clinic's services this doctor does, with their own time and note, and their own price for the
+ * owner or front desk (a doctor never sets prices). Services are made and removed by the clinic, never here.
  */
 export function DoctorServices({ doctorId, services, links, canSetPrices }: { doctorId: number; services: ClinicServiceChoice[]; links: DoctorServiceLink[]; canSetPrices: boolean }) {
     const t = useT();
@@ -83,7 +84,7 @@ export function DoctorServices({ doctorId, services, links, canSetPrices }: { do
                                 checked={row.on}
                                 onChange={(on) => set(service.id, { on })}
                                 label={service.name}
-                                description={[service.category, service.price === null ? t('Price on request') : service.price === 0 ? t('Free') : service.priceFrom ? t('from :price', { price: formatMoney(service.price, locale) }) : formatMoney(service.price, locale), formatDuration(t, service.duration)].filter(Boolean).join(' · ')}
+                                description={[service.category, service.onSale ? t('Sale') : null, service.price === null ? t('Price on request') : service.price === 0 ? t('Free') : service.priceFrom ? t('from :price', { price: formatMoney(service.price, locale) }) : formatMoney(service.price, locale), formatDuration(t, service.duration)].filter(Boolean).join(' · ')}
                                 className="py-3"
                             />
                             {row.on && (

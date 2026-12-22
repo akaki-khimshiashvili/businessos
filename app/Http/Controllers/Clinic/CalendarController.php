@@ -49,7 +49,9 @@ class CalendarController extends Controller
         $canBookOwn = $isDoctor && $myDoctorId !== null && $this->currentShop->allows(StaffPermission::OwnVisits);
         $canHandover = $isDoctor && $myDoctorId !== null && $this->currentShop->allows(StaffPermission::Handover);
         $mine = $isDoctor || ($request->boolean('mine') && $myDoctorId !== null);
-        $view = $request->query('view') === 'week' ? 'week' : 'day';
+        // Without one in the address, what this browser last looked at: the first answer then already holds what the screen
+        // shows, instead of one day now and the week a moment later.
+        $view = ($request->query('view') ?? $request->cookie('calendar_view')) === 'week' ? 'week' : 'day';
         $open = $request->integer('appointment') ?: null;
         $open = $open !== null ? Appointment::query()->find($open) : null;
         $open = $open !== null && $request->user()->can('view', $open) ? $open : null;
@@ -111,7 +113,7 @@ class CalendarController extends Controller
                     'id' => $service->id,
                     'name' => $service->name,
                     'category' => $service->category,
-                    'price' => $isDoctor ? null : $service->price,
+                    'price' => $isDoctor ? null : $service->currentPrice(),
                     'duration' => $service->duration_minutes,
                     'doctors' => $service->doctors->where('is_active', true)->map(fn (Doctor $doctor): array => [
                         'id' => $doctor->id,
@@ -160,7 +162,8 @@ class CalendarController extends Controller
             'service' => [
                 'id' => $service->id,
                 'name' => $service->name,
-                'price' => $service->price,
+                'price' => $service->currentPrice(),
+                'wasPrice' => $service->isOnSale() ? $service->price : null,
                 'priceFrom' => $service->price_from,
                 'duration' => $service->duration_minutes,
             ],

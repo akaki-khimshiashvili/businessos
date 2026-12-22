@@ -190,24 +190,13 @@ it('lets a doctor choose among the clinic’s active services with their own tim
         ->and(inShop($shop, fn () => $doctor->fresh()->priceFor($service)))->toBe(5000);
 });
 
-it('keeps a price the owner set when the doctor saves their services, unless doctors may set prices', function () {
+it('keeps a price the owner set when the doctor saves their services', function () {
     [$shop, $service, $doctor] = publicClinic();
     inShop($shop, fn () => $doctor->services()->updateExistingPivot($service->id, ['price' => 7000]));
     $this->actingAs(doctorUser($doctor));
 
     $this->put(route('doctors.services', $doctor), ['services' => [['id' => $service->id, 'price' => 100]]])->assertSessionHasNoErrors();
     expect(inShop($shop, fn () => $doctor->fresh()->priceFor($service)))->toBe(7000);
-
-    $shop->update(['settings' => [...$shop->settings, 'booking' => [...$shop->settings['booking'], 'doctors_set_prices' => true]]]);
-    $this->put(route('doctors.services', $doctor), ['services' => [['id' => $service->id, 'price' => 8500]]])->assertSessionHasNoErrors();
-    expect(inShop($shop, fn () => $doctor->fresh()->priceFor($service)))->toBe(8500);
-});
-
-it('lets the owner turn the doctors-set-prices switch on in the booking settings', function () {
-    [$owner, $shop] = bookingClinic();
-
-    $this->actingAs($owner)->put(route('booking.settings.update'), ['doctors_set_prices' => true])->assertSessionHasNoErrors();
-    $this->get(route('booking.settings'))->assertInertia(fn (Assert $page) => $page->where('rules.doctors_set_prices', true));
 });
 
 it('keeps a doctor away from other doctors, inactive services and other clinics’ services', function () {
@@ -266,18 +255,16 @@ it('lets a doctor take online bookings on and off for themselves, and leaves vis
     $this->get(route('my-schedule'))->assertInertia(fn (Assert $page) => $page->where('doctor.acceptsBookings', true)->has('clinicServices')->where('canSetPrices', false));
 });
 
-it('tells the My schedule page whether the doctor may set prices', function () {
-    [$shop, , $doctor] = publicClinic(['doctors_set_prices' => true]);
+it('never lets a doctor or specialist set a price, only the owner', function () {
+    [$shop, $service, $doctor] = publicClinic([], ['price' => 5000]);
+    $this->actingAs(doctorUser($doctor));
 
-    $this->actingAs(doctorUser($doctor))->get(route('my-schedule'))->assertInertia(fn (Assert $page) => $page->where('canSetPrices', true));
-});
-
-it('gives the services of a doctor to the public page with their own price once set', function () {
-    [$shop, $service, $doctor] = publicClinic(['doctors_set_prices' => true], ['price' => 5000]);
-    $this->actingAs(doctorUser($doctor))->put(route('doctors.services', $doctor), ['services' => [['id' => $service->id, 'price' => 6500]]])->assertSessionHasNoErrors();
+    $this->get(route('my-schedule'))->assertInertia(fn (Assert $page) => $page->where('canSetPrices', false));
+    $this->put(route('doctors.services', $doctor), ['services' => [['id' => $service->id, 'price' => 6500]]])->assertSessionHasNoErrors();
+    $this->put(route('services.update', $service), ['name' => $service->name, 'price' => 1, 'sale_price' => '', 'duration_minutes' => 30])->assertForbidden();
     auth()->logout();
 
-    $this->get('/book/smile')->assertInertia(fn (Assert $page) => $page->where('services.0.offers.0.price', 6500));
+    $this->get('/book/smile')->assertInertia(fn (Assert $page) => $page->where('services.0.offers.0.price', 5000));
 });
 
 it('lets an operator with no saved switches change doctors and their hours', function () {

@@ -132,6 +132,7 @@ class DoctorController extends Controller
                 'category' => $service->category,
                 'duration' => $service->duration_minutes,
                 'price' => $service->price,
+                'salePrice' => $service->isOnSale() ? $service->sale_price : null,
                 'priceFrom' => $service->price_from,
                 'isActive' => $service->is_active,
             ]),

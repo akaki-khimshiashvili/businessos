@@ -42,15 +42,22 @@ export function useIsFreshVisit(id: number): boolean {
 
 /**
  * The ids of visits that appeared since the last render of the list, for a few seconds. The first render never counts: opening
- * the page is not news.
+ * the page is not news. Nor is looking elsewhere: `scope` names what the list covers (which days), and a new one starts over.
  */
-export function useFreshVisitIds(visits: { id: number }[], seconds = 4): ReadonlySet<number> {
+export function useFreshVisitIds(visits: { id: number }[], scope = '', seconds = 4): ReadonlySet<number> {
     const known = useRef<Set<number> | null>(null);
+    const covered = useRef(scope);
     const [fresh, setFresh] = useState<ReadonlySet<number>>(new Set());
     const key = visits.map((visit) => visit.id).join(',');
 
     useEffect(() => {
         const ids = new Set(visits.map((visit) => visit.id));
+
+        if (covered.current !== scope) {
+            covered.current = scope;
+            known.current = null;
+            setFresh(new Set());
+        }
 
         if (known.current !== null) {
             const added = [...ids].filter((id) => !known.current!.has(id));
@@ -66,7 +73,7 @@ export function useFreshVisitIds(visits: { id: number }[], seconds = 4): Readonl
 
         known.current = ids;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key]);
+    }, [key, scope]);
 
     return fresh;
 }
