@@ -164,10 +164,10 @@ function ConfirmPanel({ options, onAnswer }: { options: ConfirmOptions; onAnswer
                     </Dialog.Description>
                 </div>
                 <div className="flex w-full flex-col-reverse gap-2 sm:flex-row">
-                    <Button ref={cancel} variant="secondary" fullWidth onClick={() => onAnswer(false)}>
+                    <Button ref={cancel} variant="secondary" fullWidth className="sm:w-auto sm:flex-1" onClick={() => onAnswer(false)}>
                         {options.cancelLabel ?? t('Cancel')}
                     </Button>
-                    <Button variant={destructive ? 'danger' : 'primary'} fullWidth onClick={() => onAnswer(true)}>
+                    <Button variant={destructive ? 'danger' : 'primary'} fullWidth className="sm:w-auto sm:flex-1" onClick={() => onAnswer(true)}>
                         {options.confirmLabel ?? t('Confirm')}
                     </Button>
                 </div>
