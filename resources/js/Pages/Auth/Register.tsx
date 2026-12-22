@@ -80,7 +80,7 @@ const KINDS: { value: BusinessType; icon: LucideIcon; title: string; description
         value: "responder",
         icon: Bot,
         title: "AI responder",
-        description: "Answer customers' questions.",
+        description: "Only answers questions. No booking or orders.",
         points: [
             "AI answers about your services, prices and info",
             "Fills in your details from Instagram, Facebook and your website",
@@ -116,6 +116,9 @@ export default function Register({ trial, countries, businessType, signupTypes, 
     const isAppointments = form.data.business_type === "appointments";
     const isResponder = form.data.business_type === "responder";
     const trialPlans: Record<BusinessType, string> = { shop: trial.plan, clinic: trial.clinicPlan, appointments: trial.appointmentsPlan, responder: trial.responderPlan };
+
+    const offered = KINDS.filter((kind) => signupTypes.includes(kind.value));
+    const chosen = offered.find((kind) => kind.value === form.data.business_type);
 
     const phoneExample = isGeorgia ? "555 12 34 56" : "";
 
@@ -153,16 +156,16 @@ export default function Register({ trial, countries, businessType, signupTypes, 
             <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
                 <div className="flex flex-col gap-1.5">
                     <span className="px-1 text-footnote font-medium text-fg-2">{t("What do you run?")}</span>
-                    <div role="radiogroup" aria-label={t("What do you run?")} className="grid gap-3">
-                        {KINDS.filter((kind) => signupTypes.includes(kind.value)).map((kind) => {
+                    <div role="radiogroup" aria-label={t("What do you run?")} className="grid grid-cols-2 gap-2">
+                        {offered.map((kind) => {
                             const selected = form.data.business_type === kind.value;
 
                             return (
                                 <label
                                     key={kind.value}
                                     className={cn(
-                                        "relative flex cursor-pointer flex-col gap-3 rounded-2xl border p-4 transition-[background-color,border-color,box-shadow] duration-150 has-focus-visible:ring-2 has-focus-visible:ring-accent",
-                                        selected ? "border-accent bg-accent-soft shadow-sm" : "border-separator bg-surface hover:bg-surface-2",
+                                        "relative flex cursor-pointer flex-col gap-2 rounded-xl border p-3 transition-[background-color,border-color] duration-150 has-focus-visible:ring-2 has-focus-visible:ring-accent",
+                                        selected ? "border-accent bg-accent-soft" : "border-separator bg-surface hover:bg-surface-2",
                                     )}
                                 >
                                     <input
@@ -173,31 +176,35 @@ export default function Register({ trial, countries, businessType, signupTypes, 
                                         onChange={() => form.setData("business_type", kind.value)}
                                         className="sr-only"
                                     />
-                                    <span className="flex items-center gap-3">
-                                        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", selected ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2")}>
-                                            <kind.icon className="size-5" aria-hidden="true" />
+                                    <span className="flex items-start justify-between gap-2">
+                                        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", selected ? "bg-accent text-accent-fg" : "bg-surface-2 text-fg-2")}>
+                                            <kind.icon className="size-[1.125rem]" aria-hidden="true" />
                                         </span>
-                                        <span className="flex min-w-0 flex-1 flex-col">
-                                            <span className="text-callout font-semibold text-fg">{t(kind.title)}</span>
-                                            <span className="text-footnote text-fg-2">{t(kind.description)}</span>
-                                        </span>
-                                        <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color] duration-150", selected ? "border-accent bg-accent text-accent-fg" : "border-separator text-transparent")}>
-                                            <Check className="size-3.5" aria-hidden="true" />
+                                        <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color] duration-150", selected ? "border-accent bg-accent text-accent-fg" : "border-separator text-transparent")}>
+                                            <Check className="size-3" aria-hidden="true" />
                                         </span>
                                     </span>
-                                    <ul className="flex flex-col gap-1.5">
-                                        {kind.points.map((point) => (
-                                            <li key={point} className="flex items-start gap-2 text-footnote text-pretty text-fg-2">
-                                                <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", selected ? "bg-accent" : "bg-fg-3")} aria-hidden="true" />
-                                                {t(point)}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                    <span className="text-footnote font-medium text-fg-3">{t("Free trial: :plan", { plan: trialPlans[kind.value] })}</span>
+                                    <span className="flex min-w-0 flex-col">
+                                        <span className="text-callout font-semibold text-fg">{t(kind.title)}</span>
+                                        <span className="text-footnote text-fg-2">{t(kind.description)}</span>
+                                    </span>
                                 </label>
                             );
                         })}
                     </div>
+                    {chosen && (
+                        <div aria-live="polite" className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
+                            <ul className="flex flex-col gap-1.5">
+                                {chosen.points.map((point) => (
+                                    <li key={point} className="flex items-start gap-2 text-footnote text-pretty text-fg-2">
+                                        <Check className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
+                                        {t(point)}
+                                    </li>
+                                ))}
+                            </ul>
+                            <span className="text-footnote font-medium text-fg-3">{t("Free trial: :plan", { plan: trialPlans[chosen.value] })}</span>
+                        </div>
+                    )}
                 </div>
                 {isAppointments && appointmentKinds.length > 0 && (
                     <MenuSelect

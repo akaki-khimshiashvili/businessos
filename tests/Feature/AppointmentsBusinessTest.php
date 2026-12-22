@@ -134,7 +134,7 @@ it('limits the specialists by the appointments plans', function () {
         ->and(Plan::forType(BusinessType::Appointments))->toBe([Plan::AppointmentsSolo, Plan::AppointmentsTeam, Plan::AppointmentsStudio, Plan::AppointmentsNetwork])
         ->and(Plan::defaultFor(BusinessType::Appointments))->toBe(Plan::AppointmentsTeam)
         ->and(Plan::AppointmentsTeam->isPopular())->toBeTrue()
-        ->and(Plan::AppointmentsNetwork->doctorSeats())->toBe(25)
+        ->and(Plan::AppointmentsNetwork->doctorSeats())->toBe(20)
         ->and(Plan::AppointmentsSolo->monthlyPrice(Currency::Gel))->toBe(4900);
 
     clinicDoctor($shop, []);
