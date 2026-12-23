@@ -16,6 +16,9 @@ Schedule::command('expenses:notify-due')->hourly()->withoutOverlapping();
  */
 Schedule::command('model:prune')->dailyAt('03:10')->withoutOverlapping();
 
+/* The words and photos of quiet chats go much sooner than the empty record of the chat. */
+Schedule::command('chats:erase-old')->hourly()->withoutOverlapping();
+
 Schedule::call(function (): void {
     DB::table('notifications')->where('created_at', '<', now()->subDays((int) config('businessos.legal.retention.notification_days')))->delete();
 })->name('prune-notifications')->dailyAt('03:20')->withoutOverlapping();

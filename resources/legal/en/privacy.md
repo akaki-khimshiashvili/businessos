@@ -46,7 +46,7 @@ Data sent to providers outside Georgia and the EU, such as Anthropic in the Unit
 ## 5. How long we keep it
 
 - **Account and shop data:** until you delete them; deletion is immediate.
-- **Buyer chats:** deleted automatically after **{{chat_months}} months** without a new message.
+- **Buyer chats:** messages, photos and voice messages are deleted automatically **{{chat_days}} days** after the last message. A record without the messages (who wrote, when, on which channel, the topic and the products asked about) is kept for up to **{{chat_months}} months** for the shop's statistics, as are questions the assistant could not answer.
 - **Clinic visit chats:** deleted {{booking_chat_days}} days after the visit. **Appointment records:** kept until the clinic deletes them or deletes its shop.
 - **Notifications:** {{notification_days}} days. **Security log:** {{security_log_months}} months. **Login codes:** {{auth_code_hours}} hours after they expire.
 - **Unfinished product imports:** {{abandoned_import_days}} days. **Meta deletion records:** {{deletion_request_months}} months.

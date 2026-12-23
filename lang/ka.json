@@ -523,6 +523,7 @@
     "Buyer chats sorted by what they want": "მყიდველების ჩატები, თემების მიხედვით",
     "Buyer from :channel": "მყიდველი (:channel)",
     "Chat": "ჩატი",
+    "This chat was deleted: chats are kept for :days days after the last message.": "ეს ჩატი წაშლილია: ჩატები ბოლო შეტყობინებიდან :days დღე ინახება.",
     "Chat deleted.": "ჩატი წაიშალა.",
     "Chat sorted into “:tab”.": "ჩატი გადავიდა თემაში „:tab“.",
     "Chats": "ჩატები",

@@ -76,7 +76,7 @@ class CustomerController extends Controller
             ->when($segment !== null, fn ($query) => $query->inSegment($segment))
             ->when($channel !== null, fn ($query) => $query->whereRaw(self::CHANNEL_SQL.' = ?', [$channel]))
             ->select('customers.*')
-            ->addSelect(['chat_id' => ChatConversation::query()->select('id')->whereColumn('customer_id', 'customers.id')->orderByRaw('last_message_at desc nulls last')->limit(1)])
+            ->addSelect(['chat_id' => ChatConversation::query()->withWords()->select('id')->whereColumn('customer_id', 'customers.id')->orderByRaw('last_message_at desc nulls last')->limit(1)])
             ->withCount('orders')
             ->withExists(['events as was_hot' => fn ($query) => $query->where('type', CustomerEventType::Hot), 'events as was_warm' => fn ($query) => $query->where('type', CustomerEventType::Warm)])
             ->withMax('orders', 'created_at')
@@ -295,6 +295,7 @@ class CustomerController extends Controller
             'history' => Inertia::scroll(fn (): LengthAwarePaginator => $this->history($customer)),
             // What they wrote about: every chat from this person, newest first.
             'chats' => Inertia::scroll(fn (): LengthAwarePaginator => $customer->conversations()
+                ->withWords()
                 ->latest()
                 ->latest('id')
                 ->paginate(self::HISTORY_PER_PAGE, ['*'], 'chats')
@@ -338,6 +339,7 @@ class CustomerController extends Controller
             ],
             'history' => Inertia::scroll(fn (): LengthAwarePaginator => $this->history($customer)),
             'chats' => Inertia::scroll(fn (): LengthAwarePaginator => $customer->conversations()
+                ->withWords()
                 ->when(! $seesChats, fn ($query) => $query->whereRaw('false'))
                 ->latest()
                 ->latest('id')

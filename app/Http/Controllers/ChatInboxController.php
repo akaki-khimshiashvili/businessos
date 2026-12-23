@@ -87,6 +87,7 @@ class ChatInboxController extends Controller
         // Every pile and question topic from one grouped query, sorted with the same rules as ChatConversation::section().
         $counts = array_fill_keys(self::SECTIONS, 0) + ['topics' => []];
         $groups = ChatConversation::query()
+            ->withWords()
             ->selectRaw(
                 'status, intent, handoff_reason is not null as handed_off, (channel_connection_id is not null and handler = ?) as by_ai,'
                 .' ai_blocked_at is not null as blocked, (not review_cleared and ai_replies > ?) as long_chat, count(*) as aggregate',
@@ -125,6 +126,7 @@ class ChatInboxController extends Controller
         $period = $showingDone ? ($filters['period'] ?? 'today') : null;
 
         $listed = fn (): Builder => ChatConversation::query()
+            ->withWords()
             ->when($search !== '', fn ($query) => $query->search($search))
             ->when($search === '', fn ($query) => $query->inSection($section, $aiEnabled, $topic !== null ? [$topic] : $intentsOf($section)))
             ->when($period !== null, fn ($query) => $this->finishedWithin($query, $period));
@@ -196,7 +198,7 @@ class ChatInboxController extends Controller
     {
         return collect(self::DONE_PERIODS)
             ->mapWithKeys(fn (string $period): array => [
-                $period => $this->finishedWithin(ChatConversation::query()->where('status', ChatStatus::Done), $period)->count(),
+                $period => $this->finishedWithin(ChatConversation::query()->withWords()->where('status', ChatStatus::Done), $period)->count(),
             ])
             ->all();
     }
@@ -221,9 +223,16 @@ class ChatInboxController extends Controller
         return redirect()->route('inbox.show', $conversation);
     }
 
-    public function show(ChatConversation $conversation, ChatPresenter $presenter, AssistantAllowance $allowance, CurrentShop $currentShop, Request $request): Response
+    public function show(ChatConversation $conversation, ChatPresenter $presenter, AssistantAllowance $allowance, CurrentShop $currentShop, Request $request): Response|RedirectResponse
     {
         Gate::authorize('view', $conversation);
+
+        // An old link (an order, a visit, a notification) to a chat whose messages were deleted.
+        if ($conversation->words_deleted_at !== null) {
+            Inertia::flash('error', __('This chat was deleted: chats are kept for :days days after the last message.', ['days' => (int) config('businessos.legal.retention.chat_days')]));
+
+            return redirect()->route('inbox.index');
+        }
 
         $conversation->load(['customer', 'order', 'channelConnection']);
         $shopId = $conversation->shop_id;

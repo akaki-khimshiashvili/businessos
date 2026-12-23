@@ -24,7 +24,8 @@ class BookingChatKeeper
 
         $conversation = ChatConversation::query()->find($appointment->chat_conversation_id);
 
-        if ($conversation === null) {
+        // Deleted, or its messages were (chats are kept for a few days): what was saved with the visit stays.
+        if ($conversation === null || $conversation->words_deleted_at !== null) {
             return BookingChat::query()->where('appointment_id', $appointment->id)->first();
         }
 

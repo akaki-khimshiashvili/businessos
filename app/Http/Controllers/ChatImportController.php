@@ -86,6 +86,7 @@ class ChatImportController extends Controller
 
             // Chats already in the app open instead of being imported again (an import still adds anything missing).
             $known = ChatConversation::query()
+                ->withWords()
                 ->where('channel_connection_id', $connection->id)
                 ->whereIn('external_thread_id', $buyerIds)
                 ->pluck('id', 'external_thread_id');

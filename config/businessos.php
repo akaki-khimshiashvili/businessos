@@ -330,7 +330,7 @@ return [
      */
     'legal' => [
         /* Bump when a document changes in substance: new accounts record the version they accepted. */
-        'version' => '2026-12-19',
+        'version' => '2026-12-23',
 
         /* Who runs the service (the data processor, and the controller for account data). Fill in before launch. */
         'operator' => [
@@ -344,7 +344,9 @@ return [
         'hosting' => env('LEGAL_HOSTING', 'a cloud provider in the European Union'),
 
         'retention' => [
-            /* A chat with no new message for this long is deleted, with its photos and videos. */
+            /* The messages, photos and contact details of a chat with no new message for this long are deleted. */
+            'chat_days' => 7,
+            /* The empty record left of such a chat (for statistics), unanswered questions and help chats. */
             'chat_months' => 24,
             /* Notifications in the bell. */
             'notification_days' => 180,

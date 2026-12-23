@@ -66,6 +66,7 @@ use Illuminate\Support\Facades\Storage;
  * @property Carbon|null $ad_started_at When they wrote from it (opens a 7-day window, see dmWindowOpen)
  * @property array{id: string, at: string}|null $pending_comment The buyer's latest unanswered comment (a private reply is allowed for 7 days)
  * @property array{phone: string|null, city: string|null, address: string|null, items: list<array{productId: int|null, name: string, size: string|null, color: string|null, quantity: int}>, delivery?: 'courier'|'pickup'|null, payment?: string|null, source?: 'assistant'} $extracted What the buyer wants (delivery: by courier or collected in person; payment: a PaymentType value the buyer chose); source "assistant" when the AI assistant read it from the whole chat
+ * @property Carbon|null $words_deleted_at When the messages of this quiet chat were deleted (see eraseWords); null once someone writes again
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property-read Customer|null $customer
@@ -106,6 +107,7 @@ class ChatConversation extends Model
             'request_started_at' => 'datetime',
             'last_message_at' => 'datetime',
             'last_buyer_message_at' => 'datetime',
+            'words_deleted_at' => 'datetime',
             'ad_started_at' => 'datetime',
             'pending_comment' => 'array',
             'extracted' => 'array',
@@ -120,6 +122,13 @@ class ChatConversation extends Model
         static::creating(function (ChatConversation $conversation): void {
             $conversation->last_message_at ??= $conversation->created_at ?? now();
             $conversation->request_started_at ??= $conversation->last_message_at;
+        });
+
+        // The buyer (or the team) writes again: the chat is back in the inbox.
+        static::saving(function (ChatConversation $conversation): void {
+            if ($conversation->words_deleted_at !== null && $conversation->messages !== []) {
+                $conversation->words_deleted_at = null;
+            }
         });
     }
 
@@ -703,7 +712,42 @@ class ChatConversation extends Model
     }
 
     /**
-     * A chat with no new message for the retention period (config businessos.legal.retention.chat_months), with its photos and videos. Runs without a shop context, so the shop scope is lifted.
+     * Chats that still have their messages: the only ones people see.
+     *
+     * @param  Builder<ChatConversation>  $query
+     */
+    public function scopeWithWords(Builder $query): void
+    {
+        $query->whereNull('words_deleted_at');
+    }
+
+    /**
+     * Deletes everything said and sent in a quiet chat (config businessos.legal.retention.chat_days) and closes it. The
+     * empty row stays for the statistics, the AI block and reminders. Saved quietly: this is not the chat changing.
+     */
+    public function eraseWords(): void
+    {
+        $this->pruning();
+
+        $products = array_filter($this->extracted['items'] ?? [], fn (array $item): bool => ($item['productId'] ?? null) !== null);
+
+        $this->messages = [];
+        $this->transcript = '';
+        $this->ai_session_summary = null;
+        $this->pending_comment = null;
+        // Which catalog products were asked about is kept for the product statistics.
+        $this->extracted = ['phone' => null, 'city' => null, 'address' => null, 'items' => array_values($products)];
+        $this->request_from = 0;
+        $this->status = ChatStatus::Done;
+        $this->handBackToAi();
+        $this->words_deleted_at = now();
+        $this->timestamps = false;
+        $this->saveQuietly();
+        $this->timestamps = true;
+    }
+
+    /**
+     * The empty row of a chat whose messages were deleted long ago (config businessos.legal.retention.chat_months). Runs without a shop context, so the shop scope is lifted.
      *
      * @return Builder<ChatConversation>
      */
