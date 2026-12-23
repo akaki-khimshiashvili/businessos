@@ -1,0 +1,235 @@
+<?php
+
+namespace App\Services\Assistant;
+
+use App\Enums\ChatStatus;
+use App\Enums\ConsentAnswer;
+use App\Enums\HandoffReason;
+use App\Enums\OrderChannel;
+use App\Models\Appointment;
+use App\Models\AssistantQuestion;
+use App\Models\BookingChat;
+use App\Models\ChatConsent;
+use App\Models\ChatConversation;
+use App\Models\Customer;
+use App\Models\Shop;
+use App\Services\Channels\ChannelMessageIngestor;
+use App\Services\Legal\LegalDocuments;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * A clinic's patients (everyone who wrote to it) and the records of what each answered about the AI assistant.
+ *
+ * Records outlive the chat they came from, and a patient who writes again later is known by them. Only the clinic's
+ * owner deletes them.
+ */
+class ConsentRecords
+{
+    /** What a message's "consent" becomes when its record is deleted: still not part of what the AI reads, but no answer. */
+    private const FORGOTTEN = 'forgotten';
+
+    public function __construct(private LegalDocuments $documents) {}
+
+    /**
+     * @param  array<string, mixed>|null  $question  The message they answered
+     * @param  array<string, mixed>  $reply
+     */
+    public function keep(ChatConversation $conversation, Shop $shop, ConsentAnswer $answer, ?array $question, array $reply): ChatConsent
+    {
+        $customer = $conversation->customer_id !== null ? Customer::query()->find($conversation->customer_id) : null;
+
+        return ChatConsent::query()->create([
+            'shop_id' => $conversation->shop_id,
+            'chat_conversation_id' => $conversation->id,
+            'customer_id' => $conversation->customer_id,
+            'answer' => $answer,
+            'reply' => trim($reply['text']),
+            'question' => $question['text'] ?? null,
+            'version' => ChatConsentGate::version(),
+            'channel' => $conversation->channel->value,
+            'account_id' => $conversation->external_thread_id,
+            'contact_name' => $customer !== null ? mb_substr($customer->name, 0, 160) : null,
+            'contact_account' => $conversation->buyer_name,
+            'contact_phone' => $customer->phone ?? ($conversation->channel === OrderChannel::Whatsapp ? '+'.ltrim((string) $conversation->external_thread_id, '+') : null),
+            'clinic_name' => mb_substr($shop->name, 0, 160),
+            'clinic_account' => $conversation->channelConnection !== null ? mb_substr($conversation->channelConnection->name, 0, 160) : null,
+            'asked_at' => $this->moment($question),
+            'replied_at' => $this->moment($reply) ?? now(),
+            'question_mid' => $question['mid'] ?? null,
+            'reply_mid' => $reply['mid'] ?? null,
+            'page_html' => $question !== null ? $this->page($shop, preg_match('/lang=(ka|en|ru)\b/', $question['text'], $match) === 1 ? $match[1] : 'en')['html'] : null,
+        ]);
+    }
+
+    /**
+     * The question (its current version) this person answered before, once the chat itself no longer has it.
+     *
+     * @return array{text: string, at: string|null, mid: string|null}|null
+     */
+    public function questionAsked(ChatConversation $conversation): ?array
+    {
+        $record = $this->of($conversation)->first(fn (ChatConsent $record): bool => $record->question !== null && $record->version === ChatConsentGate::version());
+
+        return $record !== null ? ['text' => $record->question, 'at' => $record->asked_at?->toIso8601String(), 'mid' => $record->question_mid] : null;
+    }
+
+    /**
+     * The page behind the link in the question.
+     *
+     * @return array{title: string, html: string}
+     */
+    public function page(Shop $shop, string $locale): array
+    {
+        return $this->documents->render('ai-chat', $locale, [
+            'clinic' => $shop->name,
+            'clinic_contact' => implode(', ', array_filter([$shop->phone, $shop->address, $shop->city])) ?: $shop->name,
+        ]);
+    }
+
+    /**
+     * A new chat (not saved yet) with someone whose earlier chat is gone: their last answer still stands.
+     */
+    public function restore(ChatConversation $conversation): void
+    {
+        $latest = ChatConsent::query()
+            ->where('channel', $conversation->channel->value)
+            ->where('account_id', $conversation->external_thread_id)
+            ->latest('id')
+            ->first();
+
+        if ($latest !== null) {
+            $conversation->forceFill(['ai_consent' => $latest->answer, 'ai_consent_at' => $latest->replied_at ?? $latest->created_at, 'ai_consent_version' => $latest->version]);
+        }
+    }
+
+    /**
+     * The records left behind by this person's earlier chat belong to their new one.
+     */
+    public function adopt(ChatConversation $conversation): void
+    {
+        $inUse = ChatConversation::query()->whereNotNull('channel_connection_id')->select('id');
+
+        ChatConsent::query()
+            ->where('channel', $conversation->channel->value)
+            ->where('account_id', $conversation->external_thread_id)
+            ->where(fn (EloquentBuilder $query) => $query->whereNull('chat_conversation_id')->orWhereNotIn('chat_conversation_id', $inUse))
+            ->update(['chat_conversation_id' => $conversation->id]);
+    }
+
+    /**
+     * Everyone who wrote: one row per chat, and one per person whose chat is gone but whose record is kept.
+     */
+    public function people(): Builder
+    {
+        $chats = ChatConversation::query()
+            ->leftJoin('customers', 'customers.id', '=', 'chat_conversations.customer_id')
+            ->where(fn (EloquentBuilder $query) => $query
+                ->whereNotNull('channel_connection_id')
+                ->orWhereIn('chat_conversations.id', ChatConsent::query()->whereNotNull('chat_conversation_id')->select('chat_conversation_id')))
+            ->selectRaw("'c' as kind, chat_conversations.id as id, coalesce(customers.name, chat_conversations.buyer_name) as name, chat_conversations.buyer_name as account, customers.phone as phone,
+                chat_conversations.channel as channel, chat_conversations.ai_consent as answer, chat_conversations.ai_consent_version as version, chat_conversations.ai_consent_at as answered_at,
+                coalesce(chat_conversations.last_message_at, chat_conversations.created_at) as wrote_at,
+                coalesce(chat_conversations.handoff_reason = ? and chat_conversations.status = ?, false) as wants_deletion", [HandoffReason::DeleteData->value, ChatStatus::Open->value]);
+
+        $gone = ChatConsent::query()
+            ->whereNull('chat_conversation_id')
+            ->whereNotExists(fn (Builder $newer) => $newer->from('chat_consents as newer')
+                ->whereColumn('newer.shop_id', 'chat_consents.shop_id')
+                ->whereColumn('newer.channel', 'chat_consents.channel')
+                ->whereColumn('newer.account_id', 'chat_consents.account_id')
+                ->whereColumn('newer.id', '>', 'chat_consents.id'))
+            ->selectRaw("'r' as kind, id, coalesce(contact_name, contact_account) as name, contact_account as account, contact_phone as phone, channel, answer, version,
+                coalesce(replied_at, created_at) as answered_at, coalesce(replied_at, created_at) as wrote_at, false as wants_deletion");
+
+        return DB::query()->fromSub($chats->toBase()->unionAll($gone->toBase()), 'people');
+    }
+
+    /**
+     * Everything this person ever answered, newest first.
+     *
+     * @return Collection<int, ChatConsent>
+     */
+    public function of(ChatConversation|ChatConsent $person): Collection
+    {
+        return ChatConsent::query()
+            ->where(function (EloquentBuilder $query) use ($person): void {
+                $account = $person instanceof ChatConversation ? $person->external_thread_id : $person->account_id;
+                $channel = $person instanceof ChatConversation ? $person->channel->value : $person->channel;
+
+                $query->where($person instanceof ChatConversation ? 'chat_conversation_id' : 'id', $person->id)
+                    ->when($account !== null, fn (EloquentBuilder $query) => $query->orWhere(fn (EloquentBuilder $query) => $query->where('channel', $channel)->where('account_id', $account)));
+            })
+            ->latest('id')
+            ->get();
+    }
+
+    /**
+     * The owner deletes a person's records: the answer goes with its proof, so they are asked again if they write.
+     */
+    public function forget(ChatConversation|ChatConsent $person): void
+    {
+        DB::transaction(function () use ($person): void {
+            $records = $this->of($person);
+            $chatIds = $records->pluck('chat_conversation_id')->push($person instanceof ChatConversation ? $person->id : null)->filter()->unique();
+
+            foreach (ChatConversation::query()->whereKey($chatIds->all())->lockForUpdate()->get() as $chat) {
+                $chat->messages = array_map(fn (array $message): array => isset($message['consent']) ? [...$message, 'consent' => self::FORGOTTEN] : $message, $chat->messages);
+                $chat->forceFill(['ai_consent' => null, 'ai_consent_at' => null, 'ai_consent_version' => null]);
+                $chat->forgetAnalysis();
+                $chat->save();
+            }
+
+            ChatConsent::query()->whereKey($records->modelKeys())->delete();
+        });
+    }
+
+    /**
+     * The owner deletes everything the chats hold about a person: the messages, the records, and the contact unless a
+     * booked visit still needs it (visits are the clinic's own records and stay in the calendar).
+     */
+    public function erase(ChatConversation|ChatConsent $person): void
+    {
+        $chats = DB::transaction(function () use ($person): Collection {
+            $records = $this->of($person);
+            $chatIds = $records->pluck('chat_conversation_id')->push($person instanceof ChatConversation ? $person->id : null)->filter()->unique();
+            $chats = ChatConversation::query()->whereKey($chatIds->all())->get();
+            $customerIds = $records->pluck('customer_id')->merge($chats->pluck('customer_id'))->filter()->unique();
+
+            BookingChat::query()->whereIn('chat_conversation_id', $chatIds->all())->delete();
+            AssistantQuestion::query()->whereIn('chat_conversation_id', $chatIds->all())->delete();
+
+            foreach ($chats as $chat) {
+                ChannelMessageIngestor::rememberCleared($chat);
+                $chat->delete();
+            }
+
+            ChatConsent::query()->whereKey($records->modelKeys())->delete();
+
+            foreach (Customer::query()->whereKey($customerIds->all())->get() as $customer) {
+                $customer->forceFill(['lead_level' => null, 'lead_reason' => null, 'lead_updated_at' => null]);
+
+                if ($customer->conversations()->exists() || $customer->orders()->exists() || Appointment::query()->where('customer_id', $customer->id)->exists()) {
+                    $customer->save();
+                } else {
+                    $customer->delete();
+                }
+            }
+
+            return $chats;
+        });
+
+        $chats->each->deleteMedia();
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $message
+     */
+    private function moment(?array $message): ?Carbon
+    {
+        return isset($message['at']) ? Carbon::parse($message['at'])->setTimezone(config('app.timezone')) : null;
+    }
+}

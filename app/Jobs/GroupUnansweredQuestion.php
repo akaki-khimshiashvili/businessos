@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\ChatConversation;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
+use App\Services\Assistant\ChatConsentGate;
 use App\Services\Assistant\QuestionTopics;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -41,7 +42,7 @@ class GroupUnansweredQuestion implements ShouldQueue
         $shop = Shop::query()->find($this->shopId);
         $conversation = ChatConversation::withoutGlobalScope(ShopScope::class)->where('shop_id', $this->shopId)->find($this->conversationId);
 
-        if ($shop === null || $conversation === null || $shop->isShop()) {
+        if ($shop === null || $conversation === null || $shop->isShop() || ! app(ChatConsentGate::class)->allows($shop, $conversation)) {
             return;
         }
 

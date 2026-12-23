@@ -15,6 +15,8 @@ use App\Services\Assistant\AssistantAllowance;
 use App\Services\Assistant\AssistantDecision;
 use App\Services\Assistant\AssistantMessage;
 use App\Services\Assistant\ChatAssistant;
+use App\Services\Assistant\ChatConsentGate;
+use App\Services\Assistant\PatientLanguage;
 use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Catalog\StockRequests;
 use App\Services\Channels\ChannelReplySender;
@@ -70,6 +72,10 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         $currentShop->runAs($shop, function () use ($conversation, $shop, $assistant, $sender, $allowance, $stockRequests): void {
             $conversation->load('channelConnection');
 
+            if ($this->passesDeletionRequest($conversation, $shop)) {
+                return;
+            }
+
             if (! $this->isAssistantsTurn($conversation, $shop)) {
                 $this->sendHoldingNote($conversation, $shop, $sender);
 
@@ -111,6 +117,30 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 return;
             }
 
+            // A clinic's patient has not agreed to the AI reading their messages: nothing of this chat goes to it.
+            $consent = app(ChatConsentGate::class);
+            $agreed = $consent->allows($shop, $conversation);
+
+            if (! $agreed || $consent->appliesTo($shop)) {
+                try {
+                    $reason = $agreed ? null : $consent->askOrPass($conversation, $shop);
+                    $done = ! $agreed || $consent->askWhatTheyNeed($conversation, $shop);
+                } catch (MetaApiException $exception) {
+                    Log::warning('Consent question could not be sent', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+                    $this->handOff($conversation, HandoffReason::Failed);
+
+                    return;
+                }
+
+                if ($reason !== null) {
+                    $this->handOff($conversation, $reason);
+                }
+
+                if ($done) {
+                    return;
+                }
+            }
+
             // Another page's post, reel or story: the assistant speaks only for this business's own, so a person answers.
             $decision = $this->asksAboutSomeoneElsesPost($conversation)
                 ? AssistantDecision::handOff(HandoffReason::Unsure)
@@ -132,7 +162,7 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             // written to the buyer, finished or blocked it). Then nothing goes out.
             $conversation->refresh()->load('channelConnection');
 
-            if ($conversation->status !== ChatStatus::Open || ! $conversation->assistantMayAnswer() || $conversation->personWroteRecently()) {
+            if ($conversation->status !== ChatStatus::Open || ! $conversation->assistantMayAnswer() || $conversation->personWroteRecently() || ! $consent->allows($shop, $conversation)) {
                 return;
             }
 
@@ -206,6 +236,30 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
     }
 
     /**
+     * A clinic's patient asked for their data to be deleted, while the assistant has the chat or it waits for a person:
+     * they are told, and the team sees that reason above any other. Someone from the team already in the chat reads it themselves.
+     */
+    private function passesDeletionRequest(ChatConversation $conversation, Shop $shop): bool
+    {
+        if (! $shop->aiRepliesEnabled() || $conversation->status !== ChatStatus::Open || $conversation->personWroteRecently() || ! $conversation->canReplyInApp()
+            || (! $conversation->assistantMayAnswer() && ! $conversation->isWaitingForPerson())) {
+            return false;
+        }
+
+        try {
+            if (! app(ChatConsentGate::class)->passDeletionRequest($conversation, $shop)) {
+                return false;
+            }
+        } catch (MetaApiException $exception) {
+            Log::warning('Deletion request note could not be sent', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
+        }
+
+        $this->handOff($conversation, HandoffReason::DeleteData);
+
+        return true;
+    }
+
+    /**
      * The chat waits for a person and the buyer wrote again: one short holding message, at most once per HOLD_MINUTES. The
      * assistant does not answer (the team owns the chat), and nothing is said to a buyer whose last message is a comment
      * or that the team already answered.
@@ -225,8 +279,11 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
             return;
         }
 
+        // A patient who has not agreed yet keeps the language the consent question came in.
+        $locale = app(ChatConsentGate::class)->allows($shop, $conversation) ? $conversation->assistantLocale() : PatientLanguage::of($conversation);
+
         try {
-            $sender->send($conversation, __('Our team has your message and will reply soon.', [], $conversation->assistantLocale()), sender: null, byAssistant: true, assistantTag: self::HOLD_TAG);
+            $sender->send($conversation, __('Our team has your message and will reply soon.', [], $locale), sender: null, byAssistant: true, assistantTag: self::HOLD_TAG);
         } catch (MetaApiException $exception) {
             Log::warning('Assistant holding note failed', ['conversation' => $conversation->id, 'error' => $exception->getMessage()]);
         }
@@ -350,7 +407,8 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
         // A finished order the assistant kept answering about, and now something new (a person asked for, a return, a
         // question it cannot answer): that is the reason the team needs to see, and the assistant stops answering.
-        if ($conversation->handoff_reason === HandoffReason::OrderReady) {
+        // Asking for their data to be deleted is a request of its own too.
+        if ($conversation->handoff_reason === HandoffReason::OrderReady || $reason === HandoffReason::DeleteData) {
             $conversation->handoff_reason = null;
             $conversation->handoff_at = null;
         }

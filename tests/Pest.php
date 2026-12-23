@@ -1,14 +1,17 @@
 <?php
 
 use App\Enums\AuthCodePurpose;
+use App\Enums\ConsentAnswer;
 use App\Enums\ShopRole;
 use App\Http\Middleware\EnsureAdmin;
 use App\Mail\AuthCodeMail;
 use App\Models\Appointment;
+use App\Models\ChatConversation;
 use App\Models\Doctor;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Models\User;
+use App\Services\Assistant\ChatConsentGate;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -240,4 +243,15 @@ function bookingPayload(Service $service, array $overrides = []): array
         'idempotency_key' => Str::random(24),
         ...$overrides,
     ];
+}
+
+/**
+ * Everyone who writes in this test already said yes to the AI assistant (what a clinic asks first, see ChatConsentTest).
+ */
+function patientsHaveAgreed(): void
+{
+    ChatConversation::creating(function (ChatConversation $conversation): void {
+        $conversation->ai_consent = ConsentAnswer::Granted;
+        $conversation->ai_consent_version = ChatConsentGate::version();
+    });
 }

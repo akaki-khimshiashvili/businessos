@@ -87,6 +87,8 @@ interface Props {
         /** The assistant's first message as the owner wrote it; null = the built-in one. */
         aiIntro: string | null;
         aiIntroOff: boolean;
+        /** A clinic's first message, the same for all clinics; null for everyone else. */
+        fixedIntro: string | null;
         websiteUrl: string | null;
         /** What the owner told the assistant about the shop, in their own words. */
         facts: Record<FactKey, string | null>;
@@ -1126,6 +1128,15 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                 {active === "assistant" && (
                 <>
                 <Card id="first-message" title={isClinic ? t("First message to patients") : t("First message to buyers")} description={t("What the assistant says the first time it answers someone")}>
+                    {details.fixedIntro !== null ? (
+                        <>
+                            <p className="w-fit max-w-full rounded-2xl rounded-bl-md bg-accent-soft px-4 py-3 text-callout wrap-anywhere whitespace-pre-line text-fg">{details.fixedIntro}</p>
+                            <p className="px-1 text-footnote text-pretty text-fg-3">
+                                {t("Every new patient gets this message first, before the AI reads anything. It asks for their consent, so it is the same for all clinics and cannot be changed.")}
+                            </p>
+                        </>
+                    ) : (
+                        <>
                     <TextArea
                         label={t("Your message")}
                         rows={3}
@@ -1138,6 +1149,8 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                     <div className="flex">
                         <span className="ml-auto text-caption text-fg-3 tabular-nums">{form.data.ai_intro.length}/600</span>
                     </div>
+                        </>
+                    )}
                 </Card>
 
                 {isShop && (

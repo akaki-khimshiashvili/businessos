@@ -95,6 +95,13 @@ export default function MoreIndex() {
                             href={route("doctors.index")}
                         />
                     )}
+                    {can.chats && shop?.businessType === "clinic" && (
+                        <Row
+                            icon={<Users />}
+                            label={t("Patients")}
+                            href={route("patients.index")}
+                        />
+                    )}
                     {can.chats && (
                         <Row
                             icon={<History />}
@@ -163,7 +170,7 @@ export default function MoreIndex() {
 
                 {(can.manageShop || can.manageTeam) && (
                     <Group title={isClinic ? t("Clinic") : isResponder ? t("Business") : t("Shop")}>
-                        {can.manageShop && !isClinic && !isResponder && (
+                        {can.manageShop && (
                             <Row
                                 icon={<ListChecks />}
                                 iconTint="bg-[#34c759]"

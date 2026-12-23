@@ -142,7 +142,8 @@ class SimulatedChatAnalyzer implements ChatAnalyzer
         $messages = $this->parser->parse($transcript, $shopName);
 
         // A chat copied straight from Instagram or Messenger has no "Name:" on its lines: Claude works out who wrote what.
-        if (! $this->parser->namesEverySpeaker($messages)) {
+        // Not for a clinic: the patient did not agree to AI reading a chat pasted by the team.
+        if ($this->currentShop->get()?->isClinic() !== true && ! $this->parser->namesEverySpeaker($messages)) {
             $messages = $this->splitter->split($transcript, $shopName) ?? $messages;
         }
 

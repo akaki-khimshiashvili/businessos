@@ -14,6 +14,7 @@ use App\Models\Service;
 use App\Models\Shop;
 use App\Models\SlotHold;
 use App\Models\TimeOff;
+use App\Services\Account\SetupGuide;
 use App\Services\Booking\AppointmentPresenter;
 use App\Services\Booking\AssistantBookingReport;
 use App\Services\Booking\ClinicSchedule;
@@ -106,6 +107,7 @@ class CalendarController extends Controller
             'attention' => $isDoctor ? null : $this->attention($shop),
             'assistant' => $isDoctor ? null : $this->assistantReport->for($shop),
             'checklist' => $isDoctor ? null : $this->checklist($schedule),
+            'setup' => fn (): ?array => $this->currentShop->isOwner() ? app(SetupGuide::class)->progress($shop) : null,
             'services' => $isDoctor && ! $canBookOwn && ! $canHandover ? [] : Service::query()->where('is_active', true)->with('doctors')
                 // A doctor is offered the services they themselves give, and no prices.
                 ->when($isDoctor, fn ($query) => $query->whereHas('doctors', fn ($doctors) => $doctors->whereKey($myDoctorId)))

@@ -21,11 +21,17 @@ class LegalDocuments
     ];
 
     /**
+     * @param  array<string, string>  $values  More placeholders, as plain text (escaped here)
      * @return array{title: string, html: string}
      */
-    public function render(string $slug, string $locale): array
+    public function render(string $slug, string $locale, array $values = []): array
     {
         $markdown = $this->fill((string) file_get_contents($this->path($slug, $locale)), $locale);
+
+        foreach ($values as $name => $value) {
+            $plain = trim((string) preg_replace('/\s+/u', ' ', $value));
+            $markdown = str_replace('{{'.$name.'}}', (string) preg_replace('/([\\\\`*_{}\[\]()#+\-.!|<>~&:])/', '\\\\$1', $plain), $markdown);
+        }
 
         // The first line is the title ("# Privacy Policy"); the page shows it in its own header.
         [$heading, $body] = explode("\n", $markdown, 2);

@@ -14,6 +14,7 @@ use App\Models\Shop;
 use App\Models\ShopWebsite;
 use App\Notifications\MorningSummaryNotification;
 use App\Services\Account\ShopData;
+use App\Services\Assistant\ChatConsentGate;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\ShopTypeDetector;
 use App\Services\Profile\ShopAutofill;
@@ -81,6 +82,8 @@ class ShopSettingsController extends Controller
                 // The assistant's first message: the owner's own (null = not written).
                 'aiIntro' => $shop->assistantIntro(),
                 'aiIntroOff' => $shop->assistantIntroIsOff(),
+                // A clinic's fixed first message, shown but not editable; null for everyone else.
+                'fixedIntro' => $shop->isClinic() ? ChatConsentGate::question($shop, app()->getLocale()) : null,
                 'websiteUrl' => $shop->websiteUrl(),
                 // What the owner told the assistant about the shop, by ShopFact key.
                 'facts' => collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => $shop->fact($fact)])->all(),

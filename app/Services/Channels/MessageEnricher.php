@@ -44,9 +44,10 @@ class MessageEnricher
     public function __construct(private MetaClient $meta, private ProductPhotoMatcher $photos, private ChatAnalyzer $analyzer, private VideoFrames $videos, private StorefrontLinks $links, private ProductPhotoReader $reader, private PostCatalog $posts, private PostReader $postReader) {}
 
     /**
+     * @param  bool  $readPosts  Whether Claude may look at the business's own post the message is about (not for a clinic's patient who has not agreed to AI)
      * @return array{media: list<array{id: string, type: string, path: string|null, mime: string|null}>, context: array<string, mixed>|null, productIds: list<int>, matchedBy: string|null, seen: string|null, seenItems: list<array{description: string, productId: int|null}>}
      */
-    public function enrich(ChannelConnection $connection, IncomingMessage $incoming): array
+    public function enrich(ChannelConnection $connection, IncomingMessage $incoming, bool $readPosts = true): array
     {
         $pictures = [];
         $frames = [];
@@ -69,8 +70,8 @@ class MessageEnricher
         }
 
         $context = $incoming->context === null
-            ? $this->linkedPost($incoming, $pictures, $frames)
-            : $this->context($connection, $incoming->context, $pictures, $frames);
+            ? $this->linkedPost($incoming, $pictures, $frames, $readPosts)
+            : $this->context($connection, $incoming->context, $pictures, $frames, $readPosts);
 
         if ($isClinic) {
             return ['media' => $media, 'context' => $context, 'productIds' => [], 'matchedBy' => null, 'seen' => null, 'seenItems' => []];
@@ -183,7 +184,7 @@ class MessageEnricher
      * @param  list<string>  $frames
      * @return array<string, mixed>|null
      */
-    private function linkedPost(IncomingMessage $incoming, array &$pictures, array &$frames): ?array
+    private function linkedPost(IncomingMessage $incoming, array &$pictures, array &$frames, bool $readPosts): ?array
     {
         if ($incoming->fromShop || ! str_contains($incoming->text, '://')) {
             return null;
@@ -207,7 +208,7 @@ class MessageEnricher
             'permalink' => $post->permalink,
             'mediaId' => $isFacebook ? null : $post->external_id,
             'postId' => $isFacebook ? $post->external_id : null,
-        ], $pictures, $frames);
+        ], $pictures, $frames, $readPosts);
     }
 
     /**
@@ -218,7 +219,7 @@ class MessageEnricher
      * @param  list<string>  $frames  Collects a shared reel's frames, for Claude to watch (unless the buyer sent a video too)
      * @return array<string, mixed>
      */
-    private function context(ChannelConnection $connection, array $context, array &$pictures, array &$frames): array
+    private function context(ChannelConnection $connection, array $context, array &$pictures, array &$frames, bool $readPosts): array
     {
         $info = $connection->is_demo ? null : $this->meta->postInfo($connection, $context['mediaId'] ?? null, $context['postId'] ?? null);
         $file = is_string($context['url'] ?? null) ? $this->fetch($connection, $context['url']) : null;
@@ -264,7 +265,7 @@ class MessageEnricher
         $own = $context['kind'] !== 'story_mention'
             && ($post !== null || array_filter($info ?? []) !== [] || in_array($context['kind'], ['story_reply', 'comment', 'ad', 'post'], true));
         $caption = $info['caption'] ?? $post?->caption;
-        $shows = $own ? $this->postReader->read($post?->channelConnection ?? $connection, $post?->external_id ?? $mediaId ?? $postId, $shown) : null;
+        $shows = $own && $readPosts ? $this->postReader->read($post?->channelConnection ?? $connection, $post?->external_id ?? $mediaId ?? $postId, $shown) : null;
 
         return array_filter([
             'kind' => $context['kind'],

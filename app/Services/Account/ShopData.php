@@ -6,6 +6,7 @@ use App\Models\Appointment;
 use App\Models\AssistantQuestion;
 use App\Models\AssistantQuestionTopic;
 use App\Models\ChannelConnection;
+use App\Models\ChatConsent;
 use App\Models\ChatConversation;
 use App\Models\Customer;
 use App\Models\Doctor;
@@ -74,6 +75,7 @@ class ShopData
                 ...$chat->only(['id', 'channel', 'status', 'intent', 'buyer_name', 'language', 'extracted', 'created_at', 'last_message_at']),
                 'messages' => $chat->messages,
             ])->all(),
+            'ai_consents' => ChatConsent::query()->orderBy('id')->get()->map(fn (ChatConsent $consent): array => $consent->attributesToArray())->all(),
             'assistant_question_topics' => AssistantQuestionTopic::query()->orderBy('id')->get()->map(fn (AssistantQuestionTopic $topic): array => $topic->attributesToArray())->all(),
             'assistant_questions' => AssistantQuestion::query()->orderBy('id')->get()->map(fn (AssistantQuestion $question): array => $question->attributesToArray())->all(),
             'expenses' => Expense::query()->orderBy('id')->get()->map(fn (Expense $expense): array => $expense->attributesToArray())->all(),

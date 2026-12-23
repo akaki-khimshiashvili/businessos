@@ -1,4 +1,5 @@
 import { confirmDialog, copyDialog } from '@/Components/ui/Dialogs';
+import { ConsentBadge, type Consent } from '@/Components/inbox/consent';
 import { Link, router, useHttp, usePage, usePoll } from '@inertiajs/react';
 import { Ban, Bot, CalendarDays, CalendarPlus, Check, ChevronRight, CircleCheck, ClipboardPaste, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, MessageSquareQuote, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserCheck, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -103,6 +104,8 @@ interface ChatDetail {
     leadStatus: LeadStatus | null;
     /** A clinic's visits booked from this chat. */
     appointments: { id: number; date: string; time: string; serviceName: string | null; doctorName: string | null; status: string }[];
+    /** A clinic only: whether the patient lets the AI read their messages. */
+    consent: Consent | null;
     /** The order made from this chat. */
     order: { id: number; number: number; status: OrderStatus } | null;
     date: string;
@@ -133,7 +136,7 @@ const MISSING_LABELS: Record<MissingField, string> = {
 /** Whether the team may ask the AI for a reply, and why not: this month's AI replies are used up. */
 interface AiDrafts {
     allowed: boolean;
-    reason: 'used_up' | null;
+    reason: 'used_up' | 'no_consent' | null;
 }
 
 export default function InboxShow({ conversation, canDelete, aiDrafts, savedReplies }: { conversation: ChatDetail; canDelete: boolean; aiDrafts: AiDrafts; savedReplies: SavedReplies }) {
@@ -186,7 +189,8 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
                 <Thread conversation={conversation} aiDrafts={aiDrafts} savedReplies={savedReplies} done={done} onStatus={(status) => update({ status })} />
 
                 <div className="contents xl:flex xl:flex-col xl:gap-4">
-                    <AnalysisCard conversation={conversation} onMove={(intent) => update({ intent })} />
+                    {/* A patient who has not agreed: nothing is sorted, so there is nothing to show. */}
+                    {(conversation.consent === null || conversation.consent.answer === 'granted') && <AnalysisCard conversation={conversation} onMove={(intent) => update({ intent })} />}
 
                     {isShop && <OrderLink conversation={conversation} />}
 
@@ -260,6 +264,16 @@ function Thread({ conversation, aiDrafts, savedReplies, done, onStatus }: { conv
             className="order-2 flex w-full min-w-0 flex-col overflow-hidden rounded-xl bg-surface shadow-card xl:sticky xl:top-6 xl:order-0 xl:row-span-2 xl:h-[max(34rem,calc(100dvh-13rem))] min-[112.5rem]:row-span-1"
         >
             <HandlerBar conversation={conversation} />
+
+            {conversation.consent && (
+                <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-separator px-4 py-2">
+                    <ConsentBadge consent={conversation.consent} />
+                    {conversation.consent.date && <span className="text-caption text-fg-3">{conversation.consent.date}</span>}
+                    <Link href={route('patients.show', `c${conversation.id}`)} className="hit-area ml-auto text-footnote font-semibold text-accent hover:underline">
+                        {t('Patient record')}
+                    </Link>
+                </div>
+            )}
 
             {/* Messages scroll inside the panel, starting at the latest one. On phones the panel is capped to most of the
                 screen, so a long chat does not push the reply box and the cards below it far down the page. On desktop the
@@ -833,11 +847,13 @@ ${text}`))}
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-surface px-3 py-2.5 text-footnote text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]">
                     <Sparkles className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
                     <span className="min-w-0 flex-[1_1_14rem]">
-                        {isClinic || isResponder
+                        {aiDrafts.reason === 'no_consent'
+                            ? t('This patient has not agreed to AI, so it does not read this chat or suggest replies.')
+                            : isClinic || isResponder
                             ? t('This month’s AI replies are used up, so AI reply suggestions are paused. The AI still sorts your chats.')
                             : t('This month’s AI replies are used up, so AI reply suggestions are paused. The AI still sorts your chats and helps create sales.')}
                     </span>
-                    {canManageShop && (
+                    {canManageShop && aiDrafts.reason === 'used_up' && (
                         <Link href={route('settings.ai')} className="hit-area font-semibold text-accent hover:underline">
                             {t('Add AI replies')}
                         </Link>

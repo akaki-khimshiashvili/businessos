@@ -16,7 +16,9 @@ use App\Models\ChatConversation;
 use App\Models\Customer;
 use App\Models\SavedReply;
 use App\Models\Shop;
+use App\Services\Account\SetupGuide;
 use App\Services\Assistant\AssistantAllowance;
+use App\Services\Assistant\ChatConsentGate;
 use App\Services\Channels\ChannelMessageIngestor;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
@@ -169,6 +171,8 @@ class ChatInboxController extends Controller
             'hasConnections' => ChannelConnection::query()->exists(),
             // The plan includes AI answers but the owner has not switched them on: chats wait for a person.
             'assistantSwitchedOff' => $this->assistantSwitchedOff($request),
+            // An AI responder's owner starts here, so their first-steps card does too.
+            'setup' => fn (): ?array => $currentShop->get()?->isResponder() && $currentShop->isOwner() ? app(SetupGuide::class)->progress($currentShop->get()) : null,
         ]);
     }
 
@@ -247,7 +251,7 @@ class ChatInboxController extends Controller
             ),
             'canDelete' => $request->user()?->can('delete', $conversation) ?? false,
             // "AI suggestion": available, or why not (this month's AI replies are used up).
-            'aiDrafts' => $this->aiDrafts($currentShop->get(), $allowance),
+            'aiDrafts' => $this->aiDrafts($currentShop->get(), $allowance, $conversation),
             // The team's ready answers, put into the reply box with a tap.
             'savedReplies' => [
                 'items' => SavedReply::query()->orderBy('title')->get(['id', 'title', 'body'])->toArray(),
@@ -466,7 +470,7 @@ class ChatInboxController extends Controller
     public function suggest(ChatConversation $conversation, SuggestedReplyDrafter $drafter, AssistantAllowance $allowance, CurrentShop $currentShop): JsonResponse
     {
         Gate::authorize('update', $conversation);
-        $availability = $this->aiDrafts($currentShop->get(), $allowance);
+        $availability = $this->aiDrafts($currentShop->get(), $allowance, $conversation);
 
         // Writing to buyers is what AI replies pay for: none once they are used up.
         if (! $availability['allowed']) {
@@ -486,10 +490,15 @@ class ChatInboxController extends Controller
     /**
      * Whether the team may ask the AI for replies, and why not when it may not.
      *
-     * @return array{allowed: bool, reason: 'used_up'|null}
+     * @return array{allowed: bool, reason: 'used_up'|'no_consent'|null}
      */
-    private function aiDrafts(?Shop $shop, AssistantAllowance $allowance): array
+    private function aiDrafts(?Shop $shop, AssistantAllowance $allowance, ChatConversation $conversation): array
     {
+        // A suggestion sends the chat to the AI too: not without the patient's yes.
+        if (! app(ChatConsentGate::class)->allows($shop, $conversation)) {
+            return ['allowed' => false, 'reason' => 'no_consent'];
+        }
+
         return $shop !== null && $allowance->mayDraftReplies($shop) ? ['allowed' => true, 'reason' => null] : ['allowed' => false, 'reason' => 'used_up'];
     }
 

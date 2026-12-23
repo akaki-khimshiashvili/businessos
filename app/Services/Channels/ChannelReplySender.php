@@ -41,10 +41,11 @@ class ChannelReplySender
     /**
      * @param  User|null  $sender  The person sending; null for the assistant
      * @param  string|null  $assistantTag  What an assistant message was for (e.g. "which_item"), so it is not asked twice
+     * @param  list<string>  $buttons  Ready answers the buyer can tap (at most 3, 20 characters each); tapping one sends its words
      *
      * @throws MetaApiException When Meta refuses (expired login, closed 24-hour window, missing permission)
      */
-    public function send(ChatConversation $conversation, string $text, ?User $sender, bool $byAssistant = false, ?string $assistantTag = null): void
+    public function send(ChatConversation $conversation, string $text, ?User $sender, bool $byAssistant = false, ?string $assistantTag = null, array $buttons = []): void
     {
         $connection = $conversation->channelConnection;
 
@@ -68,7 +69,7 @@ class ChannelReplySender
             } elseif ($viaComment) {
                 ['recipientId' => $recipientId, 'mid' => $mid] = $this->meta->privateReply($connection, $comment['id'], $text);
             } else {
-                $mid = $this->meta->send($connection, (string) $conversation->external_thread_id, $text, $humanAgent);
+                $mid = $this->meta->send($connection, (string) $conversation->external_thread_id, $text, $humanAgent, $buttons);
             }
         } catch (MetaApiException $exception) {
             // An expired or revoked login shows up on the Connected accounts page until the owner reconnects.

@@ -16,6 +16,8 @@ use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Notifications\BuyerKeepsWritingNotification;
 use App\Notifications\NewChatNotification;
+use App\Services\Assistant\ChatConsentGate;
+use App\Services\Assistant\ConsentRecords;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Chat\BankTransferDetails;
 use App\Services\Chat\ChatAnalyzer;
@@ -55,6 +57,8 @@ class ChannelMessageIngestor
         private CurrentShop $currentShop,
         private MetaClient $meta,
         private MessageEnricher $enricher,
+        private ChatConsentGate $consent,
+        private ConsentRecords $consentRecords,
     ) {}
 
     /**
@@ -136,7 +140,7 @@ class ChannelMessageIngestor
         $profile ??= $incoming->profile ?? ($exists || $connection->is_demo ? null : $this->meta->profile($connection, $incoming->buyerId));
 
         // Photos, the post or story it answers, and which product it is about (network calls too).
-        $extras = $incoming->fromShop ? null : $this->enricher->enrich($connection, $incoming);
+        $extras = $incoming->fromShop ? null : $this->enricher->enrich($connection, $incoming, readPosts: $this->mayRead($shop, $connection, $incoming->buyerId));
 
         $aiEnabled = $shop->aiRepliesEnabled();
 
@@ -189,7 +193,7 @@ class ChannelMessageIngestor
                 $conversation->followCustomerBlacklist();
             }
 
-            $conversation->save();
+            $this->saveWithConsent($conversation);
 
             return [$conversation, true, $startsRequest, $parked];
         });
@@ -198,14 +202,26 @@ class ChannelMessageIngestor
             ChatUpdated::dispatch($shop->id, $conversation->id);
         }
 
+        // A clinic's patient saying yes or no to the AI, or taking the yes back, whoever is answering the chat.
+        if ($changed && ! $incoming->fromShop && ! $incoming->isComment()) {
+            $agreedBefore = $this->consent->allows($shop, $conversation);
+            $this->consent->readAnswer($conversation, $shop);
+
+            // Just agreed: what they wrote while waiting for the question is sorted now.
+            if (! $agreedBefore && $this->consent->allows($shop, $conversation)) {
+                $this->analyse($conversation, false);
+                $conversation->save();
+            }
+        }
+
         $assistantAnswers = $aiEnabled && $conversation->status === ChatStatus::Open && $conversation->assistantMayAnswer();
 
         // Only direct messages are answered automatically; comments under posts are for the team.
         if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && ($assistantAnswers || ($aiEnabled && $conversation->status === ChatStatus::Open && $conversation->isWaitingForPerson()))) {
-            AnswerChatAutomatically::dispatch($conversation->id)->delay(now()->addSeconds($this->replyWait($incoming)));
+            AnswerChatAutomatically::dispatch($conversation->id)->delay(now()->addSeconds(max($this->replyWait($incoming), $this->consent->pause($conversation, $shop))));
         }
 
-        if ($changed && ! $incoming->fromShop && ! $incoming->isComment()) {
+        if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && $this->consent->allows($shop, $conversation)) {
             $this->leadScoring->fromBuyerMessage($conversation, $incoming->text, $assistantAnswers);
         }
 
@@ -266,7 +282,7 @@ class ChannelMessageIngestor
 
             // Photos and shared posts point at products (network calls, so outside the transaction).
             $extras = $messages->map(fn (IncomingMessage $message): ?array => ! $message->fromShop && ($message->media !== [] || $message->context !== null)
-                ? $this->enricher->enrich($connection, $message)
+                ? $this->enricher->enrich($connection, $message, readPosts: $this->mayRead($shop, $connection, $message->buyerId))
                 : null);
 
             $conversation = DB::transaction(function () use ($connection, $messages, $buyerMessage, $profile, $extras): ChatConversation {
@@ -309,7 +325,7 @@ class ChannelMessageIngestor
 
                 $this->analyse($conversation, ! $wasOpen);
                 $conversation->followCustomerBlacklist();
-                $conversation->save();
+                $this->saveWithConsent($conversation);
 
                 return $conversation;
             });
@@ -383,7 +399,7 @@ class ChannelMessageIngestor
             ? ($profile['username'] ?? $profile['name'] ?? null)
             : ($profile['name'] ?? null);
 
-        return new ChatConversation([
+        $conversation = new ChatConversation([
             'channel_connection_id' => $connection->id,
             'external_thread_id' => $incoming->buyerId,
             'channel' => $connection->provider->channel(),
@@ -400,6 +416,23 @@ class ChannelMessageIngestor
             'request_from' => 0,
             'extracted' => ['phone' => null, 'city' => null, 'address' => null, 'items' => []],
         ]);
+
+        // A clinic's patient whose earlier chat was deleted: what they answered about the AI is still known.
+        if ($this->consent->appliesTo($this->currentShop->get())) {
+            $this->consentRecords->restore($conversation);
+        }
+
+        return $conversation;
+    }
+
+    private function saveWithConsent(ChatConversation $conversation): void
+    {
+        $isNew = ! $conversation->exists;
+        $conversation->save();
+
+        if ($isNew && $this->consent->appliesTo($this->currentShop->get())) {
+            $this->consentRecords->adopt($conversation);
+        }
     }
 
     /**
@@ -472,10 +505,47 @@ class ChannelMessageIngestor
     }
 
     /**
+     * Whether anything automatic may look at what this person writes: always, except a clinic's patient who has not agreed.
+     */
+    private function mayRead(Shop $shop, ChannelConnection $connection, string $buyerId): bool
+    {
+        if (! $this->consent->appliesTo($shop)) {
+            return true;
+        }
+
+        $conversation = ChatConversation::query()->where('channel_connection_id', $connection->id)->where('external_thread_id', $buyerId)->first();
+
+        return $conversation !== null && $this->consent->allows($shop, $conversation);
+    }
+
+    /**
+     * A clinic's patient who has not agreed: who they are is kept (their account, and on WhatsApp their number) and the
+     * language, for the clinic's own fixed messages. Nothing they wrote is sorted, scored or picked out.
+     */
+    private function keepUnread(ChatConversation $conversation, ?string $whatsappPhone): void
+    {
+        $words = array_values(array_filter($conversation->currentMessages(), fn (array $message): bool => $message['text'] !== ''));
+        $conversation->language = $words === [] ? $conversation->language : $this->analyzer->analyzeMessages($words)->language;
+        $conversation->forgetAnalysis();
+        $conversation->customer_id = $this->leads->captureFromChat($conversation, $whatsappPhone, null, null)->id ?? $conversation->customer_id;
+    }
+
+    /**
      * Re-reads the current request. A topic a person set by hand stays, until the buyer starts a new request.
      */
     private function analyse(ChatConversation $conversation, bool $startsRequest): void
     {
+        // On WhatsApp the buyer's number is who they are: the order has a phone even when they never type it.
+        $whatsappPhone = $conversation->isWhatsapp() && $conversation->external_thread_id !== null
+            ? PhoneNormalizer::normalizeMobile($conversation->external_thread_id) ?? '+'.ltrim($conversation->external_thread_id, '+')
+            : null;
+
+        if (! $this->consent->allows($this->currentShop->get(), $conversation)) {
+            $this->keepUnread($conversation, $whatsappPhone);
+
+            return;
+        }
+
         $messages = array_values(array_filter($conversation->currentMessages(), fn (array $message): bool => $message['text'] !== ''));
         $hinted = $this->hintedProducts($conversation);
 
@@ -504,10 +574,6 @@ class ChannelMessageIngestor
         $conversation->analyzer = $this->analyzer->name();
         $extracted = $analysis->extracted();
 
-        // On WhatsApp the buyer's number is who they are: the order has a phone even when they never type it.
-        $whatsappPhone = $conversation->isWhatsapp() && $conversation->external_thread_id !== null
-            ? PhoneNormalizer::normalizeMobile($conversation->external_thread_id) ?? '+'.ltrim($conversation->external_thread_id, '+')
-            : null;
         $extracted['phone'] ??= $whatsappPhone;
 
         // "Price?" under a post, or a photo: the words name no product, the post or the picture does.

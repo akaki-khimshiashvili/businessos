@@ -4,12 +4,14 @@ namespace App\Models;
 
 use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
+use App\Enums\ConsentAnswer;
 use App\Enums\HandoffReason;
 use App\Enums\OrderChannel;
 use App\Enums\OrderStatus;
 use App\Models\Concerns\BelongsToShop;
 use App\Models\Scopes\ShopScope;
 use App\Observers\ChatConversationObserver;
+use App\Services\Assistant\ChatConsentGate;
 use App\Services\Channels\MetaMessageId;
 use App\Services\Chat\BuyerEnglish;
 use App\Services\Orders\OrderConfirmationMessage;
@@ -50,6 +52,9 @@ use Illuminate\Support\Facades\Storage;
  * @property int|null $ai_blocked_by
  * @property Carbon|null $ai_resumed_at When someone from the team handed the chat back to the assistant ("Let AI answer")
  * @property string|null $ai_session_summary What the current request was about when the assistant took it over from a person (written by Claude; cleared when a new request starts)
+ * @property ConsentAnswer|null $ai_consent A clinic's patient: whether the AI may read their messages; null when they never answered (see ChatConsentGate)
+ * @property Carbon|null $ai_consent_at
+ * @property string|null $ai_consent_version Version of the question they answered
  * @property ChatIntent $intent Main topic (the inbox tab)
  * @property list<string> $tags Other topics the chat also touches
  * @property int $confidence 0–100
@@ -57,7 +62,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $buyer_name
  * @property string $language Language the buyer writes in: ka or en
  * @property string $transcript The pasted text, as is
- * @property list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, seen?: string, seenItems?: list<array{description: string, productId: int|null}>, assistantTag?: string}> $messages
+ * @property list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, seen?: string, seenItems?: list<array{description: string, productId: int|null}>, assistantTag?: string, consent?: string, consentAndMore?: bool}> $messages
  * @property int $request_from Index of the first message of the current request
  * @property Carbon|null $request_started_at
  * @property Carbon|null $last_message_at
@@ -75,7 +80,7 @@ use Illuminate\Support\Facades\Storage;
  */
 #[ObservedBy(ChatConversationObserver::class)]
 #[Fillable([
-    'shop_id', 'customer_id', 'created_by', 'channel_connection_id', 'external_thread_id', 'channel', 'status', 'handler', 'handoff_reason', 'handoff_at', 'ai_replies', 'review_cleared', 'ai_blocked_at', 'ai_blocked_by', 'ai_resumed_at', 'ai_session_summary', 'intent', 'tags', 'confidence',
+    'shop_id', 'customer_id', 'created_by', 'channel_connection_id', 'external_thread_id', 'channel', 'status', 'handler', 'handoff_reason', 'handoff_at', 'ai_replies', 'review_cleared', 'ai_blocked_at', 'ai_blocked_by', 'ai_resumed_at', 'ai_session_summary', 'ai_consent', 'ai_consent_at', 'ai_consent_version', 'intent', 'tags', 'confidence',
     'analyzer', 'buyer_name', 'language', 'transcript', 'messages', 'request_from', 'request_started_at', 'last_message_at', 'last_buyer_message_at', 'pending_comment', 'extracted',
 ])]
 class ChatConversation extends Model
@@ -99,6 +104,8 @@ class ChatConversation extends Model
             'review_cleared' => 'boolean',
             'ai_blocked_at' => 'datetime',
             'ai_resumed_at' => 'datetime',
+            'ai_consent' => ConsentAnswer::class,
+            'ai_consent_at' => 'datetime',
             'intent' => ChatIntent::class,
             'tags' => 'array',
             'confidence' => 'integer',
@@ -177,6 +184,26 @@ class ChatConversation extends Model
     public static function reviewAfterReplies(): int
     {
         return (int) config('businessos.assistant.review_after_replies');
+    }
+
+    /**
+     * Drops everything worked out from what this person wrote: the topic, the details picked out and the AI's summary.
+     */
+    public function forgetAnalysis(): void
+    {
+        $this->intent = ChatIntent::Info;
+        $this->tags = [];
+        $this->confidence = 0;
+        $this->extracted = ['phone' => null, 'city' => null, 'address' => null, 'items' => []];
+        $this->ai_session_summary = null;
+    }
+
+    /**
+     * Whether the patient said yes to the current version of the consent question.
+     */
+    public function hasAiConsent(): bool
+    {
+        return $this->ai_consent === ConsentAnswer::Granted && $this->ai_consent_version === ChatConsentGate::version();
     }
 
     public function isBlockedFromAi(): bool
@@ -282,7 +309,7 @@ class ChatConversation extends Model
     public function isAiTakingOver(): bool
     {
         foreach (array_reverse($this->messages) as $message) {
-            if (! $message['fromShop'] || ($message['comment'] ?? false) === true || ($message['assistantTag'] ?? null) === OrderConfirmationMessage::TAG) {
+            if (! $message['fromShop'] || ($message['comment'] ?? false) === true || in_array($message['assistantTag'] ?? null, [OrderConfirmationMessage::TAG, ...ChatConsentGate::TAGS], true)) {
                 continue;
             }
 
@@ -404,7 +431,7 @@ class ChatConversation extends Model
             return false;
         }
 
-        if (! in_array($this->handoff_reason, [HandoffReason::Requested, HandoffReason::Return, HandoffReason::Unsure, HandoffReason::TooManyMessages, HandoffReason::OrderReady], true)) {
+        if (! in_array($this->handoff_reason, [HandoffReason::Requested, HandoffReason::Return, HandoffReason::Unsure, HandoffReason::TooManyMessages, HandoffReason::OrderReady, HandoffReason::NoConsent, HandoffReason::DeleteData], true)) {
             return false;
         }
 
@@ -482,7 +509,10 @@ class ChatConversation extends Model
      */
     public function canResumeAi(bool $aiEnabled): bool
     {
-        return $aiEnabled && $this->isImported() && $this->status === ChatStatus::Open && ! $this->isBlockedFromAi() && ! $this->isAnsweredByAi();
+        return $aiEnabled && $this->isImported() && $this->status === ChatStatus::Open && ! $this->isBlockedFromAi() && ! $this->isAnsweredByAi()
+            // A patient who did not agree is never handed to the assistant by the team, only by their own yes.
+            && $this->handoff_reason !== HandoffReason::NoConsent
+            && ! in_array($this->ai_consent, [ConsentAnswer::Declined, ConsentAnswer::Withdrawn], true);
     }
 
     /**
@@ -604,11 +634,6 @@ class ChatConversation extends Model
     }
 
     /**
-     * The messages of the current request (an imported thread keeps everything before it as history).
-     *
-     * @return list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, assistantTag?: string}>
-     */
-    /**
      * The message a reply quotes, wherever it is in the thread; null when it is not a reply or the quoted message is not kept here.
      *
      * @param  array<string, mixed>  $message
@@ -625,9 +650,18 @@ class ChatConversation extends Model
         return collect($this->messages)->first(fn (array $earlier): bool => MetaMessageId::same($earlier['mid'] ?? null, $mid));
     }
 
+    /**
+     * The messages of the current request (an imported thread keeps everything before it as history), without the
+     * question whether the AI may be used and the answer to it: they are not part of what the buyer wants (an answer that says more stays).
+     *
+     * @return list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, assistantTag?: string}>
+     */
     public function currentMessages(): array
     {
-        return array_slice($this->messages, $this->request_from);
+        return array_values(array_filter(
+            array_slice($this->messages, $this->request_from),
+            fn (array $message): bool => (! isset($message['consent']) || ($message['consentAndMore'] ?? false)) && ! in_array($message['assistantTag'] ?? null, ChatConsentGate::TAGS, true),
+        ));
     }
 
     /**
@@ -760,6 +794,11 @@ class ChatConversation extends Model
      * Deletes the chat's photos, videos and voice messages before the chat itself.
      */
     protected function pruning(): void
+    {
+        $this->deleteMedia();
+    }
+
+    public function deleteMedia(): void
     {
         $paths = collect($this->messages)->pluck('media')->flatten(1)->pluck('path')->filter()->all();
 

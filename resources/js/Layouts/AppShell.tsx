@@ -65,6 +65,7 @@ const NAV_GROUP_OF: Record<string, NavGroup> = {
     orders: "work",
     products: "work",
     customers: "work",
+    patients: "work",
     inbox: "chats",
     "booking-chats": "chats",
     knowledge: "chats",
@@ -231,6 +232,20 @@ function useNavItems(): NavItem[] {
             active: is("calendar.*"),
             tone: "blue",
         },
+        // Everyone who wrote and what they answered about the AI. Only a clinic asks.
+        ...(shop?.businessType === "clinic"
+            ? [
+                  {
+                      key: "patients",
+                      label: t("Patients"),
+                      href: route("patients.index"),
+                      icon: Users,
+                      active: is("patients.*"),
+                      desktopOnly: true,
+                      tone: "steel" as const,
+                  },
+              ]
+            : []),
         { ...shared("inbox"), desktopOnly: false },
         // The chats visits were booked in, kept until after each visit.
         {
@@ -402,6 +417,7 @@ function useNavItems(): NavItem[] {
         team: can.manageTeam,
         inbox: can.chats,
         "booking-chats": can.chats,
+        patients: can.chats,
         customers: can.customers,
         ai: can.manageShop,
         money: can.viewFinancials,

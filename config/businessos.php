@@ -49,6 +49,10 @@ return [
         /* Seconds after the buyer's message the AI assistant waits before answering, so a burst of messages gets one reply. */
         'reply_delay' => (int) env('ASSISTANT_REPLY_DELAY', 3),
 
+        /* Version of the question a clinic's patient answers before the AI reads their chat, and of the page behind its link
+           (ai-chat.md in resources/legal/en and /ka). Change it when what they agree to changes: everyone is then asked again. */
+        'consent_version' => '2026-12-23',
+
         /* How many messages a day an owner can send their own assistant on the "Test your assistant" page, per shop. */
         'test_messages_per_day' => 20,
 

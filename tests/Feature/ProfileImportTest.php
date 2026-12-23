@@ -406,7 +406,8 @@ it('saves only what the owner left ticked, and skips duplicates', function () {
 
         expect($fresh->faqItems())->toHaveCount(2)
             ->and($fresh->city)->toBe('Batumi')
-            ->and($fresh->assistantIntro())->toBe('Hello!');
+            // A clinic's first message is the fixed consent question.
+            ->and($fresh->assistantIntro())->toBeNull();
     });
 });
 

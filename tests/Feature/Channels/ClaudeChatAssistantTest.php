@@ -1735,6 +1735,7 @@ function clinicForClaude(): array
 {
     [$shop, $connection] = shopForClaude();
     $shop->update(['name' => 'Smile Clinic', 'business_type' => 'clinic', 'settings' => ['ai_replies' => true]]);
+    patientsHaveAgreed();
 
     inShop($shop, function (): void {
         Service::create(['name' => 'კბილების გათეთრება', 'category' => 'ესთეტიკა', 'price' => 35000, 'price_from' => true, 'duration_minutes' => 60]);
@@ -1798,6 +1799,7 @@ function clinicThatBooks(array $rules = []): array
 {
     [, $shop] = bookingClinic($rules);
     $shop->update(['settings' => [...$shop->settings, 'ai_replies' => true]]);
+    patientsHaveAgreed();
     $service = clinicService($shop, 30, ['name' => 'კონსულტაცია']);
     $doctor = clinicDoctor($shop, [$service], ['name' => 'ნინო ბერიძე']);
 

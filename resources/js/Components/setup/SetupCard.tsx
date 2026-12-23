@@ -1,7 +1,9 @@
 import { Link } from '@inertiajs/react';
 import { ChevronRight, ListChecks } from 'lucide-react';
 import { useT } from '@/lib/i18n';
-import { SETUP_STEPS, type SetupStepKey } from './steps';
+import { cn } from '@/lib/cn';
+import { useBusinessType } from '@/lib/shop';
+import { setupStep, type SetupStepKey } from './steps';
 
 export interface SetupProgress {
     done: number;
@@ -10,22 +12,23 @@ export interface SetupProgress {
     next: SetupStepKey | null;
 }
 
-/** "Finish setting up your shop": how far the first steps are, and the next one, until all are done or hidden. */
-export function SetupCard({ setup }: { setup: SetupProgress }) {
+/** "Finish setting up": how far the first steps are, and the next one, until all are done or hidden. */
+export function SetupCard({ setup, className }: { setup: SetupProgress; className?: string }) {
     const t = useT();
-    const next = setup.next ? SETUP_STEPS[setup.next] : null;
+    const type = useBusinessType();
+    const next = setup.next ? setupStep(setup.next, type) : null;
 
     return (
         <Link
             href={route('start')}
-            className="group lift mb-8 flex items-center gap-4 rounded-xl bg-surface p-4 shadow-card sm:p-5"
+            className={cn('group lift mb-8 flex items-center gap-4 rounded-xl bg-surface p-4 shadow-card sm:p-5', className)}
         >
             <span className="flex size-10 shrink-0 items-center justify-center rounded-lg icon-tile">
                 <ListChecks className="size-5" aria-hidden="true" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                    <span className="text-callout font-semibold text-fg">{t('Finish setting up your shop')}</span>
+                    <span className="text-callout font-semibold text-fg">{type === 'shop' ? t('Finish setting up your shop') : t('Finish setting up')}</span>
                     <span className="text-footnote text-fg-3 tabular-nums">{t(':done of :total done', { done: setup.done, total: setup.total })}</span>
                 </span>
                 <span className="h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">

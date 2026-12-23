@@ -16,6 +16,7 @@ import { LeadStatusBadge, type LeadStatus } from '@/Components/inbox/leads';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
 import { SearchField } from '@/Components/SearchField';
+import { SetupCard, type SetupProgress } from '@/Components/setup/SetupCard';
 import { Button, LinkButton } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { GLOSS, GlossIcon, ToneDot, type GlossTone } from '@/Components/ui/Glass';
@@ -74,6 +75,8 @@ interface ChatCardData {
 }
 
 interface Props {
+    /** An AI responder's owner: the first steps still to do. */
+    setup?: SetupProgress | null;
     conversations: { data: ChatCardData[] };
     filters: { section: InboxSection; topic: QuestionTopic | null; q: string; period: DonePeriod | null; lead: LeadFilterValue | null };
     /** Hot and warm leads among the chats in view. */
@@ -109,7 +112,7 @@ const INBOX_PROPS = ['conversations', 'filters', 'leadCounts', 'periodCounts', '
 
 const QUESTION_TOPICS = INTENTS.filter((intent) => intent.value !== 'order' && intent.value !== 'return');
 
-export default function InboxIndex({ conversations, filters, leadCounts, periodCounts, counts, openCount, hasAnyChats, resultCount, hasConnections, aiEnabled, assistantSwitchedOff = false }: Props) {
+export default function InboxIndex({ conversations, filters, leadCounts, periodCounts, counts, openCount, hasAnyChats, resultCount, hasConnections, aiEnabled, assistantSwitchedOff = false, setup = null }: Props) {
     const t = useT();
     const [importOpen, setImportOpen] = useState(false);
     const { can } = usePage().props;
@@ -138,7 +141,7 @@ export default function InboxIndex({ conversations, filters, leadCounts, periodC
         };
     }, []);
 
-    const connectNudge = !hasConnections && can.manageShop && (
+    const connectNudge = !setup && !hasConnections && can.manageShop && (
         <Link prefetch
             href={route('settings.channels')}
             className="group lift flex items-center gap-3.5 rounded-xl bg-surface p-4 shadow-card sm:p-5"
@@ -192,6 +195,7 @@ export default function InboxIndex({ conversations, filters, leadCounts, periodC
         return (
             <Page>
                 <PageHeader back={isClinic || isResponder ? undefined : { href: route('more'), label: t('More'), mobileOnly: true }} title={t('Chats')} />
+                {setup && <SetupCard setup={setup} />}
                 <EmptyState
                     icon={<MessagesSquare />}
                     title={isClinic ? t('Patient chats in one place') : isResponder ? t('Customer chats in one place') : t('Sort buyer chats in one place')}
@@ -234,6 +238,8 @@ export default function InboxIndex({ conversations, filters, leadCounts, periodC
                     </Button>
                 }
             />
+
+            {setup && <SetupCard setup={setup} />}
 
             {assistantSwitchedOff && hasConnections && <AssistantOffNote />}
 

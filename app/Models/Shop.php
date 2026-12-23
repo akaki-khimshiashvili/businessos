@@ -766,10 +766,15 @@ class Shop extends Model
     }
 
     /**
-     * The assistant's first message to a buyer, as the owner wrote it; null uses the built-in introduction.
+     * The assistant's first message to a buyer, as the owner wrote it; null uses the built-in introduction. A clinic never
+     * has its own: its patients get the fixed consent question first (see ChatConsentGate).
      */
     public function assistantIntro(): ?string
     {
+        if ($this->isClinic()) {
+            return null;
+        }
+
         $intro = trim((string) ($this->settings['ai_intro'] ?? ''));
 
         return $intro !== '' ? $intro : null;
@@ -780,7 +785,7 @@ class Shop extends Model
      */
     public function assistantIntroIsOff(): bool
     {
-        return ($this->settings['ai_intro_off'] ?? false) === true;
+        return ! $this->isClinic() && ($this->settings['ai_intro_off'] ?? false) === true;
     }
 
     /**

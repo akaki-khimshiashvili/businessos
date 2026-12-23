@@ -1239,3 +1239,35 @@ body:has(#app > *) .boot-splash,
     animation-duration: 220ms;
     animation-timing-function: ease-out;
 }
+
+/* A page with a .print-area prints only that part, dark on white, whatever theme is on. */
+@media print {
+    body:has(.print-area) *:not(:has(.print-area), .print-area, .print-area *) {
+        display: none !important;
+    }
+
+    body:has(.print-area),
+    body *:has(.print-area) {
+        display: block !important;
+        height: auto !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        overflow: visible !important;
+        background: #fff !important;
+        box-shadow: none !important;
+    }
+
+    .print-area,
+    .print-area * {
+        color: #111 !important;
+        background: #fff !important;
+        border-color: #ddd !important;
+        box-shadow: none !important;
+    }
+
+    .print-area .print-bubble {
+        border: 1px solid #ccc;
+    }
+}

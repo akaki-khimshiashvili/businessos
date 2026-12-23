@@ -139,7 +139,7 @@ class UpdateShopRequest extends FormRequest
             'morning_summary_hour' => ['sometimes', 'integer', 'between:5,12'],
             'morning_summary_topics' => ['sometimes', 'array', 'min:1'],
             'morning_summary_topics.*' => ['string', 'distinct', Rule::in(array_keys(MorningSummary::TOPICS))],
-            /* The assistant's first message to buyers; empty puts the built-in one back. Left out by older forms (then unchanged). */
+            /* The assistant's first message to buyers (a clinic's is fixed, so its own is never saved); empty puts the built-in one back. Left out by older forms (then unchanged). */
             'ai_intro' => ['sometimes', 'nullable', 'string', 'max:600'],
             /* True when the owner emptied the first message on purpose: the assistant then answers without introducing itself. */
             'ai_intro_off' => ['sometimes', 'boolean'],
@@ -233,8 +233,8 @@ class UpdateShopRequest extends FormRequest
         $faq = $this->has('faq') ? ['faq' => array_values(array_map(fn (array $item): array => ['question' => (string) $item['question'], 'answer' => (string) $item['answer']], (array) $this->validated('faq', [])))] : [];
 
         $intro = [
-            ...($this->has('ai_intro') ? ['ai_intro' => $blankToNull($this->validated('ai_intro'))] : []),
-            ...($this->has('ai_intro_off') ? ['ai_intro_off' => $this->boolean('ai_intro_off')] : []),
+            ...($this->has('ai_intro') && ! $this->shop()->isClinic() ? ['ai_intro' => $blankToNull($this->validated('ai_intro'))] : []),
+            ...($this->has('ai_intro_off') && ! $this->shop()->isClinic() ? ['ai_intro_off' => $this->boolean('ai_intro_off')] : []),
         ];
         $website = $this->has('website_url') ? ['website_url' => app(PublicUrlGuard::class)->normalize($this->validated('website_url'))] : [];
 

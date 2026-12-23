@@ -63,13 +63,13 @@ it('lets a shop keep up to 6000 characters of common questions', function () {
     $this->put('/settings/shop', ['name' => $shop->name, 'faq' => $items(7)])->assertSessionHasErrors('faq');
 });
 
-it('gives a clinic only the first message: no shop facts, no questions', function () {
+it('gives a clinic no first message of its own, no shop facts and no questions', function () {
     [$owner, $shop] = ownerWithShop();
     $shop->update(['business_type' => 'clinic']);
 
     $this->actingAs($owner)->put('/settings/shop', ['name' => $shop->name, 'ai_intro' => 'გამარჯობა, კლინიკა ვართ.', 'warranty' => 'არა'])->assertSessionHasNoErrors();
 
-    expect($shop->fresh()->assistantIntro())->toBe('გამარჯობა, კლინიკა ვართ.')
+    expect($shop->fresh()->assistantIntro())->toBeNull()
         ->and($shop->fresh()->fact(ShopFact::Warranty))->toBeNull();
     $this->get('/settings/shop')->assertInertia(fn (Assert $page) => $page
         ->where('questions', [])

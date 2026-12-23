@@ -34,6 +34,12 @@ enum HandoffReason: string
     /** A comment under a post: the assistant only answers direct messages, so a person answers it (until the buyer writes in DMs). */
     case Comment = 'comment';
 
+    /** A clinic's patient did not agree to the AI assistant reading their messages (said no, or never answered). */
+    case NoConsent = 'no_consent';
+
+    /** A clinic's patient asked for their data to be deleted: only the owner does that. */
+    case DeleteData = 'delete_data';
+
     /**
      * English label for the team (translation key).
      */
@@ -49,6 +55,8 @@ enum HandoffReason: string
             self::Comment => 'Comment under a post',
             self::TooManyMessages => 'AI reply limit reached',
             self::AllowanceUsed => 'AI replies for this month are used up',
+            self::NoConsent => 'Did not agree to AI',
+            self::DeleteData => 'Asked to delete their data',
         };
     }
 
@@ -63,7 +71,7 @@ enum HandoffReason: string
             self::Return => 'I am sorry to hear that. I have passed this to our team, they will help you shortly.',
             self::Unsure => 'Let me pass this to our team so they can answer you properly.',
             self::TooManyMessages => 'I have passed the chat to our team, a person will answer you soon.',
-            self::TakenOver, self::Failed, self::Comment, self::AllowanceUsed => null,
+            self::TakenOver, self::Failed, self::Comment, self::AllowanceUsed, self::NoConsent, self::DeleteData => null,
         };
     }
 }

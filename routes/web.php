@@ -34,6 +34,7 @@ use App\Http\Controllers\Clinic\ClinicWebsiteController;
 use App\Http\Controllers\Clinic\ClosedDayController;
 use App\Http\Controllers\Clinic\DoctorController;
 use App\Http\Controllers\Clinic\MyScheduleController;
+use App\Http\Controllers\Clinic\PatientController;
 use App\Http\Controllers\Clinic\ReassignmentController;
 use App\Http\Controllers\Clinic\SlotHoldController;
 use App\Http\Controllers\Clinic\TimeOffController;
@@ -117,6 +118,7 @@ Route::patch('/preferences', [PreferencesController::class, 'update'])->middlewa
 Route::get('/privacy', [LegalController::class, 'privacy'])->name('legal.privacy');
 Route::get('/terms', [LegalController::class, 'terms'])->name('legal.terms');
 Route::get('/dpa', [LegalController::class, 'dpa'])->name('legal.dpa');
+Route::get('/ai-chat/{shop}/{key}', [LegalController::class, 'aiChat'])->whereNumber('shop')->where('key', '[a-f0-9]{10}')->middleware('throttle:60,1')->name('legal.ai-chat');
 Route::get('/data-deletion', [LegalController::class, 'dataDeletion'])->middleware('throttle:30,1')->name('legal.data-deletion');
 
 /* The short link in a text message: see one booking and cancel it. Unguessable token, rate limited, never cached. */
@@ -255,6 +257,13 @@ Route::middleware('auth')->group(function (): void {
             Route::delete('/saved-replies/{savedReply}', [SavedReplyController::class, 'destroy'])->name('saved-replies.destroy');
 
             // A clinic or an appointments business only: its calendar, doctors, services and what its AI assistant should know.
+            // A clinic's patients and the record of what each answered about the AI assistant. The owner deletes them.
+            Route::middleware('business:clinic')->controller(PatientController::class)->prefix('patients')->name('patients.')->group(function (): void {
+                Route::get('/', 'index')->name('index');
+                Route::get('/{person}', 'show')->where('person', '[cr]\d{1,18}')->name('show');
+                Route::delete('/{person}/records', 'destroyRecords')->where('person', '[cr]\d{1,18}')->name('records.destroy');
+                Route::delete('/{person}', 'destroy')->where('person', '[cr]\d{1,18}')->name('destroy');
+            });
             Route::middleware('business:clinic,appointments')->group(function (): void {
                 Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
                 // One specialist's finances, and the signed-in specialist's own.
@@ -494,11 +503,9 @@ Route::middleware('auth')->group(function (): void {
                 Route::delete('/{chat}', 'destroy')->whereNumber('chat')->middleware('throttle:30,1')->name('destroy');
             });
             Route::get('/help/{section}', [AppPagesController::class, 'helpSection'])->whereIn('section', AppPagesController::HELP_SECTIONS)->name('help.show');
-            Route::middleware('business:shop')->group(function (): void {
-                Route::get('/start', [SetupGuideController::class, 'show'])->name('start');
-                Route::post('/start/hide', [SetupGuideController::class, 'hide'])->name('start.hide');
-                Route::post('/start/restart', [SetupGuideController::class, 'restart'])->name('start.restart');
-            });
+            Route::get('/start', [SetupGuideController::class, 'show'])->name('start');
+            Route::post('/start/hide', [SetupGuideController::class, 'hide'])->name('start.hide');
+            Route::post('/start/restart', [SetupGuideController::class, 'restart'])->name('start.restart');
             Route::get('/support', [SupportRequestController::class, 'index'])->name('support.index');
             Route::post('/support', [SupportRequestController::class, 'store'])->middleware('throttle:10,60')->name('support.store');
             Route::get('/support/{support}', [SupportRequestController::class, 'show'])->whereNumber('support')->name('support.show');

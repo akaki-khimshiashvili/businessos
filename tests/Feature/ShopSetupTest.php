@@ -1,12 +1,15 @@
 <?php
 
 use App\Models\ChannelConnection;
+use App\Models\KnowledgeEntry;
 use App\Models\Product;
 use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
+use App\Models\User;
 use App\Services\Catalog\PromotionPricer;
+use App\Support\BookingRules;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -222,4 +225,80 @@ it('saves question and answer pairs, dropping blank rows and asking for the miss
     $save([])->assertSessionHasNoErrors();
 
     expect($shop->refresh()->faq())->toBeNull();
+});
+
+/**
+ * @return array{done: int, total: int, next: string|null}|null
+ */
+function setupCardOn(string $page): ?array
+{
+    $setup = null;
+    test()->get($page)->assertOk()->assertInertia(function (Assert $inertia) use (&$setup): void {
+        $setup = $inertia->toArray()['props']['setup'];
+    });
+
+    return $setup;
+}
+
+it('gives an AI responder its own steps and ticks them off', function () {
+    $shop = Shop::factory()->responder()->create(['phone' => null, 'city' => null]);
+    $this->actingAs(User::factory()->owner($shop)->create());
+
+    $this->get('/start')->assertInertia(fn (Assert $page) => $page->component('Start/Index')
+        ->where('steps', fn ($steps) => collect($steps)->pluck('key')->all() === ['shop', 'channels', 'knowledge', 'assistant']));
+    expect(setupCardOn('/inbox'))->toBe(['done' => 0, 'total' => 4, 'next' => 'shop']);
+
+    $shop->update(['phone' => '+995555000111', 'city' => 'თბილისი']);
+    ChannelConnection::factory()->create(['shop_id' => $shop->id]);
+    expect(setupCardOn('/inbox'))->toBe(['done' => 2, 'total' => 4, 'next' => 'knowledge']);
+
+    inShop($shop, fn () => KnowledgeEntry::factory()->create(['shop_id' => $shop->id]));
+    $this->put('/settings/ai/assistant', ['enabled' => true]);
+    expect(setupCardOn('/inbox'))->toBeNull();
+});
+
+it('gives a clinic and an appointments business the booking steps and ticks them off', function (string $type) {
+    $shop = Shop::factory()->clinic()->create();
+    $owner = User::factory()->owner($shop)->create();
+    $shop->update(['business_type' => $type, 'phone' => '+995555000111', 'city' => 'თბილისი', 'settings' => []]);
+    $this->actingAs($owner);
+
+    $this->get('/start')->assertInertia(fn (Assert $page) => $page
+        ->where('steps', fn ($steps) => collect($steps)->pluck('key')->all() === ['shop', 'hours', 'services', 'doctors', 'channels', 'assistant', 'knowledge', 'booking_page']));
+    expect(setupCardOn('/calendar'))->toBe(['done' => 1, 'total' => 8, 'next' => 'hours']);
+
+    BookingRules::save($shop, ['hours' => [['weekday' => 1, 'start' => '10:00', 'end' => '18:00']]]);
+    $service = clinicService($shop, 30);
+    expect(setupCardOn('/calendar')['next'])->toBe('doctors');
+
+    clinicDoctor($shop, [$service]);
+    expect(setupCardOn('/calendar'))->toBe(['done' => 4, 'total' => 8, 'next' => 'channels']);
+
+    // A new service nobody does yet has no free times: the step is open again.
+    clinicService($shop, 30);
+    expect(setupCardOn('/calendar')['next'])->toBe('doctors');
+})->with(['clinic', 'appointments']);
+
+it('starts the owner of an empty clinic or responder on the first steps, until they hide them or add something', function () {
+    config(['businessos.auth.login_code' => false]);
+    $shop = Shop::factory()->responder()->create();
+    User::factory()->owner($shop)->create(['email' => 'new@example.com']);
+    $login = function () {
+        auth()->logout();
+
+        return $this->post('/login', ['identifier' => 'new@example.com', 'password' => 'password']);
+    };
+
+    $login()->assertRedirect(route('start'));
+    $this->post('/start/hide')->assertRedirect(route('inbox.index'));
+    $login()->assertRedirect(route('inbox.index'));
+
+    $this->post('/start/restart')->assertRedirect(route('start'));
+    inShop($shop, fn () => KnowledgeEntry::factory()->create(['shop_id' => $shop->id]));
+    $login()->assertRedirect(route('inbox.index'));
+
+    $shop->update(['business_type' => 'appointments']);
+    $login()->assertRedirect(route('start'));
+    clinicService($shop, 30);
+    $login()->assertRedirect(route('calendar.index'));
 });

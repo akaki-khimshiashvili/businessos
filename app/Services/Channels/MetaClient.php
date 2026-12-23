@@ -256,14 +256,19 @@ class MetaClient
      *
      * @throws MetaApiException
      */
-    public function send(ChannelConnection $connection, string $buyerId, string $text, bool $humanAgent = false): string
+    public function send(ChannelConnection $connection, string $buyerId, string $text, bool $humanAgent = false, array $buttons = []): string
     {
         if ($connection->provider === ChannelProvider::Whatsapp) {
-            return $this->sendWhatsapp($connection, $buyerId, $text);
+            return $this->sendWhatsapp($connection, $buyerId, $text, $buttons);
         }
 
         $path = $connection->external_id.'/messages';
         $payload = ['recipient' => ['id' => $buyerId], 'message' => ['text' => $text]];
+
+        // Tapping one sends its title as the buyer's own message.
+        if ($buttons !== []) {
+            $payload['message']['quick_replies'] = array_map(fn (string $title): array => ['content_type' => 'text', 'title' => $title, 'payload' => $title], $buttons);
+        }
 
         if ($humanAgent) {
             $payload['messaging_type'] = 'MESSAGE_TAG';
@@ -286,16 +291,27 @@ class MetaClient
      * A free-form text message on WhatsApp. Meta only delivers it within 24 hours of the buyer's last message, and
      * such replies are free; outside that window it would take a paid template message, which this app never sends.
      *
+     * @param  list<string>  $buttons
+     *
      * @throws MetaApiException
      */
-    private function sendWhatsapp(ChannelConnection $connection, string $buyerId, string $text): string
+    private function sendWhatsapp(ChannelConnection $connection, string $buyerId, string $text, array $buttons = []): string
     {
         $response = $this->graph($connection)->post($connection->external_id.'/messages', [
             'messaging_product' => 'whatsapp',
             'recipient_type' => 'individual',
             'to' => $buyerId,
-            'type' => 'text',
-            'text' => ['body' => $text, 'preview_url' => false],
+            ...($buttons === [] ? [
+                'type' => 'text',
+                'text' => ['body' => $text, 'preview_url' => false],
+            ] : [
+                'type' => 'interactive',
+                'interactive' => [
+                    'type' => 'button',
+                    'body' => ['text' => $text],
+                    'action' => ['buttons' => array_map(fn (string $title, int $index): array => ['type' => 'reply', 'reply' => ['id' => 'answer-'.$index, 'title' => $title]], $buttons, array_keys($buttons))],
+                ],
+            ]),
         ]);
 
         $id = $response->json('messages.0.id');

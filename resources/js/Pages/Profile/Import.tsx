@@ -215,6 +215,7 @@ function Failed({ error, canManage, usedUp }: { error: string | null; canManage:
 
 function Review({ draft, current, currency, canManage }: { draft: Draft; current: Props['current']; currency: string; canManage: boolean }) {
     const t = useT();
+    const { shop } = usePage().props;
     const isResponder = useIsResponder();
     const errors = (usePage().props.errors ?? {}) as Record<string, string>;
     const [summary, setSummary] = useState({ include: draft.summary !== null, text: draft.summary ?? '' });
@@ -328,6 +329,8 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
             </ListSection>
             )}
 
+            {/* A clinic's first message is fixed: it asks patients for their consent. */}
+            {shop?.businessType !== 'clinic' && (
             <Section
                 title={t('First message')}
                 include={intro.include}
@@ -336,6 +339,7 @@ function Review({ draft, current, currency, canManage }: { draft: Draft; current
             >
                 <TextArea label={t('First message')} rows={2} value={intro.text} onChange={(event) => setIntro({ ...intro, text: event.target.value })} error={errors.ai_intro} />
             </Section>
+            )}
 
             {canManage && (
                 <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-2 rounded-xl bg-surface/90 p-3 shadow-card backdrop-blur">

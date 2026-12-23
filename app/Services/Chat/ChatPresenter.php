@@ -4,9 +4,11 @@ namespace App\Services\Chat;
 
 use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
+use App\Enums\ConsentAnswer;
 use App\Models\Appointment;
 use App\Models\ChatConversation;
 use App\Models\Product;
+use App\Services\Assistant\ChatConsentGate;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Booking\ClinicTime;
 use App\Services\Catalog\PromotionPricer;
@@ -15,6 +17,7 @@ use App\Support\Money;
 use App\Support\ShopTime;
 use App\Support\Tenancy\CurrentShop;
 use App\Support\Terms;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
@@ -202,9 +205,38 @@ class ChatPresenter
                 ? ['id' => $order->id, 'number' => $order->number, 'status' => $order->status->value]
                 : null,
             'transcript' => $conversation->transcript,
+            // A clinic only: whether the patient lets the AI read their messages.
+            'consent' => $this->currentShop->get()?->isClinic() === true && $conversation->isImported() ? $this->consent($conversation) : null,
             // A clinic's visits booked from this chat (by the assistant or the team).
             'appointments' => $this->appointments($conversation),
             'date' => ShopTime::local($conversation->created_at)->locale(app()->getLocale())->translatedFormat('j F, H:i'),
+        ];
+    }
+
+    /**
+     * The patient's answer about the AI; "none" when they have not answered the current question.
+     *
+     * @return array{answer: string, label: string, date: string|null}
+     */
+    public function consent(ChatConversation $conversation): array
+    {
+        return $this->consentAnswer($conversation->ai_consent, $conversation->ai_consent_version, $conversation->ai_consent_at);
+    }
+
+    /**
+     * @return array{answer: string, label: string, date: string|null}
+     */
+    public function consentAnswer(?ConsentAnswer $answer, ?string $version, ?CarbonInterface $answeredAt): array
+    {
+        // A yes to an older version of the question is no longer a yes.
+        $answer = $answer === ConsentAnswer::Granted && $version !== ChatConsentGate::version() ? null : $answer;
+
+        return [
+            'answer' => $answer->value ?? 'none',
+            'label' => __($answer?->label() ?? 'No answer about AI yet'),
+            'date' => $answer !== null && $answeredAt !== null
+                ? ShopTime::local($answeredAt)->locale(app()->getLocale())->translatedFormat('j M Y, H:i')
+                : null,
         ];
     }
 

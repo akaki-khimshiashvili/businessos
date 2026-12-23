@@ -17,6 +17,7 @@ import { ClosedDaysSheet } from '@/Components/clinic/ClosedDaysSheet';
 import { TimeOffSheet } from '@/Components/clinic/TimeOffSheet';
 import { Page } from '@/Components/Page';
 import { PageHeader } from '@/Components/PageHeader';
+import { SetupCard, type SetupProgress } from '@/Components/setup/SetupCard';
 import { Button, LinkButton } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { Sheet } from '@/Components/ui/Sheet';
@@ -62,6 +63,8 @@ interface Props {
     holds: HoldBlock[];
     grid: Range;
     attention: { count: number; items: Appointment[] } | null;
+    /** The owner's first steps, until they are done or hidden; they take the place of the checklist. */
+    setup: SetupProgress | null;
     checklist: { hours: boolean; doctors: boolean; services: boolean; hasServices: boolean; unassigned: string[]; done: boolean } | null;
     services: BookableService[];
     bookable: BookableDoctor[];
@@ -91,7 +94,7 @@ function readSaved<T>(key: string, parse: (raw: string) => T | null): T | null {
 
 export default function CalendarIndex(props: Props) {
     const ServiceIcon = useServiceIcon();
-    const { date, today, view, mine, myDoctorId, days, doctors, appointments, timeOff, holds, grid, attention, checklist, services, bookable, rules, abilities, openAppointmentId } = props;
+    const { date, today, view, mine, myDoctorId, days, doctors, appointments, timeOff, holds, grid, attention, setup, checklist, services, bookable, rules, abilities, openAppointmentId } = props;
     const t = useT();
     const locale = useLocale();
     const { shop } = usePage().props;
@@ -309,7 +312,7 @@ export default function CalendarIndex(props: Props) {
             <PageHeader title={isDoctor || mine ? t('My appointments') : t('Calendar')} subtitle={<span className="tabular-nums">{summary}</span>} />
 
             <div className="flex flex-col gap-4">
-                {checklist && !checklist.done && <Checklist checklist={checklist} canManage={abilities.manageDoctors} />}
+                {setup ? <SetupCard setup={setup} className="mb-0" /> : checklist && !checklist.done && <Checklist checklist={checklist} canManage={abilities.manageDoctors} />}
 
                 {attention && attention.count > 0 && (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-line bg-warning-soft px-4 py-3.5">

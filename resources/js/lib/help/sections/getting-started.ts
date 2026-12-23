@@ -8,7 +8,7 @@ const section: HelpSection = {
         {
             id: 'first-setup',
             q: { en: 'I just signed up. What do I do first?', ka: 'ახლახან დავრეგისტრირდი. საიდან დავიწყო?' },
-            a: { en: 'Follow the checklist. It takes you through everything the shop needs, in order.', ka: 'მიჰყევით ნაბიჯების სიას. ის თანმიმდევრობით გაგატარებთ ყველაფერში, რაც მაღაზიას სჭირდება.' },
+            a: { en: 'Follow the checklist. It takes you through everything your business needs, in order, and says what to do at each step.', ka: 'მიჰყევით ნაბიჯების სიას. ის თანმიმდევრობით გაგატარებთ ყველაფერში, რაც თქვენს ბიზნესს სჭირდება, და ყოველ ნაბიჯზე გეტყვით, რა გააკეთოთ.' },
             steps: {
                 en: ['Fill in your phone and city in {Shop details}.', 'Add your products, one by one or from Excel.', 'Set delivery prices and how buyers can pay.', 'Connect Instagram and Facebook.', 'Turn on the AI assistant, if your plan has AI replies.', 'Publish your website.'],
                 ka: ['შეავსეთ ტელეფონი და ქალაქი გვერდზე {Shop details}.', 'დაამატეთ პროდუქტები სათითაოდ ან Excel-იდან.', 'მიუთითეთ მიწოდების ფასები და გადახდის გზები.', 'დააკავშირეთ Instagram და Facebook.', 'ჩართეთ AI ასისტენტი, თუ თქვენს გეგმას აქვს AI პასუხები.', 'გამოაქვეყნეთ ვებსაიტი.'],

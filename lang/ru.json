@@ -99,5 +99,13 @@
     "If your pet is unwell, please call a vet.": "Если вашему питомцу плохо, пожалуйста, позвоните ветеринару.",
     "I cannot book :time.": "На :time записать не получится.",
     "Total for everything: :price.": "Итого: :price.",
-    "Your visit stays as it is: :service, :date at :time.": "Ваша запись остаётся: :service, :date в :time."
+    "Your visit stays as it is: :service, :date at :time.": "Ваша запись остаётся: :service, :date в :time.",
+    "Hello! 😊 I am the AI assistant of :clinic. I can answer your questions about our services, prices and doctors, and help you book a visit.\n\nDo you agree to us using your data, including health information, for this? Details: :link": "Здравствуйте! 😊 Я AI-ассистент «:clinic». Отвечу на вопросы о наших услугах, ценах и врачах и помогу записаться на приём.\n\nВы согласны, чтобы для этого мы использовали ваши данные, в том числе о здоровье? Подробнее: :link",
+    "Do you agree to the AI assistant using your data, including health information, to help you? Write “I agree”, or “operator” to talk to a person. Details: :link": "Вы согласны, чтобы AI-ассистент использовал ваши данные, в том числе о здоровье, чтобы вам помочь? Напишите «согласен» или «согласна», либо «оператор», чтобы поговорить с человеком. Подробнее: :link",
+    "Of course! The AI assistant will not use your messages, a person from our team will answer you. If you change your mind, write “I agree”.": "Конечно! AI-ассистент не будет использовать ваши сообщения, вам ответит наш сотрудник. Если передумаете, напишите «согласен» или «согласна».",
+    "If this is urgent, please call 112 right away. Our team has your message and will reply soon.": "Если это срочно, сразу позвоните по номеру 112. Мы получили ваше сообщение и скоро ответим.",
+    "Thank you! How can I help you?": "Спасибо! Чем могу помочь?",
+    "I agree": "Да, согласен(на)",
+    "Talk to a person": "Оператор",
+    "I have passed your request to delete your data to our team. A person will take care of it and write to you here.": "Я передал ваш запрос на удаление данных нашей команде. Сотрудник займётся этим и напишет вам здесь."
 }

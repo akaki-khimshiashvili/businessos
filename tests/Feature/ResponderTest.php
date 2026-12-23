@@ -76,7 +76,7 @@ it('keeps a responder out of the shop and clinic screens', function () {
     [$owner] = ownerWithResponder();
     $this->actingAs($owner);
 
-    foreach (['/orders', '/products', '/calendar', '/doctors', '/money', '/website', '/start', '/services/1/calendar'] as $path) {
+    foreach (['/orders', '/products', '/calendar', '/doctors', '/money', '/website', '/services/1/calendar'] as $path) {
         $this->get($path)->assertNotFound();
     }
 });

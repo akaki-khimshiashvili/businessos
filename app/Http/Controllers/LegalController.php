@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\DataDeletionRequest;
+use App\Models\Shop;
+use App\Services\Assistant\ChatConsentGate;
+use App\Services\Assistant\ConsentRecords;
 use App\Services\Legal\LegalDocuments;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -29,6 +32,27 @@ class LegalController extends Controller
     public function dpa(): Response
     {
         return $this->page('dpa');
+    }
+
+    /**
+     * The short page behind the link in a clinic's consent question: who uses the patient's messages, for what, and how
+     * to say no. In the language of the chat, whatever the visitor's own setting is.
+     */
+    public function aiChat(Request $request, ConsentRecords $records, int $shop, string $key): Response
+    {
+        abort_unless(hash_equals(ChatConsentGate::pageKey($shop), $key), 404);
+        $clinic = Shop::query()->findOrFail($shop);
+        abort_unless($clinic->isClinic(), 404);
+        $locale = in_array($request->query('lang'), ['ka', 'en', 'ru'], true) ? $request->query('lang') : app()->getLocale();
+        $document = $records->page($clinic, $locale);
+
+        return Inertia::render('Legal/Document', [
+            'slug' => 'ai-chat',
+            'title' => $document['title'],
+            'html' => $document['html'],
+            'version' => ChatConsentGate::version(),
+            'documents' => [],
+        ]);
     }
 
     public function dataDeletion(Request $request): Response

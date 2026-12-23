@@ -28,7 +28,7 @@ export default function LegalDocument({ slug, title, html, version, documents, l
         <>
             <Head title={title} />
 
-            <nav aria-label={t("Legal")} className="no-scrollbar -mx-4 mb-8 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+            {documents.length > 0 && <nav aria-label={t("Legal")} className="no-scrollbar -mx-4 mb-8 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
                 {documents.map((document) => (
                     <Link
                         key={document.slug}
@@ -42,7 +42,7 @@ export default function LegalDocument({ slug, title, html, version, documents, l
                         {document.title}
                     </Link>
                 ))}
-            </nav>
+            </nav>}
 
             <h1 className="text-large-title text-fg">{title}</h1>
             <p className="mt-2 text-footnote text-fg-3">{t("Version :version", { version })}</p>
