@@ -2723,3 +2723,17 @@ it('moves the visit on a plain yes even when Claude only answers in words', func
     expect(visitsOf($shop)->map(fn (Appointment $visit): string => ClinicTime::local($shop, $visit->starts_at)->format('H:i'))->all())->toBe(['16:00'])
         ->and(repliesSent()[2])->toContain('გადავიტანეთ')->not->toContain('ვცდილობთ');
 });
+
+it('answers an evening hour written as 7:30 instead of giving the chat to the team', function () {
+    [$shop, $connection] = clinicThatBooks();
+    claudeAnswers([
+        ['language' => 'Georgian', 'reply' => 'ხვალ 18:00-მდე ვმუშაობთ. რომელ სერვისზე გსურთ ჩაწერა?', 'handoff' => 'none'],
+        clinicAnswer('none', [], '19:30-ზე უკვე დაკეტილი ვართ. რომელ სერვისზე გსურთ ჩაწერა?'),
+    ]);
+
+    buyerSends($connection, 'სამუშაოს მერე მინდა მოსვლა');
+    buyerSends($connection, '7:30-ზე იყოს');
+
+    expect(repliesSent()[1])->toContain('19:30-ზე უკვე დაკეტილი ვართ')
+        ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
+});

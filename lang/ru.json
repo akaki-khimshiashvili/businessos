@@ -98,5 +98,6 @@
     "I can book at most :count people at a time here. Which of you shall I book?": "Здесь можно записать не больше :count человек сразу. Кого записать?",
     "If your pet is unwell, please call a vet.": "Если вашему питомцу плохо, пожалуйста, позвоните ветеринару.",
     "I cannot book :time.": "На :time записать не получится.",
-    "Total for everything: :price.": "Итого: :price."
+    "Total for everything: :price.": "Итого: :price.",
+    "Your visit stays as it is: :service, :date at :time.": "Ваша запись остаётся: :service, :date в :time."
 }

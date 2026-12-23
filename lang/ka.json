@@ -4900,5 +4900,6 @@
     "I can book at most :count people at a time here. Which of you shall I book?": "აქ ერთდროულად მაქსიმუმ :count ადამიანის ჩაწერა შემიძლია. რომელი ჩაგწეროთ?",
     "If your pet is unwell, please call a vet.": "თუ თქვენი ცხოველი თავს ცუდად გრძნობს, გთხოვთ, ვეტერინარს დაურეკოთ.",
     "I cannot book :time.": ":time საათზე ვერ ჩაგწერთ.",
-    "Total for everything: :price.": "სულ: :price."
+    "Total for everything: :price.": "სულ: :price.",
+    "Your visit stays as it is: :service, :date at :time.": "თქვენი ვიზიტი ძალაში რჩება: :service :date :time საათზე."
 }

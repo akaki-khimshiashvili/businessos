@@ -96,6 +96,16 @@ class PatientChoice
     }
 
     /**
+     * Whether the patient's own words name both this day and this time.
+     */
+    public function names(string $patientText, string $date, string $time, string $today): bool
+    {
+        $text = $this->plain($patientText);
+
+        return $this->namesTime($text, $time) && $this->namesDay($text, $date, $today);
+    }
+
+    /**
      * The offered times a patient's words point at without a full date: "the 11:30 one", "the later one", "the second",
      * "the last one" (also in Georgian and Russian). One entry is a clear answer, several are still ambiguous, none means
      * the words point at nothing.

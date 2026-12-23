@@ -116,6 +116,11 @@ final class SpokenTime
         $exact = preg_match_all('/(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/', $text, $times, PREG_SET_ORDER);
         $bare = preg_match_all('/(?<![\d:.,\-])(1[0-2]|[1-9])\s?(?:-?(?:ზე|ze)|საათზე|saatze|saatis?tvis)(?!\p{L})/u', $text, $hours, PREG_SET_ORDER);
 
+        // "5-ზე მეტი", "პეკინის 5-ზე ხართ?": a number of people or of a house.
+        if ($bare > 0 && preg_match('/მეტ|ნაკლებ|ხართ|მდებარე|მისამართ|ქუჩ|met[iz]|nakleb|xart|khart|misamart|qucha/u', $text) === 1) {
+            return null;
+        }
+
         if ($exact + $bare !== 1 || self::refuses($text)
             || preg_match('/შემდეგ|(?<!\p{L})(?:მდე|დან|mde|dan)(?!\p{L})|მერე|ადრე|shemdeg|mere|\bafter\b|\bbefore\b|\buntil\b|\bfrom\b|\bby\b|(?<!\p{L})(?:после|до|с)(?!\p{L})/u', $text) === 1) {
             return null;
@@ -128,6 +133,15 @@ final class SpokenTime
     }
 
     /**
+     * Whether the words add something to what was said before ("გელ-ლაქიც", "კიდევ", "also"). "მაინც" (anyway), "რაღაც"
+     * (something) and "თუნდაც" (even if) end the same way and add nothing.
+     */
+    public static function saysAsWell(string $text): bool
+    {
+        return preg_match('/(?<!\p{L})(?!(?:რა|ვინ|სადა|რომელი|როგორ|მაინ|თუნდა|არ|ვერ|\p{L}*ღა)ც(?!\p{L}))\p{L}*\p{L}{2}ც(?!\p{L})|(?<!\p{L})(?:კიდევ|ასევე|kidev|aseve|also|too|another|one more|ещё|еще|тоже)(?!\p{L})/u', mb_strtolower($text)) === 1;
+    }
+
+    /**
      * Whether the words ask for one more visit besides the one they have ("შაბათს 12:00-ზეც მინდა", "I also want…"), and
      * not only whether it would be possible.
      */
@@ -136,11 +150,26 @@ final class SpokenTime
         $text = mb_strtolower($text);
 
         return ! str_contains($text, '?') && ! self::refuses($text)
-            && preg_match('/(?<!\p{L})(?!(?:რა|ვინ|სადა|რომელი)ც)\p{L}*\p{L}{2}ც(?!\p{L})|(?<!\p{L})(?:კიდევ|ასევე|kidev|aseve|also|too|another|one more|ещё|еще|тоже)(?!\p{L})/u', $text) === 1
+            && self::saysAsWell($text)
             && preg_match('/მინდა|გვინდა|ჩამწერ|ჩაგვწერ|დამიჯავშნ|minda|gvinda|chamwer|chamicer|damijavshn|\bwant\b|\bbook\b|\bneed\b|хочу|запиш/u', $text) === 1;
     }
 
-    private static function refuses(string $text): bool
+    /**
+     * The clock times up to 11:59 in the words, as the afternoon hours they may mean: "7:30-ზე" is often 19:30.
+     *
+     * @return list<string>
+     */
+    public static function asAfternoon(string $text): array
+    {
+        preg_match_all('/(?<![\d:.])(0?[1-9]|1[01])(?::([0-5]\d)(?!\d)|(?=\s?(?:-?(?:ზე|ის|ze|is)|საათ|saat)))/u', mb_strtolower($text), $times, PREG_SET_ORDER);
+
+        return array_map(fn (array $time): string => sprintf('%02d:%s', (int) $time[1] + 12, $time[2] ?? '00'), $times);
+    }
+
+    /**
+     * Whether the words say no to something ("არ მინდა", "not then"); a polite "ხომ არ" is no refusal.
+     */
+    public static function refuses(string $text): bool
     {
         return preg_match(self::NEGATION, preg_replace(self::POLITE, ' ', mb_strtolower($text)) ?? $text) === 1;
     }

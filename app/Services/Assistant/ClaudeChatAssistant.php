@@ -631,7 +631,7 @@ class ClaudeChatAssistant implements ChatAssistant
                 changed: $canBook && $this->booking->recentlyCancelled($conversation),
                 handingOver: $handoff !== null,
                 names: $this->namesOfBusiness(),
-                visitTimes: $canBook ? $this->booking->visitTimes($conversation, $shop) : [],
+                visitTimes: $canBook ? [...$this->booking->visitTimes($conversation, $shop), ...SpokenTime::asAfternoon($this->latestBuyerText($conversation))] : [],
             );
             $reply = $this->guarded($reply, $facts, $shop->id, fn (string $correction): ?string => $this->proofread($this->replyOf($ask($note."\n".$correction, false)), $conversation), $canBook ? ['claim_booked', 'claim_changed'] : []);
 
