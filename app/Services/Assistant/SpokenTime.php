@@ -33,7 +33,8 @@ final class SpokenTime
      */
     public static function daysAhead(string $text): ?int
     {
-        $text = mb_strtolower($text);
+        // "სხვა დღეს" (another day) and "რომელ დღეს" (which day) say "დღეს" and do not mean today.
+        $text = preg_replace('/(?<!\p{L})(?:სხვა|რომელ|რომელიმე|რა|იმ|იმავე|ერთ|მეორე|sxva|skhva|romel|romelime|ra|im|imave|ert|meore)\s+(?:დღეს|dges|dghes)(?!\p{L})/u', ' ', mb_strtolower($text)) ?? $text;
         $found = [];
 
         foreach (self::RELATIVE_DAYS as $days => $pattern) {

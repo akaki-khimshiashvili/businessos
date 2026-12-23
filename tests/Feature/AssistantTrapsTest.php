@@ -6,6 +6,7 @@ use App\Models\Doctor;
 use App\Models\Shop;
 use App\Services\Assistant\ClinicBooking;
 use App\Services\Booking\ClinicTime;
+use App\Services\Chat\BuyerEnglish;
 
 /*
  * Conversations where acting on the client's words would be wrong. Each one is a chat with a visit or an offered time and
@@ -226,3 +227,57 @@ it('changes nothing on a correction without the new name or number', function ()
         ->and($answer['reply'])->not->toContain('შევასწორე')
         ->and($answer['feedback'] !== null || str_contains($answer['reply'], 'ნომერ'))->toBeTrue();
 });
+
+it('books the day and time named after "yes, but another day"', function (string $last, string $expected) {
+    trapSays($this->chat, false, 'სამშაბათს 14:00-ზე მანიკური შეიძლება?');
+    trapActs($this->shop, $this->chat, 'find_times', ['date' => '2026-12-15', 'time' => '14:00']);
+    trapSays($this->chat, true, 'სამშაბათს 15 დეკემბერს 14:00-ზე თავისუფალია ნიკა ბერიძესთან. ჩაგწეროთ?');
+    trapSays($this->chat, false, 'კი, ოღონდ სხვა დღეს');
+    trapSays($this->chat, true, 'კარგი, რომელ დღეს გსურთ მანიკური 14:00-ზე?');
+    trapSays($this->chat, false, $last);
+
+    trapActs($this->shop, $this->chat, 'book', ['doctor' => 'ნიკა ბერიძე', 'date' => '2026-12-16', 'time' => '14:00', 'name' => 'ნინი', 'phone' => '599060005']);
+
+    expect(trapVisits($this->shop))->toBe($expected === '' ? [] : [$expected]);
+})->with([
+    'the day after tomorrow' => ['ზეგ 14:00, ნინი 599060005', '16 14:00 ნინი'],
+    'a weekday' => ['ოთხშაბათს 14:00, ნინი 599060005', '16 14:00 ნინი'],
+]);
+
+it('reads an hour nobody works at in the morning as the evening', function (string $message, string $asked) {
+    trapSays($this->chat, false, $message);
+
+    $answer = trapActs($this->shop, $this->chat, 'find_times', ['date' => '2026-12-15', 'name' => 'გია', 'phone' => '599060010']);
+
+    expect(trapVisits($this->shop))->toBe([])
+        ->and($answer['feedback'])->toContain("2026-12-15 {$asked}")
+        ->and($answer['reply'])->toStartWith("{$asked} საათზე ვერ ჩაგწერთ.");
+})->with([
+    'half past seven' => ['სამშაბათს 7:30-ზე იყოს, გია 599060010', '19:30'],
+    'said to be the morning' => ['სამშაბათს დილის 7:30-ზე იყოს, გია 599060010', '07:30'],
+    'in English' => ['Tuesday 7:30 am, Gia 599060010', '07:30'],
+]);
+
+it('books "3:30" in the afternoon and "10:00" in the morning', function (string $message, string $expected) {
+    trapSays($this->chat, false, $message);
+
+    trapActs($this->shop, $this->chat, 'find_times', ['date' => '2026-12-15', 'name' => 'გია', 'phone' => '599060010']);
+
+    expect(trapVisits($this->shop))->toBe([$expected]);
+})->with([
+    ['სამშაბათს 3:30-ზე მანიკური, გია 599060010', '15 15:30 გია'],
+    ['სამშაბათს 10:00-ზე მანიკური, გია 599060010', '15 10:00 გია'],
+]);
+
+it('knows English booking words from Georgian in Latin letters', function (string $text, bool $english) {
+    expect(BuyerEnglish::isWrittenIn([['fromShop' => false, 'text' => $text]]))->toBe($english);
+})->with([
+    ['Oil change tomorrow at 11:00, Sam Fox, 599060011', true],
+    ['Manicure Friday 12:00, Ann 599050006', true],
+    ['Haircut at 3pm, Tom', true],
+    ['xval 12:00ze manikuri, eka 599060012', false],
+    ['tomorrow 5ze manikuri', false],
+    ['12:00 is fine, book it', true],
+    ['at saatze manikuri', false],
+    ['manicure zeg 12:00', false],
+]);

@@ -399,6 +399,7 @@ class ClinicBooking
         // "ხუთის ნახევარზე" is 16:30; the model reads it as 17:30.
         if (in_array($type, ['book', 'find_times', 'move'], true)) {
             $time = SpokenTime::halfHourStart($latest, $time) ?? $time ?? $this->newClockTime($conversation, $shop, $latest);
+            $time = $time === null ? null : $this->asOpenHour($shop, $date, $time, $latest);
         }
 
         // Moving a visit never depends on how the model filled the action: a "yes" to another time for a visit moves that visit,
@@ -599,6 +600,30 @@ class ClinicBooking
         $time = SpokenTime::clockTime($latest);
 
         return $time !== null && $this->visits($conversation)->contains(fn (Appointment $visit): bool => ClinicTime::local($shop, $visit->starts_at)->format('H:i') === $time) ? null : $time;
+    }
+
+    /**
+     * "7:30" as the client wrote it is half past seven in the evening where nobody works that early: the hour is moved to the
+     * afternoon, unless they said it is the morning. From eight on, only when someone works at the later hour.
+     */
+    private function asOpenHour(Shop $shop, ?string $date, string $time, string $latest): string
+    {
+        $hour = (int) substr($time, 0, 2);
+        $later = sprintf('%02d:%s', $hour + 12, substr($time, 3));
+
+        if ($hour < 1 || $hour > 11 || ! in_array($later, SpokenTime::asAfternoon($latest), true)
+            || preg_match('/დილ|(?<!\p{L})dil|\d\s?a\.?m(?!\p{L})|morning|утр/iu', $latest) === 1) {
+            return $time;
+        }
+
+        $day = max($date ?? '', ClinicTime::today($shop));
+        $until = $date === null ? ClinicTime::addDays($day, 6) : $day;
+        $schedule = ClinicSchedule::load($shop, $day, $until);
+        $works = fn (string $clock): bool => collect(ClinicTime::dates($day, $until))->contains(fn (string $one): bool => $this->bookableDoctors()
+            ->contains(fn (Doctor $doctor): bool => collect(($own = $schedule->doctor($doctor->id)) === null ? [] : $schedule->shifts($own, $one))
+                ->contains(fn (array $shift): bool => $shift[0]->lessThanOrEqualTo(ClinicTime::at($shop, $one, $clock)) && $shift[1]->greaterThan(ClinicTime::at($shop, $one, $clock)))));
+
+        return ! $works($time) && ($hour <= 7 || $works($later)) ? $later : $time;
     }
 
     /**
@@ -1867,6 +1892,17 @@ class ClinicBooking
             return [$doctor, $this->retry("Nothing was booked or changed: the free times in this chat were for \"{$offered}\", but this action says \"{$service->name}\". Keep the service the patient asked for. If they really want another service, look up its times first (find_times); otherwise use \"{$offered}\".", $this->say('which_service', $locale))];
         }
 
+        $latest = $this->latestClientText($conversation);
+
+        // Their latest words name the day and the time themselves: whatever was offered or said before is over.
+        if ($record !== null && ! str_contains($latest, '?') && ! SpokenTime::refuses($latest) && $this->choices->names($latest, $date, $time, ClinicTime::today($shop))) {
+            $shown = collect($record['options'] ?? [])->filter(fn (array $option): bool => $option['date'] === $date && $option['time'] === $time);
+
+            if ($shown->count() <= 1) {
+                return [$doctor ?? $this->bookableDoctors()->first(fn (Doctor $one): bool => $one->id === ($shown->first()['doctor'] ?? null)), null];
+            }
+        }
+
         $messages = $conversation->currentMessages();
         $offerAt = null;
 
@@ -1951,7 +1987,10 @@ class ClinicBooking
             default => $this->whyNot($shop, [$service, ...$extras], $doctor, $date, $time, $visit?->id),
         };
 
-        return $this->offer($shop, $service, $doctor, $date, $time, $visit, $locale, extras: $extras, why: "Nothing was booked or changed for {$date} {$time}: {$why}. Say so in a few words and offer other times.");
+        $offer = $this->offer($shop, $service, $doctor, $date, $time, $visit, $locale, extras: $extras, why: "Nothing was booked or changed for {$date} {$time}: {$why}. Say so in a few words and offer other times.");
+
+        // Said by the app's own words too: other times without a word on the one they asked for look like a mistake.
+        return $offer['feedback'] === null ? $offer : ['reply' => $this->say('not_then', $locale, ['time' => $time]).' '.$offer['reply']] + $offer;
     }
 
     /**
