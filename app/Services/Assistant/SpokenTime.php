@@ -49,6 +49,27 @@ final class SpokenTime
     }
 
     /**
+     * Every day from today (0-3) the words name, whatever they say about it.
+     *
+     * @return list<int>
+     */
+    public static function daysNamed(string $text): array
+    {
+        $text = mb_strtolower($text);
+        $found = [];
+
+        foreach (self::RELATIVE_DAYS as $days => $pattern) {
+            $text = preg_replace('/'.$pattern.'/u', ' ', $text, -1, $count) ?? $text;
+
+            if ($count > 0) {
+                $found[] = $days;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
      * Whether the words also name a day of their own (a weekday, a date, a day of the month): then "tomorrow" is not the only word on it.
      */
     public static function namesCalendarDay(string $text): bool

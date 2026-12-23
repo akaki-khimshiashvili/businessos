@@ -208,7 +208,7 @@ export default function MoneyBookings({ report, bookings, scope, people }: Props
                         }
                     >
                         <span className="font-semibold">{t("Past visits not marked yet: :count (:amount)", { count: summary.unmarked, amount: gel(summary.unmarkedAmount) })}</span>
-                        <span className="mt-0.5 block text-footnote text-fg-2">{t("They count as income only after you press “Visit done”.")}</span>
+                        <span className="mt-0.5 block text-footnote text-fg-2">{t("They count as income after you press “Visit done”, or by themselves after midnight.")}</span>
                     </Notice>
                 )}
 

@@ -20,6 +20,7 @@ use App\Models\Product;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Booking\BookingLink;
 use App\Services\Booking\ClinicTime;
 use App\Services\Catalog\PromotionPricer;
 use App\Services\Chat\BuyerEnglish;
@@ -819,6 +820,10 @@ class ClaudeChatAssistant implements ChatAssistant
             }
         }
 
+        if ($reply !== null && $outcome['handoff'] === null) {
+            $reply = $this->booking->sayingDayIsFull($reply, $outcome, $shop, $locale);
+        }
+
         if ($reply !== null && ($action['type'] ?? 'none') === 'find_times' && $outcome['handoff'] === null) {
             $reply = $this->withBookingPage($reply, $conversation, $shop, $locale);
         }
@@ -832,11 +837,12 @@ class ClaudeChatAssistant implements ChatAssistant
      */
     private function withBookingPage(string $reply, ChatConversation $conversation, Shop $shop, string $locale): string
     {
-        if (! $shop->booking_page_enabled || blank($shop->booking_slug)) {
+        $url = BookingLink::for($shop);
+
+        if ($url === null) {
             return $reply;
         }
 
-        $url = route('book.show', $shop->booking_slug);
         $said = collect($conversation->currentMessages())->contains(fn (array $message): bool => $message['fromShop'] && str_contains((string) ($message['text'] ?? ''), $url));
 
         return $said || str_contains($reply, $url) ? $reply : $reply."\n".__('You can also book yourself here: :url', ['url' => $url], $locale);

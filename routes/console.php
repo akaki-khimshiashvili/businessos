@@ -77,3 +77,9 @@ Schedule::command('sms:check-balance')->hourly()->withoutOverlapping();
 
 /* Website bookings not verified by their text message code in time are cancelled and their time is free again. */
 Schedule::command('bookings:expire-unverified')->everyMinute()->withoutOverlapping();
+
+/* Visits left unmarked are marked as done after midnight, on each business's own clock (every quarter hour, for all time zones). */
+Schedule::command('visits:finish-days')->everyFifteenMinutes()->withoutOverlapping(10);
+
+/* Visits are deleted a month after they took place; the numbers of each day stay. */
+Schedule::command('visits:delete-old')->dailyAt('03:50')->withoutOverlapping();

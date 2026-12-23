@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ChannelProvider;
 use App\Models\Concerns\BelongsToShop;
+use App\Models\Scopes\ShopScope;
 use App\Services\Health\Alerter;
 use Database\Factories\ChannelConnectionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -63,6 +64,22 @@ class ChannelConnection extends Model
             'messages_checked_at' => 'datetime',
             'is_demo' => 'boolean',
         ];
+    }
+
+    /**
+     * Another shop took the account over: the chats of the shop that had it stay there to read, as after disconnecting,
+     * and the same people can write to the new shop (a person has one chat per account).
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (ChannelConnection $connection): void {
+            if ($connection->wasChanged('shop_id')) {
+                ChatConversation::withoutGlobalScope(ShopScope::class)
+                    ->where('channel_connection_id', $connection->id)
+                    ->where('shop_id', '!=', $connection->shop_id)
+                    ->update(['channel_connection_id' => null]);
+            }
+        });
     }
 
     public function isActive(): bool

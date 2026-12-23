@@ -47,7 +47,7 @@ Data sent to providers outside Georgia and the EU, such as Anthropic in the Unit
 
 - **Account and shop data:** until you delete them; deletion is immediate.
 - **Buyer chats:** messages, photos and voice messages are deleted automatically **{{chat_days}} days** after the last message. A record without the messages (who wrote, when, on which channel, the topic and the products asked about) is kept for up to **{{chat_months}} months** for the shop's statistics, as are questions the assistant could not answer.
-- **Clinic visit chats:** deleted {{booking_chat_days}} days after the visit. **Appointment records:** kept until the clinic deletes them or deletes its shop.
+- **Clinic visit chats:** deleted {{booking_chat_days}} days after the visit. **Appointment records** (name, phone number, service, time, notes): deleted automatically {{visit_days}} days after the visit. Only daily totals without names (how many visits, which service, the income) are kept for the business's statistics.
 - **Notifications:** {{notification_days}} days. **Security log:** {{security_log_months}} months. **Login codes:** {{auth_code_hours}} hours after they expire.
 - **Unfinished product imports:** {{abandoned_import_days}} days. **Meta deletion records:** {{deletion_request_months}} months.
 - **Appointment text messages:** the phone number and delivery status are deleted **{{sms_days}} days** after the message is made; the text is not kept after it is sent.

@@ -13,6 +13,7 @@ use App\Models\Service;
 use App\Models\Shop;
 use App\Rules\MobileNumber;
 use App\Rules\NoMarkup;
+use App\Services\Booking\BookingLink;
 use App\Services\Booking\ClinicTime;
 use App\Services\Booking\PhoneVerification;
 use App\Services\Booking\PublicBooking;
@@ -29,6 +30,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -40,8 +42,18 @@ class PublicBookingController extends Controller
 {
     public function __construct(protected CurrentShop $currentShop, protected PublicBooking $booking, protected PhoneVerification $verification) {}
 
-    public function show(string $slug): InertiaResponse
+    /**
+     * A business with its own website online takes its bookings there: this page sends people on, also from links given
+     * out before.
+     */
+    public function show(Request $request, string $slug): InertiaResponse|SymfonyResponse
     {
+        $website = $request->boolean(BookingLink::STAY) ? null : $this->inClinic($slug, fn (Shop $shop): ?string => BookingRules::for($shop)->enabled ? BookingLink::redirect($shop) : null);
+
+        if ($website !== null) {
+            return Inertia::location($website);
+        }
+
         [$component, $props] = $this->inClinic($slug, function (Shop $shop): array {
             $rules = BookingRules::for($shop);
 

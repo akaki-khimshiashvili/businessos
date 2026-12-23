@@ -46,8 +46,10 @@ return [
            messages and order (it must not bring up an earlier order). A conversation that keeps going is never cut. */
         'session_idle_hours' => (int) env('ASSISTANT_SESSION_IDLE_HOURS', 12),
 
-        /* Seconds after the buyer's message the AI assistant waits before answering, so a burst of messages gets one reply. */
-        'reply_delay' => (int) env('ASSISTANT_REPLY_DELAY', 3),
+        /* Seconds of quiet after the buyer's last message before the AI assistant answers, so one thought sent in several
+           messages gets one reply. Someone who keeps writing is answered after reply_delay_max at the latest. */
+        'reply_delay' => (int) env('ASSISTANT_REPLY_DELAY', 5),
+        'reply_delay_max' => (int) env('ASSISTANT_REPLY_DELAY_MAX', 25),
 
         /* Version of the question a clinic's patient answers before the AI reads their chat, and of the page behind its link
            (ai-chat.md in resources/legal/en and /ka). Change it when what they agree to changes: everyone is then asked again. */
@@ -367,6 +369,9 @@ return [
             /* Backups roll over in this many days: deleted data is gone from backups after it. */
             /* Text messages to clients (number, delivery status) are deleted this many days after they were made. */
             'sms_days' => 30,
+            /* Visits (with the client's name, number and notes) are deleted this many days after they took place; only the
+               numbers of each day are kept. */
+            'visit_days' => 30,
             'backup_days' => 30,
         ],
     ],

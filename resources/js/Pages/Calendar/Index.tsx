@@ -10,7 +10,7 @@ import { busyOf, freeRanges, isActive, spanLabel } from '@/Components/clinic/cal
 import { CalendarToolbar, type CalendarView } from '@/Components/clinic/calendar/Toolbar';
 import { WeekStrip } from '@/Components/clinic/calendar/WeekStrip';
 import { ReassignmentSheet, type ReassignmentScope } from '@/Components/clinic/ReassignmentSheet';
-import { DoctorAvatar, DoctorIcon } from '@/Components/clinic/shared';
+import { DoctorAvatar, DoctorIcon, Notice } from '@/Components/clinic/shared';
 import { FreshVisitsProvider, useFreshVisitIds, useLiveVisits } from '@/lib/liveVisits';
 import { TimeGrid, type GridColumn, type HoldBlock } from '@/Components/clinic/TimeGrid';
 import { ClosedDaysSheet } from '@/Components/clinic/ClosedDaysSheet';
@@ -297,6 +297,9 @@ export default function CalendarIndex(props: Props) {
         .filter(Boolean)
         .join(' · ');
 
+    // Today's visits whose result nobody chose: after midnight they become "done" by themselves (visits:finish-days).
+    const unmarkedToday = appointments.filter((one) => one.date === today && shownIds.includes(one.doctorId) && ['pending', 'confirmed', 'arrived'].includes(one.status)).length;
+
     const toggleDoctor = (id: number) => {
         const before = ticked ?? everyone;
         const after = before.includes(id) ? before.filter((one) => one !== id) : [...before, id];
@@ -331,6 +334,13 @@ export default function CalendarIndex(props: Props) {
                             {t('Sort them out')}
                         </Button>
                     </div>
+                )}
+
+                {unmarkedToday > 0 && (
+                    <Notice>
+                        <span className="font-semibold">{t('Visits not marked yet today: :count', { count: unmarkedToday })}</span>
+                        <span className="mt-0.5 block text-footnote text-fg-2">{t('Press a visit and choose “Visit done” or “Did not come”. Visits left unmarked are marked as done automatically at midnight.')}</span>
+                    </Notice>
                 )}
 
                 <CalendarToolbar

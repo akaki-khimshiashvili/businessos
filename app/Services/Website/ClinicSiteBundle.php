@@ -5,6 +5,7 @@ namespace App\Services\Website;
 use App\Enums\WebsiteTemplate;
 use App\Models\Shop;
 use App\Models\ShopWebsite;
+use App\Services\Booking\BookingLink;
 use App\Services\Booking\PublicBooking;
 use App\Support\BookingRules;
 use App\Support\Duration;
@@ -13,8 +14,8 @@ use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\App;
 
 /**
- * A clinic's website for an outside host: one static page with its services and doctors, and a Book button that leads to
- * the clinic's own booking page (nothing is booked on the site itself). The page loads the live services and doctors
+ * A clinic's website for an outside host: one static page with its services and doctors, and Book buttons that open
+ * the booking form on it (booking-js); the clinic's page in this app is the way out when the form cannot load. The page loads the live services and doctors
  * (catalogHtml, also served at /storefront/{name}/clinic.html) when it opens, so prices need no new publish.
  */
 class ClinicSiteBundle
@@ -155,7 +156,7 @@ class ClinicSiteBundle
         ], $catalog['doctors']);
 
         return view('clinic-site.catalog', [
-            'bookUrl' => route('book.show', $shop->booking_slug),
+            'bookUrl' => route('book.show', [$shop->booking_slug, BookingLink::STAY => 1]),
             'canBook' => $this->canBook($shop),
             'services' => $services,
             'doctors' => $doctors,
@@ -196,7 +197,7 @@ class ClinicSiteBundle
             // The small line over the headline when there is no address: what the place is.
             'label' => $shop->isAppointments() ? __($shop->appointmentKind()->label()) : __('Clinic'),
             'headline' => $words['headline'] ?? $shop->name,
-            'bookUrl' => route('book.show', $shop->booking_slug),
+            'bookUrl' => route('book.show', [$shop->booking_slug, BookingLink::STAY => 1]),
             'canBook' => $this->canBook($shop),
             'ctaLabel' => $words['ctaLabel'] ?? null,
             'tagline' => $words['tagline'] ?? null,

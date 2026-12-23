@@ -47,7 +47,6 @@ class ClinicWebsitePanel
                 'about' => $words['about'] ?? '',
             ],
             'suggestion' => $suggestion,
-            'bookingUrl' => $shop->booking_page_enabled && $shop->booking_slug !== null ? route('book.show', $shop->booking_slug) : null,
             'host' => [
                 'key' => $host->key(),
                 // The address with a placeholder for the name, e.g. "https://{name}.netlify.app".

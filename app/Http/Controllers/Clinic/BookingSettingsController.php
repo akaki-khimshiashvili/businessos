@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Clinic\SaveBookingSettingsRequest;
 use App\Models\ShopWebsite;
 use App\Models\TimeOff;
+use App\Services\Booking\BookingLink;
 use App\Services\Booking\BookingPagePublisher;
 use App\Services\Booking\BookingSlug;
 use App\Services\Booking\ClinicTime;
@@ -44,7 +45,7 @@ class BookingSettingsController extends Controller
                 'enabled' => $shop->booking_page_enabled,
                 'slug' => $shop->booking_slug,
                 'suggestion' => $shop->booking_slug ?? $this->slugs->suggest($shop),
-                'url' => $shop->booking_slug !== null ? route('book.show', $shop->booking_slug) : null,
+                'url' => BookingLink::for($shop) ?? ($shop->booking_slug !== null ? route('book.show', $shop->booking_slug) : null),
                 'base' => url('/book').'/',
             ],
             'holidays' => TimeOff::query()->whereNull('doctor_id')->where('ends_at', '>', now())->orderBy('starts_at')->get()

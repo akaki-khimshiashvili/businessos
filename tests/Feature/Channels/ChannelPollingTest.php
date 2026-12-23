@@ -9,6 +9,8 @@ use App\Models\ChatConversation;
 use App\Services\Channels\IncomingMessage;
 use App\Services\Channels\MetaInboxPoller;
 use App\Services\Channels\WebhookHealth;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -256,3 +258,46 @@ it('does not take comments, the shop’s own echoes or late retries as proof tha
     'comment' => [false, 'comment-1', 0],
     'late retry' => [false, null, 30],
 ]);
+
+it('lets the same person write to the shop that took the account over, and leaves the old chat with the first shop', function () {
+    [$first, $connection] = pollingShop();
+    fakeConversations([apiMessage($connection, apiMessageId('1'), 'გამარჯობა', now()->subMinute()->toIso8601String())]);
+    app(MetaInboxPoller::class)->poll($connection);
+
+    [, $second] = ownerWithShop();
+    $connection->update(['shop_id' => $second->id]);
+    Http::clearResolvedInstances();
+    Http::swap(new Factory);
+    fakeConversations([apiMessage($connection, apiMessageId('2'), 'ახალი კითხვა', now()->toIso8601String())]);
+
+    expect(app(MetaInboxPoller::class)->poll($connection->fresh()))->toBe(1)
+        ->and(inShop($second, fn () => ChatConversation::sole())->messages[0]['text'])->toBe('ახალი კითხვა');
+
+    $old = inShop($first, fn () => ChatConversation::sole());
+    expect($old->channel_connection_id)->toBeNull()
+        ->and($old->messages[0]['text'])->toBe('გამარჯობა')
+        ->and($old->canReplyInApp(byPerson: true))->toBeFalse();
+});
+
+it('imports everyone else when one chat cannot be saved, and tries that one again', function () {
+    Exceptions::fake();
+    [$shop, $connection] = pollingShop();
+    $at = now()->toIso8601String();
+    $broken = apiMessage($connection, apiMessageId('1'), 'პირველი', $at);
+    $fine = [...apiMessage($connection, apiMessageId('2'), 'მეორე', $at), 'from' => ['id' => 'igsid-8', 'username' => 'other.buyer']];
+    Http::fake(['graph.facebook.com/*/conversations*' => Http::response(['data' => array_map(fn (array $message): array => [
+        'id' => $message['id'], 'updated_time' => $at, 'messages' => ['data' => [$message]],
+    ], [$broken, $fine])])]);
+    $fails = true;
+    ChatConversation::creating(function (ChatConversation $chat) use (&$fails): void {
+        throw_if($fails && $chat->external_thread_id === 'igsid-7', new RuntimeException('Cannot save'));
+    });
+
+    expect(app(MetaInboxPoller::class)->poll($connection))->toBe(1)
+        ->and($connection->fresh()->messages_checked_at)->toBeNull();
+    Exceptions::assertReported(RuntimeException::class);
+
+    $fails = false;
+    expect(app(MetaInboxPoller::class)->poll($connection->fresh()))->toBe(1)
+        ->and(inShop($shop, fn () => ChatConversation::count()))->toBe(2);
+});

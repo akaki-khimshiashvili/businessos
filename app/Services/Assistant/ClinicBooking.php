@@ -32,7 +32,7 @@ use Illuminate\Support\Facades\Cache;
  * the patient wants (the "action" of its answer); everything is checked and done here, and the confirmation is written
  * here, never by the model. A chat only ever sees and changes the visits booked from that same chat.
  *
- * @phpstan-type Outcome array{reply: string, handoff: HandoffReason|null, feedback: string|null, times: list<string>, options?: list<array{date: string, time: string, doctor: int|null, name: string}>, told?: bool}
+ * @phpstan-type Outcome array{reply: string, handoff: HandoffReason|null, feedback: string|null, times: list<string>, options?: list<array{date: string, time: string, doctor: int|null, name: string}>, told?: bool, nothingOn?: string|null}
  */
 class ClinicBooking
 {
@@ -90,6 +90,15 @@ class ClinicBooking
 
     /** A yes to what was just asked. */
     private const YES = '/(?<![\p{L}])(?:yes|yep|yeah|ok|okay|sure|book it|move it|that one|that works|დიახ|ჰო|ხო|კი|კარგი|diax|diakh|ki|ho|xo|kargi|да|ага|хорошо|давайте)(?![\p{L}])/u';
+
+    /** Whether the client left the day open ("tomorrow or Friday", "next week"), for the message being answered. */
+    private bool $loosely = false;
+
+    /** Whether they asked for some other day than the offered ones, for the message being answered. */
+    private bool $elsewhen = false;
+
+    /** @var list<string>|null The days such words allow. */
+    private ?array $fitting = null;
 
     public function __construct(private SlotFinder $slots, private AppointmentService $appointments, private PatientChoice $choices) {}
 
@@ -317,32 +326,24 @@ class ClinicBooking
     }
 
     /**
-     * The dates of the weekdays the patient just named: the quick model mixes them up, above all in Latin letters
-     * ("samshabats" is Tuesday, not Saturday).
+     * The day the patient just named, worked out by the app: the quick model mixes days up, above all in Latin letters
+     * ("samshabats" is Tuesday, not Saturday; "zeg" is not tomorrow).
      */
     private function namedDays(string $text, string $today): string
     {
-        preg_match_all('/(ორ|სამ|ოთხ|ხუთ)?\s?შაბათ|პარასკევ|\b(ort?|sam|ot?(?:x|kh|h)|(?:x|kh|h)ut)?\s?shabat|\bparaske/iu', mb_strtolower($text), $matches, PREG_SET_ORDER);
-
-        $days = collect($matches)->map(function (array $match) use ($today): string {
-            $prefix = ($match[1] ?? '') !== '' ? $match[1] : ($match[2] ?? '');
-            $weekday = match (true) {
-                str_starts_with($match[0], 'პარასკ'), str_starts_with($match[0], 'paraske') => 5,
-                $prefix === '' => 6,
-                $prefix === 'ორ', str_starts_with($prefix, 'or') => 1,
-                $prefix === 'სამ', $prefix === 'sam' => 2,
-                $prefix === 'ოთხ', str_starts_with($prefix, 'o') => 3,
-                default => 4,
-            };
-            $date = CarbonImmutable::parse($today, 'UTC');
-            $date = $date->addDays(($weekday - $date->dayOfWeekIso + 7) % 7)->toDateString();
-
-            return "\"{$match[0]}\" is {$this->day($date, 'en')} ({$date})";
-        })->unique();
+        $read = SpokenDay::read($text, $today);
+        $say = fn (string $date): string => $this->day($date, 'en')." ({$date})";
+        $days = array_filter([
+            $read['dates'] === [] ? null : 'they mean '.implode(' or ', array_map($say, $read['dates'])),
+            $read['from'] === null ? null : 'they mean from '.$say($read['from']).($read['to'] === null ? ' on' : ' to '.$say($read['to'])),
+            $read['from'] !== null || $read['to'] === null ? null : 'they mean no later than '.$say($read['to']),
+            $read['dates'] === [] && SpokenDay::asksForAnother($text) ? 'they ask for some OTHER day than the ones talked about and do not say which ("sxva dges" is "another day", it does not say today): look up free times, say nothing about today' : null,
+            $read['not'] === [] ? null : 'they do NOT want '.implode(' or ', array_map($say, $read['not'])),
+        ]);
 
         $halves = collect(SpokenTime::halfHours($text))->map(fn (string $time, string $said): string => "\"{$said}\" is {$time} (half of that hour, so half past the hour before)");
 
-        return ($days->isEmpty() ? '' : 'Weekdays in the latest message: '.$days->implode('; ').".\n")
+        return ($days === [] ? '' : 'The day in the latest message, worked out by the app (always right: never read it as another day): '.implode('; ', $days).".\n")
             .($halves->isEmpty() ? '' : 'Times in the latest message: '.$halves->implode('; ').".\n");
     }
 
@@ -393,7 +394,7 @@ class ClinicBooking
         $number = is_int($action['visit'] ?? null) ? $action['visit'] : 0;
         $visit = $number > 0 ? $this->visits($conversation)->values()->get($number - 1) : null;
         $latest = $this->latestClientText($conversation);
-        $date = $this->resolvedDate($this->date($this->field($action, 'date')), $latest, $shop);
+        $date = $this->wantedDate($type, $this->date($this->field($action, 'date')), $conversation, $latest, $shop);
         $time = $this->time($this->field($action, 'time'));
 
         // "ხუთის ნახევარზე" is 16:30; the model reads it as 17:30.
@@ -569,6 +570,12 @@ class ClinicBooking
             if ($extras !== [] && $this->doctorsFor([$service, ...$extras], $doctor)->isEmpty()) {
                 return $this->retry('Nothing was booked: no single specialist does all of these services'.($doctor !== null ? ' (or the one asked for does not)' : '').'. Say so honestly. Offer to book the first service now and ask about the other separately, or say the team can arrange it (then hand off with "requested"). Never say they are booked.', $this->say('team_books', $locale));
             }
+        }
+
+        // Someone who already has the most visits allowed is told so at once, not after choosing one of the free times.
+        if ($type === 'find_times' && $visit === null && $this->otherPeople($action) === [] && preg_match(self::MOVING, $latest) !== 1
+            && $this->visits($conversation)->count() >= BookingRules::for($shop)->maxUpcoming) {
+            return $this->tooMany($conversation, $shop, $locale);
         }
 
         $outcome = match ($type) {
@@ -841,7 +848,7 @@ class ClinicBooking
 
         // Counted per chat too: giving another phone number does not allow more visits.
         if ($this->visits($conversation)->count() + count($extras) >= BookingRules::for($shop)->maxUpcoming) {
-            return $this->done($this->say('too_many', $locale, ['count' => (string) BookingRules::for($shop)->maxUpcoming]));
+            return $this->tooMany($conversation, $shop, $locale);
         }
 
         if ($this->overlapsOwnVisit($conversation, $name, $service, $doctor, $start)) {
@@ -1498,7 +1505,7 @@ class ClinicBooking
             return '';
         }
 
-        if (SpokenTime::daysAhead($text) !== null || SpokenTime::namesCalendarDay($text)
+        if (SpokenDay::mentioned($text, now()->toDateString()) || SpokenTime::namesCalendarDay($text)
             || preg_match('/(?<!\p{L})(?:კი|არა|დიახ|ჰო|ხო|კარგი|კაი|გამარჯობა|მადლობა|პირველი|მეორე|მესამე|ბოლო|ნებისმიერი|მინდა|დამირეკ|ჩამწერ|გთხოვ|საღამო|დილა|დილით|ki|ara|diax|ho|xo|kargi|kai|gamarjoba|madloba|pirveli|meore|bolo|minda|damirek|chamwer|gtxov|dilit|saghamo|yes|no|ok|okay|hi|hello|thanks|please|first|second|last|call|book|да|нет|привет|спасибо|хорошо)/iu', $text) === 1) {
             return '';
         }
@@ -1608,7 +1615,7 @@ class ClinicBooking
         $asked = $this->lastShopText($conversation);
 
         if (str_contains($latest, '?') || preg_match(self::YES, mb_strtolower($latest)) !== 1 || SpokenTime::refuses($latest) || preg_match(self::NOT_YET, $latest) === 1
-            || SpokenTime::clockTime($latest) !== null || SpokenTime::daysAhead($latest) !== null || SpokenTime::namesCalendarDay($latest)
+            || SpokenTime::clockTime($latest) !== null || SpokenDay::mentioned($latest, ClinicTime::today($shop)) || SpokenTime::namesCalendarDay($latest)
             || ! str_contains($asked, '?') || preg_match('/\d{1,2}:\d{2}/', $asked) !== 1) {
             return [];
         }
@@ -1702,6 +1709,58 @@ class ClinicBooking
     }
 
     /**
+     * The day to look at or to book. The client's own words decide it (SpokenDay); the model's reading counts only where
+     * they leave a choice, or name no day at all.
+     */
+    private function wantedDate(string $type, ?string $read, ChatConversation $conversation, string $latest, Shop $shop): ?string
+    {
+        $this->loosely = $this->elsewhen = false;
+        $this->fitting = null;
+
+        // Cancelling checks the day against the visit they have; the words may name other days too.
+        if (! in_array($type, ['book', 'find_times', 'move'], true)) {
+            return $this->resolvedDate($read, $latest, $shop);
+        }
+
+        $today = ClinicTime::today($shop);
+        $words = $latest;
+        $record = Cache::get($this->offerKey($conversation));
+
+        // "Tomorrow?" "For which service?" "A consultation": the day they named before still holds.
+        if (! is_array($record) && $type !== 'move' && ! SpokenDay::mentioned($latest, $today) && ! SpokenDay::mentioned($this->lastShopText($conversation), $today)) {
+            $words = collect($conversation->currentMessages())->reject(fn (array $message): bool => (bool) ($message['fromShop'] ?? false))
+                ->map(fn (array $message): string => (string) ($message['text'] ?? ''))
+                ->last(fn (string $text): bool => SpokenDay::mentioned($text, $today)) ?? $latest;
+        }
+
+        $offered = is_array($record) ? array_column($record['options'] ?? [], 'date') : [];
+
+        if (! SpokenDay::mentioned($words, $today)) {
+            // "Another day?" after times were offered: the days after those, not today and not the same day again.
+            if ($offered !== [] && SpokenDay::asksForAnother($latest)) {
+                $this->loosely = $this->elsewhen = true;
+
+                return ClinicTime::addDays(max(array_column($this->toldOptions($conversation, $record), 'date')), 1);
+            }
+
+            return $this->resolvedDate($read, $latest, $shop);
+        }
+
+        [$date, $this->loosely] = SpokenDay::settle($words, $read, $today, $offered);
+
+        if ($this->loosely) {
+            $said = SpokenDay::read($words, $today);
+            $this->fitting = match (true) {
+                $said['dates'] !== [] => $said['dates'],
+                $said['from'] !== null || $said['to'] !== null => ClinicTime::dates($said['from'] ?? $today, $said['to'] ?? ClinicTime::addDays($said['from'], self::CALENDAR_DAYS - 1)),
+                default => null,
+            };
+        }
+
+        return $date;
+    }
+
+    /**
      * The date as the client means it: "tomorrow" is always tomorrow (the model sometimes answers with today), "ზეგ" is the
      * day after it (the model often answers with tomorrow), and a past
      * day and month (15 March in December) is the next time it comes round.
@@ -1752,7 +1811,7 @@ class ClinicBooking
         $declined = SpokenTime::refuses($text) || preg_match(self::NOT_YET, $text) === 1;
 
         // The one time that was offered, answered with the name and number it was asked with.
-        if (! $declined && count($options) === 1 && ! str_contains($text, '?') && SpokenTime::clockTime($text) === null && SpokenTime::daysAhead($text) === null && ! SpokenTime::namesCalendarDay($text)
+        if (! $declined && count($options) === 1 && ! str_contains($text, '?') && SpokenTime::clockTime($text) === null && ! SpokenDay::mentioned($text, ClinicTime::today($shop)) && ! SpokenTime::namesCalendarDay($text)
             && $this->nameBesideNumber($text) !== '') {
             return [$options[0]];
         }
@@ -1790,24 +1849,45 @@ class ClinicBooking
 
         $today = ClinicTime::today($shop);
         $days = array_values(array_filter(ClinicTime::dates($today, ClinicTime::addDays($today, BookingRules::for($shop)->daysAhead)),
-            fn (string $date): bool => collect(['ka', 'en', 'ru'])->contains(fn (string $locale): bool => preg_match('/(?<!\d)'.preg_quote($this->day($date, $locale), '/').'(?!\d)/iu', $last) === 1)));
+            fn (string $date): bool => $this->namesDate($last, $date)));
 
         return count($days) === 1 ? [['date' => $days[0], 'time' => sprintf('%02d:%s', $times[0][1], $times[0][2]), 'doctor' => 0, 'name' => '']] : [];
     }
 
     /**
-     * The options on the days a message of the business names ("Wednesday, 10 February"): the same hour is often free on
-     * several days, and the client answered the one they read. All of them when it names none of their days.
+     * Whether a message of the business names this date, by its day and month however the rest is written: "პარასკევს, 25
+     * დეკემბერს" and "Friday 25 December" name the same day as the app's own wording.
+     */
+    private function namesDate(string $message, string $date): bool
+    {
+        $message = (string) preg_replace('/[\s,]+/u', ' ', $message);
+
+        return collect(['ka', 'en', 'ru'])->contains(function (string $locale) use ($message, $date): bool {
+            $dayAndMonth = preg_replace('/^\D+/u', '', $this->day($date, $locale));
+
+            return $dayAndMonth !== '' && preg_match('/(?<!\d)'.preg_quote((string) $dayAndMonth, '/').'(?!\d)/iu', $message) === 1;
+        });
+    }
+
+    /**
+     * The options on the days the latest of these messages of the business names ("Wednesday, 10 February"): the same hour
+     * is often free on several days, and the client answered the one they read. All of them when none names their days.
      *
+     * @param  list<string>  $messages  Newest first
      * @param  list<Option>  $options
      * @return list<Option>
      */
-    private function onToldDays(string $message, array $options): array
+    private function onToldDays(array $messages, array $options): array
     {
-        $named = array_values(array_filter($options, fn (array $option): bool => collect(['ka', 'en', 'ru'])
-            ->contains(fn (string $locale): bool => preg_match('/(?<!\d)'.preg_quote($this->day($option['date'], $locale), '/').'(?!\d)/iu', $message) === 1)));
+        foreach ($messages as $message) {
+            $named = array_values(array_filter($options, fn (array $option): bool => $this->namesDate($message, $option['date'])));
 
-        return $named === [] ? $options : $named;
+            if ($named !== []) {
+                return $named;
+            }
+        }
+
+        return $options;
     }
 
     /**
@@ -1819,16 +1899,28 @@ class ClinicBooking
     {
         $options = is_array($record) && is_array($record['options'] ?? null) ? array_values($record['options']) : [];
 
-        foreach (array_reverse($conversation->currentMessages()) as $message) {
+        foreach (array_reverse($conversation->currentMessages(), true) as $index => $message) {
             if (($message['fromShop'] ?? false) && preg_match_all('/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/', (string) ($message['text'] ?? ''), $found, PREG_SET_ORDER) > 0) {
                 $told = array_map(fn (array $match): string => sprintf('%02d:%s', $match[1], $match[2]), $found);
-                $narrowed = $this->onToldDays((string) $message['text'], array_values(array_filter($options, fn (array $option): bool => in_array($option['time'], $told, true))));
+                $narrowed = $this->onToldDays($this->shopTextsUpTo($conversation, $index), array_values(array_filter($options, fn (array $option): bool => in_array($option['time'], $told, true))));
 
                 return $narrowed === [] ? $options : $narrowed;
             }
         }
 
         return $options;
+    }
+
+    /**
+     * The business's last few messages up to this one, newest first: "Fine, 17:00 then" names no day, the offer before it did.
+     *
+     * @return list<string>
+     */
+    private function shopTextsUpTo(ChatConversation $conversation, int $index): array
+    {
+        $texts = array_filter(array_slice($conversation->currentMessages(), 0, $index + 1), fn (array $message): bool => (bool) ($message['fromShop'] ?? false));
+
+        return array_slice(array_reverse(array_map(fn (array $message): string => (string) ($message['text'] ?? ''), array_values($texts))), 0, 3);
     }
 
     /**
@@ -1933,7 +2025,7 @@ class ClinicBooking
 
         // Only what the patient was actually told counts as offered, not everything the app had found.
         if ($options !== null && $offeredTimes !== []) {
-            $options = $this->onToldDays((string) $messages[$offerAt]['text'], array_values(array_filter($options, fn (array $option): bool => in_array($option['time'], $offeredTimes, true))));
+            $options = $this->onToldDays($this->shopTextsUpTo($conversation, $offerAt), array_values(array_filter($options, fn (array $option): bool => in_array($option['time'], $offeredTimes, true))));
             $options = $options === [] ? null : $options;
         }
 
@@ -1961,9 +2053,10 @@ class ClinicBooking
     {
         $rules = BookingRules::for($shop);
 
-        // Too many or overlapping visits are handed over without a word: whose visits those are is not this chat's business.
+        // The visits were booked elsewhere with this phone number (this chat's own are checked before). Anyone can type a
+        // number, so the chat never shows, cancels or moves them: a person does.
         if ($refusal->reason === 'too_many') {
-            return $this->done($this->say('too_many', $locale, ['count' => (string) $rules->maxUpcoming]));
+            return $this->toTeam($this->say('too_many_phone', $locale, ['count' => (string) $rules->maxUpcoming]), told: true);
         }
 
         if ($refusal->reason === 'patient_busy') {
@@ -2015,8 +2108,22 @@ class ClinicBooking
         $otherDoctors = false;
         $windowEmpty = false;
 
-        $search = function (array $within) use ($shop, $service, $doctor, $from, $today, $last, $date, $visit, $extras, &$otherDoctors): array {
-            $days = $this->freeDays($shop, $service, $doctor, $from, $last, $date, $visit?->id, $extras, $within);
+        // "Tomorrow or Friday", "next week": any of those days will do, and nothing is said about one of them alone.
+        $loosely = $this->loosely;
+        $fitting = $loosely && $this->fitting !== null ? array_values(array_filter($this->fitting, fn (string $day): bool => $day >= $today && $day <= $last)) : [];
+        $noneFits = false;
+
+        $search = function (array $within) use ($shop, $service, $doctor, $from, $today, $last, $date, $visit, $extras, $loosely, $fitting, &$noneFits, &$otherDoctors): array {
+            if ($fitting !== []) {
+                $days = $this->freeDays($shop, $service, $doctor, min($fitting), max($fitting), null, $visit?->id, $extras, $within, $fitting);
+                $noneFits = $days === [];
+
+                if ($days !== []) {
+                    return $days;
+                }
+            }
+
+            $days = $this->freeDays($shop, $service, $doctor, $from, $last, $loosely ? null : $date, $visit?->id, $extras, $within);
 
             // Nothing from the asked date on: anything sooner is still worth offering.
             if ($days === [] && $from !== $today) {
@@ -2035,7 +2142,7 @@ class ClinicBooking
         $days = $search($window);
 
         // Nothing in the part of the day they asked for: say so, and offer the nearest times of the day instead.
-        if ($window !== [] && ($days === [] || ($date !== null && ! isset($days[$date])))) {
+        if ($window !== [] && ($days === [] || $noneFits || (! $loosely && $date !== null && ! isset($days[$date])))) {
             $text = match (true) {
                 isset($window['from'], $window['to']) => "between {$window['from']} and {$window['to']}",
                 isset($window['from']) => "after {$window['from']}",
@@ -2044,7 +2151,11 @@ class ClinicBooking
             $otherDoctors = false;
             $windowEmpty = true;
             $days = $search([]);
-            $why ??= 'Nothing is free '.$text.' on '.($date ?? 'the coming days').'. Say so plainly first (do not offer a time outside it as if it fit), then offer the nearest free times below.';
+            $why ??= 'Nothing is free '.$text.' on '.($loosely ? 'the days they asked for' : ($date ?? 'the coming days')).'. Say so plainly first (do not offer a time outside it as if it fit), then offer the nearest free times below.';
+        }
+
+        if ($noneFits) {
+            $why ??= 'Nothing is free on the days they asked for ('.(count($fitting) > 3 ? $fitting[0].' to '.$fitting[array_key_last($fitting)] : implode(', ', $fitting)).'). Begin your answer by saying so in a few words, then offer the times below.';
         }
 
         if ($otherDoctors) {
@@ -2115,12 +2226,13 @@ class ClinicBooking
             $options = collect($options)->sortBy(fn (array $option): string => $option['date'].$option['time'])->values()->all();
         }
 
-        $asked = '';
+        $asked = $this->elsewhen && ! $noneFits ? 'They want another day than the ones offered so far, and did not ask about today: say nothing about today (those still have free times: never say one of them is full). Offer the times below, on '.implode(' and ', array_map(fn (string $day): string => $this->day($day, $locale), array_keys($days))).", and name no other day.\n" : '';
         $finish = null;
 
         if ($why === null && $date !== null) {
-            $asked = match (true) {
-                ! isset($days[$date]) => "There is nothing free on {$date}.\n",
+            $asked .= match (true) {
+                ! isset($days[$date]) && $loosely => '',
+                ! isset($days[$date]) => "There is nothing free on {$date}, the day they asked for. Begin your answer by saying so in a few words, then offer the times below.\n",
                 $time === null => '',
                 collect($days[$date])->contains(fn (Slot $slot): bool => ClinicTime::local($shop, $slot->start)->format('H:i') === $time) => "The time they asked for ({$date} {$time}) is free".($exact instanceof Slot ? '; the visit would finish at '.($finish = ClinicTime::local($shop, $exact->start)->addMinutes($this->minutesOf([$service, ...$extras], $exact, $shop))->format('H:i')).' (say it only when they ask how long it takes or when it ends)' : '').".\n",
                 default => "{$date} {$time} cannot be booked: ".$this->whyNot($shop, [$service, ...$extras], $doctor, $date, $time, $visit?->id).". Give that reason in a few words.\n",
@@ -2164,7 +2276,39 @@ class ClinicBooking
 
         $times = array_values(array_unique(array_filter([...$free, $time, $finish])));
 
-        return ['reply' => $refused.$this->say($fallback, $locale, ['times' => implode('; ', $plain)]), 'handoff' => null, 'feedback' => $feedback, 'times' => $times, 'options' => $options];
+        return ['reply' => $refused.$this->say($fallback, $locale, ['times' => implode('; ', $plain)]), 'handoff' => null, 'feedback' => $feedback, 'times' => $times, 'options' => $options,
+            'nothingOn' => ! $loosely && $date !== null && $date >= $today && $date <= $last && ! isset($days[$date]) ? $date : null];
+    }
+
+    /**
+     * The patient asked for a day with nothing free: a reply that only offers other days gets a sentence saying so in front.
+     *
+     * @param  Outcome  $outcome
+     */
+    public function sayingDayIsFull(string $reply, array $outcome, Shop $shop, string $locale): string
+    {
+        $date = $outcome['nothingOn'] ?? null;
+
+        if ($date === null) {
+            return $reply;
+        }
+
+        $ahead = (int) CarbonImmutable::parse(ClinicTime::today($shop), 'UTC')->diffInDays(CarbonImmutable::parse($date, 'UTC'));
+        $weekday = fn (string $day): string => preg_split('/[\s,]+/u', mb_strtolower($this->day($day, $locale)))[0];
+        $offered = array_map($weekday, array_unique(array_column($outcome['options'] ?? [], 'date')));
+        $text = mb_strtolower($reply);
+
+        // Only other days are offered, so a reply that names this one says something about it.
+        $named = in_array($ahead, SpokenTime::daysNamed($text), true)
+            || preg_match('/(?<![\d:.])'.(int) substr($date, 8).'(?![\d:]|\s*(?:₾|ლარ|gel|лари))/u', $text) === 1
+            || (! in_array($weekday($date), $offered, true) && preg_match('/(?<!\p{L})'.preg_quote($weekday($date), '/').'/u', $text) === 1);
+
+        return $named ? $reply : $this->say(match ($ahead) {
+            0 => 'full_today',
+            1 => 'full_tomorrow',
+            2 => 'full_after_tomorrow',
+            default => 'full_day',
+        }, $locale, ['day' => $this->day($date, $locale)]).' '.$reply;
     }
 
     /**
@@ -2242,9 +2386,10 @@ class ClinicBooking
      *
      * @param  list<Service>  $extras
      * @param  array{from?: string, to?: string}  $window
+     * @param  list<string>|null  $only  Look at these days alone
      * @return array<string, list<Slot>>
      */
-    private function freeDays(Shop $shop, Service $service, ?Doctor $doctor, string $from, string $to, ?string $asked, ?int $ignoreId, array $extras = [], array $window = []): array
+    private function freeDays(Shop $shop, Service $service, ?Doctor $doctor, string $from, string $to, ?string $asked, ?int $ignoreId, array $extras = [], array $window = [], ?array $only = null): array
     {
         $schedule = ClinicSchedule::load($shop, $from, $to);
 
@@ -2254,7 +2399,7 @@ class ClinicBooking
 
         $days = [];
 
-        foreach (ClinicTime::dates($from, $to) as $date) {
+        foreach ($only ?? ClinicTime::dates($from, $to) as $date) {
             $slots = $this->daySlots($schedule, $service, $doctor?->id, $date, $extras)
                 ->filter(function (Slot $slot) use ($shop, $window): bool {
                     $at = ClinicTime::local($shop, $slot->start)->format('H:i');
@@ -2367,6 +2512,22 @@ class ClinicBooking
         usort($picked, fn (Slot $a, Slot $b): int => $a->start->getTimestamp() <=> $b->start->getTimestamp());
 
         return $picked;
+    }
+
+    /**
+     * This chat has the most upcoming visits one person can have: which ones, and what can be done.
+     *
+     * @return Outcome
+     */
+    private function tooMany(ChatConversation $conversation, Shop $shop, string $locale): array
+    {
+        $visits = $this->visits($conversation)->map(function (Appointment $one) use ($shop, $locale): string {
+            $at = ClinicTime::local($shop, $one->starts_at);
+
+            return "{$one->service_name}, {$this->day($at->toDateString(), $locale)}, {$at->format('H:i')}";
+        })->implode('; ');
+
+        return $this->done($this->say('too_many', $locale, ['count' => (string) BookingRules::for($shop)->maxUpcoming, 'visits' => $visits]));
     }
 
     /**
@@ -2663,13 +2824,18 @@ class ClinicBooking
             'kept' => 'Your visit stays as it is: :service, :date at :time.',
             'not_then' => 'I cannot book :time.',
             'group_too_big' => 'I can book at most :count people at a time here. Which of you shall I book?',
+            'full_today' => 'There are no free times for this today.',
+            'full_tomorrow' => 'There are no free times for this tomorrow.',
+            'full_after_tomorrow' => 'There are no free times for this the day after tomorrow.',
+            'full_day' => 'There are no free times for this on :day.',
             'free' => 'Free times: :times. Which one suits you?',
             'free_one' => 'Free time: :times. Shall I book it?',
             'free_one_move' => 'Free time: :times. Shall I move your visit there?',
             'window_none' => 'Nothing is free at that time of day. The nearest free times: :times. Which one suits you?',
             'no_times' => 'I am sorry, there is no free time for this in the coming days.',
             'team_books' => 'The team books this service: please write the day and time that suit you.',
-            'too_many' => 'You already have :count upcoming visits, which is the limit. I can cancel or move one of them if you like.',
+            'too_many' => 'You already have the most upcoming visits one person can book (:count): :visits. I can cancel or move one of them if you like.',
+            'too_many_phone' => 'There are already :count upcoming visits on this phone number, which is the limit. To protect privacy I cannot show them here. I have passed your message to our team, and they will help you.',
             'busy' => 'You already have a visit at that time, so I cannot book another one then. Would you like a different time?',
             'bad_phone' => 'That number does not look like a mobile number. Please write it again, for example 5xx xxx xxx.',
             'already_cancelled' => 'That visit is already cancelled. Is there anything else I can do for you?',

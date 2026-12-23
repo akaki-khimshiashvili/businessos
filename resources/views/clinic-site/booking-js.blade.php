@@ -535,5 +535,14 @@
         e.preventDefault();
         openSheet({ service: a.dataset.service || null, doctor: a.dataset.doctor || null, href: a.href, opener: a });
     });
+    /* A link to the site that ends in #book (sent in chats) opens the form right away. */
+    function openFromLink() {
+        var a = document.querySelector('[data-book]');
+        if (location.hash !== '#book' || !a || document.documentElement.classList.contains('no-book') || (root && !root.hidden)) { return; }
+        if (window.history && history.replaceState) { history.replaceState(null, '', location.pathname + location.search); }
+        openSheet({ service: null, doctor: null, href: a.href, opener: a });
+    }
+    window.addEventListener('hashchange', openFromLink);
+    openFromLink();
 })();
 @endverbatim

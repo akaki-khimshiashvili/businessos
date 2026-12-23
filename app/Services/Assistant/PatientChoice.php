@@ -258,6 +258,14 @@ class PatientChoice
             return true;
         }
 
+        if ($today !== '') {
+            $read = SpokenDay::read($text, $today);
+
+            if (in_array($date, [...$read['dates'], ...$read['flexible']], true)) {
+                return true;
+            }
+        }
+
         if (preg_match('/'.self::WEEKDAYS[$day->dayOfWeekIso].'/iu', $text) === 1) {
             return true;
         }

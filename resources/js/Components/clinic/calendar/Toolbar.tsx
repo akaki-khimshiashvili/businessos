@@ -62,7 +62,7 @@ export function CalendarToolbar({ date, today, title, view, desktop, stepLabels,
     const t = useT();
 
     return (
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
+        <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-3">
             <div className="flex min-w-0 items-center gap-1">
                 <Button size="sm" variant="secondary" onClick={onToday} disabled={date === today} className="mr-1 max-lg:h-11">
                     {t('Today')}

@@ -27,7 +27,8 @@
     "Let me pass this to our team so they can answer you properly.": "Передам это нашей команде, чтобы вам ответили как следует.",
     "I have passed the chat to our team, a person will answer you soon.": "Я передал(а) чат нашей команде, скоро вам ответит человек.",
     "Our team has your message and will reply soon.": "Ваше сообщение у нашей команды, скоро вам ответят.",
-    "You already have :count upcoming visits, which is the limit. I can cancel or move one of them if you like.": "У вас уже :count предстоящих визита, это максимум. Могу отменить или перенести один из них.",
+    "You already have the most upcoming visits one person can book (:count): :visits. I can cancel or move one of them if you like.": "У вас уже максимальное число предстоящих визитов (:count): :visits. Могу отменить или перенести один из них.",
+    "There are already :count upcoming visits on this phone number, which is the limit. To protect privacy I cannot show them here. I have passed your message to our team, and they will help you.": "На этот номер телефона уже записано визитов: :count, это максимум. Чтобы защитить личные данные, показать их здесь я не могу. Я передал ваше сообщение нашей команде, вам помогут.",
     "You already have a visit at that time, so I cannot book another one then. Would you like a different time?": "У вас уже есть визит на это время, поэтому второй записать нельзя. Подберём другое время?",
     "That number does not look like a mobile number. Please write it again, for example 5xx xxx xxx.": "Этот номер не похож на мобильный. Напишите его ещё раз, например 5xx xxx xxx.",
     "That visit is already cancelled. Is there anything else I can do for you?": "Этот визит уже отменён. Могу ещё чем-то помочь?",
@@ -108,5 +109,9 @@
     "I agree": "Да, согласен(на)",
     "Talk to a person": "Оператор",
     "I have passed your request to delete your data to our team. A person will take care of it and write to you here.": "Я передал ваш запрос на удаление данных нашей команде. Сотрудник займётся этим и напишет вам здесь.",
-    "Do you agree to our AI assistant using your data, including health information, to answer you and help you book a visit? Please reply “yes” or “no”.\n\nDetails: :link": "Вы согласны, чтобы наш AI-ассистент использовал ваши данные, в том числе о здоровье, чтобы отвечать вам и помогать с записью на приём? Напишите «да» или «нет».\n\nПодробнее: :link"
+    "Do you agree to our AI assistant using your data, including health information, to answer you and help you book a visit? Please reply “yes” or “no”.\n\nDetails: :link": "Вы согласны, чтобы наш AI-ассистент использовал ваши данные, в том числе о здоровье, чтобы отвечать вам и помогать с записью на приём? Напишите «да» или «нет».\n\nПодробнее: :link",
+    "There are no free times for this today.": "Сегодня на эту услугу свободного времени уже нет.",
+    "There are no free times for this tomorrow.": "Завтра на эту услугу свободного времени нет.",
+    "There are no free times for this the day after tomorrow.": "Послезавтра на эту услугу свободного времени нет.",
+    "There are no free times for this on :day.": "На эту услугу нет свободного времени: :day."
 }

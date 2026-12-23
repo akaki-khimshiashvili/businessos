@@ -19,7 +19,7 @@ Only to answer your questions about the clinic, its services, prices and doctors
 
 ## How long it is kept
 
-Chats are deleted {{chat_days}} days after the last message, or {{booking_chat_days}} days after your visit if you booked one. Your booking and your answer about the AI are kept longer: the booking for the clinic's records, the answer (with your name, account and the time) as proof of what you chose. The answer is kept until the clinic deletes it, which you can ask for at any time.
+Chats are deleted {{chat_days}} days after the last message, or {{booking_chat_days}} days after your visit if you booked one. Your booking is deleted {{visit_days}} days after your visit. Your answer about the AI (with your name, account and the time) is kept longer, as proof of what you chose. The answer is kept until the clinic deletes it, which you can ask for at any time.
 
 ## Your choice
 

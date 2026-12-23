@@ -49,7 +49,15 @@ class WebsitePublisher
             'host_site_id' => $siteId ?? ($website->host === $this->host->key() ? $website->host_site_id : null),
             'url' => $website->published_at !== null || $website->url !== null ? $this->host->addressFor($subdomain) : null,
         ]);
+        $oldUrl = $website->getOriginal('url');
         $website->save();
+
+        // The owner saved this same website as the business's address: it moves along, or customers get a dead link.
+        $saved = trim((string) ($shop->settings['website_url'] ?? ''));
+
+        if ($renamed && filled($oldUrl) && rtrim($saved, '/') === rtrim((string) $oldUrl, '/')) {
+            $shop->update(['settings' => [...($shop->settings ?? []), 'website_url' => $website->url]]);
+        }
 
         // A renamed site on an outside host keeps its files: only the links inside the pages change, so publish again.
         if ($renamed && $website->isPublic() && $this->host->needsFiles()) {
@@ -93,7 +101,7 @@ class WebsitePublisher
                 };
 
                 $website->fill([
-                    'settings' => $isClinic ? [...($website->settings ?? []), 'published_template' => $website->template->value] : $website->settings,
+                    'settings' => $isClinic ? [...($website->settings ?? []), 'published_template' => $website->template->value, 'opens_booking' => true] : $website->settings,
                     'url' => $this->host->deploy($website, $files),
                     'status' => ShopWebsite::LIVE,
                     'error' => null,

@@ -18,6 +18,7 @@ use App\Models\Invite;
 use App\Models\Service;
 use App\Models\ShopMember;
 use App\Models\TimeOff;
+use App\Models\VisitTotal;
 use App\Services\Auth\AuthEventLogger;
 use App\Services\Auth\InviteService;
 use App\Services\Auth\PhoneNormalizer;
@@ -197,7 +198,8 @@ class DoctorController extends Controller
     {
         Gate::authorize('delete', $doctor);
 
-        if ($doctor->appointments()->exists()) {
+        // Also when only the numbers of their old visits are left: Money shows them under this name.
+        if ($doctor->appointments()->exists() || VisitTotal::query()->where('doctor_id', $doctor->id)->exists()) {
             throw ValidationException::withMessages(['doctor' => Terms::current()->t('This doctor has appointments. Deactivate them instead.')]);
         }
 

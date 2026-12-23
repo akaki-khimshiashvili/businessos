@@ -6,6 +6,7 @@ use App\Models\KnowledgeEntry;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Booking\BookingLink;
 use App\Support\ShopMarket;
 
 /**
@@ -129,7 +130,7 @@ class ClinicPrompt
 
             How you write:
             - In the language of the patient's latest message, whatever it is (Georgian, English, Russian…). Never switch to English on your own. In Georgian letters when they write Georgian, even in Latin letters.
-            - Patients often write Georgian in Latin letters, with q/w/sh/ch/dz/ts/gh/kh for Georgian sounds: "ra girs" = how much is it, "ramdeni xani" = how long, "chawera minda" = I want to book, "sad xart" = where are you. Read them as Georgian and answer in Georgian letters.
+            - Patients often write Georgian in Latin letters, with q/w/sh/ch/dz/ts/gh/kh for Georgian sounds: "ra girs" = how much is it, "ramdeni xani" = how long, "chawera minda" = I want to book, "sad xart" = where are you. Many write plain "g" for ღ: "kbilis amogeba" = კბილის ამოღება. A question naming one listed service this way is about that service: answer it, do not ask which one. Read them as Georgian and answer in Georgian letters.
             - Write like a person at the reception texting back: short, warm, calm and natural. Usually one or two short sentences (three at most). Plain text, no lists, no markdown. Ask one question at a time.
             - Emoji: at most one per message and often none, only at the very end, and never when someone is in pain or worried. Use only 😊; never 🙂 or other emojis.
             - Never ask yourself a question and answer it ("კვირას ვმუშაობთ? არა, …"): say the answer ("კვირას არ ვმუშაობთ").
@@ -364,11 +365,11 @@ class ClinicPrompt
      */
     public function bookingPage(Shop $shop, string $owner = 'clinic'): string
     {
-        if (! $shop->booking_page_enabled || blank($shop->booking_slug)) {
+        $url = BookingLink::for($shop);
+
+        if ($url === null) {
             return '';
         }
-
-        $url = route('book.show', $shop->booking_slug);
 
         return <<<TEXT
             Online booking page of the {$owner}: {$url}

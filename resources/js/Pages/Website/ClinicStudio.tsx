@@ -372,7 +372,7 @@ export default function ClinicStudio(props: StudioProps) {
                                             <Button size="lg" fullWidth loading={processing} disabled={name.length < 3 || availability === 'taken'} icon={<Rocket className="size-4.5" />} onClick={deploy}>
                                                 {t('Deploy website')}
                                             </Button>
-                                            <p className="text-footnote text-pretty text-fg-3">{t('The Book buttons open your booking page, which is switched on for you when you deploy.')}</p>
+                                            <p className="text-footnote text-pretty text-fg-3">{t('People book right on your website, and booking links in chats lead there. Services, prices and doctors follow your calendar by themselves.')}</p>
                                         </div>
                                     )}
                                 </div>

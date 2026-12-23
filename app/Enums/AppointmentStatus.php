@@ -45,7 +45,7 @@ enum AppointmentStatus: string
             self::Pending => [self::Confirmed, self::Arrived, self::Completed, self::NoShow, self::Cancelled],
             self::Confirmed => [self::Arrived, self::Completed, self::NoShow, self::Cancelled],
             self::Arrived => [self::Completed, self::Confirmed, self::NoShow, self::Cancelled],
-            self::Completed => [self::Arrived],
+            self::Completed => [self::NoShow, self::Arrived],
             self::NoShow => [self::Arrived, self::Completed, self::Confirmed],
             self::Cancelled => [self::Confirmed],
         };

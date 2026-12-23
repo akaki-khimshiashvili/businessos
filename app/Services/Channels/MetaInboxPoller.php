@@ -8,6 +8,7 @@ use App\Models\Scopes\ShopScope;
 use App\Support\Redactor;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Asks Meta for a connected account's newest messages and imports any the app does not have yet.
@@ -53,6 +54,7 @@ class MetaInboxPoller
         }
 
         $added = 0;
+        $allRead = true;
 
         foreach ($conversations as $conversation) {
             $messages = collect($conversation['messages']['data'] ?? [])
@@ -72,15 +74,25 @@ class MetaInboxPoller
                     continue;
                 }
 
-                // Nothing is added for a message of a chat that was deleted meanwhile.
-                if ($this->ingestor->ingest($message) !== null) {
-                    $added++;
-                    $this->health->foundByPolling($connection, $message);
+                try {
+                    // Nothing is added for a message of a chat that was deleted meanwhile.
+                    if ($this->ingestor->ingest($message) !== null) {
+                        $added++;
+                        $this->health->foundByPolling($connection, $message);
+                    }
+                } catch (Throwable $exception) {
+                    // One chat that cannot be saved must not hold back everyone else's; it is tried again next time.
+                    report($exception);
+                    $allRead = false;
+
+                    break;
                 }
             }
         }
 
-        $connection->forceFill(['messages_checked_at' => $checkedAt])->saveQuietly();
+        if ($allRead) {
+            $connection->forceFill(['messages_checked_at' => $checkedAt])->saveQuietly();
+        }
 
         return $added;
     }

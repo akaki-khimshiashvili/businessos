@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Expense;
 use App\Models\Shop;
+use App\Models\VisitTotal;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
  * - No-show loss: the price of visits the patient did not come to.
  * - Unmarked: visits already over that nobody marked (still pending, confirmed or arrived).
  * - Expected: the same statuses for visits that have not ended yet.
+ * - Visits deleted after a month (VisitHistory) are counted from the numbers kept of each day.
  * - Profit: income − expenses (the business: all of them; one doctor: only theirs).
  */
 class BookingFinanceReport
@@ -118,7 +120,7 @@ class BookingFinanceReport
         $cancelled = "status = '".AppointmentStatus::Cancelled->value."'";
         $open = 'status in ('.implode(', ', array_map(fn (AppointmentStatus $status): string => "'{$status->value}'", $this->openStatuses())).')';
 
-        return $this->visitsBetween($from, $to, $doctor)
+        $live = $this->visitsBetween($from, $to, $doctor)
             ->selectRaw(
                 "doctor_id,
                 count(*) filter (where {$completed}) as visits,
@@ -135,8 +137,30 @@ class BookingFinanceReport
             )
             ->groupBy('doctor_id')
             ->toBase()
-            ->get()
-            ->keyBy('doctor_id');
+            ->get();
+
+        $kept = $this->keptBetween($from, $to, $doctor)
+            ->selectRaw('doctor_id, sum(visits) as visits, sum(income) as income, sum(priced) as priced, sum(no_shows) as no_shows, sum(no_show_loss) as no_show_loss, sum(cancelled) as cancelled,
+                0 as unmarked, 0 as unmarked_amount, 0 as expected_visits, 0 as expected')
+            ->groupBy('doctor_id')
+            ->toBase()
+            ->get();
+
+        return $live->concat($kept)->groupBy(fn (object $row): string => (string) $row->doctor_id)
+            ->map(fn (Collection $rows): \stdClass => (object) collect((array) $rows->first())->except('doctor_id')->map(fn (mixed $value, string $column): int => (int) $rows->sum($column))->all());
+    }
+
+    /**
+     * The numbers kept of deleted visits.
+     *
+     * @return Builder<VisitTotal>
+     */
+    private function keptBetween(CarbonImmutable $from, CarbonImmutable $to, ?Doctor $doctor): Builder
+    {
+        return VisitTotal::query()
+            ->where('basis', VisitTotal::VISIT)
+            ->whereBetween('date', [$from->toDateString(), $to->toDateString()])
+            ->when($doctor !== null, fn (Builder $query) => $query->where('doctor_id', $doctor->id));
     }
 
     /**
@@ -206,6 +230,12 @@ class BookingFinanceReport
             ->toBase()
             ->get()
             ->keyBy('bucket');
+        $kept = $this->keptBetween($from, $to, $doctor)
+            ->selectRaw("to_char(date, '{$pattern}') as bucket, sum(visits) as visits, sum(income) as income")
+            ->groupByRaw('1')
+            ->toBase()
+            ->get()
+            ->keyBy('bucket');
 
         $points = [];
 
@@ -215,8 +245,8 @@ class BookingFinanceReport
             $points[] = [
                 'key' => $key,
                 'label' => $this->finance->pointLabel($range, $date),
-                'income' => (int) ($rows->get($key)->income ?? 0),
-                'visits' => (int) ($rows->get($key)->visits ?? 0),
+                'income' => (int) ($rows->get($key)->income ?? 0) + (int) ($kept->get($key)->income ?? 0),
+                'visits' => (int) ($rows->get($key)->visits ?? 0) + (int) ($kept->get($key)->visits ?? 0),
                 'isFuture' => $date->gt($localNow),
             ];
         }
@@ -229,17 +259,24 @@ class BookingFinanceReport
      */
     private function services(CarbonImmutable $from, CarbonImmutable $to, ?Doctor $doctor): array
     {
-        return $this->visitsBetween($from, $to, $doctor)
+        $live = $this->visitsBetween($from, $to, $doctor)
             ->where('status', AppointmentStatus::Completed)
             ->selectRaw('service_name as name, count(*) as visits, coalesce(sum(price), 0) as income')
             ->groupBy('service_name')
-            ->orderByDesc('income')
-            ->orderByDesc('visits')
-            ->orderBy('name')
-            ->limit(self::SERVICES_LIMIT)
             ->toBase()
-            ->get()
-            ->map(fn (object $row): array => ['name' => $row->name, 'visits' => (int) $row->visits, 'income' => (int) $row->income])
+            ->get();
+        $kept = $this->keptBetween($from, $to, $doctor)
+            ->where('visits', '>', 0)
+            ->selectRaw('label as name, sum(visits) as visits, sum(income) as income')
+            ->groupBy('label')
+            ->toBase()
+            ->get();
+
+        return $live->concat($kept)->groupBy(fn (object $row): string => (string) $row->name)
+            ->map(fn (Collection $rows): array => ['name' => $rows->first()->name, 'visits' => (int) $rows->sum('visits'), 'income' => (int) $rows->sum('income')])
+            ->sortBy([['income', 'desc'], ['visits', 'desc'], ['name', 'asc']])
+            ->take(self::SERVICES_LIMIT)
+            ->values()
             ->all();
     }
 

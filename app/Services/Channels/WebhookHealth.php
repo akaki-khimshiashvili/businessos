@@ -39,6 +39,14 @@ class WebhookHealth
         Cache::forget($this->key($connection->provider, $connection->external_id));
     }
 
+    /**
+     * Whether Meta delivers this account's messages by itself, so that a message is here as soon as it is written.
+     */
+    public function delivers(ChannelConnection $connection): bool
+    {
+        return $connection->is_demo || $connection->provider->isMessagingOnly() || Cache::has($this->key($connection->provider, $connection->external_id));
+    }
+
     public function isDueForPolling(ChannelConnection $connection): bool
     {
         return ! Cache::has($this->key($connection->provider, $connection->external_id))

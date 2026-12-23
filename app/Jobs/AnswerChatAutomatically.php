@@ -6,6 +6,7 @@ use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Events\ChatUpdated;
 use App\Models\AssistantQuestion;
+use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\Product;
 use App\Models\Scopes\ShopScope;
@@ -21,6 +22,7 @@ use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Catalog\StockRequests;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
+use App\Services\Channels\WebhookHealth;
 use App\Services\Chat\BankTransferDetails;
 use App\Services\Chat\LeadScoring;
 use App\Services\Health\Alerter;
@@ -36,7 +38,8 @@ use Illuminate\Support\Facades\Notification;
 /**
  * The AI assistant answers a buyer's direct messages in an imported chat (never comments under posts).
  *
- * Queued a few seconds after the buyer writes, once per chat: messages that arrive meanwhile are answered together.
+ * Queued once per chat and written once the buyer has been quiet for a few seconds: messages that arrive meanwhile are
+ * answered together.
  * Before answering it checks the chat is still the assistant's (the owner may have turned it off, someone may have
  * taken over or already replied). When the assistant hands over, the buyer is told, the chat moves to "Needs a person"
  * and the team is notified.
@@ -53,6 +56,9 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
     /** A buyer who keeps writing to a chat waiting for a person is told this at most once in this many minutes. */
     public const HOLD_MINUTES = 30;
 
+    /** When this reply was first ready to be written (unix time), carried along while the buyer keeps writing. */
+    public ?int $waitingSince = null;
+
     public function __construct(public int $conversationId) {}
 
     public function uniqueId(): string
@@ -66,6 +72,10 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
         $shop = $conversation !== null ? Shop::query()->find($conversation->shop_id) : null;
 
         if ($conversation === null || $shop === null) {
+            return;
+        }
+
+        if ($this->waitsForMore($conversation)) {
             return;
         }
 
@@ -218,6 +228,46 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
 
         // Whatever the assistant did (or did not) say, a buyer paying by transfer gets the bank details.
         $currentShop->runAs($shop, fn () => app(BankTransferDetails::class)->sendIfOwed($conversation, $shop));
+    }
+
+    /**
+     * The buyer wrote a moment ago and may be in the middle of a thought: looks again once they have been quiet for long
+     * enough, counted from their last message. Returns whether it does.
+     */
+    private function waitsForMore(ChatConversation $conversation): bool
+    {
+        $quiet = (int) config('businessos.assistant.reply_delay');
+        $last = $conversation->last_buyer_message_at;
+
+        // Run directly (or on the "sync" queue) there is no later.
+        if ($quiet < 1 || $last === null || $this->job === null || $this->job->getConnectionName() === 'sync') {
+            return false;
+        }
+
+        $since = $this->waitingSince ?? now()->getTimestamp();
+
+        if (now()->getTimestamp() - $since >= (int) config('businessos.assistant.reply_delay_max')) {
+            return false;
+        }
+
+        $quietAt = $last->copy()->addSeconds($quiet);
+        $wait = (int) ceil(now()->diffInSeconds($quietAt));
+
+        // Meta does not deliver this account's messages by itself: whether they wrote more is known only from an inbox
+        // check made after the quiet seconds.
+        if ($wait <= 0) {
+            $connection = ChannelConnection::withoutGlobalScope(ShopScope::class)->find($conversation->channel_connection_id);
+
+            if ($connection === null || app(WebhookHealth::class)->delivers($connection) || $connection->messages_checked_at?->gte($quietAt)) {
+                return false;
+            }
+        }
+
+        $next = new self($this->conversationId);
+        $next->waitingSince = $since;
+        dispatch($next)->delay(now()->addSeconds(max(1, $wait)));
+
+        return true;
     }
 
     /**

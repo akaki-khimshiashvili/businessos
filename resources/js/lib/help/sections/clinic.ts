@@ -19,7 +19,7 @@ const section: HelpSection = {
             id: 'status',
             q: { en: 'How do I mark that a visit is done or the patient did not come?', ka: 'როგორ მოვნიშნო, რომ ვიზიტი დასრულდა ან პაციენტი არ მოვიდა?' },
             forDoctors: true,
-            a: { en: 'Press the visit in {Calendar} and choose {Visit done} or {Did not come}. You can also write a note on the visit.', ka: 'დააჭირეთ ვიზიტს გვერდზე {Calendar} და აირჩიეთ {Visit done} ან {Did not come}. ვიზიტზე ჩანაწერის დამატებაც შეგიძლიათ.' },
+            a: { en: 'Press the visit in {Calendar} and choose {Visit done} or {Did not come}. You can also write a note on the visit. Visits nobody marked are marked as done automatically at midnight; if someone did not come, you can still press {Did not come} later. A month after the visit it is deleted from the calendar, and only the totals in {Money} stay.', ka: 'დააჭირეთ ვიზიტს გვერდზე {Calendar} და აირჩიეთ {Visit done} ან {Did not come}. ვიზიტზე ჩანაწერის დამატებაც შეგიძლიათ. მოუნიშნავი ვიზიტები შუაღამისას ავტომატურად მოინიშნება დასრულებულად; თუ ვინმე არ მოვიდა, {Did not come} მოგვიანებითაც შეგიძლიათ დააჭიროთ. ვიზიტიდან ერთ თვეში ის კალენდრიდან იშლება და რჩება მხოლოდ ჯამები გვერდზე {Money}.' },
             link: { route: 'calendar.index', label: 'Calendar' },
         },
         {

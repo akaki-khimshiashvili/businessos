@@ -8,6 +8,7 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
+use App\Models\VisitTotal;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
  * How many bookings were made (by the day they were made, not the day of the visit) today, this week and this month,
  * and who made them: the AI assistant, clients on the website or the team. Each period is compared with the same stretch
  * of the one before ("up to this hour last week"). Bookings cancelled later still count; website bookings whose phone
- * number was never verified do not.
+ * number was never verified do not. Of visits already deleted (VisitHistory) the numbers kept of each day are added.
  */
 class BookingStats
 {
@@ -28,6 +29,7 @@ class BookingStats
     {
         return $this->count(
             Appointment::query()->when($doctor !== null, fn (Builder $query) => $query->where('doctor_id', $doctor->id)),
+            VisitTotal::query()->when($doctor !== null, fn (Builder $query) => $query->where('doctor_id', $doctor->id)),
             CarbonImmutable::now($shop->timezone()),
         );
     }
@@ -40,7 +42,7 @@ class BookingStats
     public function acrossShops(): array
     {
         $now = CarbonImmutable::now();
-        $stats = $this->count(Appointment::withoutGlobalScope(ShopScope::class), $now);
+        $stats = $this->count(Appointment::withoutGlobalScope(ShopScope::class), VisitTotal::withoutGlobalScope(ShopScope::class), $now);
 
         return [
             ...$stats,
@@ -51,9 +53,10 @@ class BookingStats
 
     /**
      * @param  Builder<Appointment>  $bookings
+     * @param  Builder<VisitTotal>  $kept
      * @return array{today: int, week: int, weekBefore: int, month: int, monthBefore: int, monthCancelled: int, sources: list<array{source: string, week: int, month: int, value: int}>}
      */
-    private function count(Builder $bookings, CarbonImmutable $now): array
+    private function count(Builder $bookings, Builder $kept, CarbonImmutable $now): array
     {
         $stored = fn (CarbonImmutable $moment): string => $moment->setTimezone((string) config('app.timezone'))->format('Y-m-d H:i:s');
         $month = $stored($now->startOfMonth());
@@ -83,8 +86,34 @@ class BookingStats
             )
             ->groupBy('source')
             ->toBase()
-            ->get()
-            ->keyBy('source');
+            ->get();
+
+        $rows = $rows->concat($kept
+            ->where('basis', VisitTotal::BOOKING)
+            ->where('date', '>=', $weekBefore->startOfWeek()->min($monthBefore->startOfMonth())->toDateString())
+            ->selectRaw(
+                'label as source,
+                coalesce(sum(visits) filter (where date >= ?), 0) as today,
+                coalesce(sum(visits) filter (where date >= ?), 0) as week,
+                coalesce(sum(visits) filter (where date between ? and ?), 0) as week_before,
+                coalesce(sum(visits) filter (where date >= ?), 0) as month,
+                coalesce(sum(visits) filter (where date between ? and ?), 0) as month_before,
+                coalesce(sum(cancelled) filter (where date >= ?), 0) as month_cancelled,
+                coalesce(sum(income) filter (where date >= ?), 0) as value',
+                [
+                    $now->toDateString(),
+                    $now->startOfWeek()->toDateString(),
+                    $weekBefore->startOfWeek()->toDateString(), $weekBefore->toDateString(),
+                    $now->startOfMonth()->toDateString(),
+                    $monthBefore->startOfMonth()->toDateString(), $monthBefore->toDateString(),
+                    $now->startOfMonth()->toDateString(),
+                    $now->startOfMonth()->toDateString(),
+                ],
+            )
+            ->groupBy('label')
+            ->toBase()
+            ->get());
+        $of = fn (AppointmentSource $source, string $column): int => (int) $rows->where('source', $source->value)->sum($column);
 
         return [
             'today' => (int) $rows->sum('today'),
@@ -95,9 +124,9 @@ class BookingStats
             'monthCancelled' => (int) $rows->sum('month_cancelled'),
             'sources' => array_map(fn (AppointmentSource $source): array => [
                 'source' => $source->value,
-                'week' => (int) ($rows->get($source->value)->week ?? 0),
-                'month' => (int) ($rows->get($source->value)->month ?? 0),
-                'value' => (int) ($rows->get($source->value)->value ?? 0),
+                'week' => $of($source, 'week'),
+                'month' => $of($source, 'month'),
+                'value' => $of($source, 'value'),
             ], [AppointmentSource::Assistant, AppointmentSource::Online, AppointmentSource::Staff]),
         ];
     }

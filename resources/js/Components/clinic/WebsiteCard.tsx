@@ -32,7 +32,6 @@ export interface ClinicWebsitePanel {
     website: ClinicWebsiteData | null;
     /** The address the clinic's name makes (before the first deploy). */
     suggestion: string | null;
-    bookingUrl: string | null;
     host: { key: 'netlify' | 'local'; pattern: string };
     /** The website editor (the Studio); absent until the server provides it. */
     studioUrl?: string | null;
@@ -173,9 +172,7 @@ export function ClinicWebsiteCard({ panel, only }: { panel: ClinicWebsitePanel; 
                     </Button>
                     {designChanged && <p className="px-1 text-footnote text-pretty text-warning">{t('Your new design is not online yet.')}</p>}
                     <p className="px-1 text-footnote text-pretty text-fg-3">
-                        {panel.bookingUrl
-                            ? t('The Book buttons open your booking page: :url. Services, prices and doctors on the website follow your calendar by themselves.', { url: panel.bookingUrl.replace(/^https?:\/\//, '') })
-                            : t('The Book buttons open your booking page, which is switched on for you when you deploy.')}
+                        {t('People book right on your website, and booking links in chats lead there. Services, prices and doctors follow your calendar by themselves.')}
                     </p>
                     {website?.isPublic && website.status !== 'offline' && (
                         <Button type="button" variant="ghost" size="sm" onClick={takeOffline} icon={<PowerOff className="size-4" />} className="self-start text-fg-2">

@@ -19,6 +19,7 @@ use App\Models\Service;
 use App\Models\Shop;
 use App\Models\ShopMember;
 use App\Models\TimeOff;
+use App\Models\VisitTotal;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -60,6 +61,8 @@ class ShopData
             'doctors' => Doctor::query()->with(['hours', 'dateHours', 'services:id,name'])->orderBy('id')->get()->map(fn (Doctor $doctor): array => $doctor->toArray())->all(),
             'time_off' => TimeOff::query()->orderBy('id')->get()->map(fn (TimeOff $off): array => $off->attributesToArray())->all(),
             'appointments' => Appointment::query()->orderBy('id')->get()->map(fn (Appointment $appointment): array => $appointment->attributesToArray())->all(),
+            // Visits older than a month: only the numbers of each day.
+            'visit_totals' => VisitTotal::query()->orderBy('id')->get()->map(fn (VisitTotal $total): array => $total->attributesToArray())->all(),
             'ai_knowledge' => KnowledgeEntry::query()->orderBy('id')->get()->map(fn (KnowledgeEntry $entry): array => $entry->attributesToArray())->all(),
             'products' => Product::query()->with('variants')->orderBy('id')->get()->map(fn (Product $product): array => [
                 ...$product->only(['id', 'name', 'sku', 'sell_price', 'cost_price', 'is_active', 'created_at']),
