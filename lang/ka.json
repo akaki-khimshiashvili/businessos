@@ -4598,7 +4598,7 @@
     "Brow shaping": "წარბების მოწესრიგება",
     "Answers about your services, prices and free times from what you wrote, and books appointments itself. It only answers from what you wrote and never makes promises you did not set.": "პასუხობს თქვენს მომსახურებებზე, ფასებსა და თავისუფალ დროზე იმის მიხედვით, რაც თქვენ დაწერეთ, და თავად წერს კლიენტებს. პასუხობს მხოლოდ თქვენი მონაცემებით და არასოდეს გასცემს დაპირებას, რომელიც თქვენ არ დაგიწესებიათ.",
     "When a client asks for a person or the assistant cannot answer, the chat moves to “Needs a person” and your team is notified.": "როცა კლიენტი ადამიანს ითხოვს ან ასისტენტს პასუხი არ აქვს, ჩატი გადადის განყოფილებაში „საჭიროა ადამიანი“ და თქვენს გუნდს ეცნობება.",
-    "Free time: :times. Shall I book it?": "თავისუფალია: :times. ჩაგიწეროთ?",
+    "Free time: :times. Shall I book it?": "თავისუფალია: :times. ჩაგწეროთ?",
     "Free time: :times. Shall I move your visit there?": "თავისუფალია: :times. გადავიტანო თქვენი ვიზიტი?",
     "The name cannot contain links, email addresses, brackets or other symbols.": "სახელში ბმული, ელფოსტა, ფრჩხილები ან სხვა სიმბოლოები არ უნდა იყოს.",
     "Nothing is free at that time of day. The nearest free times: :times. Which one suits you?": "დღის ამ მონაკვეთში თავისუფალი დრო არ გვაქვს. უახლოესი თავისუფალი დროებია: :times. რომელი გაწყობთ?",
@@ -4890,5 +4890,15 @@
     "Shade number": "ტონის ნომერი",
     "Stones and other": "ქვები და სხვა",
     "Fruits and berries": "ხილი და კენკრა",
-    "Nuts and spices": "თხილეული და სუნელები"
+    "Nuts and spices": "თხილეული და სუნელები",
+    "To book the visit, please write your name.": "ვიზიტის ჩასაწერად მომწერეთ თქვენი სახელი.",
+    "To book the visit, please write your mobile number.": "ვიზიტის ჩასაწერად მომწერეთ თქვენი მობილურის ნომერი.",
+    "Corrected: :service, :date at :time, under the name :name, phone :phone.": "შევასწორე: :service :date :time საათზე. სახელი: :name. ტელეფონი: :phone.",
+    "See you on :date at :time 😊": "გელოდებით :date :time საათზე 😊",
+    "All right. Write to us whenever you want to book again 😊": "კარგი. როცა ჩაწერა მოგინდებათ, მოგვწერეთ 😊",
+    ":service at :time is not booked yet.": ":service :time საათზე ჯერ არ ჩამიწერია.",
+    "I can book at most :count people at a time here. Which of you shall I book?": "აქ ერთდროულად მაქსიმუმ :count ადამიანის ჩაწერა შემიძლია. რომელი ჩაგწეროთ?",
+    "If your pet is unwell, please call a vet.": "თუ თქვენი ცხოველი თავს ცუდად გრძნობს, გთხოვთ, ვეტერინარს დაურეკოთ.",
+    "I cannot book :time.": ":time საათზე ვერ ჩაგწერთ.",
+    "Total for everything: :price.": "სულ: :price."
 }

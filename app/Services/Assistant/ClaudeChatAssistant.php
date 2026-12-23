@@ -6,6 +6,7 @@ use Anthropic\Client;
 use Anthropic\Core\Exceptions\AnthropicException;
 use Anthropic\Messages\JSONOutputFormat;
 use Anthropic\Messages\OutputConfig;
+use App\Enums\AppointmentKind;
 use App\Enums\BusinessType;
 use App\Enums\HandoffReason;
 use App\Enums\LeadLevel;
@@ -287,6 +288,11 @@ class ClaudeChatAssistant implements ChatAssistant
             $draft['reply'] = $this->withTotal($draft, $shop, $conversation->buyerLocale());
         }
 
+        // "Yes, confirm it" after the order went to the team: it stays a ready order, not a general request.
+        if ($draft['handoff'] === HandoffReason::Requested && $conversation->handoff_reason === HandoffReason::OrderReady && $draft['reply'] !== null && self::onlyConfirms($this->latestBuyerText($conversation))) {
+            $draft['handoff'] = null;
+        }
+
         // Asking the buyer something while handing over would leave their answer unread: the chat stays with the assistant.
         if ($draft['handoff'] === HandoffReason::Unsure && $draft['reply'] !== null && str_contains($draft['reply'], '?')) {
             $draft['handoff'] = null;
@@ -478,9 +484,13 @@ class ClaudeChatAssistant implements ChatAssistant
             $note .= "\nA person from the {$who[0]} was answering this {$who[1]} until now (the {$who[0]}'s latest replies are theirs). Continue the chat: do not greet again, do not repeat what they already said, and answer only the messages after their last reply.";
         }
 
-        // A business that is not a clinic never answers a question that asks for health advice: the team does.
-        if ($shop->isAppointments() && HealthQuestion::asksForAdvice($this->latestBuyerText($conversation))) {
-            return AssistantDecision::handOff(HandoffReason::Unsure);
+        // A business that is not a clinic never answers a question that asks for health advice: the team does. At a garage
+        // "damaged" and "pressure" are about the car.
+        if ($shop->isAppointments() && $shop->appointmentKind() !== AppointmentKind::Auto && HealthQuestion::asksForAdvice($this->latestBuyerText($conversation))) {
+            // A sick animal cannot wait for a groomer's answer.
+            $vet = $shop->appointmentKind() === AppointmentKind::Pets ? __('If your pet is unwell, please call a vet.', [], $this->patientLocale($conversation)) : null;
+
+            return AssistantDecision::handOff(HandoffReason::Unsure, $vet);
         }
 
         // Photos are not read for appointments businesses and AI responders (for now): the team looks at them.
@@ -490,6 +500,13 @@ class ClaudeChatAssistant implements ChatAssistant
 
         $canBook = ! $responder && $this->booking->isOpen($shop);
         $locale = $this->patientLocale($conversation);
+
+        // "Yes" or "ok" right after a confirmation: nothing is left to do, and the team need not hear about it.
+        $noted = $canBook ? $this->booking->acknowledged($conversation, $shop, $locale) : null;
+
+        if ($noted !== null) {
+            return new AssistantDecision($noted, language: $locale === 'ka' ? 'ka' : null);
+        }
 
         if ($canBook) {
             $note .= "\n".Terms::forShop($shop)->apply($this->booking->note($conversation, $shop, $locale, $this->latestBuyerText($conversation)));
@@ -566,6 +583,11 @@ class ClaudeChatAssistant implements ChatAssistant
         $reply = $draft['reply'];
         $language = self::appLocale($draft['language'] ?? null);
 
+        // A plain "yes" to the one time that was offered is done, even when the model only answered it in words.
+        if ($canBook && ($draft['action']['type'] ?? 'none') === 'none' && $handoff === null && ($agreed = $this->booking->agreedAction($conversation, $shop)) !== null) {
+            $draft['action'] = $agreed;
+        }
+
         // Never an action on an emergency or a complaint: a person takes those.
         if ($canBook && ($draft['action']['type'] ?? 'none') !== 'none') {
             if ($handoff !== HandoffReason::Unsure && ! str_contains((string) $reply, '112')) {
@@ -619,12 +641,24 @@ class ClaudeChatAssistant implements ChatAssistant
         }
 
         if ($canBook) {
-            $reply = $this->booking->withoutClaim($reply, $conversation, $shop, $locale);
+            $backed = $this->booking->withoutClaim($reply, $conversation, $shop, $locale);
+            // While the team takes over, "write the day and time you want" would only confuse: the handover line is enough.
+            $reply = $handoff !== null && $backed !== $reply ? null : $backed;
         }
 
         return $reply === null && $handoff === null
             ? new AssistantDecision(null, HandoffReason::Unsure, language: $language)
             : new AssistantDecision($reply, $handoff, language: $language);
+    }
+
+    /**
+     * Whether the message only agrees to the order ("კი, დაადასტურეთ შეკვეთა", "yes, confirm the order", "ok, thanks").
+     */
+    private static function onlyConfirms(string $text): bool
+    {
+        $words = trim((string) preg_replace('/[^\p{L}]+/u', ' ', mb_strtolower($text)));
+
+        return preg_match('/^(?:(?:კი|ჰო|ხო|დიახ|კარგი|ოკ|ოკეი|გასაგებია|მადლობა|გმადლობთ|დაადასტურეთ|ვადასტურებ|დამიდასტურეთ|გააფორმეთ|გამიფორმეთ|შეკვეთა|შეკვეთას|ki|ho|xo|diax|diakh|kargi|madloba|daadasturet|vadastureb|gaaformet|shekveta|yes|yep|ok|okay|confirm|confirmed|please|thanks|thank|you|the|my|order|it|да|хорошо|спасибо|подтверждаю|подтвердите|заказ)(?: |$))+$/u', $words) === 1;
     }
 
     /**
@@ -1498,9 +1532,10 @@ class ClaudeChatAssistant implements ChatAssistant
             Hand the chat to a person (the "handoff" field) when:
             - "order_ready": {$readyWhen}. A person confirms every order, so never confirm it yourself or write that it is confirmed or accepted (in Georgian: never "ვადასტურებთ" or "მიღებულია"); in "reply", sum up the order and its total in one or two lines, then {$readyPaymentDetails}, and stop there (the app adds the line about the team confirming).
             {$this->returnHandoffRule($shop)}
-            - "requested": the buyer wants to talk to a person.
+            - "requested": the buyer wants to talk to a person, or asks about an order they already placed (where is it, when will it arrive: "გუშინ შევუკვეთე, როდის მოვა?") and that order is not in the notes given with the chat. Then do not answer with the general delivery times and do not ask for order details: leave "reply" empty.
             - "unsure": the answer is not in the facts below, or you cannot tell what the buyer wants even after asking. Never guess prices, stock, discounts, delivery times, sizes that fit, or shop policies. When a question to the buyer can clear it up (which item? which size?), ask it and use "none": the chat stays with you so you see their answer.
             - Questions whether items are original, authentic or under warranty: when the product's "owner's notes" or "about it", or the shop's answers to common questions{$trustFacts} settle it, answer from them and use "none". Otherwise never say you cannot confirm it or cast doubt on the goods; leave "reply" empty and hand off with "unsure" (the app tells the buyer the team will answer).
+            - A service or extra the facts below do not mention (gift wrapping, a gift card, engraving, alterations): you do not know, so never say the shop does or does not do it; leave "reply" empty and use "unsure".
             Otherwise use "none". When you hand off, the app adds a line telling the buyer that someone from the team will follow up, so never say that yourself: for "return", "requested" and "unsure" leave "reply" empty unless you are also answering something you do know.
 
             {$leadRules}
@@ -1898,7 +1933,7 @@ class ClaudeChatAssistant implements ChatAssistant
             // Without this a clothing shop's dress with no sizes listed was "in stock in M" for whoever asked for M.
             $oneVersion = $product->variants->every(fn ($variant): bool => $variant->size === null && $variant->color === null)
                 ? " (one version: no {$firstOption} or {$secondOption} to choose; never offer or confirm one)"
-                : '';
+                : ($product->variants->every(fn ($variant): bool => $variant->color === null) ? " (no {$secondOption} to choose: never ask which {$secondOption})" : '');
 
             return '- '.self::catalogName($product).': '.$this->priceText($product).' — '.$variants.$oneVersion.$about.$notes.self::photoMark($product);
         })->implode("\n");

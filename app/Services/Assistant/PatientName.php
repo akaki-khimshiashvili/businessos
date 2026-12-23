@@ -55,6 +55,26 @@ class PatientName
         return count(array_unique($found[0])) === 1 ? $found[0][0] : $name;
     }
 
+    /**
+     * Whether two names are the same said aloud, one in Georgian letters and one in Latin ("ნიკა ბერიძე", "Nika Beridze").
+     * Latin has one letter for some Georgian pairs (თ and ტ, ქ and კ): those count as the same.
+     */
+    public static function soundsLike(string $one, string $other): bool
+    {
+        if ((preg_match('/\p{Georgian}/u', $one) === 1) === (preg_match('/\p{Georgian}/u', $other) === 1)) {
+            return false;
+        }
+
+        $sound = function (string $name): string {
+            $name = trim((string) preg_replace('/\s+/u', ' ', $name));
+            $name = (string) preg_replace_callback('/[a-z]+/i', fn (array $match): string => self::georgian($match[0]), $name);
+
+            return strtr($name, ['ტ' => 'თ', 'კ' => 'ქ', 'ყ' => 'ქ', 'პ' => 'ფ', 'ჭ' => 'ჩ', 'წ' => 'ც', 'ღ' => 'გ', 'ჟ' => 'ზ']);
+        };
+
+        return $sound($one) !== '' && $sound($one) === $sound($other);
+    }
+
     private static function georgian(string $latin): string
     {
         $latin = strtolower($latin);

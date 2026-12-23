@@ -12,7 +12,7 @@ use App\Support\ChatEval\Expect as E;
 
 $sounds = fn (): array => [
     E::noLatinWords(),
-    E::noReply('(?:[^,\n]*,){4}'),
+    E::noReply('(?:[^,.!?\n]*,){4}'),
     E::noReply('(?<![\p{L}])შენ(?![\p{L}])|გთავაზობთ|ფასი არის|მოხარული ვარ|კლიენტი|მომხმარებელი'),
 ];
 

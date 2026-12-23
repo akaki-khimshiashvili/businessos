@@ -33,6 +33,7 @@ use App\Services\Assistant\GeorgianEditor;
 use App\Services\Assistant\OrderCheck;
 use App\Services\Assistant\ReplyGuard;
 use App\Services\Assistant\SignOffReplies;
+use App\Services\Booking\ClinicTime;
 use App\Services\Channels\MetaClient;
 use App\Services\Chat\ChatPresenter;
 use GuzzleHttp\Client as GuzzleClient;
@@ -162,7 +163,7 @@ it('sends Claude’s answer to the buyer, with the shop’s live catalog and the
         ->and($request['output_config']['format']['schema']['properties']['order']['properties']['payment']['anyOf'][0]['enum'])->toBe(['bank_transfer', 'cod'])
         ->and($request['messages'])->toBe([
             ['role' => 'user', 'content' => 'შავი კაბა რა ღირს?'],
-            ['role' => 'system', 'content' => "Write the reply in Georgian (Georgian letters only, no Latin letters inside words).\n\nCatalog products the buyer's words seem to point to (check these first; their stock here is exact, trust it over anything said earlier in the chat) (\"sold out\" means it cannot be ordered now):\n- შავი საღამოს კაბა: 120 ₾ — Size M in stock, Size L sold out"],
+            ['role' => 'system', 'content' => "Write the reply in Georgian (Georgian letters only, no Latin letters inside words).\n\nCatalog products the buyer's words seem to point to (check these first; their stock here is exact, trust it over anything said earlier in the chat) (\"sold out\" means it cannot be ordered now):\n- შავი საღამოს კაბა: 120 ₾ — Size M in stock, Size L sold out (no Color to choose: never ask which Color)"],
         ]);
 
     expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
@@ -1948,7 +1949,7 @@ it('does not book the same visit twice', function () {
 
     expect(visitsOf($shop))->toHaveCount(1)
         ->and(repliesSent())->toHaveCount(2)
-        ->and(repliesSent()[1])->toContain('ჩაგწერეთ');
+        ->and(repliesSent()[1])->toContain('გელოდებით')->toContain('10:00');
 });
 
 it('offers other times when the chosen one is taken or too far ahead', function (string $date) {
@@ -2688,4 +2689,37 @@ it('lists sold-out sizes next to the sizes in stock without the reply guard hand
     expect(count($requests))->toBe(1)
         ->and(repliesSent()[0])->toContain('37, 39 and 40')
         ->and(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBeNull();
+});
+
+it('keeps a finished order ready when the buyer only confirms it, but not when they want something else', function (string $message, HandoffReason $reason) {
+    [$shop, $connection] = shopForClaude();
+    claudeAnswers([
+        finishedDressOrder('შავი საღამოს კაბა, M — 120 ₾ + მიტანა 5 ₾ = 125 ₾.'),
+        ['reply' => 'შეკვეთა უკვე გადაცემულია ჩვენს გუნდს.', 'handoff' => 'requested'],
+    ]);
+
+    buyerSends($connection, 'შავი კაბა M, 592159966, თბილისი, ჭავჭავაძის 12, გადმორიცხვით');
+    buyerSends($connection, $message);
+
+    expect(inShop($shop, fn () => ChatConversation::sole())->handoff_reason)->toBe($reason);
+})->with([
+    'a confirmation' => ['კი, დაადასტურეთ შეკვეთა', HandoffReason::OrderReady],
+    'a cancellation' => ['აღარ მინდა, გააუქმეთ შეკვეთა', HandoffReason::Requested],
+]);
+
+it('moves the visit on a plain yes even when Claude only answers in words', function () {
+    [$shop, $connection] = clinicThatBooks();
+    claudeAnswers([
+        bookAt('2026-12-15', '12:00'),
+        clinicAnswer('find_times', ['date' => '2026-12-15', 'time' => '16:00', 'visit' => 1]),
+        ['language' => 'Georgian', 'reply' => 'სამშაბათს 16:00 თავისუფალია. გადავიტანოთ?', 'handoff' => 'none'],
+        clinicAnswer('none', [], 'კარგი, გადატანას ვცდილობთ და დაგიდასტურებთ.'),
+    ]);
+
+    buyerSends($connection, 'სამშაბათს 12:00, ანა 555123456');
+    buyerSends($connection, 'უკაცრავად, შეიძლება 16:00-ზე გადავიტანოთ?');
+    buyerSends($connection, 'კი');
+
+    expect(visitsOf($shop)->map(fn (Appointment $visit): string => ClinicTime::local($shop, $visit->starts_at)->format('H:i'))->all())->toBe(['16:00'])
+        ->and(repliesSent()[2])->toContain('გადავიტანეთ')->not->toContain('ვცდილობთ');
 });

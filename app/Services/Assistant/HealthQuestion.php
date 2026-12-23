@@ -9,7 +9,7 @@ namespace App\Services\Assistant;
  */
 final class HealthQuestion
 {
-    private const HEALTH = '/მტკივა|ტკივილ|ალერგი|ტრავმ|დაზიან|ორსულ|ავად|დაავადებ|წნევ|დიაბეტ|სისხლდენ|ჭრილობ|ანთებ|შეშუპ|გაღიზიანებ|ინფექცი|მედიკამენტ|წამალ|ოპერაცი|ქირურგ|mtkiva|tkivil|alergi|ortsul|orsul|avad|diabet|wamal|operaci|болит|боль|аллерг|беремен|травм|воспален|давлен|диабет|лекарств|операци|ожог|pain|hurts|allerg|pregnan|injur|surgery|diabet|medic|infect|rash|asthma/iu';
+    private const HEALTH = '/მტკივა|ტკივილ|ალერგი|ტრავმ|დაზიან|ორსულ|(?<!\p{L})ავად|დაავადებ|წნევ|დიაბეტ|სისხლდენ|ჭრილობ|ანთებ|შეშუპ|გაღიზიანებ|ინფექცი|მედიკამენტ|წამალ|ოპერაცი|ქირურგ|mtkiva|tkivil|alergi|ortsul|orsul|(?<!\p{L})avad|diabet|wamal|operaci|болит|боль(?!ш)|аллерг|беремен|травм|воспален|давлен|диабет|лекарств|операци|ожог|pain(?!t)|hurts|allerg|pregnan|injur|surgery|diabet|medic|infect|(?<!\p{L})rash|asthma/iu';
 
     private const ADVICE = '/\?|რომელი|რომელია|უკეთეს|კარგია|კარგი არის|მოდგება|შეიძლება|საშიშ|უსაფრთხო|ეხმარება|გამოდგება|რჩევა|რეკომენდ|romeli|uketes|kargia|sheidzleba|safrtxo|rcheva|какой|какая|какое|лучше|можно|безопасн|подойд|поможет|стоит|посоветуй|which|better|safe|good for|can i|should|recommend|advice|help/iu';
 

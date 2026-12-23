@@ -31,6 +31,9 @@ class GeorgianEditor
         '/(^|(?<=[.!?]\s))შესანიშნავი(ა)?([!.,])/u' => '$1კარგი$3',
         '/ხელმისაწვდომია/u' => 'გვაქვს',
         '/ვაირჩევთ/u' => 'ავირჩევთ',
+        // Booking someone in is "ჩაგწეროთ"; "ჩაგიწეროთ" is writing something down for them.
+        '/ჩაგიწერ(ოთ|თ|ეთ)(?!\p{Georgian})/u' => 'ჩაგწერ$1',
+        '/დავაჯავშნო/u' => 'დავჯავშნო',
         // "მაისური 25 ₾-ად." is "for 25 ₾" in English: a price on its own is just the price.
         '/(\d) ₾-ად(?=[.,!?]|$)/u' => '$1 ₾',
         '/გადახდის ხერხი/u' => 'გადახდის ფორმა',
@@ -79,6 +82,12 @@ class GeorgianEditor
             fn (array $match): string => preg_replace('/('.implode('|', self::STEMS).')ი(?!\p{Georgian})/u', '$1', $match[1]).$match[2],
             $text,
         );
+
+        // "გთავაზობთ 17:30-ს და 18:30-ს" is how a brochure talks: "გვაქვს 17:30 და 18:30".
+        $text = (string) preg_replace_callback('/გთავაზობთ(\s+(?:\d{1,2}:\d{2}(?:-?ს)?(?:\s*,\s*|\s+(?:და|ან|თუ)\s+)?)+)/u', fn (array $match): string => 'გვაქვს'.preg_replace('/(\d{1,2}:\d{2})-?ს/u', '$1', $match[1]), $text);
+
+        // No comma between a date and its time: "10 თებერვალს, 14:00-ზე".
+        $text = (string) preg_replace('/(\d{1,2} \p{Georgian}+(?:ვალს|რილს|ბერს|ისს|არტს|ისტოს)), (?=\d{1,2}:\d{2}-?ზე)/u', '$1 ', $text);
 
         foreach (self::REPLACEMENTS as $pattern => $replacement) {
             $text = (string) preg_replace($pattern, $replacement, $text);

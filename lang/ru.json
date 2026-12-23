@@ -88,5 +88,15 @@
     "Booked separately they would cost :price.": "По отдельности это стоило бы :price.",
     "Choose at least two services.": "Выберите хотя бы две услуги.",
     "This service is part of a group, so it cannot be a group itself.": "Эта услуга входит в комплекс и не может сама быть комплексом.",
-    "A group cannot be put inside a group.": "Комплекс нельзя добавить в другой комплекс."
+    "A group cannot be put inside a group.": "Комплекс нельзя добавить в другой комплекс.",
+    "To book the visit, please write your name.": "Чтобы записать вас, напишите, пожалуйста, имя.",
+    "To book the visit, please write your mobile number.": "Чтобы записать вас, напишите, пожалуйста, номер мобильного телефона.",
+    "Corrected: :service, :date at :time, under the name :name, phone :phone.": "Исправлено: :service, :date в :time, на имя :name, телефон :phone.",
+    "See you on :date at :time 😊": "Ждём вас: :date в :time 😊",
+    "All right. Write to us whenever you want to book again 😊": "Хорошо. Напишите нам, когда захотите записаться снова 😊",
+    ":service at :time is not booked yet.": ":service на :time пока не записано.",
+    "I can book at most :count people at a time here. Which of you shall I book?": "Здесь можно записать не больше :count человек сразу. Кого записать?",
+    "If your pet is unwell, please call a vet.": "Если вашему питомцу плохо, пожалуйста, позвоните ветеринару.",
+    "I cannot book :time.": "На :time записать не получится.",
+    "Total for everything: :price.": "Итого: :price."
 }

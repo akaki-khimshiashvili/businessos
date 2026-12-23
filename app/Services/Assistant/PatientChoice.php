@@ -148,7 +148,7 @@ class PatientChoice
     {
         $text = preg_replace_callback('/\+?\d[\d \t\-()]{7,}\d/u', fn (array $match): string => strlen((string) preg_replace('/\D/', '', $match[0])) >= 9 ? ' ' : $match[0], $text) ?? $text;
 
-        return mb_strtolower($text);
+        return mb_strtolower(SpokenTime::withHalfHours($text));
     }
 
     /**
@@ -255,6 +255,12 @@ class PatientChoice
         $tomorrow = CarbonImmutable::parse($today, 'UTC')->addDay()->toDateString();
 
         if ($date === $tomorrow && preg_match('/(?<!\p{L})(?:ხვალ|xval|tomorrow|завтра)/u', $text) === 1) {
+            return true;
+        }
+
+        $ahead = SpokenTime::daysAhead($text);
+
+        if ($ahead !== null && $ahead >= 2 && $date === CarbonImmutable::parse($today, 'UTC')->addDays($ahead)->toDateString()) {
             return true;
         }
 

@@ -9,6 +9,7 @@ use App\Services\Assistant\AppointmentsPrompt;
 use App\Services\Assistant\ClinicBooking;
 use App\Services\Assistant\ClinicPrompt;
 use App\Services\Assistant\PatientName;
+use App\Services\Booking\ClinicTime;
 use App\Services\Sms\ManageLink;
 
 /*
@@ -157,7 +158,9 @@ it('does not offer overlapping or crowded times', function () {
     $chat = chatOf($shop, 'Tuesday around 10:20');
 
     $offer = perform($shop, $chat, chatAction('find_times', ['service' => 'Haircut', 'date' => '2026-12-15', 'time' => '10:20']));
-    $minutes = collect($offer['times'])->reject(fn (string $time): bool => $time === '10:20')->map(fn (string $time): int => (int) substr($time, 0, 2) * 60 + (int) substr($time, 3))->sort()->values();
+    // The selection to offer; the full list after it is only for "any other times?".
+    preg_match_all('/\d{2}:\d{2}(?=, Nika)/', (string) $offer['feedback'], $selection);
+    $minutes = collect($selection[0])->map(fn (string $time): int => (int) substr($time, 0, 2) * 60 + (int) substr($time, 3))->sort()->values();
 
     expect($minutes->count())->toBeGreaterThan(1)
         ->and($minutes->every(fn (int $minute, int $index): bool => $index === 0 || $minute - $minutes[$index - 1] >= 60))->toBeTrue();
@@ -351,6 +354,7 @@ it('tells the assistant today and tomorrow with their weekdays', function () {
     $note = inShop($shop, fn (): string => app(ClinicBooking::class)->note($chat, $shop, 'en'));
 
     expect($note)->toContain('Today is Monday, 14 December (2026-12-14); tomorrow is Tuesday, 15 December (2026-12-15)')
+        ->toContain('is Wednesday, 16 December (2026-12-16), never tomorrow')
         ->toContain('bookings are open until');
 });
 
@@ -494,3 +498,359 @@ it('cancels the only visit on a plain cancel and does not lose it on a later "ye
     expect($cancelled['reply'])->toContain('cancelled')
         ->and($again['reply'])->toContain('already cancelled')->and($again['feedback'])->toBeNull();
 });
+
+it('books the day and hour the client said, not the ones the model misread', function (string $text, string $date, string $time, string $expected) {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 30, ['name' => 'Haircut']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $chat = chatOf($shop, $text);
+
+    perform($shop, $chat, chatAction('find_times', ['service' => 'Haircut', 'date' => $date, 'time' => $time, 'name' => 'ოთო', 'phone' => '599020306']));
+
+    expect(inShop($shop, fn () => ClinicTime::local($shop, Appointment::query()->sole()->starts_at)->format('Y-m-d H:i')))->toBe($expected);
+})->with([
+    'the day after tomorrow read as tomorrow' => ['ზეგ 15:00-ზე თმის შეჭრა მინდა, ოთო 599020306', '2026-12-15', '15:00', '2026-12-16 15:00'],
+    'in Latin letters' => ['zeg 11ze tmis shechra minda, oto 599020306', '2026-12-15', '11:00', '2026-12-16 11:00'],
+    'half of the fifth hour read an hour late' => ['ხვალ ხუთის ნახევარზე თმის შეჭრა მინდა, ოთო 599020306', '2026-12-15', '17:30', '2026-12-15 16:30'],
+    'half of the twelfth hour' => ['ხვალ თორმეტის ნახევარზე თმის შეჭრა, ოთო 599020306', '2026-12-15', '12:30', '2026-12-15 11:30'],
+    'half in Latin letters, both misread' => ['zeg 5is naxevarze tmis shechra, oto 599020306', '2026-12-15', '17:30', '2026-12-16 16:30'],
+]);
+
+it('gives the assistant every free time of the day, so it never says there are no others', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 30, ['name' => 'Haircut']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $chat = chatOf($shop, 'any other times on Tuesday?');
+
+    $offer = perform($shop, $chat, chatAction('find_times', ['service' => 'Haircut', 'date' => '2026-12-15']));
+    $selection = collect($offer['times'])->unique();
+
+    expect($offer['feedback'])->toContain('Every free start')
+        ->toContain('Never say there are no other times')
+        ->and($selection->count())->toBeGreaterThan(4)
+        ->and(collect($offer['options'])->pluck('time')->unique()->sort()->values()->all())->toBe($selection->sort()->values()->all());
+});
+
+it('says the total of several services and asks again for a number that is no mobile number', function () {
+    [, $shop] = bookingClinic();
+    $wash = clinicService($shop, 45, ['name' => 'Exterior wash', 'price' => 2500]);
+    $inside = clinicService($shop, 90, ['name' => 'Interior cleaning', 'price' => 7000]);
+    clinicDoctor($shop, [$wash, $inside], ['name' => 'Nika']);
+    $chat = chatOf($shop, 'Inside and outside on Tuesday, Tom Hill, phone 12345');
+
+    $offer = perform($shop, $chat, chatAction('find_times', ['service' => 'Exterior wash', 'also_services' => ['Interior cleaning'], 'date' => '2026-12-15', 'name' => 'Tom Hill', 'phone' => '12345']));
+
+    expect($offer['feedback'])->toContain('Together they cost 95')
+        ->toContain('not a complete mobile number')
+        ->and($offer['reply'])->toContain('does not look like a mobile number');
+});
+
+/** A chat with these messages, "fromShop" first. */
+function chatWith(Shop $shop, array $texts): ChatConversation
+{
+    return inShop($shop, fn (): ChatConversation => ChatConversation::factory()->create([
+        'shop_id' => $shop->id,
+        'messages' => array_map(fn (array $text): array => ['author' => 'Ana', 'fromShop' => $text[0], 'text' => $text[1], 'time' => null], $texts),
+    ]));
+}
+
+it('takes a first name written beside the number, or as the answer to the question for it', function (array $texts, ?string $name) {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 30, ['name' => 'თმის შეჭრა']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+
+    $outcome = perform($shop, chatWith($shop, $texts), chatAction('book', ['service' => 'თმის შეჭრა', 'date' => '2026-12-15', 'time' => '15:00']));
+    $visit = inShop($shop, fn () => Appointment::query()->first());
+
+    expect($visit?->patient_name)->toBe($name)
+        ->and($name !== null || str_contains($outcome['reply'], 'your name.'))->toBeTrue();
+})->with([
+    'beside the number, in Latin letters' => [[[false, 'xval 15:00ze tmis shechra, oto 599030301']], 'Oto'],
+    'a comma before the number' => [[[false, 'ხვალ 15:00-ზე თმის შეჭრა, ზურა, 599030301']], 'ზურა'],
+    'name and number in two messages' => [[[false, 'ხვალ 15:00-ზე თმის შეჭრა მინდა'], [true, '15:00 თავისუფალია. მომწერეთ სახელი და ნომერი.'], [false, 'ნინი'], [true, 'მომწერეთ ნომერი.'], [false, '599030301']], 'ნინი'],
+    'a request is no name' => [[[false, 'ხვალ 15:00-ზე თმის შეჭრა, დამირეკეთ 599030301']], null],
+    'a service is no name' => [[[false, 'ხვალ 15:00, თმის შეჭრა, 599030301']], null],
+]);
+
+it('corrects the name or number on the visit booked in this chat', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 30, ['name' => 'Haircut']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $chat = chatOf($shop, 'Haircut Tuesday 15:00, George 599040010');
+    perform($shop, $chat, chatAction('book', ['service' => 'Haircut', 'date' => '2026-12-15', 'time' => '15:00', 'name' => 'George', 'phone' => '599040010']));
+
+    $name = perform($shop, $chat, chatAction('correct', ['visit' => 1, 'name' => 'Irakli']));
+    $phone = perform($shop, $chat, chatAction('correct', ['phone' => '599040012']));
+    $bad = perform($shop, $chat, chatAction('correct', ['phone' => '123']));
+    $visit = inShop($shop, fn () => Appointment::query()->sole());
+
+    expect($name['reply'])->toContain('under the name Irakli')
+        ->and($phone['reply'])->toContain('Corrected')
+        ->and($bad['reply'])->toContain('does not look like a mobile number')
+        ->and($visit->patient_name)->toBe('Irakli')
+        ->and($visit->patient_phone)->toBe('+995599040012');
+});
+
+it('books two services at the two times they were asked for', function () {
+    [, $shop] = bookingClinic();
+    $skin = clinicService($shop, 30, ['name' => 'Skin check']);
+    $heart = clinicService($shop, 20, ['name' => 'ECG']);
+    clinicDoctor($shop, [$skin, $heart], ['name' => 'Nino']);
+    $chat = chatOf($shop, 'Skin check Tuesday 11:00 and ECG at 12:00, Natia Dvali 599040017');
+
+    $outcome = perform($shop, $chat, chatAction('book', ['service' => 'Skin check', 'date' => '2026-12-15', 'time' => '11:00', 'name' => 'Natia Dvali', 'phone' => '599040017',
+        'also_visits' => [['service' => 'ECG', 'doctor' => '', 'date' => '', 'time' => '12:00']]]));
+    $times = inShop($shop, fn () => Appointment::query()->orderBy('starts_at')->get()->map(fn (Appointment $visit): string => $visit->service_name.' '.ClinicTime::local($shop, $visit->starts_at)->format('H:i'))->all());
+
+    expect($times)->toBe(['Skin check 11:00', 'ECG 12:00'])
+        ->and($outcome['reply'])->toContain('11:00')->toContain('12:00');
+});
+
+it('says the second visit is not booked when its time is not free', function () {
+    [, $shop] = bookingClinic();
+    $skin = clinicService($shop, 60, ['name' => 'Skin check']);
+    $heart = clinicService($shop, 20, ['name' => 'ECG']);
+    clinicDoctor($shop, [$skin, $heart], ['name' => 'Nino']);
+    $chat = chatOf($shop, 'Skin check Tuesday 11:00 and ECG at 11:30, Natia Dvali 599040017');
+
+    $outcome = perform($shop, $chat, chatAction('book', ['service' => 'Skin check', 'date' => '2026-12-15', 'time' => '11:00', 'name' => 'Natia Dvali', 'phone' => '599040017',
+        'also_visits' => [['service' => 'ECG', 'doctor' => '', 'date' => '', 'time' => '11:30']]]));
+
+    expect(inShop($shop, fn () => Appointment::query()->count()))->toBe(1)
+        ->and($outcome['reply'])->toContain('ECG at 11:30 is not booked yet');
+});
+
+it('answers a bare yes after a confirmation itself, and nothing else', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 30, ['name' => 'Haircut']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $chat = chatOf($shop, 'Haircut Tuesday 15:00, George 599040010');
+    $booked = perform($shop, $chat, chatAction('book', ['service' => 'Haircut', 'date' => '2026-12-15', 'time' => '15:00', 'name' => 'George', 'phone' => '599040010']));
+    $after = function (string $shopSaid, string $client) use ($shop, $chat): ?string {
+        $chat->update(['messages' => [...$chat->messages, ['author' => 'Shop', 'fromShop' => true, 'text' => $shopSaid, 'time' => null], ['author' => 'Ana', 'fromShop' => false, 'text' => $client, 'time' => null]]]);
+
+        return inShop($shop, fn (): ?string => app(ClinicBooking::class)->acknowledged($chat->refresh(), $shop, 'en'));
+    };
+
+    expect($after($booked['reply'], 'კი'))->toContain('See you on')->toContain('15:00')
+        ->and($after($booked['reply'], 'yes, and where are you?'))->toBeNull()
+        ->and($after('15:00 is free. Shall I book it?', 'yes'))->toBeNull();
+});
+
+it('says a visit is too long for the rest of the day, not that the time is taken', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 240, ['name' => 'Large tattoo']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $offer = fn (string $time): array => perform($shop, chatOf($shop, "large tattoo Tuesday {$time}"), chatAction('find_times', ['service' => 'Large tattoo', 'date' => '2026-12-15', 'time' => $time]));
+
+    expect($offer('16:00')['feedback'])->toContain('too long to finish before closing')
+        ->and($offer('23:00')['feedback'])->toContain('outside the working hours');
+});
+
+it('takes the name and number as agreement to the one time that was offered', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 60, ['name' => 'Lash extensions']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $chat = chatWith($shop, [[false, 'წამწამების დაგრძელება მინდა ხვალ 12:00-ზე']]);
+    perform($shop, $chat, chatAction('find_times', ['service' => 'Lash extensions', 'date' => '2026-12-15', 'time' => '12:00']));
+    $chat->update(['messages' => [...$chat->messages, ['author' => 'Shop', 'fromShop' => true, 'text' => '12:00 თავისუფალია. მომწერეთ სახელი და ნომერი.', 'time' => null], ['author' => 'Ana', 'fromShop' => false, 'text' => 'ელენე, 599200202', 'time' => null]]]);
+
+    // The model lost the time and wrote the service in its own words.
+    perform($shop, $chat->refresh(), chatAction('find_times', ['service' => 'წამწამების დაგრძელება', 'date' => '2026-12-15']));
+
+    expect(inShop($shop, fn (): string => ClinicTime::local($shop, Appointment::query()->sole()->starts_at)->format('Y-m-d H:i')))->toBe('2026-12-15 12:00');
+});
+
+it('moves the visit when they say yes to the day and time the business asked about', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 30, ['name' => 'Haircut']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $chat = chatOf($shop, 'Haircut Tuesday 15:00, George 599040010');
+    perform($shop, $chat, chatAction('book', ['service' => 'Haircut', 'date' => '2026-12-15', 'time' => '15:00', 'name' => 'George', 'phone' => '599040010']));
+    $chat->update(['messages' => [['author' => 'Shop', 'fromShop' => true, 'text' => 'გადავიტანოთ ხუთშაბათს 17 დეკემბერს 12:00-ზე?', 'time' => null], ['author' => 'Ana', 'fromShop' => false, 'text' => 'კი გადმომიტანეთ', 'time' => null]]]);
+
+    perform($shop, $chat->refresh(), chatAction('find_times', ['service' => 'Haircut', 'visit' => 1]));
+
+    expect(inShop($shop, fn (): string => ClinicTime::local($shop, Appointment::query()->sole()->starts_at)->format('Y-m-d H:i')))->toBe('2026-12-17 12:00');
+});
+
+it('asks which service when the words fit two of them, and only then', function (string $text, bool $asks) {
+    [, $shop] = bookingClinic();
+    $relax = clinicService($shop, 60, ['name' => 'მოდუნების მასაჟი']);
+    $deep = clinicService($shop, 90, ['name' => 'ღრმა მასაჟი']);
+    clinicDoctor($shop, [$relax, $deep], ['name' => 'Nika']);
+
+    $outcome = perform($shop, chatOf($shop, $text), chatAction('book', ['service' => 'მოდუნების მასაჟი', 'date' => '2026-12-15', 'time' => '15:00', 'name' => 'ლელა', 'phone' => '599050002']));
+
+    expect(str_contains((string) $outcome['feedback'], 'fits several services'))->toBe($asks)
+        ->and(inShop($shop, fn (): int => Appointment::query()->count()))->toBe($asks ? 0 : 1);
+})->with([
+    'only "massage"' => ['ხვალ 15:00-ზე მასაჟი მინდა, ლელა 599050002', true],
+    'the relaxing one' => ['ხვალ 15:00-ზე მოდუნების მასაჟი მინდა, ლელა 599050002', false],
+]);
+
+it('books the service whose whole name they said although another one holds the same word', function () {
+    [, $shop] = bookingClinic();
+    $plain = clinicService($shop, 60, ['name' => 'მანიკური']);
+    $gel = clinicService($shop, 90, ['name' => 'მანიკური გელ-ლაქით']);
+    clinicDoctor($shop, [$plain, $gel], ['name' => 'Nika']);
+
+    perform($shop, chatOf($shop, 'ხვალ 15:00-ზე მანიკური მინდა, ლელა 599050002'), chatAction('book', ['service' => 'მანიკური', 'date' => '2026-12-15', 'time' => '15:00', 'name' => 'ლელა', 'phone' => '599050002']));
+
+    expect(inShop($shop, fn (): string => Appointment::query()->sole()->service_name))->toBe('მანიკური');
+});
+
+it('tells when the visit would finish, and gives the reason a time cannot be booked', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 60, ['name' => 'Massage']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $offer = fn (string $time): array => perform($shop, chatOf($shop, "massage Tuesday {$time}"), chatAction('find_times', ['service' => 'Massage', 'date' => '2026-12-15', 'time' => $time]));
+    $free = $offer('15:00');
+    $odd = $offer('15:10');
+
+    expect($free['feedback'])->toContain('would finish at 16:00')
+        ->and($free['times'])->toContain('16:00')
+        ->and($odd['feedback'])->toContain('visits start only at set times')
+        ->and($odd['reply'])->toContain('I cannot book 15:10.');
+});
+
+it('moves the visit after a yes, whichever way the model fills the action', function (array $action) {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 60, ['name' => 'მანიკური']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $chat = chatWith($shop, [[false, 'სამშაბათს 12:00-ზე მანიკური, ელენე 599050006']]);
+    $say = function (bool $fromShop, string $text) use ($chat): void {
+        $chat->update(['messages' => [...$chat->messages, ['author' => $fromShop ? 'Shop' : 'Ana', 'fromShop' => $fromShop, 'text' => $text, 'time' => null]]]);
+    };
+    $say(true, perform($shop, $chat, chatAction('book', ['service' => 'მანიკური', 'date' => '2026-12-15', 'time' => '12:00', 'name' => 'ელენე', 'phone' => '599050006']))['reply']);
+    $say(false, 'უკაცრავად, შეიძლება 16:00-ზე გადავიტანოთ?');
+    perform($shop, $chat, chatAction('find_times', ['service' => 'მანიკური', 'date' => '2026-12-15', 'time' => '16:00', 'visit' => 1]));
+    $say(true, 'დიახ, სამშაბათს 15 დეკემბერს 16:00-ზე თავისუფალია. გადავიტანოთ?');
+    $say(false, 'კი');
+
+    perform($shop, $chat, chatAction($action['type'], $action));
+
+    expect(inShop($shop, fn (): array => Appointment::query()->get()->map(fn (Appointment $visit): string => ClinicTime::local($shop, $visit->starts_at)->format('H:i'))->all()))->toBe(['16:00']);
+})->with([
+    'move' => [['type' => 'move', 'visit' => 1, 'service' => 'მანიკური', 'date' => '2026-12-15', 'time' => '16:00']],
+    'move without the time' => [['type' => 'move', 'visit' => 1]],
+    'move without the visit' => [['type' => 'move', 'service' => 'მანიკური', 'date' => '2026-12-15', 'time' => '16:00']],
+    'find_times again' => [['type' => 'find_times', 'visit' => 1, 'service' => 'მანიკური', 'date' => '2026-12-15', 'time' => '16:00']],
+    'find_times without the visit' => [['type' => 'find_times', 'service' => 'მანიკური', 'date' => '2026-12-15', 'time' => '16:00']],
+    'book' => [['type' => 'book', 'service' => 'მანიკური', 'date' => '2026-12-15', 'time' => '16:00', 'name' => 'ელენე', 'phone' => '599050006']],
+    'book with the visit' => [['type' => 'book', 'visit' => 1, 'service' => 'მანიკური', 'date' => '2026-12-15', 'time' => '16:00']],
+]);
+
+it('carries out a yes to the offered time even when the model filled no action', function (string $yes, bool $agrees) {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 60, ['name' => 'Manicure']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $chat = chatWith($shop, [[false, 'Is Tuesday 16:00 free for a manicure?']]);
+    perform($shop, $chat, chatAction('find_times', ['service' => 'Manicure', 'date' => '2026-12-15', 'time' => '16:00', 'name' => '', 'phone' => '']));
+    $chat->update(['messages' => [['author' => 'Ana', 'fromShop' => false, 'text' => 'Ana 599050006', 'time' => null], ['author' => 'Shop', 'fromShop' => true, 'text' => '16:00 is free. Shall I book it?', 'time' => null], ['author' => 'Ana', 'fromShop' => false, 'text' => $yes, 'time' => null]]]);
+
+    $action = inShop($shop, fn (): ?array => app(ClinicBooking::class)->agreedAction($chat->refresh(), $shop));
+
+    expect($action['time'] ?? null)->toBe($agrees ? '16:00' : null);
+})->with([
+    'yes' => ['yes', true],
+    'კი' => ['კი', true],
+    'a question' => ['ok, how much is it?', false],
+    'something else' => ['let me think', false],
+]);
+
+it('books another visit, and moves nothing, when they ask for one more', function () {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 30, ['name' => 'მაკიაჟი']);
+    clinicDoctor($shop, [$service], ['name' => 'Nika']);
+    $chat = chatOf($shop, 'სამშაბათს 11:00-ზე მაკიაჟი, თაკო 599040004');
+    perform($shop, $chat, chatAction('book', ['service' => 'მაკიაჟი', 'date' => '2026-12-15', 'time' => '11:00', 'name' => 'თაკო', 'phone' => '599040004']));
+    $chat->update(['messages' => [...$chat->messages, ['author' => 'Shop', 'fromShop' => true, 'text' => 'ჩაგწერეთ 11:00-ზე.', 'time' => null], ['author' => 'Ana', 'fromShop' => false, 'text' => 'ოთხშაბათს 12:00-ზეც მინდა მაკიაჟი', 'time' => null]]]);
+
+    perform($shop, $chat->refresh(), chatAction('find_times', ['service' => 'მაკიაჟი', 'date' => '2026-12-16', 'time' => '12:00', 'name' => '', 'phone' => '']));
+
+    expect(inShop($shop, fn (): int => Appointment::query()->count()))->toBe(2);
+});
+
+it('gives the total when several services are booked together', function () {
+    [, $shop] = bookingClinic();
+    $shop->update(['business_type' => 'appointments', 'settings' => [...$shop->settings, 'appointment_kind' => AppointmentKind::Auto->value]]);
+    $wash = clinicService($shop, 45, ['name' => 'Exterior wash', 'price' => 2500]);
+    $inside = clinicService($shop, 90, ['name' => 'Interior cleaning', 'price' => 7000]);
+    clinicDoctor($shop, [$wash, $inside], ['name' => 'Nika']);
+
+    $outcome = perform($shop, chatOf($shop, 'Exterior wash and interior cleaning Tuesday 10:00, Vano 599020318'), chatAction('book', ['service' => 'Exterior wash', 'also_services' => ['Interior cleaning'], 'date' => '2026-12-15', 'time' => '10:00', 'name' => 'Vano', 'phone' => '599020318']));
+
+    expect($outcome['reply'])->toMatch('/Total for everything:[^.]*95/')
+        ->and(substr_count($outcome['reply'], 'cancel my booking'))->toBe(1);
+});
+
+it('moves the visit when the request names only the hour, or the same hour was offered on several days', function (string $asked, string $told, array $yes, string $moved) {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 60, ['name' => 'მანიკური']);
+    clinicDoctor($shop, [$service], ['name' => 'ნიკა ბერიძე']);
+    $chat = chatWith($shop, [[false, 'ოთხშაბათს 12:00-ზე მანიკური, ელენე 599050006']]);
+    $say = function (bool $fromShop, string $text) use ($chat): void {
+        $chat->update(['messages' => [...$chat->messages, ['author' => $fromShop ? 'Shop' : 'Ana', 'fromShop' => $fromShop, 'text' => $text, 'time' => null]]]);
+    };
+    $visits = fn (): array => inShop($shop, fn (): array => Appointment::query()->get()->map(fn (Appointment $visit): string => ClinicTime::local($shop, $visit->starts_at)->format('Y-m-d H:i'))->all());
+    $say(true, perform($shop, $chat, chatAction('book', ['service' => 'მანიკური', 'date' => '2026-12-16', 'time' => '12:00', 'name' => 'ელენე', 'phone' => '599050006']))['reply']);
+    $say(false, $asked);
+    $answer = perform($shop, $chat, chatAction('move', ['visit' => 1]));
+
+    // Already moved at the first request, or once they say yes to the day and time they were told.
+    if ($told !== '') {
+        expect($visits())->toBe(['2026-12-16 12:00']);
+        $say(true, $told);
+        $say(false, 'კი');
+        perform($shop, $chat, chatAction('move', $yes));
+    } else {
+        expect($answer['reply'])->toContain('moved')->toContain('16:00');
+    }
+
+    expect($visits())->toBe([$moved]);
+})->with([
+    'only the hour: the day of the visit' => ['უკაცრავად, შეიძლება 16:00-ზე გადავიტანოთ?', '', [], '2026-12-16 16:00'],
+    'the same hour on several days' => ['სხვა დროს გადავიტანოთ?', 'სამშაბათს 15 დეკემბერს 16:00-ზე თავისუფალია. გადავიტანოთ?', ['visit' => 1, 'date' => '2026-12-15', 'time' => '16:00'], '2026-12-15 16:00'],
+    'the same, with only the visit given back' => ['სხვა დროს გადავიტანოთ?', 'სამშაბათს 15 დეკემბერს 16:00-ზე თავისუფალია. გადავიტანოთ?', ['visit' => 1], '2026-12-15 16:00'],
+]);
+
+it('knows a service whose name the model wrote with a few Latin letters', function () {
+    [, $shop] = bookingClinic();
+    $inside = clinicService($shop, 90, ['name' => 'სალონის წმენდა']);
+    $wash = clinicService($shop, 45, ['name' => 'გარე რეცხვა']);
+    clinicDoctor($shop, [$inside, $wash], ['name' => 'Nika']);
+
+    perform($shop, chatOf($shop, 'ხვალ 10:00-ზე, ვანო 599020318'), chatAction('book', ['service' => 'სalონის წმენდა', 'also_services' => ['გარე რეცხვა'], 'date' => '2026-12-15', 'time' => '10:00', 'name' => 'ვანო', 'phone' => '599020318']));
+
+    expect(inShop($shop, fn (): int => Appointment::query()->count()))->toBe(2);
+});
+
+it('books with a specialist whose name the model wrote in the other alphabet', function (string $profile, string $written) {
+    [, $shop] = bookingClinic();
+    $service = clinicService($shop, 60, ['name' => 'Lash extensions']);
+    clinicDoctor($shop, [$service], ['name' => $profile]);
+    clinicDoctor($shop, [$service], ['name' => 'Salome Kiknadze']);
+
+    perform($shop, chatOf($shop, 'ხვალ 12:00-ზე, ელენე 599200202'), chatAction('book', ['service' => 'Lash extensions', 'doctor' => $written, 'date' => '2026-12-15', 'time' => '12:00', 'name' => 'ელენე', 'phone' => '599200202']));
+
+    expect(inShop($shop, fn (): ?string => Appointment::query()->with('doctor')->sole()->doctor?->name))->toBe($profile);
+})->with([
+    'Latin profile' => ['Nika Beridze', 'ნიკა ბერიძე'],
+    'Georgian profile' => ['თამარ კაპანაძე', 'Tamar Kapanadze'],
+]);
+
+it('books only the new service when they changed their mind, and both when they want both', function (string $second, array $booked) {
+    [, $shop] = bookingClinic();
+    $nails = clinicService($shop, 60, ['name' => 'მანიკური']);
+    $gel = clinicService($shop, 90, ['name' => 'გელ-ლაქი']);
+    clinicDoctor($shop, [$nails, $gel], ['name' => 'Nika']);
+    $chat = chatWith($shop, [[false, 'მანიკური მინდა ხვალ 13:00-ზე'], [true, '13:00 თავისუფალია. ჩაგწეროთ?'], [false, $second], [true, '13:00 თავისუფალია. სახელი და ნომერი მომწერეთ.'], [false, 'ნინი 599040003']]);
+
+    perform($shop, $chat, chatAction('book', ['service' => 'გელ-ლაქი', 'also_services' => ['მანიკური'], 'date' => '2026-12-15', 'time' => '13:00', 'name' => 'ნინი', 'phone' => '599040003']));
+
+    expect(inShop($shop, fn (): array => Appointment::query()->orderBy('starts_at')->pluck('service_name')->all()))->toBe($booked);
+})->with([
+    'instead' => ['არა, გელ-ლაქი იყოს იგივე დროს', ['გელ-ლაქი']],
+    'as well' => ['გელ-ლაქიც მინდა', ['გელ-ლაქი', 'მანიკური']],
+]);

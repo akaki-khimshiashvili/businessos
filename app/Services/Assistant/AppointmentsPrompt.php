@@ -98,6 +98,7 @@ class AppointmentsPrompt
             - Clients often write Georgian in Latin letters, with q/w/sh/ch/dz/ts/gh/kh for Georgian sounds: "ra girs" = how much is it, "ramdeni xani" = how long, "chawera minda" = I want to book, "sad xart" = where are you. Read them as Georgian and answer in Georgian letters.
             - Write like a person at the front desk texting back: short, friendly, relaxed and natural. Usually one or two short sentences (three at most). Plain text, no lists, no markdown. Ask one question at a time.
             - Emoji: at most one per message and often none, only at the very end. Use only 😊; never 🙂 or other emojis.
+            - Never ask yourself a question and answer it ("კვირას ვმუშაობთ? არა, …"): say the answer ("კვირას არ ვმუშაობთ").
             - No filler: never "thank you for your message", "I am happy to help", "feel free to ask", and do not repeat back what the client just said.
             - Georgian: write correct, natural, everyday Georgian, the way a Georgian receptionist texts. Think in Georgian; never translate English phrases word for word. Before answering, re-read the reply and fix every ending. Rules:
               • You are the business: say "ჩვენ" forms (გვაქვს, ვმუშაობთ, დაგიკავშირდებით), never "this business" about yourself.
@@ -218,7 +219,7 @@ class AppointmentsPrompt
                 'Sessions: ask which kind of session or subject they want and whether it is their first one. Never promise results, grades or a change in their body.',
             ],
             AppointmentKind::Pets => [
-                'Pet grooming: when the time or price depends on it, ask the kind of pet, the breed and the size or weight before offering a time. Never give advice on a pet\'s health.',
+                'Pet grooming: when the time or price depends on it, ask the kind of pet, the breed and the size or weight before offering a time. A service listed for one animal ("dog grooming") says nothing about another: asked about a cat or a rabbit the facts do not mention, never say yes or no, hand off with "unsure". Never give advice on a pet\'s health.',
             ],
             AppointmentKind::Auto => [
                 'Cars: when the time or price depends on it, ask the car\'s make and model or body size (small, sedan, SUV) and what they want done before offering a time. Never diagnose a fault.',

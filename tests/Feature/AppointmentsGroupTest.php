@@ -138,7 +138,7 @@ it('explains the visit limit when two people would go past it, without a handoff
     ]]));
 
     expect($outcome['handoff'])->toBeNull()
-        ->and($outcome['reply'])->toContain('2 upcoming visits at most')->toContain('already have 0')->toContain('cannot book 3 more')
+        ->and($outcome['reply'])->toContain('at most 2 people at a time')->not->toContain('already have 0')
         ->and(groupVisits($shop))->toHaveCount(0);
 });
 
