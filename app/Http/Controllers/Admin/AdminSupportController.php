@@ -12,6 +12,7 @@ use App\Models\SupportMessage;
 use App\Models\SupportRequest;
 use App\Models\User;
 use App\Notifications\SupportReplyNotification;
+use App\Services\Assistant\FirstMessage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -91,6 +92,7 @@ class AdminSupportController extends Controller
                     'at' => $message->created_at->format('j M Y, H:i'),
                 ])->all(),
                 'internalNote' => $request->internal_note,
+                'proposal' => $this->proposal($request),
             ],
             // Earlier requests from the same shop, for context.
             'history' => $this->query()->where('shop_id', $request->shop_id)->whereKeyNot($request->id)->latest()->limit(10)->get()
@@ -139,6 +141,91 @@ class AdminSupportController extends Controller
         Inertia::flash('success', $replied || $finished ? 'Saved. The shop was notified.' : 'Saved.');
 
         return back();
+    }
+
+    /**
+     * Approves or declines a clinic's new first message. Approved, its patients get it from the next chat on.
+     */
+    public function decide(Request $request, int $support, FirstMessage $firstMessage): RedirectResponse
+    {
+        $data = $request->validate([
+            'approve' => ['required', 'boolean'],
+            // A clinic that is told no hears why.
+            'reply' => ['nullable', Rule::requiredIf(! $request->boolean('approve')), 'string', 'max:5000'],
+        ]);
+        $approve = $request->boolean('approve');
+        $admin = Auth::guard('admin')->user();
+
+        $record = DB::transaction(function () use ($support, $approve, $data, $admin, $firstMessage): ?SupportRequest {
+            $record = $this->query()->with('shop')->lockForUpdate()->findOrFail($support);
+
+            if (! $record->hasOpenProposal() || $record->shop?->isClinic() !== true) {
+                return null;
+            }
+
+            if ($approve) {
+                $firstMessage->approve($record, $admin?->email);
+            }
+
+            $locale = $record->user->locale ?? 'ka';
+            $reply = trim((string) ($data['reply'] ?? ''));
+            $record->messages()->create([
+                'from_admin' => true,
+                'admin_email' => $admin?->email,
+                'body' => $reply !== '' ? $reply : __('Approved. New patients get your message from now on.', [], $locale),
+            ]);
+            $record->update([
+                'status' => $approve ? SupportStatus::Done : SupportStatus::Declined,
+                'awaiting_reply' => false,
+                'replied_at' => now(),
+                'replied_by' => $admin?->email,
+                'proposal' => [...$record->proposal, 'decision' => $approve ? 'approved' : 'declined', 'decided_at' => now()->toIso8601String(), 'decided_by' => $admin?->email],
+            ]);
+
+            return $record;
+        });
+
+        if ($record === null) {
+            Inertia::flash('error', 'This change no longer waits for a decision.');
+
+            return back();
+        }
+
+        Log::info('First message decided in the console', ['request_id' => $record->id, 'approved' => $approve, 'admin' => $admin?->email]);
+
+        foreach ($this->recipients($record) as $person) {
+            $person->notify(new SupportReplyNotification($record->shop_id, $record->id, $record->subject, $record->status->value, true));
+        }
+
+        Inertia::flash('success', $approve ? 'Approved. New patients get the new message from now on.' : 'Declined. The clinic was told why.');
+
+        return back();
+    }
+
+    /**
+     * What a clinic wants its patients to read first, next to what they read now.
+     *
+     * @return array{open: bool, decision: string|null, decidedBy: string|null, languages: list<array{locale: string, now: string, proposed: string|null, question: string}>}|null
+     */
+    private function proposal(SupportRequest $request): ?array
+    {
+        $shop = $request->shop;
+
+        if ($request->proposal === null || ! $shop instanceof Shop) {
+            return null;
+        }
+
+        return [
+            'open' => $request->hasOpenProposal(),
+            'decision' => $request->proposal['decision'] ?? null,
+            'decidedBy' => $request->proposal['decided_by'] ?? null,
+            'languages' => array_map(fn (string $locale): array => [
+                'locale' => $locale,
+                'now' => FirstMessage::greeting($shop, $locale),
+                'proposed' => $request->proposal['texts'][$locale] ?? null,
+                'question' => FirstMessage::question($shop, $locale),
+            ], FirstMessage::LOCALES),
+        ];
     }
 
     /**

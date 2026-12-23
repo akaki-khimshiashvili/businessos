@@ -79,7 +79,7 @@ class SupportRequestController extends Controller
     public function store(Request $request, Alerter $alerter): RedirectResponse
     {
         $data = $request->validate([
-            'category' => ['required', Rule::enum(SupportCategory::class)],
+            'category' => ['required', Rule::enum(SupportCategory::class)->only(SupportCategory::choices())],
             'subject' => ['required', 'string', new NoMarkup, 'max:160'],
             'message' => ['required', 'string', 'min:10', 'max:5000'],
             'page_url' => ['nullable', 'string', 'max:2048'],
@@ -135,7 +135,7 @@ class SupportRequestController extends Controller
             ->map(fn (SupportRequest $support): array => $this->item($support));
 
         return Inertia::render('Support/Index', [
-            'categories' => array_map(fn (SupportCategory $category): array => ['id' => $category->value, 'label' => __($category->label())], SupportCategory::cases()),
+            'categories' => array_map(fn (SupportCategory $category): array => ['id' => $category->value, 'label' => __($category->label())], SupportCategory::choices()),
             'requests' => $requests,
             'ticket' => $open === null ? null : [
                 ...$this->item($open),
@@ -160,7 +160,7 @@ class SupportRequestController extends Controller
             'subject' => $support->subject,
             'preview' => mb_strimwidth($last === null ? $support->message : $last->body, 0, 160, '…'),
             'status' => $support->status->value,
-            'statusLabel' => __($support->status->label()),
+            'statusLabel' => $support->category === SupportCategory::FirstMessage && $support->status === SupportStatus::Declined ? __('Not approved') : __($support->status->label()),
             'open' => $support->status->isOpen(),
             'answered' => $last !== null && $last->from_admin,
             'author' => $support->user?->name,

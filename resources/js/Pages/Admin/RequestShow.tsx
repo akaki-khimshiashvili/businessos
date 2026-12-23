@@ -1,6 +1,7 @@
 import { Head, Link, useForm, usePoll } from "@inertiajs/react";
 import { ChevronLeft } from "lucide-react";
 import type { FormEvent } from "react";
+import { FirstMessageProposal, type Proposal } from "@/Components/admin/FirstMessageProposal";
 import { Panel, Pill } from "@/Components/admin/shared";
 import { Button } from "@/Components/ui/Button";
 import { TextArea } from "@/Components/ui/TextArea";
@@ -14,6 +15,8 @@ interface Props {
         device: string | null;
         messages: { id: number; fromAdmin: boolean; author: string | null; body: string; at: string }[];
         internalNote: string | null;
+        /** A clinic's new first message, to approve or decline. */
+        proposal: Proposal | null;
     };
     history: RequestRow[];
     statuses: { id: RequestStatus; label: string }[];
@@ -69,6 +72,8 @@ export default function AdminRequestShow({ request, history, statuses }: Props) 
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
                 <div className="flex flex-col gap-4">
+                    {request.proposal && <FirstMessageProposal requestId={request.id} proposal={request.proposal} />}
+
                     <Panel title="Conversation">
                         <ul className="flex flex-col gap-3">
                             {[{ id: 0, fromAdmin: false, author: request.author?.name ?? null, body: request.message, at: request.createdAt }, ...request.messages].map((message) => (

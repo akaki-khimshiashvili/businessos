@@ -21,6 +21,9 @@ enum SupportCategory: string
 
     case Other = 'other';
 
+    /** A clinic wants its first message to patients to say something else: approved or declined in the console. Sent from Shop details only. */
+    case FirstMessage = 'first_message';
+
     /**
      * English label (translation key).
      */
@@ -32,6 +35,17 @@ enum SupportCategory: string
             self::Feature => 'An idea for a new feature',
             self::Billing => 'Plan and payments',
             self::Other => 'Something else',
+            self::FirstMessage => 'First message to patients',
         };
+    }
+
+    /**
+     * What a shop can pick when it writes on "Help and ideas".
+     *
+     * @return list<self>
+     */
+    public static function choices(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $category): bool => $category !== self::FirstMessage));
     }
 }

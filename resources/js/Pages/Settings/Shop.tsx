@@ -7,6 +7,7 @@ import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { AutofillCard, type Autofill } from "@/Components/shop-details/AutofillCard";
 import { Card } from "@/Components/shop-details/Card";
+import { FirstMessageCard, type FirstMessage } from "@/Components/shop-details/FirstMessageCard";
 import { KnowledgeCard, showField, type Topic } from "@/Components/shop-details/KnowledgeCard";
 import { MorningSummaryCard, type SummaryRow, type SummaryTopic } from "@/Components/shop-details/MorningSummaryCard";
 import { SectionList, type SectionItem } from "@/Components/shop-details/SectionList";
@@ -87,12 +88,14 @@ interface Props {
         /** The assistant's first message as the owner wrote it; null = the built-in one. */
         aiIntro: string | null;
         aiIntroOff: boolean;
-        /** A clinic's first message, the same for all clinics; null for everyone else. */
+        /** A clinic's first message as patients get it now; null for everyone else. */
         fixedIntro: string | null;
         websiteUrl: string | null;
         /** What the owner told the assistant about the shop, in their own words. */
         facts: Record<FactKey, string | null>;
     };
+    /** A clinic's first message by language, and its change waiting for approval; null for everyone else. */
+    firstMessage: FirstMessage | null;
     /** Filling the page in from Instagram, Facebook and the website (shops only). */
     autofill: Autofill | null;
     limits: { faqItems: number; faqChars: number; facts: Record<FactKey, number> };
@@ -217,7 +220,7 @@ const ANCHOR_SECTIONS: Record<string, SectionId> = {
     "anything-else": "assistant",
 };
 
-export default function ShopSettings({ details, autofill, presets, countries, limits, summaryRows, questions }: Props) {
+export default function ShopSettings({ details, firstMessage, autofill, presets, countries, limits, summaryRows, questions }: Props) {
     const t = useT();
     const moneyAdornment = useMoneyAdornment();
     // A clinic sells no products and takes no orders: those cards are not there, and their values are not sent.
@@ -1127,16 +1130,10 @@ export default function ShopSettings({ details, autofill, presets, countries, li
 
                 {active === "assistant" && (
                 <>
+                {details.fixedIntro !== null && firstMessage !== null ? (
+                <FirstMessageCard current={details.fixedIntro} message={firstMessage} />
+                ) : (
                 <Card id="first-message" title={isClinic ? t("First message to patients") : t("First message to buyers")} description={t("What the assistant says the first time it answers someone")}>
-                    {details.fixedIntro !== null ? (
-                        <>
-                            <p className="w-fit max-w-full rounded-2xl rounded-bl-md bg-accent-soft px-4 py-3 text-callout wrap-anywhere whitespace-pre-line text-fg">{details.fixedIntro}</p>
-                            <p className="px-1 text-footnote text-pretty text-fg-3">
-                                {t("Every new patient gets this message first, before the AI reads anything. It asks for their consent, so it is the same for all clinics and cannot be changed.")}
-                            </p>
-                        </>
-                    ) : (
-                        <>
                     <TextArea
                         label={t("Your message")}
                         rows={3}
@@ -1149,9 +1146,8 @@ export default function ShopSettings({ details, autofill, presets, countries, li
                     <div className="flex">
                         <span className="ml-auto text-caption text-fg-3 tabular-nums">{form.data.ai_intro.length}/600</span>
                     </div>
-                        </>
-                    )}
                 </Card>
+                )}
 
                 {isShop && (
                 <Card id="anything-else" title={t("Anything else")}>

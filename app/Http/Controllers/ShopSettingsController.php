@@ -15,6 +15,7 @@ use App\Models\ShopWebsite;
 use App\Notifications\MorningSummaryNotification;
 use App\Services\Account\ShopData;
 use App\Services\Assistant\ChatConsentGate;
+use App\Services\Assistant\FirstMessage;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Catalog\ShopTypeDetector;
 use App\Services\Profile\ShopAutofill;
@@ -82,12 +83,14 @@ class ShopSettingsController extends Controller
                 // The assistant's first message: the owner's own (null = not written).
                 'aiIntro' => $shop->assistantIntro(),
                 'aiIntroOff' => $shop->assistantIntroIsOff(),
-                // A clinic's fixed first message, shown but not editable; null for everyone else.
+                // A clinic's first message, changed only through an approved request; null for everyone else.
                 'fixedIntro' => $shop->isClinic() ? ChatConsentGate::question($shop, app()->getLocale()) : null,
                 'websiteUrl' => $shop->websiteUrl(),
                 // What the owner told the assistant about the shop, by ShopFact key.
                 'facts' => collect(ShopFact::cases())->mapWithKeys(fn (ShopFact $fact): array => [$fact->value => $shop->fact($fact)])->all(),
             ],
+            // A clinic's own first message: what patients see now, and the change that waits for approval.
+            'firstMessage' => $shop->isClinic() ? $this->firstMessage($shop) : null,
             'appointmentKinds' => ! $shop->isAppointments() ? [] : array_map(fn (AppointmentKind $kind): array => ['value' => $kind->value, 'label' => __($kind->label())], AppointmentKind::choices()),
             // The card that fills the business in from Instagram, Facebook and the website. Polled while reading.
             'autofill' => fn (): array => $this->autofill->props($shop),
@@ -116,6 +119,30 @@ class ShopSettingsController extends Controller
                 $type->value => array_map(fn (string $label): string => __($label), $type->optionLabels()),
             ])->all(),
         ]);
+    }
+
+    /**
+     * @return array{languages: list<array{locale: string, greeting: string, question: string, own: bool}>, pending: array{id: int, texts: array<string, string>, sentOn: string}|null, maxChars: int}
+     */
+    private function firstMessage(Shop $shop): array
+    {
+        $own = FirstMessage::own($shop);
+        $pending = app(FirstMessage::class)->pending();
+
+        return [
+            'languages' => array_map(fn (string $locale): array => [
+                'locale' => $locale,
+                'greeting' => FirstMessage::greeting($shop, $locale),
+                'question' => FirstMessage::question($shop, $locale),
+                'own' => isset($own[$locale]),
+            ], FirstMessage::LOCALES),
+            'pending' => $pending === null ? null : [
+                'id' => $pending->id,
+                'texts' => $pending->proposal['texts'] ?? [],
+                'sentOn' => ShopTime::local($pending->created_at)->locale(app()->getLocale())->translatedFormat('j F, H:i'),
+            ],
+            'maxChars' => FirstMessage::MAX_CHARS,
+        ];
     }
 
     public function update(UpdateShopRequest $request, WebsiteAddresses $addresses): RedirectResponse

@@ -20,7 +20,7 @@ class SupportRequestFactory extends Factory
     {
         return [
             'shop_id' => Shop::factory(),
-            'category' => fake()->randomElement(SupportCategory::cases()),
+            'category' => fake()->randomElement(SupportCategory::choices()),
             'subject' => fake()->sentence(5),
             'message' => fake()->paragraph(),
             'status' => SupportStatus::New,

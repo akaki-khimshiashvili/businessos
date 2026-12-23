@@ -1,5 +1,5 @@
 import { Head, Link, useForm, usePoll } from "@inertiajs/react";
-import { Bug, CreditCard, LifeBuoy, Lightbulb, MessageCircle, Plus, Send, type LucideIcon } from "lucide-react";
+import { Bug, CreditCard, LifeBuoy, Lightbulb, MessageCircle, MessageSquareText, Plus, Send, type LucideIcon } from "lucide-react";
 import { useEffect, type FormEvent } from "react";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
@@ -12,7 +12,7 @@ import { TextField } from "@/Components/ui/TextField";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n";
 
-type Category = "help" | "bug" | "feature" | "billing" | "other";
+type Category = "help" | "bug" | "feature" | "billing" | "other" | "first_message";
 type Status = "new" | "in_progress" | "done" | "declined";
 
 export interface SupportItem {
@@ -35,7 +35,7 @@ interface Props {
     ticket: SupportTicket | null;
 }
 
-const ICONS: Record<Category, LucideIcon> = { help: LifeBuoy, bug: Bug, feature: Lightbulb, billing: CreditCard, other: MessageCircle };
+const ICONS: Record<Category, LucideIcon> = { help: LifeBuoy, bug: Bug, feature: Lightbulb, billing: CreditCard, other: MessageCircle, first_message: MessageSquareText };
 
 export const STATUS_TONE: Record<Status, "neutral" | "accent" | "success" | "warning"> = { new: "neutral", in_progress: "accent", done: "success", declined: "warning" };
 
@@ -46,6 +46,7 @@ const PLACEHOLDERS: Record<Category, string> = {
     feature: "What would you like BusinessOS to do, and how would it help your shop?",
     billing: "Describe what you need help with.",
     other: "Describe what you need help with.",
+    first_message: "Describe what you need help with.",
 };
 
 /**

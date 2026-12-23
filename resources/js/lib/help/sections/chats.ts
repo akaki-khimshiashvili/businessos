@@ -77,7 +77,7 @@ const section: HelpSection = {
         {
             id: 'greeting',
             q: { en: 'How do I change the assistant’s first message?', ka: 'როგორ შევცვალო ასისტენტის პირველი შეტყობინება?' },
-            a: { en: 'Write your own text, or leave it empty to use the built-in one.', ka: 'ჩაწერეთ თქვენი ტექსტი, ან დატოვეთ ცარიელი და ჩაშენებული გამოიყენება.' },
+            a: { en: 'Write your own text, or leave it empty to use the built-in one. A clinic sends its text for approval first: on {Shop details}, under {First message to patients}, press {Ask to change it}. Patients get it once BusinessOS approves it, and the consent question is always added at the end.', ka: 'ჩაწერეთ თქვენი ტექსტი, ან დატოვეთ ცარიელი და ჩაშენებული გამოიყენება. კლინიკა ტექსტს ჯერ დასამტკიცებლად აგზავნის: გვერდზე {Shop details}, განყოფილებაში {First message to patients}, დააჭირეთ {Ask to change it}. პაციენტები მას BusinessOS-ის დამტკიცების შემდეგ მიიღებენ, თანხმობის კითხვა კი ბოლოში ყოველთვის ემატება.' },
             steps: { en: ['Open {Shop details}.', 'Edit {First message to buyers}.', 'Press {Save}.'], ka: ['გახსენით {Shop details}.', 'შეცვალეთ {First message to buyers}.', 'დააჭირეთ {Save}.'] },
             link: { route: 'settings.shop', label: 'Shop details', can: 'manageShop' },
         },

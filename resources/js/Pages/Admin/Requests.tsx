@@ -1,11 +1,11 @@
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Head, Link, router } from "@inertiajs/react";
-import { Bug, ChevronRight, CreditCard, Inbox, LifeBuoy, Lightbulb, MessageCircle, MessageSquareReply, type LucideIcon } from "lucide-react";
+import { Bug, ChevronRight, CreditCard, Inbox, LifeBuoy, Lightbulb, MessageCircle, MessageSquareText, MessageSquareReply, type LucideIcon } from "lucide-react";
 import { Pager, Panel, Pill, plural, type Paginated } from "@/Components/admin/shared";
 import { SearchField } from "@/Components/SearchField";
 import { cn } from "@/lib/cn";
 
-export type RequestCategory = "help" | "bug" | "feature" | "billing" | "other";
+export type RequestCategory = "help" | "bug" | "feature" | "billing" | "other" | "first_message";
 export type RequestStatus = "new" | "in_progress" | "done" | "declined";
 
 export interface RequestRow {
@@ -31,7 +31,7 @@ interface Props {
     counts: { new: number; open: number };
 }
 
-export const CATEGORY_ICONS: Record<RequestCategory, LucideIcon> = { help: LifeBuoy, bug: Bug, feature: Lightbulb, billing: CreditCard, other: MessageCircle };
+export const CATEGORY_ICONS: Record<RequestCategory, LucideIcon> = { help: LifeBuoy, bug: Bug, feature: Lightbulb, billing: CreditCard, other: MessageCircle, first_message: MessageSquareText };
 
 export const STATUS_META: Record<RequestStatus, { label: string; tone: "danger" | "accent" | "success" | "neutral" }> = {
     new: { label: "New", tone: "danger" },

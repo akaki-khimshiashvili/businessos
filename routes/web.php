@@ -33,6 +33,7 @@ use App\Http\Controllers\Clinic\CalendarController;
 use App\Http\Controllers\Clinic\ClinicWebsiteController;
 use App\Http\Controllers\Clinic\ClosedDayController;
 use App\Http\Controllers\Clinic\DoctorController;
+use App\Http\Controllers\Clinic\FirstMessageController;
 use App\Http\Controllers\Clinic\MyScheduleController;
 use App\Http\Controllers\Clinic\PatientController;
 use App\Http\Controllers\Clinic\ReassignmentController;
@@ -181,6 +182,7 @@ Route::prefix('admin')->name('admin.')->middleware(UseConsoleLocale::class)->gro
         Route::get('/requests', [AdminSupportController::class, 'index'])->name('requests');
         Route::get('/requests/{support}', [AdminSupportController::class, 'show'])->whereNumber('support')->name('requests.show');
         Route::put('/requests/{support}', [AdminSupportController::class, 'update'])->whereNumber('support')->name('requests.update');
+        Route::post('/requests/{support}/decide', [AdminSupportController::class, 'decide'])->whereNumber('support')->name('requests.decide');
     });
 });
 
@@ -521,6 +523,7 @@ Route::middleware('auth')->group(function (): void {
 
             Route::get('/settings/shop', [ShopSettingsController::class, 'edit'])->name('settings.shop');
             Route::put('/settings/shop', [ShopSettingsController::class, 'update'])->name('settings.shop.update');
+            Route::post('/settings/shop/first-message', [FirstMessageController::class, 'store'])->middleware(['business:clinic', 'throttle:10,60'])->name('settings.shop.first-message');
             Route::get('/settings/shop/export', [ShopSettingsController::class, 'export'])->middleware('throttle:6,1')->name('settings.shop.export');
             Route::delete('/settings/shop', [ShopSettingsController::class, 'destroy'])->middleware('throttle:6,1')->name('settings.shop.destroy');
             Route::post('/settings/shop/autofill', [ShopAutofillController::class, 'start'])->middleware(['throttle:5,1', 'throttle:ai-hourly'])->name('settings.shop.autofill.start');

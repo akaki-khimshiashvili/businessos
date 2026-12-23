@@ -234,11 +234,11 @@ class ChatConsentGate
     }
 
     /**
-     * The first message every patient gets. The same for all clinics and not editable: it is what the consent rests on.
+     * The first message every patient gets. A clinic cannot edit it, only ask BusinessOS for another greeting (FirstMessage).
      */
     public static function question(Shop $shop, string $locale): string
     {
-        return __("Hello! 😊 I am the AI assistant of :clinic. I can answer your questions about our services, prices and doctors, and help you book a visit.\n\nDo you agree to us using your data, including health information, for this? Details: :link", ['clinic' => $shop->name, 'link' => self::pageUrl($shop, $locale)], $locale);
+        return FirstMessage::text($shop, $locale);
     }
 
     /**

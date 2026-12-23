@@ -30,10 +30,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $replied_at
  * @property string|null $replied_by
  * @property string|null $internal_note
+ * @property array{texts: array<string, string>, decision: string|null, decided_at?: string, decided_by?: string|null}|null $proposal A clinic's new first message, by locale
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
-#[Fillable(['shop_id', 'user_id', 'category', 'subject', 'message', 'status', 'page_url', 'user_agent', 'awaiting_reply', 'replied_at', 'replied_by', 'internal_note'])]
+#[Fillable(['shop_id', 'user_id', 'category', 'subject', 'message', 'status', 'page_url', 'user_agent', 'awaiting_reply', 'replied_at', 'replied_by', 'internal_note', 'proposal'])]
 class SupportRequest extends Model
 {
     /** @use HasFactory<SupportRequestFactory> */
@@ -49,7 +50,16 @@ class SupportRequest extends Model
             'status' => SupportStatus::class,
             'replied_at' => 'datetime',
             'awaiting_reply' => 'boolean',
+            'proposal' => 'array',
         ];
+    }
+
+    /**
+     * Whether a proposed first message still waits for a yes or no.
+     */
+    public function hasOpenProposal(): bool
+    {
+        return $this->proposal !== null && ($this->proposal['decision'] ?? null) === null && $this->status->isOpen();
     }
 
     /**
