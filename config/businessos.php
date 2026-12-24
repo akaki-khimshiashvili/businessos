@@ -336,7 +336,7 @@ return [
      */
     'legal' => [
         /* Bump when a document changes in substance: new accounts record the version they accepted. */
-        'version' => '2026-12-23',
+        'version' => '2026-12-24',
 
         /* Who runs the service (the data processor, and the controller for account data). Fill in before launch. */
         'operator' => [

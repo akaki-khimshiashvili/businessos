@@ -16,6 +16,7 @@
 | **Account:** name, email, phone, password (hashed), language, sign-in and security log (IP, browser, time), trusted devices, accepted Terms version | To run your account and keep it secure | Contract; legitimate interest in security |
 | **Shop:** shop details, products, stock, orders, finances, team | To run the shop's tools | Contract with the shop |
 | **Buyers:** names or usernames, messages, photos, voice messages and comments from Instagram, Facebook and WhatsApp; name, phone and address for an order | To answer buyers and record orders for the shop | Contract with the shop (we follow its instructions) |
+| **Clinic patients' answers about the AI:** name, account, phone number, the question and page they were shown, their reply and the time | To prove what the patient chose | Contract with the clinic (we follow its instructions) |
 | **Ads and posts:** statistics of the shop's ads and posts from Meta | To show results and give advice | Contract with the shop |
 | **Appointment text messages:** the client's phone number (the one given when booking), what is sent (shop name, date and time, cancel link) and its delivery status | To confirm, change or cancel a booking, only when the business has switched text messages on | Contract with the shop (we follow its instructions) |
 | **Billing:** plan, payments, invoices, refunds, and for a saved card the payment provider's token, the card brand and masked number (never the full card number) | To bill and keep accounting records | Contract; legal obligation |
@@ -27,6 +28,8 @@ We use **no advertising or analytics trackers**.
 When a shop turns them on, we send the latest messages of a chat (at most 12), photos and video frames buyers send (only to recognise and compare products; voice messages are stored but not sent to the AI), the product list and settings, or the shop's sales, stock and ad numbers, to our AI provider **Anthropic** to write replies and advice. The assistant says it is automatic, hands over to a person on request, and a person confirms every order. It makes no decisions with legal or similar effect on anyone. Anthropic does not train its models on this data.
 
 Clinic chats can reveal health information, for example the service a patient asks for or symptoms they mention. The assistant asks only for what a booking needs and never gives medical advice or judges symptoms, photos or results. Clinics must tell patients that an automated assistant and providers outside Georgia are used, and must have their consent where the law requires it.
+
+Before the assistant reads anything a clinic's patient writes, the app asks the patient in the chat whether they agree. A yes also confirms that they are 18 or older, or the parent or legal representative of the child the messages are about. Without a yes, nothing from the chat is sent to the AI and a person at the clinic answers. The same applies from the moment a patient takes a yes back (by writing “I withdraw my consent”) or writes that they are under 18. The clinic still receives and keeps the messages in all these cases. Meta does not tell us anyone's age, so we rely on what patients say. Photos and voice messages that patients send are not sent to the AI. If a patient who agreed shares one of the clinic's own posts, the AI may look at that post.
 
 ## 4. Who we share data with
 
@@ -48,6 +51,7 @@ Data sent to providers outside Georgia and the EU, such as Anthropic in the Unit
 - **Account and shop data:** until you delete them; deletion is immediate.
 - **Buyer chats:** messages, photos and voice messages are deleted automatically **{{chat_days}} days** after the last message. A record without the messages (who wrote, when, on which channel, the topic and the products asked about) is kept for up to **{{chat_months}} months** for the shop's statistics, as are questions the assistant could not answer.
 - **Clinic visit chats:** deleted {{booking_chat_days}} days after the visit. **Appointment records** (name, phone number, service, time, notes): deleted automatically {{visit_days}} days after the visit. Only daily totals without names (how many visits, which service, the income) are kept for the business's statistics.
+- **Clinic patients' answers about the AI:** kept as proof, also after the chat itself is deleted, until the clinic's owner deletes them or the clinic is deleted. A patient can ask the clinic to delete them at any time.
 - **Notifications:** {{notification_days}} days. **Security log:** {{security_log_months}} months. **Login codes:** {{auth_code_hours}} hours after they expire.
 - **Unfinished product imports:** {{abandoned_import_days}} days. **Meta deletion records:** {{deletion_request_months}} months.
 - **Appointment text messages:** the phone number and delivery status are deleted **{{sms_days}} days** after the message is made; the text is not kept after it is sent.
@@ -61,7 +65,7 @@ Connections are encrypted (HTTPS); passwords and codes are hashed; Meta access t
 
 You can ask to **access, correct, delete, restrict or object to** the processing of your data, to **receive it** in a portable format, and to withdraw consent. Owners can export and delete everything in the app. Write to **{{contact_email}}**; we answer within 10 working days. Buyers should contact the shop first. You can complain to the **Personal Data Protection Service of Georgia** (pdps.ge) or, in the EU, to your local data protection authority.
 
-{{app_name}} is for people aged 18 and over. See [Data deletion](/data-deletion) for Facebook, Instagram and WhatsApp.
+{{app_name}} accounts are for people aged 18 and over. See [Data deletion](/data-deletion) for Facebook, Instagram and WhatsApp.
 
 ## 8. Changes
 

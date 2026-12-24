@@ -16,6 +16,8 @@ These terms are the agreement between **{{operator_name}}** (identification code
 
 It is optional and answers from your products and settings. It can make mistakes, so **a person on your team confirms every order**, and you remain responsible for what is promised to buyers. Each plan includes a monthly number of AI replies with fair-use limits shown in the app; past a limit, chats go to your team. AI advice is a suggestion, not a guarantee of results.
 
+**Clinics:** the assistant reads a patient's chat only after the patient agrees and confirms that they are 18 or older, or the parent or legal representative of the child. Your team answers everyone else.
+
 ## 4. Plans and payment
 
 - Each shop plan also limits how many products may be for sale at once, shown on the Plans page. Products added beyond it (for example by an import or a Shopify sync) are saved hidden; moving to a smaller plan hides nothing.

@@ -18,6 +18,8 @@ The personal data of the shop's buyers, team and contacts (names, usernames, pho
 
 The shop tells its buyers, in its own privacy notice or chat greeting, that it uses an automated assistant and providers outside Georgia. A shop that is a clinic also obtains patients' consent wherever the law requires it for health information, which a booking or chat can reveal, and does not ask patients to send photos or voice messages about medical conditions.
 
+On a clinic's behalf, the app asks patients whether the AI assistant may read their chat, before it reads anything, and keeps their answers as proof until the clinic's owner deletes them. This covers only the AI assistant: the clinic stays responsible for the legal basis of everything else it does with patients' data, including a parent's or legal representative's consent when the patient is a child.
+
 ## 4. Helping the shop
 
 - We help the shop answer buyers' requests (export, correction, deletion) and meet its security obligations.

@@ -216,3 +216,12 @@ it('deletes old chats with their files, expired login codes, abandoned imports a
         ->and(DataDeletionRequest::query()->count())->toBe(0)
         ->and(DB::table('notifications')->count())->toBe(0);
 });
+
+it('explains the AI consent of a clinic’s patients in every document that touches it', function (string $path, string $locale, string $text) {
+    $this->withCookie('locale', $locale)->get($path)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('html', fn (string $html): bool => str_contains(html_entity_decode($html, ENT_QUOTES), $text)));
+})->with([
+    ['/privacy', 'en', 'writes that they are under 18'], ['/privacy', 'ka', 'დაწერს, რომ 18 წლის არ არის'],
+    ['/terms', 'en', 'confirms that they are 18 or older'], ['/terms', 'ka', 'დაადასტურებს, რომ 18 წლის ან მეტისაა'],
+    ['/dpa', 'en', 'before it reads anything'], ['/dpa', 'ka', 'სანამ ის რამეს წაიკითხავს'],
+]);
