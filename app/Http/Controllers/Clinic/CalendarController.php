@@ -83,6 +83,7 @@ class CalendarController extends Controller
             'liveVersion' => $this->liveVisits($shop),
             'date' => $date,
             'today' => ClinicTime::today($shop),
+            'closesAt' => $this->closesAt($shop),
             'view' => $view,
             'mine' => $mine,
             'myDoctorId' => $myDoctorId,
@@ -209,6 +210,22 @@ class CalendarController extends Controller
                 ),
             ] : null,
         ]);
+    }
+
+    /**
+     * When today's work ends: the clinic's own closing time, else (it is closed today or has no hours) the last doctor's.
+     * Null when nobody works today.
+     */
+    private function closesAt(Shop $shop): ?string
+    {
+        $today = ClinicTime::today($shop);
+        $schedule = ClinicSchedule::load($shop, $today, $today);
+        $weekday = CarbonImmutable::parse($today, 'UTC')->dayOfWeekIso;
+        $clinic = collect($schedule->rules->hours)->where('weekday', $weekday)->max('end');
+
+        return $clinic ?? $schedule->doctors()->where('is_active', true)
+            ->flatMap(fn (Doctor $doctor): array => array_map(fn (array $shift): string => ClinicTime::local($shop, $shift[1])->format('H:i'), $schedule->shifts($doctor, $today)))
+            ->max();
     }
 
     private function date(mixed $value): ?string

@@ -52,6 +52,8 @@ interface CalendarDoctor {
 interface Props {
     date: string;
     today: string;
+    /** When today's work ends ("19:00"); null when nobody works today. */
+    closesAt: string | null;
     view: 'day' | 'week';
     mine: boolean;
     myDoctorId: number | null;
@@ -94,7 +96,7 @@ function readSaved<T>(key: string, parse: (raw: string) => T | null): T | null {
 
 export default function CalendarIndex(props: Props) {
     const ServiceIcon = useServiceIcon();
-    const { date, today, view, mine, myDoctorId, days, doctors, appointments, timeOff, holds, grid, attention, setup, checklist, services, bookable, rules, abilities, openAppointmentId } = props;
+    const { date, today, closesAt, view, mine, myDoctorId, days, doctors, appointments, timeOff, holds, grid, attention, setup, checklist, services, bookable, rules, abilities, openAppointmentId } = props;
     const t = useT();
     const locale = useLocale();
     const { shop } = usePage().props;
@@ -297,8 +299,12 @@ export default function CalendarIndex(props: Props) {
         .filter(Boolean)
         .join(' · ');
 
-    // Today's visits whose result nobody chose: after midnight they become "done" by themselves (visits:finish-days).
-    const unmarkedToday = appointments.filter((one) => one.date === today && shownIds.includes(one.doctorId) && ['pending', 'confirmed', 'arrived'].includes(one.status)).length;
+    // Today's finished visits whose result nobody chose, asked about once the working day is over: after midnight they
+    // become "done" by themselves (visits:finish-days).
+    const isDayOver = now.minutes >= toMinutes(closesAt ?? '00:00');
+    const unmarkedToday = isDayOver
+        ? appointments.filter((one) => one.date === today && shownIds.includes(one.doctorId) && ['pending', 'confirmed', 'arrived'].includes(one.status) && toMinutes(one.endTime) <= now.minutes).length
+        : 0;
 
     const toggleDoctor = (id: number) => {
         const before = ticked ?? everyone;

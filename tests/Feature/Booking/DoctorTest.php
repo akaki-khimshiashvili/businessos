@@ -11,6 +11,7 @@ use App\Models\TimeOff;
 use App\Models\User;
 use App\Notifications\AppointmentNotification;
 use App\Notifications\NewChatNotification;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -158,4 +159,23 @@ it('tells a doctor about their appointments, and never about chats', function ()
     $chat = inShop($shop, fn () => ChatConversation::factory()->create(['shop_id' => $shop->id]));
     expect((new NewChatNotification($chat, 'hi'))->via($user))->toBe([])
         ->and((new NewChatNotification($chat, 'hi'))->via($owner))->not->toBe([]);
+});
+
+it('tells the calendar when today’s work ends: the clinic’s closing time, else the last doctor’s', function () {
+    // Monday, the clinic works 10:00-18:00 from Monday to Saturday.
+    [$owner, $shop] = bookingClinic();
+    $doctor = clinicDoctor($shop, []);
+    $this->actingAs($owner);
+
+    $this->get(route('calendar.index', ['date' => '2026-12-16']))->assertInertia(fn (Assert $page) => $page->where('closesAt', '18:00'));
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-20 12:00', 'Asia/Tbilisi'));
+    inShop($shop, function () use ($doctor): void {
+        $doctor->hours()->where('weekday', 7)->delete();
+        $doctor->hours()->create(['weekday' => 7, 'starts_at' => '11:00', 'ends_at' => '15:00']);
+    });
+    $this->get(route('calendar.index'))->assertInertia(fn (Assert $page) => $page->where('closesAt', '15:00'));
+
+    inShop($shop, fn () => $doctor->hours()->where('weekday', 7)->delete());
+    $this->get(route('calendar.index'))->assertInertia(fn (Assert $page) => $page->where('closesAt', null));
 });
