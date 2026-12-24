@@ -15,6 +15,8 @@ interface Props {
     email: string | null;
     phone: string | null;
     alreadyMember: boolean;
+    /** The invite went to another address than the signed-in person's. */
+    forAnotherEmail: boolean;
     role: "staff" | "doctor";
     businessType: "shop" | "clinic" | "appointments" | "responder";
 }
@@ -34,6 +36,7 @@ function AcceptBody({
     email,
     phone,
     alreadyMember,
+    forAnotherEmail,
     role,
     businessType,
 }: Props) {
@@ -49,6 +52,7 @@ function AcceptBody({
         password_confirmation: "",
         terms: false,
     });
+    const switchForm = useForm({});
     const errors = form.errors as Record<string, string | undefined>;
 
     const submit = (event: FormEvent) => {
@@ -79,7 +83,7 @@ function AcceptBody({
                 }
             />
 
-            {hasBookings && <RoleGuide role={role === "doctor" ? "doctor" : "operator"} defaultOpen className="mb-5" />}
+            {hasBookings && <RoleGuide role={role === "doctor" ? "doctor" : "operator"} defaultOpen={auth.user !== null && !forAnotherEmail} className="mb-5" />}
 
             {errors.invite && (
                 <p
@@ -92,7 +96,30 @@ function AcceptBody({
             )}
 
             {auth.user ? (
-                alreadyMember ? (
+                forAnotherEmail ? (
+                    <div className="flex flex-col gap-3">
+                        <div className="rounded-xl border border-line bg-surface-2/70 p-4 text-center text-callout text-pretty text-fg-2">
+                            <p className="font-semibold break-words text-fg">{t("This invite is for :email", { email: email ?? "" })}</p>
+                            <p className="mt-1 break-words">
+                                {t("You are signed in as :email. To join with the invited address, continue below: you will be signed out in this browser and can choose your own password.", {
+                                    email: auth.user.email,
+                                })}
+                            </p>
+                        </div>
+                        <Button fullWidth loading={switchForm.processing} onClick={() => switchForm.post(route("invites.switch", token))}>
+                            {t("Continue with the invited address")}
+                        </Button>
+                        {alreadyMember ? (
+                            <LinkButton href={route("home")} variant="secondary" fullWidth>
+                                {t("Stay signed in and open the app")}
+                            </LinkButton>
+                        ) : (
+                            <Button variant="secondary" fullWidth loading={form.processing} onClick={() => form.post(route("invites.accept", token))}>
+                                {t("Join as :email", { email: auth.user.email })}
+                            </Button>
+                        )}
+                    </div>
+                ) : alreadyMember ? (
                     <LinkButton href={route("home")} fullWidth>
                         {t("You are already on this team. Open the app")}
                     </LinkButton>

@@ -112,6 +112,7 @@ Route::middleware('guest')->group(function (): void {
 /* Invites work for guests (create an account) and signed-in users (join with one tap). */
 Route::get('/invite/{token}', [InviteAcceptanceController::class, 'show'])->middleware('throttle:60,1')->name('invites.show');
 Route::post('/invite/{token}', [InviteAcceptanceController::class, 'store'])->middleware('throttle:10,1')->name('invites.accept');
+Route::post('/invite/{token}/switch', [InviteAcceptanceController::class, 'switchAccount'])->middleware('throttle:10,1')->name('invites.switch');
 
 Route::patch('/preferences', [PreferencesController::class, 'update'])->middleware('throttle:30,1')->name('preferences.update');
 

@@ -42,8 +42,29 @@ class InviteAcceptanceController extends Controller
             'phone' => $invite->phone,
             'role' => $invite->role->value,
             'businessType' => $invite->shop->business_type->value,
+            // The invite went to another address than the signed-in person's (an owner opening it in their own browser).
+            'forAnotherEmail' => $user !== null && $invite->email !== null && $invite->email !== mb_strtolower($user->email),
             'alreadyMember' => $user !== null && $user->memberships()->where('shop_id', $invite->shop_id)->exists(),
         ]);
+    }
+
+    /**
+     * Signs the current person out of this browser and opens the invite again, so the invited one can create their own
+     * account (with their own password) or log in.
+     */
+    public function switchAccount(Request $request, string $token, InviteService $invites, AuthEventLogger $events): RedirectResponse
+    {
+        $user = $request->user();
+
+        // A dead link signs nobody out.
+        if ($user !== null && $invites->findUsable($token) !== null) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            $events->log(AuthEventType::Logout, $user);
+        }
+
+        return redirect()->route('invites.show', $token);
     }
 
     public function store(AcceptInviteRequest $request, string $token, InviteService $invites, AuthEventLogger $events): RedirectResponse

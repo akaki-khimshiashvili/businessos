@@ -4,7 +4,9 @@ use App\Enums\ShopRole;
 use App\Mail\InviteMail;
 use App\Models\Invite;
 use App\Models\Scopes\ShopScope;
+use App\Models\Shop;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -177,4 +179,43 @@ it('lets an invited person create an account without a phone number', function (
     ])->assertSessionHasNoErrors()->assertRedirect(route('orders.index'));
 
     expect(User::where('email', 'nophone@example.com')->sole()->phone)->toBeNull();
+});
+
+it('lets the invited doctor create their own account when the owner opens the link in the same browser', function () {
+    $shop = Shop::factory()->clinic()->create();
+    $owner = User::factory()->owner($shop)->create();
+    inShop($shop, fn () => Invite::factory()->withToken('tok-doctor')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id, 'email' => 'doctor@example.com', 'role' => ShopRole::Doctor]));
+
+    $this->actingAs($owner)->get('/invite/tok-doctor')->assertInertia(fn (Assert $page) => $page->where('forAnotherEmail', true)->where('alreadyMember', true));
+
+    $this->post('/invite/tok-doctor/switch')->assertRedirect(route('invites.show', 'tok-doctor'));
+    $this->assertGuest();
+    $this->get('/invite/tok-doctor')->assertInertia(fn (Assert $page) => $page->where('forAnotherEmail', false)->where('email', 'doctor@example.com')->where('auth.user', null));
+
+    $this->post('/invite/tok-doctor', [
+        'name' => 'Luka', 'email' => 'doctor@example.com', 'password' => 'Doctor-Pass-2026', 'password_confirmation' => 'Doctor-Pass-2026', 'terms' => '1',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('my-schedule'));
+
+    $doctor = User::where('email', 'doctor@example.com')->sole();
+    $this->assertAuthenticatedAs($doctor);
+    expect(Hash::check('Doctor-Pass-2026', $doctor->password))->toBeTrue()
+        ->and(Invite::withoutGlobalScope(ShopScope::class)->sole()->accepted_by)->toBe($doctor->id);
+
+    $this->actingAs($owner)->get(route('doctors.index'))->assertInertia(fn (Assert $page) => $page->has('invitedSpecialists', 0)->has('doctors', 1));
+});
+
+it('does not ask the invited person to switch, whatever the letter case of their address', function () {
+    [$owner, $shop] = ownerWithShop();
+    inShop($shop, fn () => Invite::factory()->withToken('tok-same')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id, 'email' => 'same@example.com']));
+
+    $this->actingAs(User::factory()->create(['email' => 'Same@example.com']))->get('/invite/tok-same')
+        ->assertInertia(fn (Assert $page) => $page->where('forAnotherEmail', false)->where('alreadyMember', false));
+});
+
+it('signs nobody out through a dead invite link', function () {
+    [$owner] = ownerWithShop();
+
+    $this->actingAs($owner)->post('/invite/made-up/switch')->assertRedirect(route('invites.show', 'made-up'));
+
+    $this->assertAuthenticatedAs($owner);
 });
