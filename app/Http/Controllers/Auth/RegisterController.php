@@ -24,7 +24,7 @@ class RegisterController extends Controller
     {
         // What the free trial gives, said under the title.
         return Inertia::render('Auth/Register', [
-            // "?type=responder" (links from the landing pages) starts with that type chosen. Clinics are offered outside production only.
+            // "?type=responder" (links from the landing pages) starts with that type chosen.
             'businessType' => (collect(BusinessType::signupChoices())->first(fn (BusinessType $type): bool => $type->value === $request->string('type')->toString()) ?? BusinessType::Shop)->value,
             'signupTypes' => array_map(fn (BusinessType $type): string => $type->value, BusinessType::signupChoices()),
             'appointmentKinds' => array_map(fn (AppointmentKind $kind): array => ['value' => $kind->value, 'label' => __($kind->label())], AppointmentKind::choices()),

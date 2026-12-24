@@ -24,13 +24,12 @@ enum BusinessType: string
     }
 
     /**
-     * The kinds a new owner can pick when signing up. Clinics are switched off for now (to bring them back, add
-     * self::Clinic after self::Shop); existing clinics keep working.
+     * The kinds a new owner can pick when signing up, in the order they are shown.
      *
      * @return list<self>
      */
     public static function signupChoices(): array
     {
-        return [self::Shop, self::Appointments, self::Responder];
+        return [self::Shop, self::Clinic, self::Appointments, self::Responder];
     }
 }

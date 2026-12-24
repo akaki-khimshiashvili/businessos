@@ -20,18 +20,34 @@ function ownerWithClinic(): array
     return [User::factory()->owner($shop)->create(), $shop];
 }
 
-it('does not offer clinics at sign-up in production', function () {
+it('lets a new clinic sign up in production, confirm the email and open every screen', function () {
     Mail::fake();
     $this->app->detectEnvironment(fn () => 'production');
 
-    $this->get('/register?type=clinic')->assertInertia(fn (Assert $page) => $page->component('Auth/Register')->where('businessType', 'shop'));
+    $this->get('/register?type=clinic')->assertInertia(fn (Assert $page) => $page->component('Auth/Register')->where('businessType', 'clinic'));
 
     $this->withSession(['_token' => 'csrf'])->post('/register', [
         '_token' => 'csrf', 'business_type' => 'clinic', 'name' => 'Nino Beridze', 'shop_name' => 'Smile Clinic', 'country' => 'GE', 'email' => 'nino@example.com',
         'password' => 'Tbilisi-Shop-2026', 'password_confirmation' => 'Tbilisi-Shop-2026', 'terms' => '1',
-    ])->assertSessionHasErrors('business_type');
+    ])->assertSessionHasNoErrors()->assertRedirect(route('verification.notice'));
 
-    expect(Shop::count())->toBe(0);
+    User::sole()->forceFill(['email_verified_at' => now()])->save();
+    $this->actingAs(User::sole()->fresh());
+
+    $screens = [
+        'calendar.index', 'doctors.index', 'services.index', 'patients.index', 'knowledge.index', 'knowledge.questions.index', 'booking.settings',
+        'booking-chats.index', 'closed-days.index', 'clinic-website.index', 'clinic-website.studio', 'money.index', 'money.expenses', 'inbox.index', 'team.index', 'more',
+        'settings.shop', 'settings.ai', 'settings.ai.test', 'settings.channels', 'settings.plan', 'profile-import.show', 'support.index', 'help.index', 'guide', 'account',
+    ];
+
+    // A new clinic with nothing set up yet starts at the setup guide.
+    $this->get(route('home'))->assertRedirect();
+    $this->followingRedirects()->get(route('home'))->assertOk();
+
+    foreach ($screens as $screen) {
+        $status = $this->get(route($screen))->status();
+        expect($status)->toBe(200, "{$screen} answered {$status}");
+    }
 });
 
 it('keeps a clinic out of the online shop’s screens and sends it to its calendar', function () {

@@ -30,7 +30,7 @@ interface Props {
     countries: CountryOption[];
     /** Preselected by ?type=clinic or ?type=responder. */
     businessType: BusinessType;
-    /** The kinds this server offers at sign-up (clinics only outside production). */
+    /** The kinds this server offers at sign-up. */
     signupTypes: BusinessType[];
     /** What an appointments business can be: the picker shown when that choice is made. */
     appointmentKinds?: { value: string; label: string }[];
