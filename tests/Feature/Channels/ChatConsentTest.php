@@ -1163,7 +1163,7 @@ it('leaves someone who says they are under 18 to a person for good, whenever the
         ->and($chat->canResumeAi(true))->toBeFalse()
         ->and($chat->handoff_reason)->toBe(HandoffReason::NoConsent)
         ->and($assistant->read)->toHaveCount($reads)
-        ->and(collect(messagesToPatient())->pluck('message.text')->contains(fn (string $text): bool => str_contains($text, 'თქვენი მშობელიც მოგვწეროს')))->toBeTrue();
+        ->and(collect(messagesToPatient())->pluck('message.text')->contains(fn (string $text): bool => str_contains($text, 'გიპასუხებთ ჩვენი თანამშრომელი. AI ასისტენტი თქვენს შეტყობინებებს არ გამოიყენებს.')))->toBeTrue();
 
     // Agreeing afterwards changes nothing, and nothing more is recorded.
     patientWrites($connection, 'თანახმა ვარ');
@@ -1177,6 +1177,8 @@ it('leaves someone who says they are under 18 to a person for good, whenever the
 })->with([
     'in the first message' => [['გამარჯობა, 15 წლის ვარ, კბილი მტკივა'], 0, 1],
     'as the answer' => [['რა ღირს კონსულტაცია?', 'კი, 15 წლის ვარ'], 0, 1],
+    'only the age' => [['რა ღირს კონსულტაცია?', '16'], 0, 1],
+    'no and the age' => [['რა ღირს კონსულტაცია?', 'არა, 16 წლის'], 0, 1],
     'after agreeing' => [['რა ღირს კონსულტაცია?', 'კი', '16 წლის ვარ'], 1, 2],
 ]);
 
@@ -1241,4 +1243,53 @@ it('takes a tapped button and a typed answer alike', function (string $text, Con
 })->with([
     ['დიახ, თანახმა ვარ', ConsentAnswer::Granted], ['დიახ', ConsentAnswer::Granted], ['diax', ConsentAnswer::Granted], ['ki', ConsentAnswer::Granted],
     ['ოპერატორის მოთხოვნა', ConsentAnswer::Declined], ['operatoris motxovna', ConsentAnswer::Declined], ['ოპერატორი', ConsentAnswer::Declined], ['operatori', ConsentAnswer::Declined], ['ara', ConsentAnswer::Declined],
+]);
+
+it('takes an age alone for the writer’s own only as the answer to the question', function (string $text, bool $underage) {
+    expect(ConsentWords::saysUnderage($text, true))->toBe($underage)
+        ->and(ConsentWords::saysUnderage($text))->toBeFalse();
+})->with([
+    ['16', true], ['16 წლის', true], ['ara 16 wlis', true], ['no, 16 years old', true], ['16 old', true], ['нет, 15 лет', true], ['9 წლის', true],
+    ['18', false], ['25', false], ['5', false], ['16:00', false], ['16 იანვარს', false], ['599 12 34 16', false], ['16 წლის შვილი მყავს', false],
+]);
+
+it('knows an age under 18 in Georgian, Latin and Cyrillic letters', function (string $text) {
+    expect(ConsentWords::saysUnderage($text))->toBeTrue();
+})->with(['16 wlis var', 'me 16 wlis var', '16wlis var', '16wlisvar', '16 tslis var', '16 clis var', "16 ts'lis var", '16 WLIS VAR', '16 wlisa var', 'var 16 wlis', 'me var 15 wlis da kbili mtkiva', '16is var', '16-is var', 'txutmeti wlis var', 'tkhutmeti tslis var', 'teqvsmeti wlis var', 'tekvsmeti wlis var', 'TeqvsmeTi wlis var', 'chvidmeti wlis var', 'CvidmeTi wlis var', 'cameti wlis var', 'tsameti wlis var', 'totxmeti wlis var', 'totkhmeti wlis var', 'txutmetis var', '18 wlis ar var', '18 wlis jer ar var', 'jer 18 wlis ar var', 'ar var 18 wlis', 'arvar 18 wlis', 'ar var 18is', '18 ar var', 'tvrameti wlis ar var', 'arasrulwlovani var', 'arasrultslovani var', 'arasrulclovani var', 'srulwlovani ar var', 'სრულწლოვანი არ ვარ', 'ar var srulwlovani', 'bavshvi var', 'bavSvi var', '16 wlis gogo var', '16 wlis bichi var', '16 წლის ბიჭი ვარ', '16 цдшы мфк', '16 цлис вар', 'mne 15 let', 'mne pyatnadtsat let', 'мне шестнадцать лет', 'mne net 18', 'ya nesovershennoletniy', 'im 16', 'i m 16', 'i am sixteen', 'im 16 yrs old', "I'm a kid", "i'm not over 18", '16 წლის გავხდი', '15 წლის ვარ', 'ვარ 17 წლის', 'თხუთმეტი წლის ვარ', 'არ ვარ 18 წლის', 'არასრულწლოვანი ვარ']);
+
+it('does not take another number or another person’s age for the writer’s', function (string $text) {
+    expect(ConsentWords::saysUnderage($text))->toBeFalse();
+})->with(['18 wlis var', '35 wlis var', '116 wlis var', 'ocdatxutmeti wlis var', 'ocda txutmeti wlis var', 'otsda tkhutmeti wlis var', 'tvrameti wlis var', 'srulwlovani var', 'arasrulwlovani ar var', '15 wlis shvili myavs', 'chemi shvili 15 wlisaa', 'var 15 wlis bichis deda', '16 wlis gogos deda var', 'bavshvis deda var', '15 is var chawerili', '15-shi moval', '18 ianvars ar var tbilisshi', '18-shi ar var', 'ar var 18 ianvars tavisupali', '16 wlis agar var', 'ar var 16 wlis', '17:00 ze minda', 'mne 35 let', 'mne 15 let nazad udalili zub', 'sinu 15 let', 'im 45', 'im 15 minutes late', '15 wuTi var', 'me var 2 saatshi', 'dRes var 5 saatidan', 'cota avad var']);
+
+it('knows an age as the answer to the question in any letters', function (string $text) {
+    expect(ConsentWords::saysUnderage($text, true))->toBeTrue();
+})->with(['16', 'me 16', '16 wlis', 'ara 16 wlis', 'ara, 16 wlis var', 'ki 16 wlis', 'diax, 15 wlis', 'teqvsmeti wlis', 'txutmeti', '16 is', '16 wlis gogo', 'sixteen', 'no 16 yo', '16 yrs old', 'under 18', 'not 18', '16 😅', 'нет, 15 лет', 'net 15 let', 'თხუთმეტის', '9 wlis']);
+
+it('does not take another answer to the question for an age', function (string $text) {
+    expect(ConsentWords::saysUnderage($text, true))->toBeFalse();
+})->with(['18', '18 wlis', '25', '5', '16:00', '16 ianvars', '16 saatze', '16 wlis shvili myavs', 'ki', 'ara', 'diax', 'tvrameti', '599 12 34 16', 'ocdatxutmeti', '2 bavshvi', '5 dges']);
+
+it('takes not wanting the AI for a no in any letters', function (string $text, ?ConsentAnswer $answer) {
+    expect(ConsentWords::read($text, true))->toBe($answer);
+})->with([
+    ['ar minda', ConsentAnswer::Declined], ['ar minda AI', ConsentAnswer::Declined], ['არ მინდა AI', ConsentAnswer::Declined], ['არ მინდა ბოტი', ConsentAnswer::Declined], ['ar minda boti', ConsentAnswer::Declined],
+    ['ar mainteresebs', ConsentAnswer::Declined], ['ar mchirdeba', ConsentAnswer::Declined], ['ar mcirdeba AI', ConsentAnswer::Declined], ['cocxal adamians', ConsentAnswer::Declined], ['no ai', ConsentAnswer::Declined], ["I don't want AI", ConsentAnswer::Declined],
+    ['adamianTan minda saubari', ConsentAnswer::Declined], ['tanamshromeli', ConsentAnswer::Declined], ['uars vambob', ConsentAnswer::Declined], ['ar vetanxmebi', ConsentAnswer::Declined],
+    ['ar minda chawera', null], ['AI minda', null], ['boti xar?', null],
+]);
+
+it('sends an emergency typed in Latin letters to 112 without asking', function () {
+    [, $shop, $connection, $assistant] = clinicWithAssistant();
+    patientWrites($connection, 'suntqva michirs');
+
+    expect(messagesToPatient()[0]['message']['text'])->toContain('112')
+        ->and($assistant->read)->toBe([])
+        ->and(patientChat($shop)->handoff_reason)->toBe(HandoffReason::Unsure);
+});
+
+it('knows an emergency in Latin letters from an ordinary question', function (string $text, bool $urgent) {
+    expect((new ReflectionMethod(ChatConsentGate::class, 'isUrgent'))->invoke(null, $text))->toBe($urgent);
+})->with([
+    ...array_map(fn (string $text): array => [$text, true], ['ver vsuntqav', 'ver vsuntkav', 'suntqva michirs', 'sunTqva miWirs', 'michirs suntqva', 'vixrchobi', 'vikhrchobi', 'gulmkerdi mtkiva', 'gulmkerdi dzalian mtkiva', 'guli mtkiva', 'goneba davkarge', 'gonebas vkargav', 'sisxldena maqvs', 'siskhldena', 'sisxli ar chერდება', 'sisxli ar cherdeba']),
+    ...array_map(fn (string $text): array => [$text, false], ['kbili mtkiva', 'konsultacia minda', 'guli kargad maqvs', 'sisxlis analizi minda', 'gulis eqimi gyavt?', 'kardiologi gyavt']),
 ]);

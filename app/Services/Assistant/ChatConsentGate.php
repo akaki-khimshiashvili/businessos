@@ -42,6 +42,9 @@ class ChatConsentGate
 
     private const URGENT = '/ვერ ვსუნთქ|სუნთქვა მიჭირს|მიჭირს სუნთქვა|ვიხრჩობ|ვიგუდები|გულმკერდ\p{L}* (?:\p{L}+ )?(?:ტკივ|მტკივ)|(?:ტკივ|მტკივ)\p{L}* (?:\p{L}+ )?(?:გული|გულმკერდ)|გული (?:\p{L}+ )?მტკივა|გონება\p{L}* (?:\p{L}+ )?(?:დავკარგ|დაკარგ)|სისხლდენა|სისხლი არ (?:\p{L}+ )?ჩერდება|ver vsuntqav|sisxldena|guli mtkiva|can.?t breathe|cannot breathe|trouble breathing|chest pain|heavy bleeding|bleeding (?:won.?t|does ?n.?t) stop|passed out|suicid|не могу дышать|трудно дышать|боль в груди|кровотечени|потерял\p{L}* сознание/iu';
 
+    /** The Georgian ones by sound (ConsentWords::sounds), for messages in Latin letters. */
+    private const URGENT_SOUNDS = '/(?<![a-z])ver vsuntk|suntkva (?:[a-z]+ )?mi[cv]irs|mi[cv]irs suntkva|vixr[cv]ob|vigudebi|gulmkerd[a-z]* (?:[a-z]+ )?m?tkiv|tkiv[a-z]* (?:[a-z]+ )?(?:guli|gulmkerd)|(?<![a-z])guli (?:[a-z]+ )?mtkiva|goneba[a-z]* (?:[a-z]+ )?(?:davkarg|dakarg|vkarg)|sisxldena|sisxli ar (?:[a-z]+ )?cerdeba/';
+
     public function __construct(private ChannelReplySender $sender, private ConsentRecords $records) {}
 
     public static function version(): string
@@ -133,14 +136,14 @@ class ChatConsentGate
     {
         $locale = PatientLanguage::of($conversation);
 
-        if (preg_match(self::URGENT, $this->unansweredText($conversation)) === 1) {
+        if (self::isUrgent($this->unansweredText($conversation))) {
             $this->say($conversation, __('If this is urgent, please call 112 right away. Our team has your message and will reply soon.', [], $locale), self::NOTE_TAG);
 
             return HandoffReason::Unsure;
         }
 
         if ($conversation->ai_consent === ConsentAnswer::Underage) {
-            $this->say($conversation, __('Thank you for telling us! A person from our team will answer you, the AI assistant will not use your messages. It is best if your parent writes to us too.', [], $locale), self::NOTE_TAG);
+            $this->say($conversation, __('Of course! A person from our team will answer you. The AI assistant will not use your messages.', [], $locale), self::NOTE_TAG);
 
             return HandoffReason::NoConsent;
         }
@@ -199,7 +202,7 @@ class ChatConsentGate
         $text = $this->unansweredText($conversation);
         $question = collect($conversation->messages)->last(fn (array $message): bool => $message['fromShop']);
 
-        if (($question['assistantTag'] ?? null) !== self::ASK_TAG || ! isset($question['at']) || preg_match(self::URGENT, $text) === 1 || ConsentWords::asksToDeleteData($text)) {
+        if (($question['assistantTag'] ?? null) !== self::ASK_TAG || ! isset($question['at']) || self::isUrgent($text) || ConsentWords::asksToDeleteData($text)) {
             return 0;
         }
 
@@ -303,7 +306,7 @@ class ChatConsentGate
                 continue;
             }
 
-            if (ConsentWords::saysUnderage($message['text'])) {
+            if (ConsentWords::saysUnderage($message['text'], $afterQuestion)) {
                 $found = [$index, ConsentAnswer::Underage];
                 $consent = ConsentAnswer::Underage;
 
@@ -370,6 +373,11 @@ class ChatConsentGate
         }
 
         $conversation->request_from = min($conversation->request_from, $from);
+    }
+
+    private static function isUrgent(string $text): bool
+    {
+        return preg_match(self::URGENT, $text) === 1 || preg_match(self::URGENT_SOUNDS, ConsentWords::sounds($text)) === 1;
     }
 
     /**

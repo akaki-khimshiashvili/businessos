@@ -87,24 +87,53 @@ final class ConsentWords
         .'|\b(?:delete|erase|remove)\b[^.!?\n]{0,40}\b(?:data|information|info|chats?|messages|conversations?|records?)\b|\b(?:data|information|info|chats?|messages|conversations?|records?)\b[^.!?\n]{0,40}\b(?:deleted|erased|removed)\b|\bright to be forgotten\b'
         .'|(?:удали|стереть|сотрите|сотри)\p{L}*[^.!?\n]{0,40}(?:данн|информаци|переписк|чат|сообщения)|(?:данн|информаци|переписк|чат|сообщения)\p{L}*[^.!?\n]{0,40}(?:удали|стереть|сотрите|сотри)/iu';
 
-    /** An age from 1 to 17 (not the end of a bigger number), in digits or, for teenagers, in words. */
-    private const MINOR_AGE = '(?<!\d)(?<!\d[.,])(?:1[0-7]|[1-9])';
+    /** Not wanting the AI, by sound: a no to the question. Not wanting anything else ("ar minda chawera") is not. */
+    private const REFUSES_AI = '/^[^a-z]*(?:(?:ara|no)[^a-z]+)?(?:ar (?:minda|msurs|mainteresebs|m[cv]irdeba|vendobi)(?:[^a-z]+(?:es|ai|bot[a-z]*|robot[a-z]*|asistent[a-z]*))*|(?:ai|bot[a-z]*|robot[a-z]*|asistent[a-z]*) ar (?:minda|msurs|mainteresebs|m[cv]irdeba)|no (?:ai|bots?|robots?)|(?:i )?dont vant (?:an? |the )?(?:ai|bots?|robots?)|cocxal[a-z]* adamian[a-z]*(?: minda)?)[^a-z]*$/u';
 
-    private const MINOR_AGE_WORDS = '(?<!\p{L})(?<!ოცდა )(?:თერთმეტი|თორმეტი|ცამეტი|თოთხმეტი|თხუთმეტი|თექვსმეტი|ჩვიდმეტი)';
+    /*
+     * Ages, compared by sound (see sounds()): "16 წლის ვარ", "16 wlis var" and "16 цлис вар" all read "16 [cv]lis var".
+     * Only the writer's own age counts: "my son is 15" is a parent writing.
+     */
+
+    /** From 1 to 17, not a part of a bigger number, a time or a price. */
+    private const MINOR_DIGITS = '(?<!\d)(?<!\d[.,:])(?:1[0-7]|[1-9])(?!\d)';
+
+    /** Eleven to seventeen in Georgian words; "ოცდა თხუთმეტი" is 35. */
+    private const MINOR_WORDS = '(?<![a-z])(?<!cda )(?:tertmet|tormet|camet|totx?met|t?xutmet|tutmet|tekv?s?met|cvidmet)i?';
+
+    private const MINOR = '(?:'.self::MINOR_DIGITS.'|'.self::MINOR_WORDS.')';
+
+    private const EIGHTEEN = '(?:(?<!\d)18(?!\d)|(?<![a-z])tvrameti?)';
+
+    /** "წლის" */
+    private const YEARS = '(?:[cv]l(?:is|si|s)|[cv]ils)a?';
+
+    private const YOUNG_PERSON = '(?:gogo(?:na)?|bi[cv]i|bavsvi|mos[cv]avle|axalgazrda|mozardi)';
 
     /** Nothing more said about the number: "15-ის ვარ ჩაწერილი" is a booking for the 15th, not an age. */
-    private const AGE_ENDS = '(?=\s*(?:$|[.,!;\n]|(?:და|da)\s))';
+    private const AGE_ENDS = '(?=\s*(?:$|[.,!;\n]|da\s))';
 
-    /** The writer's own age only: "my son is 15" is a parent writing. */
-    private const UNDERAGE = '/(?:'.self::MINOR_AGE.'|'.self::MINOR_AGE_WORDS.')\s*(?:წლის\s+ვარ(?!\p{L})|-?\s?ის\s+ვარ'.self::AGE_ENDS.')'
-        .'|(?<!\p{L})(?<!არ )ვარ\s+(?:'.self::MINOR_AGE.'|'.self::MINOR_AGE_WORDS.')\s*წლის'.self::AGE_ENDS
-        .'|(?<!\d)18\s*(?:წლის\s+(?:ჯერ\s+)?არ\s+ვარ(?!\p{L})|(?:-?\s?ის\s+)?(?:ჯერ\s+)?არ\s+ვარ'.self::AGE_ENDS.')'
-        .'|(?<!\p{L})არ\s+ვარ\s+(?:ჯერ\s+)?18(?:\s*წლის)?'.self::AGE_ENDS.'|(?<!\p{L})არასრულწლოვანი\s+ვარ(?!\p{L})'
-        .'|'.self::MINOR_AGE.'\s*(?:(?:w|ts|c)\'?lis\s+var(?!\p{L})|-?\s?is\s+var'.self::AGE_ENDS.')'
-        .'|(?<!\d)18\s*(?:(?:w|ts|c)\'?lis\s+(?:jer\s+)?ar\s+var(?!\p{L})|(?:-?\s?is\s+)?(?:jer\s+)?ar\s+var'.self::AGE_ENDS.')|(?<!\p{L})arasrul(?:w|ts|c)lovani\s+var(?!\p{L})'
-        .'|(?<!\p{L})(?:i[\'’]?m|i am)\s+(?:only\s+|just\s+)?(?:'.self::MINOR_AGE.'\s*-?\s*(?:years?\s*-?\s*old|y\.?\/?o)(?!\p{L})|(?:1[0-7]|thirteen|fourteen|fifteen|sixteen|seventeen)(?:\s+years?\s+old|(?=\s*(?:$|[.!;\n]|,(?!\d)))))'
-        .'|(?<!\p{L})(?:i[\'’]?m|i am)\s+(?:(?:still\s+)?under\s+(?:18|eighteen)|not\s+(?:yet\s+)?18|(?:still\s+)?a\s+minor|underage)(?![\p{L}\d])'
-        .'|(?<!\p{L})мне\s+(?:только\s+|всего\s+)?'.self::MINOR_AGE.'\s*(?:лет|год|года)(?!\p{L})(?!\s+назад)|(?<!\p{L})мне\s+(?:ещ[её]\s+)?нет\s+(?:ещ[её]\s+)?18(?!\d)|(?<!\p{L})я\s+(?:ещ[её]\s+)?несовершеннолетн/iu';
+    private const UNDERAGE = '/'.self::MINOR.'\s*-?\s*'.self::YEARS.'\s*(?:'.self::YOUNG_PERSON.'\s*)?(?:var|gavxdi)(?![a-z])'
+        .'|'.self::MINOR.'\s*-?\s*i?s\s+var'.self::AGE_ENDS
+        .'|(?<![a-z])(?<!ar )var\s+'.self::MINOR.'\s*-?\s*'.self::YEARS.self::AGE_ENDS
+        .'|'.self::EIGHTEEN.'\s*-?\s*(?:'.self::YEARS.'\s*(?:jer\s*)?ar\s*var(?![a-z])|(?:i?s\s+)?(?:jer\s+)?ar\s*var'.self::AGE_ENDS.')'
+        .'|(?<![a-z])ar\s*var\s+(?:jer\s+)?'.self::EIGHTEEN.'(?:\s*-?\s*(?:'.self::YEARS.'|i?s))?'.self::AGE_ENDS
+        .'|(?<![a-z])arasrul?[cv]lovani\s*var(?![a-z])|(?<![a-z])srul?[cv]lovani\s+(?:jer\s+)?ar\s*var(?![a-z])|(?<![a-z])ar\s*var\s+(?:jer\s+)?srul?[cv]lovani(?![a-z])'
+        .'|(?<![a-z])bavsvi\s+var(?![a-z])'
+        .'|(?<![a-z])mne\s+(?:tolko\s+|vsego\s+)?(?:'.self::MINOR_DIGITS.'|(?:trin|cetirn|piatn|sestn|semn)adcat)\s*(?:let|goda?)(?![a-z])(?!\s+nazad)'
+        .'|(?<![a-z])mne\s+(?:i?es[ec]e?\s+)?net\s+(?:i?es[ec]e?\s+)?18(?!\d)|(?<![a-z])ia\s+(?:i?es[ec]e?\s+)?nesoverse?n/u';
+
+    /** Only an age, as the whole answer to the question: "16", "ara, 16 wlis", "თხუთმეტის". */
+    private const UNDERAGE_ANSWER = '/^[^a-z\d]*(?:(?:ara|no|net|ki|diax|xo|da)[\s,.!]+)*(?:(?:me|mne|var|jer|tolko)\s+)*(?:(?<!\d)1[0-7](?!\d)|'.self::MINOR_WORDS.'|[1-9](?=\s*-?\s*[a-z]))\s*-?\s*(?:'.self::YEARS.'(?:\s*'.self::YOUNG_PERSON.')?|i?s|let|goda?)?[^a-z\d]*$/u';
+
+    private const ENGLISH_MINOR_WORDS = '(?:ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)';
+
+    private const ENGLISH_YEARS_OLD = '(?:(?:years?|yrs?)\s*-?\s*old|y\.?\/?\s?o(?:ld)?)(?!\p{L})';
+
+    private const ENGLISH_UNDERAGE = '/(?<!\p{L})(?:i[\'’]?\s?m|i am)\s+(?:only\s+|just\s+|still\s+)?(?:(?:'.self::MINOR_DIGITS.'|'.self::ENGLISH_MINOR_WORDS.')\s*-?\s*'.self::ENGLISH_YEARS_OLD.'|(?:1[0-7](?!\d)|'.self::ENGLISH_MINOR_WORDS.')(?:\s+(?:years?|yrs?))?(?=\s*(?:$|[.!;\n]|,(?!\d))))'
+        .'|(?<!\p{L})(?:i[\'’]?\s?m|i am)\s+(?:still\s+)?(?:(?:under|below|younger than)\s+(?:18|eighteen)|not\s+(?:yet\s+|over\s+|even\s+)?(?:18|eighteen)|not\s+an\s+adult|a\s+minor|a\s+(?:kid|child)|underage)(?![\p{L}\d])/iu';
+
+    private const ENGLISH_UNDERAGE_ANSWER = '/^[^\p{L}\d]*(?:(?:no|nope|yes)[\s,.!]+)*(?:only\s+|just\s+)?(?:(?:1[0-7](?!\d)|[1-9](?=\s*-?\s*y)|'.self::ENGLISH_MINOR_WORDS.')\s*-?\s*(?:years?(?:\s*-?\s*old)?|yrs?(?:\s*-?\s*old)?|old|y\.?\/?\s?o(?:ld)?)?|(?:under|below)\s+18|not\s+(?:yet\s+)?18(?:\s+yet)?|underage)[^\p{L}\d]*$/iu';
 
     /**
      * @param  bool  $answersQuestion  The message came right after the question, so a bare "yes" is an answer to it
@@ -117,7 +146,7 @@ final class ConsentWords
             return ConsentAnswer::Granted;
         }
 
-        return $answersQuestion && ($answer === 'no' || ($answer === null && RuleBasedChatAssistant::asksForPerson($text))) ? ConsentAnswer::Declined : null;
+        return $answersQuestion && ($answer === 'no' || ($answer === null && (RuleBasedChatAssistant::asksForPerson($text) || preg_match(self::REFUSES_AI, self::sounds($text)) === 1))) ? ConsentAnswer::Declined : null;
     }
 
     /**
@@ -297,6 +326,17 @@ final class ConsentWords
         return array_values(array_filter(array_map(self::sound(...), preg_split('/[^\p{L}\p{N}]+/u', $text) ?: []), fn (string $word): bool => $word !== ''));
     }
 
+    /**
+     * A whole message by sound, with its numbers, spaces and punctuation as they are: the same for Georgian in Georgian,
+     * Latin or Cyrillic letters.
+     */
+    public static function sounds(string $text): string
+    {
+        $text = (string) preg_replace('/[\'’`ʼ]/u', '', mb_strtolower($text));
+
+        return (string) preg_replace('/([a-z])\1+/', '$1', strtr($text, self::SOUNDS));
+    }
+
     private static function sound(string $word): string
     {
         return self::collapse(strtr($word, self::SOUNDS));
@@ -322,10 +362,16 @@ final class ConsentWords
 
     /**
      * The person writing says that they are under 18 themselves. Only clear statements: anything else is left to the question.
+     *
+     * @param  bool  $answersQuestion  The message came right after the question, so an age alone is the writer's own
      */
-    public static function saysUnderage(string $text): bool
+    public static function saysUnderage(string $text, bool $answersQuestion = false): bool
     {
-        return preg_match(self::UNDERAGE, $text) === 1;
+        $spellings = [self::sounds($text), self::sounds(self::otherKeyboard($text))];
+        $says = fn (string $bySound, string $english): bool => preg_match($english, $text) === 1
+            || array_any($spellings, fn (string $spelling): bool => preg_match($bySound, $spelling) === 1);
+
+        return $says(self::UNDERAGE, self::ENGLISH_UNDERAGE) || ($answersQuestion && $says(self::UNDERAGE_ANSWER, self::ENGLISH_UNDERAGE_ANSWER));
     }
 
     public static function asksToDeleteData(string $text): bool
