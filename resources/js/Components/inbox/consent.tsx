@@ -3,7 +3,7 @@ import { Badge } from '@/Components/ui/Badge';
 
 /** Whether a clinic's patient lets the AI assistant read their messages. */
 export interface Consent {
-    answer: 'granted' | 'declined' | 'withdrawn' | 'none';
+    answer: 'granted' | 'declined' | 'withdrawn' | 'underage' | 'none';
     /** Already in the viewer's language. */
     label: string;
     date: string | null;

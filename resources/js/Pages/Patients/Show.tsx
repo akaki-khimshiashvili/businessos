@@ -13,7 +13,7 @@ import { useT } from '@/lib/i18n';
 
 interface ConsentRecord {
     id: number;
-    answer: 'granted' | 'declined' | 'withdrawn';
+    answer: 'granted' | 'declined' | 'withdrawn' | 'underage';
     label: string;
     question: string | null;
     askedAt: string | null;

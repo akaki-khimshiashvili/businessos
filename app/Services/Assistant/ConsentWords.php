@@ -49,7 +49,7 @@ final class ConsentWords
 
     /** Say nothing on their own and do not change an answer they come with. */
     private const FILLER = [
-        'ვარ', 'მე', 'ბატონო', 'ქალბატონო', 'გმადლობთ', 'გმადლობ', 'მადლობა', 'მადლობთ', 'გთხოვთ', 'კარგი', 'მინდა', 'მსურს', 'ამაზე', 'მაგაზე', 'სრულიად', 'სავსებით', 'ვაცხადებ', 'გაძლევთ', 'ვამბობ', 'გამარჯობა', 'var', 'me', 'gmadlobt', 'minda',
+        'ვარ', 'მე', 'ბატონო', 'ქალბატონო', 'გმადლობთ', 'გმადლობ', 'მადლობა', 'მადლობთ', 'გთხოვთ', 'კარგი', 'მინდა', 'მსურს', 'ამაზე', 'მაგაზე', 'სრულიად', 'სავსებით', 'ვაცხადებ', 'გაძლევთ', 'ვამბობ', 'გამარჯობა', 'მოთხოვნა', 'ვითხოვ', 'var', 'me', 'gmadlobt', 'minda',
         'i', 'im', 'am', 'ok', 'okay', 'okey', 'oki', 'please', 'pls', 'plz', 'thanks', 'thank', 'you', 'thx', 'hi', 'hello', 'fully', 'want',
         'я', 'на', 'хорошо', 'ок', 'окей', 'спасибо', 'пожалуйста', 'полностью', 'хочу', 'здравствуйте',
     ];
@@ -86,6 +86,25 @@ final class ConsentWords
         .'|(?:washal|washl|cashal|cashl|tsashal|tsashl|wamishal|tsamishal)[^.!?\n]{0,60}(?:monacem|monatsem|informaci|informatsi|mimocer|mimower|mimotser|chat)|(?:monacem|monatsem|informaci|informatsi|mimocer|mimower|mimotser|chat)[^.!?\n]{0,60}(?:washal|washl|cashal|cashl|tsashal|tsashl|wamishal|tsamishal)'
         .'|\b(?:delete|erase|remove)\b[^.!?\n]{0,40}\b(?:data|information|info|chats?|messages|conversations?|records?)\b|\b(?:data|information|info|chats?|messages|conversations?|records?)\b[^.!?\n]{0,40}\b(?:deleted|erased|removed)\b|\bright to be forgotten\b'
         .'|(?:удали|стереть|сотрите|сотри)\p{L}*[^.!?\n]{0,40}(?:данн|информаци|переписк|чат|сообщения)|(?:данн|информаци|переписк|чат|сообщения)\p{L}*[^.!?\n]{0,40}(?:удали|стереть|сотрите|сотри)/iu';
+
+    /** An age from 1 to 17 (not the end of a bigger number), in digits or, for teenagers, in words. */
+    private const MINOR_AGE = '(?<!\d)(?<!\d[.,])(?:1[0-7]|[1-9])';
+
+    private const MINOR_AGE_WORDS = '(?<!\p{L})(?<!ოცდა )(?:თერთმეტი|თორმეტი|ცამეტი|თოთხმეტი|თხუთმეტი|თექვსმეტი|ჩვიდმეტი)';
+
+    /** Nothing more said about the number: "15-ის ვარ ჩაწერილი" is a booking for the 15th, not an age. */
+    private const AGE_ENDS = '(?=\s*(?:$|[.,!;\n]|(?:და|da)\s))';
+
+    /** The writer's own age only: "my son is 15" is a parent writing. */
+    private const UNDERAGE = '/(?:'.self::MINOR_AGE.'|'.self::MINOR_AGE_WORDS.')\s*(?:წლის\s+ვარ(?!\p{L})|-?\s?ის\s+ვარ'.self::AGE_ENDS.')'
+        .'|(?<!\p{L})(?<!არ )ვარ\s+(?:'.self::MINOR_AGE.'|'.self::MINOR_AGE_WORDS.')\s*წლის'.self::AGE_ENDS
+        .'|(?<!\d)18\s*(?:წლის\s+(?:ჯერ\s+)?არ\s+ვარ(?!\p{L})|(?:-?\s?ის\s+)?(?:ჯერ\s+)?არ\s+ვარ'.self::AGE_ENDS.')'
+        .'|(?<!\p{L})არ\s+ვარ\s+(?:ჯერ\s+)?18(?:\s*წლის)?'.self::AGE_ENDS.'|(?<!\p{L})არასრულწლოვანი\s+ვარ(?!\p{L})'
+        .'|'.self::MINOR_AGE.'\s*(?:(?:w|ts|c)\'?lis\s+var(?!\p{L})|-?\s?is\s+var'.self::AGE_ENDS.')'
+        .'|(?<!\d)18\s*(?:(?:w|ts|c)\'?lis\s+(?:jer\s+)?ar\s+var(?!\p{L})|(?:-?\s?is\s+)?(?:jer\s+)?ar\s+var'.self::AGE_ENDS.')|(?<!\p{L})arasrul(?:w|ts|c)lovani\s+var(?!\p{L})'
+        .'|(?<!\p{L})(?:i[\'’]?m|i am)\s+(?:only\s+|just\s+)?(?:'.self::MINOR_AGE.'\s*-?\s*(?:years?\s*-?\s*old|y\.?\/?o)(?!\p{L})|(?:1[0-7]|thirteen|fourteen|fifteen|sixteen|seventeen)(?:\s+years?\s+old|(?=\s*(?:$|[.!;\n]|,(?!\d)))))'
+        .'|(?<!\p{L})(?:i[\'’]?m|i am)\s+(?:(?:still\s+)?under\s+(?:18|eighteen)|not\s+(?:yet\s+)?18|(?:still\s+)?a\s+minor|underage)(?![\p{L}\d])'
+        .'|(?<!\p{L})мне\s+(?:только\s+|всего\s+)?'.self::MINOR_AGE.'\s*(?:лет|год|года)(?!\p{L})(?!\s+назад)|(?<!\p{L})мне\s+(?:ещ[её]\s+)?нет\s+(?:ещ[её]\s+)?18(?!\d)|(?<!\p{L})я\s+(?:ещ[её]\s+)?несовершеннолетн/iu';
 
     /**
      * @param  bool  $answersQuestion  The message came right after the question, so a bare "yes" is an answer to it
@@ -299,6 +318,14 @@ final class ConsentWords
         $keys = array_combine(mb_str_split(self::RUSSIAN_KEYS), str_split(self::LATIN_KEYS));
 
         return strtr(mb_strtolower($text), $keys + array_flip($keys));
+    }
+
+    /**
+     * The person writing says that they are under 18 themselves. Only clear statements: anything else is left to the question.
+     */
+    public static function saysUnderage(string $text): bool
+    {
+        return preg_match(self::UNDERAGE, $text) === 1;
     }
 
     public static function asksToDeleteData(string $text): bool

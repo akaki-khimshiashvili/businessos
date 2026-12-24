@@ -105,8 +105,8 @@ it('asks before the AI reads anything, then answers the first question after a y
     $sent = messagesToPatient();
     expect($assistant->read)->toBe([])
         ->and($sent)->toHaveCount(1)
-        ->and($sent[0]['message']['text'])->toContain('„Smile“', 'თანახმა ხართ', ChatConsentGate::pageUrl($shop, 'ka'))
-        ->and(array_column($sent[0]['message']['quick_replies'], 'title'))->toBe(['თანახმა ვარ', 'ოპერატორი'])
+        ->and($sent[0]['message']['text'])->toContain('„Smile“', '18+', 'თანახმა ხართ', 'მშობელი', ChatConsentGate::pageUrl($shop, 'ka'))
+        ->and(array_column($sent[0]['message']['quick_replies'], 'title'))->toBe(['დიახ, თანახმა ვარ', 'ოპერატორის მოთხოვნა'])
         ->and(patientChat($shop)->ai_consent)->toBeNull();
 
     patientWrites($connection, 'თანახმა ვარ');
@@ -234,9 +234,9 @@ it('uses reply buttons on WhatsApp and reads the tapped one', function () {
     $write(['type' => 'text', 'text' => ['body' => 'How much is a check-up?']]);
     $sent = messagesToPatient()[0];
     expect($sent['type'])->toBe('interactive')
-        ->and(collect($sent['interactive']['action']['buttons'])->pluck('reply.title')->all())->toBe(['I agree', 'Talk to a person']);
+        ->and(collect($sent['interactive']['action']['buttons'])->pluck('reply.title')->all())->toBe(['Yes, I agree', 'Talk to a person']);
 
-    $write(['type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => 'answer-0', 'title' => 'I agree']]]);
+    $write(['type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => 'answer-0', 'title' => 'Yes, I agree']]]);
     expect($assistant->read)->toBe([['How much is a check-up?']]);
 });
 
@@ -501,10 +501,10 @@ it('asks in the patient’s language, and in Georgian when it cannot tell', func
     $sent = collect(messagesToPatient())->last()['message'];
 
     expect($assistant->read)->toBe([])
-        ->and($sent['text'])->toContain(ChatConsentGate::pageUrl($shop, $locale), $locale === 'ka' ? 'თანახმა' : ($locale === 'ru' ? 'согласны' : 'agree'))
-        ->and(array_column($sent['quick_replies'], 'title'))->toBe([__('I agree', [], $locale), __('Talk to a person', [], $locale)]);
+        ->and($sent['text'])->toContain(ChatConsentGate::pageUrl($shop, $locale), '18', $locale === 'ka' ? 'თანახმა' : ($locale === 'ru' ? 'согласны' : 'agree'))
+        ->and(array_column($sent['quick_replies'], 'title'))->toBe([__('Yes, I agree', [], $locale), __('Talk to a person', [], $locale)]);
 
-    patientWrites($connection, __('I agree', [], $locale));
+    patientWrites($connection, __('Yes, I agree', [], $locale));
     $record = inShop($shop, fn () => ChatConsent::query()->sole());
     expect($record->answer)->toBe(ConsentAnswer::Granted)
         ->and($record->page_html)->toContain(['ka' => 'მოკლედ', 'en' => 'In short', 'ru' => 'Коротко'][$locale]);
@@ -550,9 +550,9 @@ it('tells a yes with more after it from a yes with a condition', function (strin
 ]);
 
 it('keeps every button short enough for WhatsApp and readable as an answer', function (string $locale) {
-    expect(mb_strlen(__('I agree', [], $locale)))->toBeLessThanOrEqual(20)
+    expect(mb_strlen(__('Yes, I agree', [], $locale)))->toBeLessThanOrEqual(20)
         ->and(mb_strlen(__('Talk to a person', [], $locale)))->toBeLessThanOrEqual(20)
-        ->and(ConsentWords::read(__('I agree', [], $locale), true))->toBe(ConsentAnswer::Granted)
+        ->and(ConsentWords::read(__('Yes, I agree', [], $locale), true))->toBe(ConsentAnswer::Granted)
         ->and(ConsentWords::read(__('Talk to a person', [], $locale), true))->toBe(ConsentAnswer::Declined);
 })->with(['ka', 'en', 'ru']);
 
@@ -1080,7 +1080,7 @@ it('never lets the AI read without a yes in any order of messages, and the recor
         }
     });
     mt_srand($seed);
-    $says = ['რა ღირს?', 'კი', 'არა', 'თანახმა ვარ', 'tanaxma var', 'ვაუქმებ თანხმობას', 'ok', 'ოპერატორი', 'Hello, how much?', 'I agree', 'Сколько стоит?', 'да', 'წაშალეთ ჩემი მონაცემები', 'თანახმა ვარ, რა ღირს?', '👍'];
+    $says = ['რა ღირს?', 'კი', 'არა', 'თანახმა ვარ', 'tanaxma var', 'ვაუქმებ თანხმობას', 'ok', 'ოპერატორი', 'Hello, how much?', 'I agree', 'Сколько стоит?', 'да', 'წაშალეთ ჩემი მონაცემები', 'თანახმა ვარ, რა ღირს?', '👍', '15 წლის ვარ'];
     $agreed = false;
 
     for ($step = 0; $step < 14; $step++) {
@@ -1149,3 +1149,96 @@ it('asks once when several first messages are handled at the same moment', funct
 
     expect(timesAsked())->toBe(1);
 });
+
+it('leaves someone who says they are under 18 to a person for good, whenever they say it', function (array $texts, int $reads, int $records) {
+    [$owner, $shop, $connection, $assistant] = clinicWithAssistant();
+
+    foreach ($texts as $text) {
+        patientWrites($connection, $text);
+    }
+
+    $chat = patientChat($shop);
+    expect($chat->ai_consent)->toBe(ConsentAnswer::Underage)
+        ->and($chat->hasAiConsent())->toBeFalse()
+        ->and($chat->canResumeAi(true))->toBeFalse()
+        ->and($chat->handoff_reason)->toBe(HandoffReason::NoConsent)
+        ->and($assistant->read)->toHaveCount($reads)
+        ->and(collect(messagesToPatient())->pluck('message.text')->contains(fn (string $text): bool => str_contains($text, 'თქვენი მშობელიც მოგვწეროს')))->toBeTrue();
+
+    // Agreeing afterwards changes nothing, and nothing more is recorded.
+    patientWrites($connection, 'თანახმა ვარ');
+    expect(patientChat($shop)->ai_consent)->toBe(ConsentAnswer::Underage)
+        ->and($assistant->read)->toHaveCount($reads)
+        ->and(inShop($shop, fn () => ChatConsent::query()->count()))->toBe($records);
+
+    $this->actingAs($owner)->get(route('patients.index', ['answer' => 'declined']))->assertInertia(fn (Assert $page) => $page
+        ->has('people.data', 1)
+        ->where('people.data.0.consent.answer', 'underage'));
+})->with([
+    'in the first message' => [['გამარჯობა, 15 წლის ვარ, კბილი მტკივა'], 0, 1],
+    'as the answer' => [['რა ღირს კონსულტაცია?', 'კი, 15 წლის ვარ'], 0, 1],
+    'after agreeing' => [['რა ღირს კონსულტაცია?', 'კი', '16 წლის ვარ'], 1, 2],
+]);
+
+it('asks a minor’s account from the start once the owner deletes the record', function () {
+    [$owner, $shop, $connection, $assistant] = clinicWithAssistant();
+    patientWrites($connection, '15 წლის ვარ, რა ღირს კონსულტაცია?');
+    $this->actingAs($owner)->delete(route('patients.records.destroy', 'c'.patientChat($shop)->id));
+    expect(patientChat($shop)->ai_consent)->toBeNull();
+
+    inShop($shop, function (): void {
+        $chat = ChatConversation::query()->sole();
+        $chat->handBackToAi();
+        $chat->save();
+    });
+    patientWrites($connection, 'დედა ვარ, რა ღირს კონსულტაცია?');
+    patientWrites($connection, 'დიახ, თანახმა ვარ');
+
+    expect(patientChat($shop)->hasAiConsent())->toBeTrue()
+        ->and($assistant->read)->toHaveCount(1);
+});
+
+it('does not take a yes to the question from before it said 18+', function () {
+    [, $shop, $connection, $assistant] = clinicWithAssistant();
+    patientWrites($connection, 'რა ღირს კონსულტაცია?');
+    inShop($shop, function (): void {
+        $chat = ChatConversation::query()->sole();
+        $chat->messages = array_map(fn (array $message): array => ($message['assistantTag'] ?? null) === ChatConsentGate::ASK_TAG ? [...$message, 'assistantTag' => 'consent_ask'] : $message, $chat->messages);
+        $chat->save();
+    });
+
+    patientWrites($connection, 'კი');
+    expect($assistant->read)->toBe([])
+        ->and(patientChat($shop)->ai_consent)->toBeNull()
+        ->and(messagesToPatient()[1]['message']['text'])->toContain('18+');
+
+    patientWrites($connection, 'კი');
+    expect(patientChat($shop)->hasAiConsent())->toBeTrue();
+});
+
+it('tells the writer’s own age under 18 from any other number', function (string $text, bool $underage) {
+    expect(ConsentWords::saysUnderage($text))->toBe($underage);
+})->with([
+    ['15 წლის ვარ', true], ['მე 9 წლის ვარ და კბილი მტკივა', true], ['ვარ 17 წლის', true], ['15-ის ვარ', true], ['თხუთმეტი წლის ვარ', true],
+    ['18 წლის ჯერ არ ვარ', true], ['18 არ ვარ', true], ['არ ვარ 18 წლის', true], ['არასრულწლოვანი ვარ', true],
+    ['15 wlis var', true], ['me 16 tslis var', true], ['18 wlis ar var', true],
+    ["I'm 15", true], ['I am 16 years old', true], ['im 17yo', true], ["I'm under 18", true], ["I'm not 18 yet", true], ['I am a minor', true],
+    ['мне 15 лет', true], ['мне ещё нет 18', true], ['я несовершеннолетняя', true],
+    ['18 წლის ვარ', false], ['35 წლის ვარ', false], ['115 წლის ვარ', false], ['ოცდათხუთმეტი წლის ვარ', false], ['ოცდა თხუთმეტი წლის ვარ', false],
+    ['ჩემი შვილი 15 წლისაა', false], ['15 წლის შვილი მყავს', false], ['მე ვარ 15 წლის ბიჭის დედა', false], ['არასრულწლოვანი არ ვარ', false],
+    ['15-ის ვარ ჩაწერილი', false], ['არ ვარ 18 იანვარს თბილისში', false], ['15 is var chawerili', false], ['15-ში მოვალ', false], ['17:00-ზე მინდა', false],
+    ["I'm 15 minutes late", false], ["I'm 5 weeks pregnant", false], ['I am 45', false], ['My son is 15', false], ["I'm 18", false],
+    ['мне 35 лет', false], ['мне 15 лет назад удалили зуб', false], ['сыну 15 лет', false],
+]);
+
+it('takes a tapped button and a typed answer alike', function (string $text, ConsentAnswer $answer) {
+    [, $shop, $connection, $assistant] = clinicWithAssistant();
+    patientWrites($connection, 'რა ღირს კონსულტაცია?');
+    patientWrites($connection, $text);
+
+    expect(patientChat($shop)->ai_consent)->toBe($answer)
+        ->and($assistant->read)->toHaveCount($answer === ConsentAnswer::Granted ? 1 : 0);
+})->with([
+    ['დიახ, თანახმა ვარ', ConsentAnswer::Granted], ['დიახ', ConsentAnswer::Granted], ['diax', ConsentAnswer::Granted], ['ki', ConsentAnswer::Granted],
+    ['ოპერატორის მოთხოვნა', ConsentAnswer::Declined], ['operatoris motxovna', ConsentAnswer::Declined], ['ოპერატორი', ConsentAnswer::Declined], ['operatori', ConsentAnswer::Declined], ['ara', ConsentAnswer::Declined],
+]);

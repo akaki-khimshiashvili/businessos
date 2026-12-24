@@ -512,7 +512,7 @@ class ChatConversation extends Model
         return $aiEnabled && $this->isImported() && $this->status === ChatStatus::Open && ! $this->isBlockedFromAi() && ! $this->isAnsweredByAi()
             // A patient who did not agree is never handed to the assistant by the team, only by their own yes.
             && $this->handoff_reason !== HandoffReason::NoConsent
-            && ! in_array($this->ai_consent, [ConsentAnswer::Declined, ConsentAnswer::Withdrawn], true);
+            && ! in_array($this->ai_consent, [ConsentAnswer::Declined, ConsentAnswer::Withdrawn, ConsentAnswer::Underage], true);
     }
 
     /**

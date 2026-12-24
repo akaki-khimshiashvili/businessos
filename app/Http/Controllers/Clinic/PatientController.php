@@ -170,7 +170,7 @@ class PatientController extends Controller
     {
         return $this->records->people()
             ->when($answer === 'granted', fn (Builder $query) => $query->where('answer', ConsentAnswer::Granted->value)->where('version', ChatConsentGate::version()))
-            ->when($answer === 'declined', fn (Builder $query) => $query->whereIn('answer', [ConsentAnswer::Declined->value, ConsentAnswer::Withdrawn->value]))
+            ->when($answer === 'declined', fn (Builder $query) => $query->whereIn('answer', [ConsentAnswer::Declined->value, ConsentAnswer::Withdrawn->value, ConsentAnswer::Underage->value]))
             // Never answered, or said yes to an older version of the question.
             ->when($answer === 'none', fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereNull('answer')

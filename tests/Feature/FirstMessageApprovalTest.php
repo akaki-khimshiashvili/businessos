@@ -81,7 +81,7 @@ it('uses the new greeting once approved, always with the consent question and it
     decideFirstMessage(['approve' => true])->assertSessionHasNoErrors();
 
     $shop->refresh();
-    expect(ChatConsentGate::question($shop, 'ka'))->toStartWith("გამარჯობა, აქ Smile!\n\nთანახმა ხართ")->toEndWith(ChatConsentGate::pageUrl($shop, 'ka'))
+    expect(ChatConsentGate::question($shop, 'ka'))->toStartWith("გამარჯობა, აქ Smile!\n\n„დიახ“ ნიშნავს")->toEndWith(ChatConsentGate::pageUrl($shop, 'ka'))
         ->and(ChatConsentGate::question($shop, 'en'))->toBe($english)
         ->and($shop->settings['ai_replies'])->toBeTrue()
         ->and(firstMessageRequest()->status)->toBe(SupportStatus::Done)
@@ -173,16 +173,15 @@ it('shows the console what patients read now and what the clinic wants', functio
         ->where('request.proposal.languages.1.proposed', null));
 });
 
-it('tells patients to answer yes or no in their language, and reads exactly those words', function (string $locale, string $yes, string $no) {
+it('tells patients in their language what a yes means, 18+ included, and reads exactly that word', function (string $locale, string $yes, string $parent) {
     [$owner, $shop] = clinicWithOwner();
     askForFirstMessage($owner, ['ka' => 'გამარჯობა, აქ Smile!', 'en' => 'Hello from Smile!', 'ru' => 'Здравствуйте, это Smile!']);
     $standard = ChatConsentGate::question($shop, $locale);
     decideFirstMessage(['approve' => true]);
 
     foreach ([$standard, ChatConsentGate::question($shop->fresh(), $locale)] as $question) {
-        expect($question)->toContain($yes)->toContain($no)->toEndWith(ChatConsentGate::pageUrl($shop, $locale));
+        expect($question)->toContain($yes, '18', $parent)->toEndWith(ChatConsentGate::pageUrl($shop, $locale));
     }
 
-    expect(ConsentWords::read($yes, true))->toBe(ConsentAnswer::Granted)
-        ->and(ConsentWords::read($no, true))->toBe(ConsentAnswer::Declined);
-})->with([['ka', '„კი“', '„არა“'], ['en', '“yes”', '“no”'], ['ru', '«да»', '«нет»']]);
+    expect(ConsentWords::read($yes, true))->toBe(ConsentAnswer::Granted);
+})->with([['ka', '„დიახ“', 'მშობელი'], ['en', '“Yes”', 'parent'], ['ru', '«Да»', 'родитель']]);

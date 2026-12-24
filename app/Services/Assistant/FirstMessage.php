@@ -54,7 +54,7 @@ class FirstMessage
      */
     public static function question(Shop $shop, string $locale): string
     {
-        return __("Do you agree to our AI assistant using your data, including health information, to answer you and help you book a visit? Please reply “yes” or “no”.\n\nDetails: :link", ['link' => ChatConsentGate::pageUrl($shop, $locale)], $locale);
+        return __("“Yes” means you are 18+ and agree to our AI assistant using your data, including health information, to answer you and help you book a visit. For a child, a parent should answer.\n\nDetails: :link", ['link' => ChatConsentGate::pageUrl($shop, $locale)], $locale);
     }
 
     /**
@@ -108,6 +108,6 @@ class FirstMessage
 
     private static function standard(Shop $shop, string $locale): string
     {
-        return __("Hello! 😊 I am the AI assistant of :clinic. I can answer your questions about our services, prices and doctors, and help you book a visit.\n\nDo you agree to us using your data, including health information, for this? Please reply “yes” or “no”.\n\nDetails: :link", ['clinic' => $shop->name, 'link' => ChatConsentGate::pageUrl($shop, $locale)], $locale);
+        return __("Hello! 😊 I am the AI assistant of :clinic. I can answer questions and help you book a visit.\n\n“Yes” means you are 18+ and agree to us using your data, including health information, for this. For a child, a parent should answer.\n\nDetails: :link", ['clinic' => $shop->name, 'link' => ChatConsentGate::pageUrl($shop, $locale)], $locale);
     }
 }

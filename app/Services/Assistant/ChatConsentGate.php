@@ -25,11 +25,14 @@ use Illuminate\Support\Facades\DB;
 class ChatConsentGate
 {
     /** Tags of the app's own messages about consent. */
-    public const ASK_TAG = 'consent_ask';
+    public const ASK_TAG = 'consent_ask_adult';
+
+    /** The question from before it said "18+": still ours, but a yes to it is not a yes to the present one. */
+    private const OLD_ASK_TAG = 'consent_ask';
 
     public const NOTE_TAG = 'consent_note';
 
-    public const TAGS = [self::ASK_TAG, self::NOTE_TAG];
+    public const TAGS = [self::ASK_TAG, self::OLD_ASK_TAG, self::NOTE_TAG];
 
     /** Asked this many times in one request, a patient who writes about something else goes to a person. */
     private const MAX_ASKS = 2;
@@ -61,7 +64,7 @@ class ChatConsentGate
 
     /**
      * Reads what the patient wrote for an answer and remembers it: a yes or no to the question, a yes after all while
-     * the chat waits for a person, or consent taken back at any time.
+     * the chat waits for a person, consent taken back at any time, or that they are under 18.
      */
     public function readAnswer(ChatConversation $conversation, Shop $shop): void
     {
@@ -136,6 +139,12 @@ class ChatConsentGate
             return HandoffReason::Unsure;
         }
 
+        if ($conversation->ai_consent === ConsentAnswer::Underage) {
+            $this->say($conversation, __('Thank you for telling us! A person from our team will answer you, the AI assistant will not use your messages. It is best if your parent writes to us too.', [], $locale), self::NOTE_TAG);
+
+            return HandoffReason::NoConsent;
+        }
+
         if ($conversation->ai_consent !== null && $conversation->ai_consent !== ConsentAnswer::Granted) {
             $this->say($conversation, __('Of course! The AI assistant will not use your messages, a person from our team will answer you. If you change your mind, write “I agree”.', [], $locale), self::NOTE_TAG);
 
@@ -170,9 +179,9 @@ class ChatConsentGate
 
         $text = $asked === 0
             ? self::question($shop, $locale)
-            : __('Do you agree to the AI assistant using your data, including health information, to help you? Write “I agree”, or “operator” to talk to a person. Details: :link', ['link' => self::pageUrl($shop, $locale)], $locale);
+            : __('Write “I agree” if you are 18+ (or the child’s parent) and agree to the AI assistant using your data, including health information, to help you. To talk to a person, write “operator”. Details: :link', ['link' => self::pageUrl($shop, $locale)], $locale);
 
-        $this->say($conversation, $text, self::ASK_TAG, [__('I agree', [], $locale), __('Talk to a person', [], $locale)]);
+        $this->say($conversation, $text, self::ASK_TAG, [__('Yes, I agree', [], $locale), __('Talk to a person', [], $locale)]);
 
         return null;
     }
@@ -285,6 +294,18 @@ class ChatConsentGate
                 $found = [0, null];
                 $consent = ConsentAnswer::tryFrom($message['consent']);
                 $answered = $consent !== null;
+
+                continue;
+            }
+
+            // A minor cannot agree for themselves, whatever they write next: only deleting the record starts over.
+            if ($consent === ConsentAnswer::Underage) {
+                continue;
+            }
+
+            if (ConsentWords::saysUnderage($message['text'])) {
+                $found = [$index, ConsentAnswer::Underage];
+                $consent = ConsentAnswer::Underage;
 
                 continue;
             }
