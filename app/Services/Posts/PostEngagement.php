@@ -8,6 +8,7 @@ use App\Models\ChannelConnection;
 use App\Models\PostTarget;
 use App\Services\Channels\MetaApiException;
 use App\Services\Channels\MetaClient;
+use Illuminate\Support\Carbon;
 
 /**
  * What can be done with one post on the shop's Instagram account or Facebook Page from here: read and answer its
@@ -52,6 +53,18 @@ class PostEngagement
             $commentId === null => $this->meta->commentOnPost($connection, $postId, $text),
             default => $this->meta->replyToComment($connection, $commentId, $text),
         };
+    }
+
+    /**
+     * Who wrote a comment, to send them a direct message; null for the shop's own, or when Meta does not say.
+     *
+     * @return array{writerId: string, name: string|null, username: string|null, text: string, at: Carbon}|null
+     *
+     * @throws MetaApiException
+     */
+    public function writtenBy(ChannelConnection $connection, string $postId, string $commentId): ?array
+    {
+        return $connection->is_demo ? $this->demo->writtenBy($connection, $postId, $commentId) : $this->meta->commentWriter($connection, $commentId);
     }
 
     /**

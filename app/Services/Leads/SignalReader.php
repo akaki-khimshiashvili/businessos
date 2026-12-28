@@ -30,9 +30,9 @@ class SignalReader
 
     private const WANTS = '/მინდა|გვინდა|მჭირდება|გვჭირდება|მსურს|minda|gvinda|mchirdeba|gvchirdeba|msurs|\b(i|we)( (want|need)|( would|(\'|’)d) like)\b|хочу|хотим|хотел|нуж(ен|на|но|ны)(?!\p{L})/iu';
 
-    private const WANTS_TO_ORDER = '/ავიღებ(?!დი)|ვიყიდი(?!დი)|ვყიდულობ|შევუკვეთ(?!ე)|შეკვეთა (მინდა|მსურს)|(მინდა|მსურს) (შეკვეთა|ყიდვა|შეძენა|შევიძინო|ვიყიდო|შევუკვეთო)|შეკვეთის (მიცემა|გაფორმება)|შემიკვეთ|(დამი|გამომი|მომი|დაგვი|გამოგვი|მოგვი)(მზად|ცხ)|(?<!რაც )(მომიტანეთ|მოგვიტანეთ|ჩამიწერ|ჩამიფუთ)|(?<!\p{L})(ვიღებ|ვიღებთ|ავიღოთ|შევუკვეთოთ)(?!\p{L})|ყიდვა მინდა|შეძენა მინდა|გამომიგზავნ|დამიტოვე|გადამინახე|დამიჯავშნე|დაადასტურ|ვადასტურებ|გავაფორმოთ|ჩემი იქნება'
-        .'|\b(w?avigeb(?!di)|viyidi|vyidulob|shevukvet(?!e\b)|sheukvet|shekveta minda|minda (shekveta|yidva|shedzena|shevidzino|viyido)|yidva minda|gamomigzavn|gamomigzavnet|damitove|gadaminaxe|gadaminakhe|daadastur|vadastureb|gavaformot|chemi iqneba|shemikvet|(dami|gamomi|momi)(mzad|cx|tskh)|(?<!rac )(momitanet|mogvitanet|chamiwer|chamitser)|vigeb|damijavshn)'
-        .'|\b(i(\'|’)?ll take|i will take|i want to (buy|order)|i(\'|’)?d like to (buy|order)|can i (buy|order|get|grab)|place an order|(put|set) \w+ aside|(reserve|save|hold) (it|one|this|them)|(yes,? )?i? ?confirm(ed)?|how (do|can) i order|send it to me)\b'
+    private const WANTS_TO_ORDER = '/ავიღებ(?!დი)|ვიყიდი(?!დი)|ვყიდულობ|შევუკვეთ(?!ე)|შეკვეთა (მინდა|მსურს)|(მინდა|მსურს) (შეკვეთა|ყიდვა|შეძენა|შევიძინო|ვიყიდო|შევუკვეთო)|შეკვეთის (მიცემა|გაფორმება)|შემიკვეთ|(დამი|გამომი|მომი|დაგვი|გამოგვი|მოგვი)(მზად|ცხ)|(?<!რაც )(მომიტანეთ|მოგვიტანეთ|ჩამიწერ|ჩამიფუთ)|(?<!\p{L})(ვიღებ|ვიღებთ|ავიღოთ|შევუკვეთოთ)(?!\p{L})|ყიდვა მინდა|შეძენა მინდა|(როგორ|სად) (შევიძინო|შევიძენ|ვიყიდო)|გამომიგზავნ|დამიტოვე|გადამინახე|დამიჯავშნე|დაადასტურ|ვადასტურებ|გავაფორმოთ|ჩემი იქნება'
+        .'|\b(w?avigeb(?!di)|viyidi|vyidulob|shevukvet(?!e\b)|sheukvet|shekveta minda|minda (shekveta|yidva|shedzena|shevidzino|viyido)|yidva minda|(rogor|sad) (shevidzino|shevidzen|viyido)|gamomigzavn|gamomigzavnet|damitove|gadaminaxe|gadaminakhe|daadastur|vadastureb|gavaformot|chemi iqneba|shemikvet|(dami|gamomi|momi)(mzad|cx|tskh)|(?<!rac )(momitanet|mogvitanet|chamiwer|chamitser)|vigeb|damijavshn)'
+        .'|\b(i(\'|’)?ll take|i will take|i want to (buy|order)|i want (this|it)(?! to)|i(\'|’)?d like to (buy|order)|can i (buy|order|get|grab)|place an order|(put|set) \w+ aside|(reserve|save|hold) (it|one|this|them)|(yes,? )?i? ?confirm(ed)?|how (do|can) i order|send it to me)\b'
         .'|хочу (купить|заказать)|оформ(ите|ить) заказ|как заказать|(?<!\p{L})(возьму|беру)(?!\p{L})|заказываю|подтверждаю|(отложите|оставьте|привезите) (мне|нам|его|её|ее)|(?<!\p{L})да,? давайте/iu';
 
     /** "Send me a photo" is not "send me the dress". */
@@ -55,10 +55,10 @@ class SignalReader
     /** "Are you open today?" needs no date for the goods. */
     private const OPENING_HOURS = '/ღია ხართ|მუშაობ|ghia xart|gia xart|mushaob|\bopen\b|работаете|открыт/iu';
 
-    private const DELIVERY = '/მიტან|მოტან|მომიტან|ჩამოიტან|მოიტან|მიწოდებ|კურიერ|გზავნით|აგზავნ|გაგზავნ|როდის მო(ვა|მივა)|რეგიონ'
-        .'|mitan|motan|momitan|moitan|chamoitan|mitsodeb|miwodeb|kurier|gzavnit|agzavn|gagzavn|rodis mo(va|miva)|\bregion|\b(deliver|delivery|shipping|ship to|courier)\b|доставк|привез/iu';
+    private const DELIVERY = '/მიტან|მოტან|მოგაქვთ|მომიტან|ჩამოიტან|მოიტან|მიწოდებ|კურიერ|გზავნით|აგზავნ|გაგზავნ|როდის მო(ვა|მივა)|რეგიონ'
+        .'|mitan|motan|mogaqvt|momitan|moitan|chamoitan|mitsodeb|miwodeb|kurier|gzavnit|agzavn|gagzavn|rodis mo(va|miva)|\bregion|\b(deliver|delivery|shipping|ship to|courier)\b|доставк|привез/iu';
 
-    private const SIZE = '/ზომ|მომერგ|მერგებ|\d ?-? ?(კილო|ლიტრ|სანტიმეტრ)?იანი|\d ?-?iani\b|\bzom|momerg|mergeb|\b(sizes?|will it fit)\b|размер'
+    private const SIZE = '/ზომ|მომერგ|მერგებ|\d ?-? ?(კილო|ლიტრ|სანტიმეტრ)?იანი|\d ?-?iani\b|\bzom|momerg|mergeb|\b(sizes?|will it fit|in (an? )?(small|medium|large))\b|размер'
         .'|(?<![\p{L}\p{N}\'’])(xs|xl|xxl|xxxl|[sml])(?![\p{L}\p{N}\'’])|(?<!\d)(3[4-9]|4[0-7])[ -]?(იანი|iani|ზომა|zoma)/iu';
 
     /** Which one of the product: its volume, memory, weight or dimensions, by what the shop sells. Clothing and shoes need only SIZE. */
@@ -71,7 +71,7 @@ class SignalReader
     ];
 
     /** About the product, whatever the shop sells. */
-    private const DETAILS = 'ორიგინალ|ნამდვილი|ყალბ|ხარისხ|მასალ|ფერებ|რა ფერ|აღწერა|originali|namdvili|\byalbi|xarisx|khariskh|masal|\bfereb|\bra fer|\b(original|authentic|genuine|quality|material|colou?rs?)\b|оригинал|качеств|материал|цвета'
+    private const DETAILS = 'ორიგინალ|ნამდვილი|ყალბ|ხარისხ|მასალ|რისგან|ფერებ|რა ფერ|აღწერა|originali|namdvili|\byalbi|xarisx|khariskh|masal|risgan|\bfereb|\bra fer|\b(original|authentic|genuine|quality|material|colou?rs?)\b|оригинал|качеств|материал|цвета'
         .'|შეკვეთით (ა?მზად|აკეთ)|დაამზადებ|daamzadeb|\bcustom|на заказ';
 
     /** What else buyers of such a shop ask about the product before they decide. */
@@ -87,8 +87,8 @@ class SignalReader
     /** A repair, or something they want to sell to the shop: nothing to buy. Not for a home shop, where "I am renovating" is a buyer. */
     private const REPAIR_OR_SELLS = '/შეკეთ|შეაკეთ|რემონტ|(?<!ვ)ყიდულობთ|იბარებთ|სანაცვლოდ|sheketeb|sheaketeb|\baketebt telefon|telefons? aketebt|\bremont|\byidulobt|ibarebt|sanacvlod|\b(repairs?|fix my|trade.?in|do you buy)\b|ремонт|почин|скупа/iu';
 
-    private const PRICE = '/(?<!ძვირ)ფას|ღირს|ღირებ|რა ჯდება|რამდენია|\bfas(i|ebi|ad|dak)|\bpasi\b|\bgh?irs|\be?gh?ireb|ra jdeba|ramdenia'
-        .'|\b(prices?|how much|cost|discount)\b|цен[аыу]|сколько стоит|почем|скидк/iu';
+    private const PRICE = '/(?<!ძვირ)ფას|ღირს|ღირებ|რა ჯდება|(დამი|და)?ჯდება|რამდენად იყიდება|რამდენია|\bfas(i|ebi|ad|dak)|\bpasi\b|\bgh?irs|\be?gh?ireb|ra jdeba|(dami|da)jdeba|ramdenia'
+        .'|\b(prices?|how much|cost|discount)\b|цен[аыу]|сколько (стоит|за|будет)|поч[её]м|скидк/iu';
 
     /** "Do you have…", "is it in stock?": about a product, even when no words say which. */
     private const AVAILABILITY = '/გაქვთ|\d არის\?|მარაგ|დარჩ(ა|ენილი)|\b(gaqvt|gakvt|marag|darcha)|\d aris\?|\b(in stock|available|do you have)\b|в наличии|есть ли/iu';
@@ -155,6 +155,15 @@ class SignalReader
         ];
 
         return array_values(array_map(fn (array $signal): LeadSignal => $signal[0], array_filter($found, fn (array $signal): bool => $signal[1])));
+    }
+
+    /**
+     * Not about buying at all: a job, an offer, an order they already have, a repair.
+     */
+    public function isAboutSomethingElse(string $text, ShopType ...$kinds): bool
+    {
+        return preg_match(self::NOT_A_BUYER, $text) === 1 || preg_match(self::ABOUT_AN_ORDER, $text) === 1
+            || (! in_array(ShopType::Home, $kinds, true) && preg_match(self::REPAIR_OR_SELLS, $text) === 1);
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Events\ChatUpdated;
 use App\Http\Controllers\ChatPhotoController;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
+use App\Models\CommentMessage;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\Redactor;
@@ -41,11 +42,12 @@ class ChannelReplySender
     /**
      * @param  User|null  $sender  The person sending; null for the assistant
      * @param  string|null  $assistantTag  What an assistant message was for (e.g. "which_item"), so it is not asked twice
+     * @param  string|null  $publicReply  Only for an automatic answer to a comment (see AnswerComment): what to write under it, "" for nothing
      * @param  list<string>  $buttons  Ready answers the buyer can tap (at most 3, 20 characters each); tapping one sends its words
      *
      * @throws MetaApiException When Meta refuses (expired login, closed 24-hour window, missing permission)
      */
-    public function send(ChatConversation $conversation, string $text, ?User $sender, bool $byAssistant = false, ?string $assistantTag = null, array $buttons = []): void
+    public function send(ChatConversation $conversation, string $text, ?User $sender, bool $byAssistant = false, ?string $assistantTag = null, array $buttons = [], ?string $publicReply = null): void
     {
         $connection = $conversation->channelConnection;
 
@@ -56,8 +58,8 @@ class ChannelReplySender
         // Meta may echo the message back before the send call returns: this is how the echo is recognised as ours.
         Cache::put(self::sentKey($conversation->id, $text), true, now()->addMinutes(5));
 
-        // The assistant only talks in direct messages: answering comments (privately or publicly) is left to people.
-        $comment = $byAssistant ? null : $conversation->answerableComment();
+        // The assistant only talks in direct messages: comments are left to people, unless the owner turned on comment replies.
+        $comment = $byAssistant && $publicReply === null ? null : $conversation->answerableComment();
         $viaComment = ! $conversation->dmWindowOpen() && $comment !== null;
         // Past the 24-hour window, a person's message goes out as a human agent reply (allowed for 7 days).
         $humanAgent = ! $byAssistant && ! $viaComment && ! $conversation->dmWindowOpen();
@@ -82,7 +84,7 @@ class ChannelReplySender
 
         // Others reading the post see the comment was answered. Best effort: the private answer already went out.
         if ($comment !== null) {
-            $this->replyPublicly($connection, $comment['id'], $conversation->language);
+            $this->replyPublicly($connection, $comment['id'], $publicReply ?? __('We sent you a private message 💌', [], $conversation->language));
         }
 
         DB::transaction(function () use ($conversation, $connection, $text, $sender, $byAssistant, $assistantTag, $mid, $comment, $recipientId): void {
@@ -126,6 +128,7 @@ class ChannelReplySender
             }
 
             $conversation->save();
+            CommentMessage::answered($conversation, $byAssistant);
         });
 
         ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
@@ -190,14 +193,14 @@ class ChannelReplySender
         ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
     }
 
-    private function replyPublicly(ChannelConnection $connection, string $commentId, string $language): void
+    private function replyPublicly(ChannelConnection $connection, string $commentId, string $text): void
     {
-        if ($connection->is_demo) {
+        if ($connection->is_demo || $text === '') {
             return;
         }
 
         try {
-            $this->meta->replyToComment($connection, $commentId, __('We sent you a private message 💌', [], $language));
+            $this->meta->replyToComment($connection, $commentId, $text);
         } catch (MetaApiException $exception) {
             Log::info('Public reply under a comment failed', ['connection' => $connection->id, 'error' => Redactor::scrub($exception->getMessage())]);
         }

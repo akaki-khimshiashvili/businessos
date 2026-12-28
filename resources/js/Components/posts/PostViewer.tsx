@@ -1,12 +1,15 @@
 import { confirmDialog } from "@/Components/ui/Dialogs";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Link } from "@inertiajs/react";
 import {
     ChartColumn,
+    Check,
     ChevronLeft,
     ChevronRight,
     ExternalLink,
     Heart,
+    Mail,
     Link2,
     MessageCircle,
     MessageCircleOff,
@@ -39,6 +42,13 @@ interface Comment {
     liked: boolean | null;
     hidden: boolean;
     own: boolean;
+    /** Whether they were sent a direct message; missing on the shop's own comments and for a team member without chats. */
+    dm?: {
+        state: "sent" | "open" | "late";
+        at: string | null;
+        automatic: boolean;
+        chat: number | null;
+    } | null;
     replies: Comment[];
 }
 
@@ -90,6 +100,8 @@ export function PostViewer({
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState("");
     const [replyTo, setReplyTo] = useState<Comment | null>(null);
+    /** The commenter being written to privately, instead of under the post. */
+    const [writeTo, setWriteTo] = useState<Comment | null>(null);
     const [editing, setEditing] = useState<string | null>(null);
     const [statsOpen, setStatsOpen] = useState(false);
     const [slide, setSlide] = useState(0);
@@ -175,25 +187,35 @@ export function PostViewer({
             const body = await send<{
                 comments: Comment[];
                 next: string | null;
-            }>("POST", route("posts.comments.store"), {
-                ...target,
-                comment: replyTo?.id ?? null,
-                message: text,
-            });
+            }>(
+                "POST",
+                route(
+                    writeTo
+                        ? "posts.comments.message"
+                        : "posts.comments.store",
+                ),
+                {
+                    ...target,
+                    comment: (writeTo ?? replyTo)?.id ?? null,
+                    message: text,
+                },
+            );
             setOpened((current) => current && { ...current, ...body });
         });
 
         if (sent) {
             setMessage("");
             setReplyTo(null);
+            setWriteTo(null);
 
-            if (post.comments !== null) {
+            if (!writeTo && post.comments !== null) {
                 onChange({ comments: post.comments + 1 });
             }
         }
     };
 
     const reply = (parent: Comment, to: Comment) => {
+        setWriteTo(null);
         setReplyTo(parent);
         // Instagram threads are one level deep: answering a reply names its writer.
         setMessage(
@@ -201,6 +223,13 @@ export function PostViewer({
                 ? `@${to.author} `
                 : "",
         );
+        composer.current?.focus();
+    };
+
+    const writePrivately = (to: Comment) => {
+        setReplyTo(null);
+        setWriteTo(to);
+        setMessage("");
         composer.current?.focus();
     };
 
@@ -323,6 +352,11 @@ export function PostViewer({
                 : []
           ).map((url) => ({ type: "image", url, poster: null }));
     const photo = Math.max(0, Math.min(slide, media.length - 1));
+    const placeholder = writeTo
+        ? t("Write a private message…")
+        : replyTo
+          ? t("Write a reply…")
+          : t("Add a comment…");
     const appName = isInstagram
         ? t("Open on Instagram")
         : t("Open on Facebook");
@@ -590,6 +624,10 @@ export function PostViewer({
                                         comment={comment}
                                         busy={busy}
                                         onReply={reply}
+                                        onWrite={writePrivately}
+                                        profiles={
+                                            isInstagram && !account.isDemo
+                                        }
                                         onChange={changeComment}
                                         onDelete={deleteComment}
                                     />
@@ -663,6 +701,7 @@ export function PostViewer({
                                     label={t("Comment")}
                                     onClick={() => {
                                         setReplyTo(null);
+                                        setWriteTo(null);
                                         composer.current?.focus();
                                     }}
                                 >
@@ -721,16 +760,27 @@ export function PostViewer({
                                 </p>
                             )}
 
-                            {replyTo && (
+                            {(writeTo ?? replyTo) && (
                                 <p className="flex items-center gap-2 text-caption text-fg-2">
-                                    {t("Replying to :name", {
-                                        name: replyTo.author ?? "",
-                                    })}
+                                    {writeTo && (
+                                        <Mail
+                                            className="size-3.5 shrink-0 text-accent"
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                    {writeTo
+                                        ? t("Private message to :name", {
+                                              name: writeTo.author ?? "",
+                                          })
+                                        : t("Replying to :name", {
+                                              name: replyTo?.author ?? "",
+                                          })}
                                     <button
                                         type="button"
                                         aria-label={t("Cancel")}
                                         onClick={() => {
                                             setReplyTo(null);
+                                            setWriteTo(null);
                                             setMessage("");
                                         }}
                                         className="pressable flex size-5 items-center justify-center rounded hover:bg-fg/10"
@@ -740,7 +790,7 @@ export function PostViewer({
                                 </p>
                             )}
 
-                            {commentsOff ? (
+                            {commentsOff && !writeTo ? (
                                 <p className="py-1 text-footnote text-fg-3">
                                     {t("Comments are turned off for this post.")}
                                 </p>
@@ -769,17 +819,9 @@ export function PostViewer({
                                             }
                                         }}
                                         rows={1}
-                                        maxLength={2000}
-                                        placeholder={
-                                            replyTo
-                                                ? t("Write a reply…")
-                                                : t("Add a comment…")
-                                        }
-                                        aria-label={
-                                            replyTo
-                                                ? t("Write a reply…")
-                                                : t("Add a comment…")
-                                        }
+                                        maxLength={writeTo ? 1000 : 2000}
+                                        placeholder={placeholder}
+                                        aria-label={placeholder}
                                         className="field-sizing-content max-h-28 min-h-10 min-w-0 flex-1 resize-none rounded-lg bg-fg/4.5 px-3 py-2.5 text-footnote text-fg outline-none placeholder:text-fg-3 focus-visible:outline-2 focus-visible:outline-accent"
                                     />
                                     <Button
@@ -957,12 +999,17 @@ function Thread({
     comment,
     busy,
     onReply,
+    onWrite,
+    profiles,
     onChange,
     onDelete,
 }: {
     comment: Comment;
     busy: boolean;
     onReply: (parent: Comment, to: Comment) => void;
+    onWrite: (to: Comment) => void;
+    /** Authors are Instagram usernames, so their profile can be opened. */
+    profiles: boolean;
     onChange: (
         comment: Comment,
         change: { hidden?: boolean; liked?: boolean },
@@ -982,6 +1029,8 @@ function Thread({
                 comment={comment}
                 busy={busy}
                 onReply={() => onReply(comment, comment)}
+                onWrite={onWrite}
+                profiles={profiles}
                 onChange={onChange}
                 onDelete={onDelete}
             />
@@ -995,6 +1044,8 @@ function Thread({
                                 busy={busy}
                                 small
                                 onReply={() => onReply(comment, reply)}
+                                onWrite={onWrite}
+                                profiles={profiles}
                                 onChange={onChange}
                                 onDelete={onDelete}
                             />
@@ -1019,6 +1070,8 @@ function CommentRow({
     busy,
     small = false,
     onReply,
+    onWrite,
+    profiles,
     onChange,
     onDelete,
 }: {
@@ -1026,6 +1079,8 @@ function CommentRow({
     busy: boolean;
     small?: boolean;
     onReply: () => void;
+    onWrite: (to: Comment) => void;
+    profiles: boolean;
     onChange: (
         comment: Comment,
         change: { hidden?: boolean; liked?: boolean },
@@ -1117,8 +1172,96 @@ function CommentRow({
                     </button>
                     {comment.hidden && <span>{t("Hidden")}</span>}
                 </div>
+                {comment.dm && (
+                    <DirectMessage
+                        dm={comment.dm}
+                        username={profiles ? comment.author : null}
+                        onWrite={() => onWrite(comment)}
+                    />
+                )}
             </div>
         </div>
+    );
+}
+
+/** Whether the commenter was sent a direct message: the mark, with their chat behind it, or the way to write one. */
+function DirectMessage({
+    dm,
+    username,
+    onWrite,
+}: {
+    dm: NonNullable<Comment["dm"]>;
+    /** On Instagram: their profile, to write from the app once Meta no longer allows it from here. */
+    username: string | null;
+    onWrite: () => void;
+}) {
+    const t = useT();
+    const locale = useLocale();
+
+    if (dm.state === "open") {
+        return (
+            <button
+                type="button"
+                onClick={onWrite}
+                className="pressable mt-1 flex min-h-7 items-center gap-1.5 rounded-full bg-accent/10 px-2.5 text-caption font-semibold text-accent"
+            >
+                <Mail className="size-3.5 shrink-0" aria-hidden="true" />
+                {t("Write privately")}
+            </button>
+        );
+    }
+
+    if (dm.state === "late") {
+        return (
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-pretty text-fg-3">
+                {t("Not messaged · 7 days have passed")}
+                {username && (
+                    <a
+                        href={`https://www.instagram.com/${encodeURIComponent(username)}/`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="pressable flex min-h-7 items-center gap-1.5 rounded-full bg-accent/10 px-2.5 font-semibold text-accent"
+                    >
+                        <ExternalLink
+                            className="size-3.5 shrink-0"
+                            aria-hidden="true"
+                        />
+                        {t("Write on Instagram")}
+                    </a>
+                )}
+            </div>
+        );
+    }
+
+    const mark = (
+        <>
+            <Check
+                className="size-3.5 shrink-0"
+                strokeWidth={3}
+                aria-hidden="true"
+            />
+            {dm.automatic ? t("Messaged automatically") : t("Messaged")}
+            {dm.at && (
+                <span className="font-normal">
+                    {relativeTime(dm.at, locale)}
+                </span>
+            )}
+        </>
+    );
+    const look =
+        "mt-1 flex min-h-7 w-fit items-center gap-1.5 rounded-full bg-success/10 px-2.5 text-caption font-semibold text-success";
+
+    return dm.chat ? (
+        <Link
+            href={route("inbox.show", dm.chat)}
+            title={t("Open chat")}
+            className={cn("pressable", look)}
+        >
+            {mark}
+            <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+        </Link>
+    ) : (
+        <p className={look}>{mark}</p>
     );
 }
 

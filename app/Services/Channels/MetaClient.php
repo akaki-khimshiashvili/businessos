@@ -1017,6 +1017,33 @@ class MetaClient
     }
 
     /**
+     * Who wrote a comment, for a private reply; null when it is the account's own or Meta does not name the writer.
+     *
+     * @return array{writerId: string, name: string|null, username: string|null, text: string, at: Carbon}|null
+     *
+     * @throws MetaApiException
+     */
+    public function commentWriter(ChannelConnection $connection, string $commentId): ?array
+    {
+        $instagram = $connection->provider === ChannelProvider::Instagram;
+        $row = $this->engage($connection, 'get', $commentId, ['fields' => $instagram ? 'text,timestamp,from{id,username}' : 'message,created_time,from{id,name}'], 'find the comment')->json();
+        $writerId = (string) data_get($row, 'from.id');
+        $time = $row[$instagram ? 'timestamp' : 'created_time'] ?? null;
+
+        if ($writerId === '' || $writerId === $connection->external_id || ! is_string($time)) {
+            return null;
+        }
+
+        return [
+            'writerId' => $writerId,
+            'name' => data_get($row, 'from.name'),
+            'username' => data_get($row, 'from.username'),
+            'text' => trim((string) ($row[$instagram ? 'text' : 'message'] ?? '')),
+            'at' => Carbon::parse($time)->setTimezone(config('app.timezone')),
+        ];
+    }
+
+    /**
      * Fails when the id is not a comment (a post has no such field), so comment actions can never touch a post.
      *
      * @throws MetaApiException

@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Enums\ChannelProvider;
 use App\Models\ChannelConnection;
+use App\Models\ChatConversation;
 use App\Models\Post;
 use App\Services\Channels\MetaApiException;
+use App\Services\Comments\CommentMessenger;
 use App\Services\Posts\PostEngagement;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -21,7 +23,7 @@ class PostEngagementController extends Controller
     /** Meta's ids are digits and underscores; a demo account's have letters, dashes and colons. */
     private const ID = 'regex:/^[A-Za-z0-9_:-]+$/';
 
-    public function __construct(private PostEngagement $engagement) {}
+    public function __construct(private PostEngagement $engagement, private CommentMessenger $messenger) {}
 
     public function show(Request $request): JsonResponse
     {
@@ -31,7 +33,7 @@ class PostEngagementController extends Controller
         $after = $data['after'] ?? null;
 
         return $this->attempt($connection, function () use ($connection, $postId, $after): array {
-            $comments = $this->engagement->comments($connection, $postId, $after);
+            $comments = $this->comments($connection, $postId, $after);
 
             // Later pages bring only more comments.
             return $after === null ? $this->engagement->details($connection, $postId) + $comments : $comments;
@@ -88,7 +90,27 @@ class PostEngagementController extends Controller
         return $this->attempt($connection, function () use ($connection, $postId, $data): array {
             $this->engagement->comment($connection, $postId, $data['comment'] ?? null, trim($data['message']));
 
-            return $this->engagement->comments($connection, $postId);
+            return $this->comments($connection, $postId);
+        });
+    }
+
+    /**
+     * A direct message to whoever wrote the comment.
+     */
+    public function messageCommenter(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', Post::class);
+        Gate::authorize('create', ChatConversation::class);
+
+        [$connection, $postId, $data] = $this->target($request, [
+            'comment' => ['required', 'string', 'max:100', self::ID],
+            'message' => ['required', 'string', 'max:1000'],
+        ]);
+
+        return $this->attempt($connection, function () use ($request, $connection, $postId, $data): array {
+            $this->messenger->send($connection, $postId, $data['comment'], trim($data['message']), $request->user());
+
+            return $this->comments($connection, $postId);
         });
     }
 
@@ -124,6 +146,20 @@ class PostEngagementController extends Controller
 
             return ['ok' => true];
         });
+    }
+
+    /**
+     * With who was already sent a direct message, for those who work with chats.
+     *
+     * @return array{comments: list<array<string, mixed>>, next: string|null}
+     *
+     * @throws MetaApiException
+     */
+    private function comments(ChannelConnection $connection, string $postId, ?string $after = null): array
+    {
+        $page = $this->engagement->comments($connection, $postId, $after);
+
+        return Gate::allows('viewAny', ChatConversation::class) ? [...$page, 'comments' => $this->messenger->mark($connection, $page['comments'])] : $page;
     }
 
     /**

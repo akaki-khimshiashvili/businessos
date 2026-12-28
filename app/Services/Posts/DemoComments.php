@@ -4,6 +4,7 @@ namespace App\Services\Posts;
 
 use App\Enums\ChannelProvider;
 use App\Models\ChannelConnection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -31,6 +32,19 @@ class DemoComments
     public function comments(ChannelConnection $connection, string $postId): array
     {
         return $this->state($connection, $postId)['comments'];
+    }
+
+    /**
+     * @return array{writerId: string, name: string|null, username: string|null, text: string, at: Carbon}|null
+     */
+    public function writtenBy(ChannelConnection $connection, string $postId, string $commentId): ?array
+    {
+        $comments = $this->comments($connection, $postId);
+        $comment = collect([...$comments, ...array_merge([], ...array_column($comments, 'replies'))])->firstWhere('id', $commentId);
+
+        return $comment === null || $comment['own'] ? null : [
+            'writerId' => 'demo-'.$comment['author'], 'name' => null, 'username' => $comment['author'], 'text' => $comment['text'], 'at' => Carbon::parse($comment['time']),
+        ];
     }
 
     public function add(ChannelConnection $connection, string $postId, ?string $parentId, string $text): void
@@ -104,7 +118,7 @@ class DemoComments
      */
     private function state(ChannelConnection $connection, string $postId): array
     {
-        return Cache::remember($this->key($connection, $postId), now()->addMonth(), fn (): array => [
+        $state = Cache::remember($this->key($connection, $postId), now()->addMonth(), fn (): array => [
             'liked' => false,
             'commentsEnabled' => true,
             'comments' => [
@@ -112,6 +126,24 @@ class DemoComments
                 $this->make($connection, 'mariam_t', 'ბათუმში აგზავნით?'),
             ],
         ]);
+
+        // Samples stay recent, or writing to their authors could not be tried (Meta allows it for 7 days).
+        if (array_any($state['comments'], fn (array $comment): bool => ! $comment['own'] && $this->isOld($comment))) {
+            $state['comments'] = array_map(fn (array $comment): array => ! $comment['own'] && $this->isOld($comment)
+                ? [...$comment, 'time' => now()->subHours(2)->toIso8601String()]
+                : $comment, $state['comments']);
+            $this->keep($connection, $postId, $state);
+        }
+
+        return $state;
+    }
+
+    /**
+     * @param  array<string, mixed>  $comment
+     */
+    private function isOld(array $comment): bool
+    {
+        return Carbon::parse($comment['time'])->lt(now()->subDays(5));
     }
 
     /**

@@ -8,9 +8,11 @@ use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Events\ChatUpdated;
 use App\Jobs\AnswerChatAutomatically;
+use App\Jobs\AnswerComment;
 use App\Jobs\SendBankTransferDetails;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
+use App\Models\CommentMessage;
 use App\Models\Product;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
@@ -24,6 +26,7 @@ use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\LeadCapture;
 use App\Services\Chat\LeadScoring;
 use App\Services\Chat\WebsiteOrderMessage;
+use App\Services\Comments\CommentReplies;
 use App\Services\Leads\ShopLeads;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -61,6 +64,7 @@ class ChannelMessageIngestor
         private MessageEnricher $enricher,
         private ChatConsentGate $consent,
         private ConsentRecords $consentRecords,
+        private CommentReplies $commentReplies,
     ) {}
 
     /**
@@ -196,6 +200,7 @@ class ChannelMessageIngestor
             }
 
             $this->saveWithConsent($conversation);
+            $this->markComments($conversation, $incoming);
 
             return [$conversation, true, $startsRequest, $parked];
         });
@@ -237,12 +242,32 @@ class ChannelMessageIngestor
             $this->alertIfBuyerKeepsWriting($shop, $conversation);
         }
 
+        // The owner's ready answers to comments; the team hears about it only when nothing could be sent.
+        if ($changed && $incoming->isComment() && $this->commentReplies->answerTo($conversation, $shop) !== null) {
+            AnswerComment::dispatch($conversation->id, $startedRequest || $parkedComment)->delay(now()->addSeconds((int) config('businessos.comments.reply_delay')));
+
+            return $conversation;
+        }
+
         // With the assistant answering, the team hears about the chat when it is handed to them (a comment is, straight away).
         if (($startedRequest || $parkedComment) && ! $assistantAnswers && ! $conversation->isBlockedFromAi()) {
             Notification::send($shop->recipients(), new NewChatNotification($conversation, $this->preview($incoming)));
         }
 
         return $conversation;
+    }
+
+    /**
+     * Keeps which commenters were written to: a comment waits for a message, and a message from the shop (also one typed in
+     * the Instagram or Messenger app) answers the ones before it.
+     */
+    private function markComments(ChatConversation $conversation, IncomingMessage $incoming): void
+    {
+        if ($incoming->commentId !== null) {
+            CommentMessage::received($conversation, $incoming->commentId);
+        } elseif ($incoming->fromShop) {
+            CommentMessage::answered($conversation, byAssistant: false);
+        }
     }
 
     /**
@@ -328,6 +353,8 @@ class ChannelMessageIngestor
                 $this->analyse($conversation, ! $wasOpen);
                 $conversation->followCustomerBlacklist();
                 $this->saveWithConsent($conversation);
+                $messages->reject(fn (IncomingMessage $message): bool => in_array(MetaMessageId::key($message->mid), $known, true))
+                    ->each(fn (IncomingMessage $message) => $this->markComments($conversation, $message));
 
                 return $conversation;
             });

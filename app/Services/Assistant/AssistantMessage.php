@@ -6,6 +6,7 @@ use App\Enums\HandoffReason;
 use App\Models\ChatConversation;
 use App\Models\Shop;
 use App\Services\Chat\BankTransferDetails;
+use App\Services\Comments\CommentReplies;
 use App\Services\Orders\OrderConfirmationMessage;
 
 /**
@@ -24,7 +25,7 @@ class AssistantMessage
         // The language Claude read in the buyer's message first: it knows Georgian typed in Latin letters is Georgian.
         $language = $conversation->assistantLocale() === 'ru' ? 'ru' : ($decision->language ?? $conversation->buyerLocale());
         $parts = [];
-        $introduced = collect($conversation->messages)->contains(fn (array $message): bool => ($message['byAssistant'] ?? false) === true && ! in_array($message['assistantTag'] ?? null, [BankTransferDetails::TAG, OrderConfirmationMessage::TAG], true));
+        $introduced = collect($conversation->messages)->contains(fn (array $message): bool => ($message['byAssistant'] ?? false) === true && ! in_array($message['assistantTag'] ?? null, [BankTransferDetails::TAG, OrderConfirmationMessage::TAG, CommentReplies::TAG], true));
 
         $reply = $decision->reply !== null ? self::withoutOfferToHelp($decision->reply) : null;
 

@@ -316,6 +316,14 @@ return [
     ],
 
     /*
+     * Direct messages to people who comment under a shop's posts (App\Services\Comments).
+     */
+    'comments' => [
+        /* Seconds before a comment gets its direct message, so two comments in a row are answered together. */
+        'reply_delay' => 8,
+    ],
+
+    /*
      * How likely buyers of an online shop are to order (App\Services\Leads). Points are in LeadRanker.
      */
     'leads' => [

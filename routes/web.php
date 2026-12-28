@@ -39,6 +39,7 @@ use App\Http\Controllers\Clinic\PatientController;
 use App\Http\Controllers\Clinic\ReassignmentController;
 use App\Http\Controllers\Clinic\SlotHoldController;
 use App\Http\Controllers\Clinic\TimeOffController;
+use App\Http\Controllers\CommentReplyController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ExportController;
@@ -376,6 +377,7 @@ Route::middleware('auth')->group(function (): void {
                     Route::patch('/posts/feed/post', [PostEngagementController::class, 'update'])->name('posts.change');
                     Route::delete('/posts/feed/post', [PostEngagementController::class, 'destroy'])->name('posts.remove');
                     Route::post('/posts/feed/comments', [PostEngagementController::class, 'storeComment'])->name('posts.comments.store');
+                    Route::post('/posts/feed/comments/message', [PostEngagementController::class, 'messageCommenter'])->middleware('throttle:30,1')->name('posts.comments.message');
                     Route::patch('/posts/feed/comments', [PostEngagementController::class, 'updateComment'])->name('posts.comments.update');
                     Route::delete('/posts/feed/comments', [PostEngagementController::class, 'destroyComment'])->name('posts.comments.destroy');
                 });
@@ -542,6 +544,16 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/settings/ai/test', [TestBotController::class, 'store'])->middleware(['throttle:20,1', 'throttle:ai-hourly'])->name('settings.ai.test.store');
             Route::delete('/settings/ai/test', [TestBotController::class, 'destroy'])->name('settings.ai.test.destroy');
             Route::get('/settings/ai/test/photo/{file}', [TestBotController::class, 'photo'])->where('file', '[0-9a-f-]+\.jpg')->name('settings.ai.test.photo');
+
+            Route::middleware('business:shop')->group(function (): void {
+                Route::get('/settings/ai/comments', [CommentReplyController::class, 'show'])->name('settings.ai.comments');
+                Route::put('/settings/ai/comments', [CommentReplyController::class, 'update'])->name('settings.ai.comments.update');
+                Route::post('/settings/ai/comments/try', [CommentReplyController::class, 'try'])->middleware('throttle:30,1')->name('settings.ai.comments.try');
+                Route::post('/settings/ai/comments/ready', [CommentReplyController::class, 'addReady'])->middleware('throttle:20,1')->name('settings.ai.comments.ready');
+                Route::post('/settings/ai/comments/templates', [CommentReplyController::class, 'store'])->middleware('throttle:60,1')->name('settings.ai.comments.templates.store');
+                Route::put('/settings/ai/comments/templates/{commentTemplate}', [CommentReplyController::class, 'updateTemplate'])->name('settings.ai.comments.templates.update');
+                Route::delete('/settings/ai/comments/templates/{commentTemplate}', [CommentReplyController::class, 'destroy'])->name('settings.ai.comments.templates.destroy');
+            });
 
             Route::get('/settings/plan', [PlanController::class, 'show'])->name('settings.plan');
             Route::put('/settings/plan', [PlanController::class, 'update'])->middleware('throttle:10,1')->name('settings.plan.update');

@@ -268,6 +268,26 @@ class Shop extends Model
     }
 
     /**
+     * Automatic answers to comments under posts, as the owner set them (see CommentReplies). Off until they turn it on; only
+     * comments written since then are answered. "public" is the short note under the comment, empty for none.
+     *
+     * @return array{on: bool, since: Carbon|null, greeting: string, public: string, ai: bool}
+     */
+    public function commentReplies(): array
+    {
+        $saved = (array) ($this->settings['comment_replies'] ?? []);
+        $locale = $this->isGeorgian() ? 'ka' : 'en';
+
+        return [
+            'on' => (bool) ($saved['on'] ?? false),
+            'since' => is_string($saved['since'] ?? null) ? Carbon::parse($saved['since']) : null,
+            'greeting' => (string) ($saved['greeting'] ?? ($locale === 'ka' ? 'გამარჯობა, {სახელი}! 😊' : 'Hello, {name}! 😊')),
+            'public' => (string) ($saved['public'] ?? __('We sent you a private message 💌', [], $locale)),
+            'ai' => (bool) ($saved['ai'] ?? true),
+        ];
+    }
+
+    /**
      * Whether the AI assistant answers buyers in imported chats (the owner's switch on Connected accounts; off by default).
      */
     public function aiRepliesEnabled(): bool
