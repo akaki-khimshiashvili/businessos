@@ -29,6 +29,8 @@ it('hands over when the buyer asks for a person', function (string $message) {
     'vinmes davelaparako?',
     'позовите оператора',
     'хочу поговорить с человеком',
+    'მინდა ადამიანთან საუბარი, 2 კითხვა მაქვს',
+    'ათჯერ მოგწერეთ, ადამიანი მინდა',
 ]);
 
 it('leaves a question that only mentions people to the assistant', function (string $message) {
@@ -42,6 +44,11 @@ it('leaves a question that only mentions people to the assistant', function (str
     'ბოტი ხარ თუ ადამიანი?',
     'კონსულტანტი აღარ დამჭირდება?',
     'რამდენ ადამიანზეა პაკეტი?',
+    'ტორტი მინდა 10 ადამიანზე',
+    'minda torti 12 adamianze',
+    'მინდა ოთხ ადამიანზე',
+    'Нужен торт на субботу, 15 человек',
+    'хочу торт на 20 человек',
     'ramdeni adamiani sheidzleba daamato?',
     'is this an AI agent for Instagram?',
     'how many managers can I add?',

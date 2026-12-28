@@ -48,6 +48,9 @@ class RuleBasedChatAssistant implements ChatAssistant
     /** Wanting something: enough next to a word for who answers, not next to a staff word ("I want to add an employee"). */
     private const WANT = 'მინდა|მსურს|მჭირდება|მომეცით|minda|mchirdeba|want|need|get me|хочу|нужен';
 
+    /** Two or more, before "people". */
+    private const HOW_MANY = '(?:(?<!\d)(?:[2-9]|[1-9]\d+)|(?<!\p{L})(?:ორ|სამ|ოთხ|ხუთ|ექვს|შვიდ|რვა|ცხრა|ათ|ოც|რამდენიმე|ori?|sami?|otxi?|xuti?|ati?|oci?|two|three|four|five|ten|двух|трех|трёх|пять|десять|несколько)ი?)';
+
     public function __construct(private ChatPresenter $presenter, private CurrentShop $currentShop) {}
 
     public function decide(ChatConversation $conversation): AssistantDecision
@@ -204,8 +207,8 @@ class RuleBasedChatAssistant implements ChatAssistant
      */
     public static function asksForPerson(string $text): bool
     {
-        // "Like a human" is about how something writes.
-        $text = (string) preg_replace('/ადამიანივით|adamianivit/u', ' ', mb_strtolower($text));
+        // "Like a human" is about how something writes; "a cake for 15 people" is about guests.
+        $text = (string) preg_replace(['/ადამიანივით|adamianivit/u', '/'.self::HOW_MANY.'[ -]*(?:ადამიან|adamian|human|человек)\p{L}*/u'], ' ', mb_strtolower($text));
         $has = fn (string $words): bool => preg_match('/(?<!\p{L})(?:'.$words.')/u', $text) === 1;
 
         if (preg_match('/(?<!\p{L})(?:(?:talk|speak) to someone|ვინმეს (?:და)?ვ?ე?ლაპარაკ|ვინმესთან (?:საუბ|ლაპარაკ)|vinmes (?:da)?ve?laparak|vinmestan (?:saub|laparak))/u', $text) === 1) {
