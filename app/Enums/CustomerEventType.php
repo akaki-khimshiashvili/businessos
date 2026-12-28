@@ -14,6 +14,9 @@ enum CustomerEventType: string
 
     case Hot = 'hot';
 
+    /** Lost interest: went silent or said no. */
+    case Cold = 'cold';
+
     /** Someone from the team said they are not a lead. */
     case NotALead = 'not_a_lead';
 
@@ -30,6 +33,7 @@ enum CustomerEventType: string
         return match ($level) {
             LeadLevel::Hot => self::Hot,
             LeadLevel::Warm => self::Warm,
+            LeadLevel::Cold => self::Cold,
             default => self::NotALead,
         };
     }
@@ -43,6 +47,7 @@ enum CustomerEventType: string
             self::Joined => 'Saved for the first time',
             self::Warm => 'Warm lead',
             self::Hot => 'Hot lead',
+            self::Cold => 'Cold lead',
             self::NotALead => 'Marked as not a lead',
             self::Client => 'Became a client',
             self::BackToLead => 'Moved back to leads',

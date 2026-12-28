@@ -156,16 +156,16 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
                 ? AssistantDecision::handOff(HandoffReason::Unsure)
                 : $this->withoutStrayHandoff($conversation, $shop, $assistant->decide($conversation));
 
-            // How interested the buyer is, from the same answer. A handover already tells the team, so no second alert.
-            if ($decision->lead !== null && $conversation->customer_id !== null) {
-                app(LeadScoring::class)->signal($conversation->customer_id, $decision->lead['level'], $decision->lead['reason'], $conversation, notify: $decision->handoff === null);
-            }
-
             // The assistant read the whole chat: its understanding of the order replaces the analyzer's keyword guess
             // (and is kept when the buyer writes again, see ChannelMessageIngestor::analyse).
             if ($decision->order !== null) {
                 $conversation->extracted = [...$decision->order, 'source' => 'assistant'];
                 $conversation->save();
+            }
+
+            // How interested the buyer is, from the same answer. A handover already tells the team, so no second alert.
+            if ($decision->lead !== null) {
+                app(LeadScoring::class)->fromAssistant($conversation, $decision->lead, notify: $decision->handoff === null);
             }
 
             // Writing the reply takes a while: someone from the team may have stepped in meanwhile (taken the chat over,

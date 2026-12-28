@@ -58,7 +58,7 @@ class ClaudeChatAssistant implements ChatAssistant
     /** @var list<array{productId: int, name: string, size: string|null, color: string|null, quantity: int}> The items of a website order the buyer just sent. */
     private array $websiteItems = [];
 
-    /** @var array{level: LeadLevel, reason: string|null}|null How interested the buyer is, from the latest answer that said so (never from the double-check). */
+    /** @var array{level: LeadLevel, reason: string|null, signals: list<string>|null}|null How interested the buyer is, from the latest answer that said so (never from the double-check). */
     private ?array $lead = null;
 
     /** Most products whose sizes, colors and stock are sent with one reply. */
@@ -1101,13 +1101,18 @@ class ClaudeChatAssistant implements ChatAssistant
     /**
      * The "lead" part of an answer, or null when it is missing or not usable.
      *
-     * @return array{level: LeadLevel, reason: string|null}|null
+     * @return array{level: LeadLevel, reason: string|null, signals: list<string>|null}|null
      */
     private static function leadFrom(mixed $lead): ?array
     {
         $level = is_array($lead) && is_string($lead['level'] ?? null) ? LeadLevel::tryFrom($lead['level']) : null;
 
-        return $level === null ? null : ['level' => $level, 'reason' => self::text($lead['reason'] ?? null)];
+        return $level === null ? null : [
+            'level' => $level,
+            'reason' => self::text($lead['reason'] ?? null),
+            // Only online shops are asked for them.
+            'signals' => is_array($lead['signals'] ?? null) ? array_values(array_filter($lead['signals'], is_string(...))) : null,
+        ];
     }
 
     /**
@@ -1468,7 +1473,7 @@ class ClaudeChatAssistant implements ChatAssistant
                     'additionalProperties' => false,
                 ],
                 'photos' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Catalog names of products whose photo to send, only when the buyer asks to see a photo or picture of a specific item. At most 3. Empty otherwise.'],
-                'lead' => LeadPrompt::schema(),
+                'lead' => LeadPrompt::shopSchema(),
             ],
             'required' => ['language', 'reply', 'ask_for', 'handoff', 'order', 'photos', 'lead'],
             'additionalProperties' => false,
@@ -1516,7 +1521,7 @@ class ClaudeChatAssistant implements ChatAssistant
             ? "the item, its options, the phone number, {$readyDelivery} and the way to pay are all known"
             : "the item, its options, the phone number and {$readyDelivery} are all known (there is only one way to pay: never wait for the buyer to choose it)";
         $readyPaymentDetails = $onlyPayment === null ? 'the payment details for the way they chose' : 'the payment details';
-        $leadRules = LeadPrompt::instructions($shop, 'buyer');
+        $leadRules = LeadPrompt::instructions($shop, 'buyer')."\n".LeadPrompt::signalInstructions();
         $trustFacts = $shop->fact(ShopFact::Authenticity) !== null || $shop->fact(ShopFact::Warranty) !== null
             ? ', or the shop facts below on whether items are original and on warranty,'
             : ',';

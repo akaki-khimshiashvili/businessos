@@ -146,8 +146,8 @@ export default function OrderShow({ order, canEdit, canDelete, hasPaymentDetails
                         <div role="note" className="order-1 flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-warning lg:order-0">
                             <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                             <div>
-                                <p className="text-callout font-semibold">{t('Refused :count deliveries', { count: order.customer.refusedCount })}</p>
-                                <p className="mt-0.5 text-footnote text-fg-2">{t('Consider asking for prepayment before sending.')}</p>
+                                <p className="text-callout font-semibold">{t('This buyer sent back :count orders', { count: order.customer.refusedCount })}</p>
+                                <p className="mt-0.5 text-footnote text-fg-2">{t('They did not accept the parcel or returned it later. Ask them to pay before you send the next order, so you do not lose the delivery cost again.')}</p>
                             </div>
                         </div>
                     )}

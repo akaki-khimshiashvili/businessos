@@ -2358,7 +2358,7 @@ describe('double check before sending', function () {
 describe('lead scoring from the assistant’s answer', function () {
     it('saves how interested the buyer is, with the reason, and tells the team', function () {
         [$shop, $connection] = shopForClaude();
-        $requests = claudeAnswers([['reply' => 'M ზომა გვაქვს.', 'handoff' => 'none', 'lead' => ['level' => 'hot', 'reason' => 'უნდა კაბა M ზომაში']]]);
+        $requests = claudeAnswers([['reply' => 'M ზომა გვაქვს.', 'handoff' => 'none', 'lead' => ['level' => 'hot', 'reason' => 'უნდა კაბა M ზომაში', 'signals' => ['wants_to_order', 'asks_payment']]]]);
 
         buyerSends($connection, 'ეს კაბა მომწონს');
 
@@ -2367,7 +2367,8 @@ describe('lead scoring from the assistant’s answer', function () {
             ->and($customer->lead_reason)->toBe('უნდა კაბა M ზომაში')
             ->and($customer->lead_by_person)->toBeFalse()
             ->and(claudeRequest($requests)['system'][0]['text'])->toContain('the "lead" field')
-            ->and(claudeRequest($requests)['output_config']['format']['schema']['required'])->toContain('lead');
+            ->and(claudeRequest($requests)['output_config']['format']['schema']['required'])->toContain('lead')
+            ->and(claudeRequest($requests)['output_config']['format']['schema']['properties']['lead']['required'])->toContain('signals');
         Notification::assertSentTimes(LeadNotification::class, 1);
     });
 
@@ -2409,8 +2410,8 @@ describe('lead scoring from the assistant’s answer', function () {
         config(['businessos.assistant.double_check' => true]);
         [$shop, $connection] = shopForClaude();
         claudeAnswers([
-            ['reply' => 'The dress is 120 GEL.', 'handoff' => 'none', 'lead' => ['level' => 'warm', 'reason' => 'asked about the dress']],
-            ['reply' => 'The dress is 120 GEL.', 'handoff' => 'none', 'lead' => ['level' => 'hot', 'reason' => 'something else']],
+            ['reply' => 'The dress is 120 GEL.', 'handoff' => 'none', 'lead' => ['level' => 'warm', 'reason' => 'asked about the dress', 'signals' => ['asks_price', 'asks_size', 'asks_delivery']]],
+            ['reply' => 'The dress is 120 GEL.', 'handoff' => 'none', 'lead' => ['level' => 'hot', 'reason' => 'something else', 'signals' => ['wants_to_order', 'asks_payment']]],
         ]);
 
         buyerSends($connection, 'the black dress, is it nice?');
@@ -2420,13 +2421,14 @@ describe('lead scoring from the assistant’s answer', function () {
             ->and($customer->lead_reason)->toBe('asked about the dress');
     });
 
-    it('changes nothing when the answer says nothing usable about the lead', function (mixed $lead) {
+    it('leaves a buyer cold when the answer says nothing usable about the lead', function (mixed $lead) {
         [$shop, $connection] = shopForClaude();
         claudeAnswers([['reply' => 'გამარჯობა! რით შემიძლია დაგეხმაროთ?', 'handoff' => 'none', ...($lead === 'absent' ? [] : ['lead' => $lead])]]);
 
         buyerSends($connection, 'გამარჯობა');
 
-        expect(inShop($shop, fn () => Customer::sole())->lead_level)->toBeNull();
+        $customer = inShop($shop, fn () => Customer::sole());
+        expect($customer->lead_level)->toBe(LeadLevel::Cold)->and($customer->lead_reason)->toBeNull();
     })->with(['absent' => ['absent'], 'none' => [['level' => 'none', 'reason' => '']], 'nonsense' => [['level' => 'boiling']]]);
 });
 

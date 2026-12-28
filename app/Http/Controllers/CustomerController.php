@@ -114,7 +114,7 @@ class CustomerController extends Controller
                     'leadReason' => $customer->isLead() ? $customer->lead_reason : null,
                     // How good a lead they were at their best, once that is no longer what they are now.
                     'wasLead' => match (true) {
-                        in_array($customer->leadStatus(), ['hot', 'warm'], true) => null,
+                        in_array($customer->leadStatus(), ['hot', 'warm', 'cold'], true) => null,
                         (bool) $customer->getAttribute('was_hot') => 'hot',
                         (bool) $customer->getAttribute('was_warm') => 'warm',
                         default => null,

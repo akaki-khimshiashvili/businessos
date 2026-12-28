@@ -226,13 +226,13 @@ export default function CustomerShow({
                             />
                             <div>
                                 <p className="text-callout font-semibold">
-                                    {t("Refused :count deliveries", {
+                                    {t("This buyer sent back :count orders", {
                                         count: customer.refusedCount,
                                     })}
                                 </p>
                                 <p className="mt-0.5 text-footnote text-fg-2">
                                     {t(
-                                        "Consider asking for prepayment before sending.",
+                                        "They did not accept the parcel or returned it later. Ask them to pay before you send the next order, so you do not lose the delivery cost again.",
                                     )}
                                 </p>
                             </div>

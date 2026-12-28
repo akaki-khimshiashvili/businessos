@@ -440,7 +440,7 @@ export default function OrderEdit({ order, draft, fromChat, products: productLis
                                 {selectedCustomer.isRisky && (
                                     <p className="flex items-start gap-2 rounded-xl bg-warning-soft p-3.5 text-footnote text-warning">
                                         <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
-                                        {t('Refused :count deliveries. Consider asking for prepayment.', {
+                                        {t('This buyer sent back :count orders. Ask them to pay before you send this one.', {
                                             count: selectedCustomer.refusedCount,
                                         })}
                                     </p>

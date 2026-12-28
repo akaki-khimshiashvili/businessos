@@ -85,8 +85,11 @@ class Customer extends Model
         static::updated(function (Customer $customer): void {
             $level = $customer->lead_level;
 
-            if ($level !== null && ($customer->wasChanged(['lead_level', 'lead_by_person']) || ($level !== LeadLevel::None && $customer->wasChanged('lead_reason')))) {
-                $customer->remember(CustomerEventType::fromLevel($level), $level === LeadLevel::None ? null : $customer->lead_reason);
+            // Everyone who only said hello to a shop starts cold: not worth a line.
+            $startsCold = $level === LeadLevel::Cold && $customer->getOriginal('lead_level') === null;
+
+            if ($level !== null && ! $startsCold && ($customer->wasChanged(['lead_level', 'lead_by_person']) || ($level !== LeadLevel::None && $customer->wasChanged('lead_reason')))) {
+                $customer->remember(CustomerEventType::fromLevel($level), in_array($level, [LeadLevel::None, LeadLevel::Cold], true) ? null : $customer->lead_reason);
             }
 
             if ($customer->wasChanged('stage')) {
@@ -165,9 +168,9 @@ class Customer extends Model
     }
 
     /**
-     * Where the person stands, as screens and filters show it: a customer, else a hot or warm lead, else nothing.
+     * Where the person stands, as screens and filters show it: a customer, else a hot, warm or (online shops) cold lead, else nothing.
      *
-     * @return 'customer'|'hot'|'warm'|null
+     * @return 'customer'|'hot'|'warm'|'cold'|null
      */
     public function leadStatus(): ?string
     {
@@ -178,6 +181,7 @@ class Customer extends Model
         return match ($this->lead_level) {
             LeadLevel::Hot => 'hot',
             LeadLevel::Warm => 'warm',
+            LeadLevel::Cold => 'cold',
             default => null,
         };
     }

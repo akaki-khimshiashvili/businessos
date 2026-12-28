@@ -9,6 +9,8 @@ use App\Models\Customer;
 use App\Models\Shop;
 use App\Notifications\LeadNotification;
 use App\Services\Auth\PhoneNormalizer;
+use App\Services\Leads\ShopLeads;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -18,6 +20,8 @@ use Illuminate\Support\Facades\Notification;
  * All the rules live here: automatic signals (the AI assistant's reading of the chat, a phone number, clear words when no
  * AI answers) only move a person up, and never touch someone whose level the team set, who already became a customer or
  * who is on the blacklist. The team is told once, when a person becomes hot.
+ *
+ * Online shops have finer rules of their own: what their buyers show goes to ShopLeads.
  */
 class LeadScoring
 {
@@ -37,6 +41,28 @@ class LeadScoring
         .'|\b(ra girs|ra ghirs|ramdeni girs|ramdeni ghirs|fasi|fasebi|fasdakleba|gaqvt|gakvt)\b'
         .'|\b(how much|price|prices|in stock|available|availability|do you have|discount)\b'
         .'|сколько стоит|цена|цены|в наличии|есть ли|скидк/iu';
+
+    public function __construct(private ShopLeads $shopLeads) {}
+
+    /**
+     * How interested the AI assistant found the person, from the whole chat.
+     *
+     * @param  array{level: LeadLevel, reason: string|null, signals?: list<string>|null}  $lead
+     */
+    public function fromAssistant(ChatConversation $conversation, array $lead, bool $notify = true): void
+    {
+        if ($conversation->customer_id === null) {
+            return;
+        }
+
+        if ($this->isShop($conversation)) {
+            $this->shopLeads->fromAssistant($conversation, $lead, $notify);
+
+            return;
+        }
+
+        $this->signal($conversation->customer_id, $lead['level'], $lead['reason'], $conversation, $notify);
+    }
 
     /**
      * An automatic signal about the person. Raises their level, or refreshes the reason at the same level.
@@ -92,16 +118,24 @@ class LeadScoring
             'lead_updated_at' => now(),
         ])->save();
 
+        $this->shopLeads->setByPerson($customer, $level);
+
         $customer->conversations()->pluck('id')->each(fn (int $id) => ChatUpdated::dispatch($customer->shop_id, $id));
     }
 
     /**
      * A buyer's new direct message: a phone number makes them hot. When no AI is going to read the chat, clear words about
-     * buying, booking, prices or availability count too.
+     * buying, booking, prices or availability count too. An online shop's buyers are judged by ShopLeads, comments too.
      */
-    public function fromBuyerMessage(ChatConversation $conversation, string $text, bool $aiAnswers): void
+    public function fromBuyerMessage(ChatConversation $conversation, string $text, bool $aiAnswers, ?CarbonInterface $sentAt = null, bool $isComment = false): void
     {
-        if ($conversation->customer_id === null || trim($text) === '' || preg_match(self::JOB_WORDS, $text) === 1) {
+        if ($this->isShop($conversation)) {
+            $this->shopLeads->message($conversation, $text, $sentAt ?? now(), $isComment, notify: ! $aiAnswers, reason: $aiAnswers ? null : $this->excerpt($text));
+
+            return;
+        }
+
+        if ($isComment || $conversation->customer_id === null || trim($text) === '' || preg_match(self::JOB_WORDS, $text) === 1) {
             return;
         }
 
@@ -116,6 +150,11 @@ class LeadScoring
         if ($level !== null) {
             $this->signal($conversation->customer_id, $level, $this->excerpt($text), $conversation);
         }
+    }
+
+    private function isShop(ChatConversation $conversation): bool
+    {
+        return Shop::query()->findOrFail($conversation->shop_id)->isShop();
     }
 
     private function hasPhoneNumber(string $text): bool

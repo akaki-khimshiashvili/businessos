@@ -316,6 +316,27 @@ return [
     ],
 
     /*
+     * How likely buyers of an online shop are to order (App\Services\Leads). Points are in LeadRanker.
+     */
+    'leads' => [
+        /* From this score (0-100) a buyer is hot, and warm. */
+        'hot' => 60,
+        'warm' => 25,
+        /* Days of silence after which what a buyer showed counts half, by what the shop sells. */
+        'half_life_days' => [
+            'clothing' => 3, 'shoes' => 3, 'cosmetics' => 4, 'jewelry' => 5, 'electronics' => 5, 'food' => 1, 'home' => 10, 'other' => 4,
+        ],
+        /* Someone who writes after this many days of silence is judged from the start. */
+        'new_after_days' => ['default' => 7, 'jewelry' => 14, 'electronics' => 14, 'home' => 21],
+        /* Answered and silent for this long: "Went quiet". */
+        'quiet_after_hours' => ['default' => 48, 'food' => 24, 'electronics' => 72, 'home' => 96],
+        /* The lists show people who wrote within this many days. */
+        'list_days' => 30,
+        /* An answer later than this may be why the buyer left. */
+        'late_answer_hours' => 12,
+    ],
+
+    /*
      * Insights (products and customers). A buyer whose last order is within active_days is active (new, returning or
      * loyal from loyal_orders orders); after that they are slipping away, and lost after lost_after_days.
      */

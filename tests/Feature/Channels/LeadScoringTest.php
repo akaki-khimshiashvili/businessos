@@ -22,7 +22,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 /*
 | How interested a person who wrote in is: hot, warm or nothing (LeadScoring), the signals that set it and where the
-| inbox shows it.
+| inbox shows it. Online shops judge their buyers' messages by finer rules: see ShopLeadsTest.
 */
 
 beforeEach(function () {
@@ -59,7 +59,7 @@ function leadSignal(Shop $shop, Customer $customer, ChatConversation $conversati
 function leadFromMessage(string $text, bool $aiOn = false, bool $echo = false): ?Customer
 {
     [, $shop] = ownerWithShop();
-    $shop->update(['settings' => ['ai_replies' => $aiOn]]);
+    $shop->update(['business_type' => 'responder', 'settings' => ['ai_replies' => $aiOn]]);
     $connection = ChannelConnection::factory()->create(['shop_id' => $shop->id]);
     $buyer = ['id' => 'igsid-7'];
     $account = ['id' => $connection->external_id];

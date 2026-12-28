@@ -204,8 +204,8 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
                         <div role="note" className="order-1 flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-warning xl:order-0">
                             <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
                             <div>
-                                <p className="text-callout font-semibold">{t('Refused :count deliveries', { count: conversation.customer.refusedCount })}</p>
-                                <p className="mt-0.5 text-footnote text-fg-2">{t('Consider asking for prepayment before sending.')}</p>
+                                <p className="text-callout font-semibold">{t('This buyer sent back :count orders', { count: conversation.customer.refusedCount })}</p>
+                                <p className="mt-0.5 text-footnote text-fg-2">{t('They did not accept the parcel or returned it later. Ask them to pay before you send the next order, so you do not lose the delivery cost again.')}</p>
                             </div>
                         </div>
                     )}
@@ -670,20 +670,7 @@ function AnalysisCard({ conversation, onMove }: { conversation: ChatDetail; onMo
                 </div>
             )}
 
-            <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-footnote">
-                    <span className="text-fg-2">{sorted ? t('Sorted by you') : t('How sure')}</span>
-                    {!sorted && <span className="font-semibold text-fg tabular-nums">{conversation.confidence}%</span>}
-                </div>
-                {!sorted && (
-                    <div className="glass-well h-1.5 overflow-hidden rounded-full">
-                        <div
-                            className={cn('h-full rounded-full', conversation.confidence >= 70 ? 'bg-success' : conversation.confidence >= 50 ? 'bg-warning' : 'bg-fg-3')}
-                            style={{ width: `${conversation.confidence}%` }}
-                        />
-                    </div>
-                )}
-            </div>
+            {sorted && <p className="text-footnote text-fg-2">{t('Sorted by you')}</p>}
 
             <MenuSelect<ChatIntent>
                 label={t('Wrong topic? Move it')}

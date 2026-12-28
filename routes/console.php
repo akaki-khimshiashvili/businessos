@@ -38,6 +38,9 @@ Schedule::command('shopify:poll')->everyMinute()->withoutOverlapping();
 /* Buyers who started an order with the AI assistant and went quiet get one friendly reminder. */
 Schedule::command('chats:nudge')->everyFifteenMinutes()->withoutOverlapping();
 
+/* Buyers of online shops who stay silent cool down (hot, warm, cold). */
+Schedule::command('leads:refresh')->hourly()->withoutOverlapping();
+
 /* Sizes that came back in stock at night (or whose round did not run): their waiting buyers are told in the daytime. */
 Schedule::command('stock:tell-waiting')->everyFifteenMinutes()->withoutOverlapping();
 

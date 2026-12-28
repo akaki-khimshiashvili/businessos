@@ -78,6 +78,14 @@ enum ShopType: string
     }
 
     /**
+     * A number from config businessos.leads that depends on what the shop sells: a cake is decided today, a sofa in weeks.
+     */
+    public function leadSetting(string $name): int
+    {
+        return (int) config("businessos.leads.{$name}.{$this->value}", config("businessos.leads.{$name}.default"));
+    }
+
+    /**
      * @return list<string>
      */
     public static function values(): array

@@ -611,7 +611,7 @@ function Missing() {
 }
 
 /** "Showing 20 of 54" with a button for the next page. */
-function LoadMore({
+export function LoadMore({
     shown,
     total,
     loading,
@@ -672,10 +672,10 @@ export function RiskBadge({ count }: { count: number }) {
     return (
         <span
             className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-warning-soft px-2 text-caption font-semibold text-warning"
-            title={t("Refused :count deliveries", { count })}
+            title={t("This buyer sent back :count orders", { count })}
         >
             <TriangleAlert className="size-3.5" aria-hidden="true" />
-            <span>{t("Refused :count×", { count })}</span>
+            <span>{t("Returned :count×", { count })}</span>
         </span>
     );
 }

@@ -8,8 +8,10 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
 use App\Models\Concerns\BelongsToShop;
+use App\Observers\OrderObserver;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -51,6 +53,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  * @property-read Customer|null $customer
  */
+#[ObservedBy(OrderObserver::class)]
 #[Fillable(['shop_id', 'number', 'customer_id', 'channel', 'status', 'payment_type', 'payment_status', 'subtotal', 'delivery_fee', 'discount', 'total', 'courier', 'tracking_number', 'courier_status', 'delivery_address', 'city', 'note', 'source_message_id', 'chat_conversation_id', 'shopify_id', 'shopify_name', 'shopify_synced_status', 'shipping_method', 'is_pickup', 'fulfilled_elsewhere', 'fulfillment_service', 'created_by', 'delivered_at'])]
 class Order extends Model
 {

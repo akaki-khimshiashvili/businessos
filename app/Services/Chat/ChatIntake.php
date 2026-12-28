@@ -9,6 +9,7 @@ use App\Models\ChatConversation;
 use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\NewChatNotification;
+use App\Services\Leads\ShopLeads;
 use Illuminate\Support\Facades\Notification;
 
 /**
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\Notification;
  */
 class ChatIntake
 {
-    public function __construct(private ChatAnalyzer $analyzer, private LeadCapture $leads) {}
+    public function __construct(private ChatAnalyzer $analyzer, private LeadCapture $leads, private ShopLeads $shopLeads) {}
 
     /**
      * @param  User|null  $receivedBy  Who pasted it; null when it arrived on its own. They are not notified about their own paste.
@@ -47,6 +48,10 @@ class ChatIntake
             'last_message_at' => now(),
             'extracted' => $analysis->extracted(),
         ]);
+
+        if ($shop->isShop()) {
+            $this->shopLeads->readChat($conversation);
+        }
 
         Notification::send(
             $shop->recipients(exceptUserId: $receivedBy?->id),

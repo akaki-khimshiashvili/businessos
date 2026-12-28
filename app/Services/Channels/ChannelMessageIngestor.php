@@ -24,6 +24,7 @@ use App\Services\Chat\ChatAnalyzer;
 use App\Services\Chat\LeadCapture;
 use App\Services\Chat\LeadScoring;
 use App\Services\Chat\WebsiteOrderMessage;
+use App\Services\Leads\ShopLeads;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -54,6 +55,7 @@ class ChannelMessageIngestor
         private BankTransferDetails $bankTransfer,
         private LeadCapture $leads,
         private LeadScoring $leadScoring,
+        private ShopLeads $shopLeads,
         private CurrentShop $currentShop,
         private MetaClient $meta,
         private MessageEnricher $enricher,
@@ -221,8 +223,8 @@ class ChannelMessageIngestor
             AnswerChatAutomatically::dispatch($conversation->id)->delay(now()->addSeconds(max($this->replyWait($incoming), $this->consent->pause($conversation, $shop))));
         }
 
-        if ($changed && ! $incoming->fromShop && ! $incoming->isComment() && $this->consent->allows($shop, $conversation)) {
-            $this->leadScoring->fromBuyerMessage($conversation, $incoming->text, $assistantAnswers);
+        if ($changed && ! $incoming->fromShop && $this->consent->allows($shop, $conversation)) {
+            $this->leadScoring->fromBuyerMessage($conversation, $incoming->text, $assistantAnswers && ! $incoming->isComment(), $incoming->sentAt, $incoming->isComment());
         }
 
         // With nobody answering automatically, the bank details are still sent on their own.
@@ -329,6 +331,10 @@ class ChannelMessageIngestor
 
                 return $conversation;
             });
+
+            if ($shop->isShop()) {
+                $this->shopLeads->readChat($conversation);
+            }
 
             ChatUpdated::dispatch($shop->id, $conversation->id);
 

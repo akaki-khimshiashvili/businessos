@@ -46,6 +46,7 @@ use App\Http\Controllers\GreetingController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InsightsController;
 use App\Http\Controllers\KnowledgeEntryController;
+use App\Http\Controllers\LeadListController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\ManageBookingController;
 use App\Http\Controllers\MarketingAdvisorController;
@@ -452,6 +453,7 @@ Route::middleware('auth')->group(function (): void {
 
                 Route::get('/customers/lookup', [CustomerController::class, 'lookup'])->middleware('throttle:120,1')->name('customers.lookup');
                 Route::get('/customers/analytics', [InsightsController::class, 'customers'])->name('customers.analytics');
+                Route::get('/customers/leads', LeadListController::class)->name('customers.leads');
                 Route::get('/customers/waiting', StockRequestListController::class)->name('customers.waiting');
 
                 // Marketing: posts, promotions, ads with the AI's advice, and the website, under one section.

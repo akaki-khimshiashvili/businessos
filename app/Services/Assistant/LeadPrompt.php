@@ -2,6 +2,7 @@
 
 namespace App\Services\Assistant;
 
+use App\Enums\LeadSignal;
 use App\Models\Shop;
 
 /**
@@ -25,6 +26,34 @@ class LeadPrompt
             'required' => ['level', 'reason'],
             'additionalProperties' => false,
         ];
+    }
+
+    /**
+     * An online shop's buyers: also what they showed, each of which the app gives its own points (see LeadRanker).
+     *
+     * @return array<string, mixed>
+     */
+    public static function shopSchema(): array
+    {
+        $schema = self::schema();
+        $schema['properties']['signals'] = [
+            'type' => 'array',
+            'items' => ['type' => 'string', 'enum' => array_map(fn (LeadSignal $signal): string => $signal->value, LeadSignal::readByAssistant())],
+            'description' => 'Everything on this list the buyer themselves clearly showed in the chat. Empty when nothing.',
+        ];
+        $schema['required'][] = 'signals';
+
+        return $schema;
+    }
+
+    /**
+     * What each signal means, after instructions() for an online shop.
+     */
+    public static function signalInstructions(): string
+    {
+        return <<<'TEXT'
+            - "lead.signals": only what the buyer clearly said themselves, never guessed: "wants_to_order" (says they take, buy or order it, asks how to order, or wants a certain amount or something made for a day), "asks_payment" (how or where to pay), "asks_instalments" (paying in parts; then not also "asks_payment"), "has_deadline" (needs it by a day), "asks_delivery", "asks_size" (which size, volume, shade, weight, number of people, memory, model or dimensions), "asks_details" (color, material, ingredients, freshness, whether it is original, warranty, what it works with, assembly, engraving, gift box), "asks_price", "too_expensive", "delivery_too_expensive", "just_looking", "will_think" (will decide later), "refuses" (no longer wants to buy anything; not when they only turn down one item and still want another), "not_a_buyer" (a job seeker, an offer, spam). Questions and complaints about an order they already placed, a repair, or something they want to sell to the shop show none of these.
+            TEXT;
     }
 
     /**

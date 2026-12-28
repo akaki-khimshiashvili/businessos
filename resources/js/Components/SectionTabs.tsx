@@ -1,5 +1,5 @@
 import { Link, usePage } from "@inertiajs/react";
-import { BarChart3, Globe, Hourglass, Newspaper, Package, Percent, Tags, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Flame, Globe, Hourglass, Newspaper, Package, Percent, Tags, Users, type LucideIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -60,6 +60,13 @@ const SECTIONS: Record<Section, Tab[]> = {
             icon: Users,
             route: "customers.index",
             matches: ["customers.index"],
+        },
+        {
+            label: "Leads",
+            icon: Flame,
+            route: "customers.leads",
+            matches: ["customers.leads"],
+            permission: "customers",
         },
         {
             label: "Analytics",
