@@ -50,11 +50,13 @@ class CommentTemplateText
 
     /**
      * The message with its details filled in; null when one of them is not known.
+     *
+     * @param  string|null  $locale  The language of the details; the shop's own when not given
      */
-    public function fill(string $body, Shop $shop, ?Product $product, ?string $buyerName): ?string
+    public function fill(string $body, Shop $shop, ?Product $product, ?string $buyerName, ?string $locale = null): ?string
     {
         $missing = false;
-        $values = $this->values($shop, $product, $buyerName);
+        $values = $this->values($shop, $product, $buyerName, $locale);
 
         // A name that is not known only leaves out the name: "Hello {name}!" is then "Hello!".
         if ($values['name'] === null) {
@@ -75,16 +77,17 @@ class CommentTemplateText
     /**
      * @return array<string, string|null>
      */
-    public function values(Shop $shop, ?Product $product, ?string $buyerName): array
+    public function values(Shop $shop, ?Product $product, ?string $buyerName, ?string $locale = null): array
     {
-        $locale = $shop->isGeorgian() ? 'ka' : 'en';
+        $inEnglish = $locale === 'en' && $shop->isGeorgian();
+        $locale ??= $shop->isGeorgian() ? 'ka' : 'en';
         $price = $product !== null ? $this->pricer->unitPrice($product) : 0;
         $inStock = $product?->variants->where('stock_qty', '>', 0);
         $list = fn (string $option): ?string => $inStock?->pluck($option)->filter()->unique()->implode(', ') ?: null;
 
         return [
             'name' => self::firstName($buyerName),
-            'product' => $product?->name,
+            'product' => $inEnglish && filled($product?->name_en) ? $product->name_en : $product?->name,
             'price' => $price > 0 ? Money::format($price, $locale) : null,
             'sizes' => $list('size'),
             'colors' => $list('color'),
@@ -98,15 +101,18 @@ class CommentTemplateText
     {
         $free = __('free of charge', [], $locale);
         $price = fn (int $fee): string => $fee > 0 ? Money::format($fee, $locale) : $free;
-        $zones = array_map(fn (array $zone): string => $zone['name'].' — '.$price($zone['fee']), array_slice($shop->deliveryZones(), 0, 6));
+        $usual = $shop->deliveryFeeFor(null);
+        // Places that cost the same as everywhere else need no mention.
+        $zones = array_filter($shop->deliveryZones(), fn (array $zone): bool => $zone['fee'] !== $usual);
 
-        if ($zones !== []) {
-            return implode(', ', $zones);
+        if ($zones === []) {
+            return $usual !== null ? $price($usual) : null;
         }
 
-        $fee = $shop->deliveryFeeFor(null);
-
-        return $fee !== null ? $price($fee) : null;
+        return implode(', ', [
+            ...($usual !== null ? [__('usually :price', ['price' => $price($usual)], $locale)] : []),
+            ...array_map(fn (array $zone): string => $zone['name'].' — '.$price($zone['fee']), array_slice($zones, 0, 6)),
+        ]);
     }
 
     /**

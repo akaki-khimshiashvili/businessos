@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\CommentTopic;
 use App\Enums\HandoffReason;
+use App\Enums\ShopType;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\AccountPost;
 use App\Models\ChannelConnection;
@@ -345,3 +347,142 @@ it('answers what is asked and nothing beside it', function (string $type, string
     'still available' => ['clothing', 'კიდევ გაქვთ?', ['ზომები და ვარიანტები']],
     'how to buy' => ['clothing', 'როგორ შევიძინო?', ['ყიდვა სურს']],
 ]);
+
+it('does not give the usual answer to a question it only looks like, and answers every question asked', function (string $type, string $comment, array $titles) {
+    commentSettings(['on' => true], ['type' => $type]);
+    $answer = inShop($this->shop, function () use ($comment): ?CommentAnswer {
+        CommentTemplate::query()->delete();
+        app(ReadyCommentTemplates::class)->addMissing($this->shop->fresh());
+        $this->dress->update(['description' => 'აღწერა']);
+
+        return app(CommentReplies::class)->answer($this->shop->fresh(), $comment, [$this->dress->id], null);
+    });
+
+    expect($answer->titles ?? [])->toBe($titles);
+})->with([
+    'price and delivery' => ['clothing', 'რა ღირს და მიტანა რამდენია?', ['ფასი', 'მიწოდება']],
+    'price and delivery in Latin letters' => ['food', 'ra girs da mitana ramdenia?', ['ფასი', 'მიწოდება']],
+    'price and delivery in English' => ['home', 'how much is it and do you deliver?', ['ფასი', 'მიწოდება']],
+    'price and whether they send' => ['shoes', 'რა ღირს აგზავნით ბათუმში?', ['ფასი', 'მიწოდება']],
+    'price, then delivery, with no word between' => ['clothing', 'ფასი მიტანა', ['ფასი', 'მიწოდება']],
+    'only the delivery price' => ['clothing', 'მიტანის ფასი?', ['მიწოდება']],
+    'what sending costs' => ['clothing', 'რა ფასად აგზავნით ბათუმში?', ['მიწოდება']],
+    'delivery to two cities' => ['clothing', 'თბილისში და რუსთავში მიტანა რა ღირს?', ['მიწოდება']],
+    'delivery included in the price' => ['clothing', 'მიტანა შედის ფასში?', ['მიწოდება']],
+    'assembly included in the price' => ['home', 'აწყობა შედის ფასში?', ['მასალა და აწყობა']],
+    'when it comes' => ['clothing', 'მიტანა რამდენ დღეში ხდება?', []],
+    'whether it comes today' => ['food', 'დღეს მოიტანთ?', []],
+    'what it costs today' => ['food', 'დღეს რა ღირს მიტანა?', ['მიწოდება']],
+    'abroad' => ['jewelry', 'საზღვარგარეთ აგზავნით?', []],
+    'to a country' => ['cosmetics', 'გერმანიაში აგზავნით?', []],
+    'wholesale' => ['cosmetics', 'საბითუმო ფასი?', []],
+    'a discount' => ['clothing', 'ფასდაკლება გაქვთ?', []],
+    'the price with the discount' => ['clothing', 'ფასდაკლებით რა ღირს?', ['ფასი']],
+    'another color' => ['clothing', 'სხვა ფერი გაქვთ?', []],
+    'a giveaway' => ['cosmetics', 'მინდა მოვიგო 🙏', []],
+    'thanks' => ['food', 'მინდა მადლობა გითხრათ', []],
+    'wants to know the price' => ['electronics', 'მინდა გავიგო ფასი', ['ფასი']],
+    'a good price' => ['electronics', 'კარგი ფასია 👍', []],
+    'not worth it' => ['electronics', 'არ ღირს ამ ფასად', []],
+    'how many lari' => ['other', 'რამდენი ლარია?', ['ფასი']],
+    'only how much' => ['jewelry', 'ramdeni?', ['ფასი']],
+    'a shoe number alone' => ['shoes', '40?', ['ზომები და ვარიანტები']],
+    'by transfer' => ['home', 'გადარიცხვით შეიძლება?', ['გადახდა']],
+    'capital Georgian letters' => ['clothing', 'ᲤᲐᲡᲘ?', ['ფასი']],
+]);
+
+it('uses the owner’s own answer about sending abroad or bulk prices', function () {
+    inShop($this->shop, fn () => CommentTemplate::factory()->create(['shop_id' => $this->shop->id, 'title' => 'საბითუმო', 'topic' => null, 'keywords' => ['საბითუმო'], 'body' => '10 ცალიდან მოგვწერეთ', 'position' => 0]));
+    commentOnPost('საბითუმოდ ყიდით?');
+
+    expect(sentForComments())->toBe(["გამარჯობა! 😊\n10 ცალიდან მოგვწერეთ"]);
+});
+
+it('names the usual delivery price next to the places that cost something else', function (array $settings, string $says) {
+    commentSettings(['on' => true], $settings);
+    commentOnPost('მიტანა გაქვთ?');
+
+    expect(sentForComments())->toBe(["გამარჯობა! 😊\nმიტანის ფასი: {$says}."]);
+})->with([
+    'both' => [['delivery_fee' => 500, 'delivery_zones' => [['name' => 'რეგიონები', 'fee' => 1200]]], 'ჩვეულებრივ 5 ₾, რეგიონები — 12 ₾'],
+    'free as usual' => [['delivery_fee' => 0, 'delivery_zones' => [['name' => 'რეგიონები', 'fee' => 1200]]], 'ჩვეულებრივ უფასო, რეგიონები — 12 ₾'],
+    'the same everywhere' => [['delivery_fee' => 500, 'delivery_zones' => [['name' => 'რეგიონები', 'fee' => 500]]], '5 ₾'],
+]);
+
+it('answers in English when the comment is not in Georgian, with the ready answers only', function () {
+    inShop($this->shop, fn () => $this->dress->update(['name_en' => 'Black dress']));
+    commentOnPost('how much is it?', 'igsid-1');
+    commentOnPost('ra girs?', 'igsid-2');
+
+    expect(sentForComments())->toBe(["Hello! 😊\nBlack dress costs 120 ₾.", "გამარჯობა! 😊\nშავი კაბა ღირს 120 ₾."]);
+
+    inShop($this->shop, fn () => CommentTemplate::query()->where('topic', 'price')->update(['body' => 'ჩვენთან {ფასი}']));
+    commentOnPost('price please', 'igsid-3');
+
+    expect(sentForComments()[2])->toBe("გამარჯობა! 😊\nჩვენთან 120 ₾");
+});
+
+it('answers only simple questions: any other word leaves the comment to the team, also with the AI on', function (string $comment) {
+    commentSettings(['on' => true], ['ai_replies' => true]);
+    $answer = inShop($this->shop, fn (): ?CommentAnswer => app(CommentReplies::class)->answer($this->shop->fresh(), $comment, [$this->dress->id], null));
+
+    expect($answer)->toBeNull();
+})->with([
+    'another item' => ['ჩანთა რა ღირს?'],
+    'another item in Latin letters' => ['chanta ra girs?'],
+    'another item in English' => ['how much are the shoes?'],
+    'a joke about the price' => ['ხო არ გაგიჟდით ამ ფასად'],
+    'anger about the price' => ['ეს ფასი სად გაგონილა'],
+    'laughing at the price' => ['ფასი 😂😂'],
+    'someone else’s ad' => ['ჩემს გვერდზე უფრო იაფად ნახავთ ფასები დაბალია'],
+    'expensive, misspelled' => ['დვირი ფასი გაქვთ'],
+    'a gift by tomorrow' => ['საჩუქრად მინდა, ხვალ მომასწრებთ?'],
+    'the price of two' => ['2 ცალი რა ღირს?'],
+    'wants two' => ['2 მინდა'],
+    'a size that is not sold' => ['45 რა ღირს?'],
+    'a color' => ['წითელი M გაქვთ?'],
+    'another photo' => ['მეორე ფოტოზე რა ღირს?'],
+    'why it costs that' => ['ფასი რატომ გაიზარდა?'],
+    'abroad' => ['გერმანიაში აგზავნით?'],
+    'when it comes' => ['მიტანა რამდენ დღეში ხდება?'],
+    'where the shop is' => ['სად მდებარეობთ?'],
+]);
+
+it('tells the team about a comment that is not simple', function () {
+    commentSettings(['on' => true], ['ai_replies' => true]);
+    commentOnPost('ჩანთა რა ღირს?');
+
+    expect(sentForComments())->toBe([]);
+    Notification::assertSentTo($this->owner, NewChatNotification::class);
+});
+
+it('gives the AI only a simple question that has no template', function (string $comment) {
+    commentSettings(['on' => true], ['ai_replies' => true]);
+
+    expect(inShop($this->shop, fn (): ?CommentAnswer => app(CommentReplies::class)->answer($this->shop->fresh(), $comment, [$this->dress->id], null))?->kind)->toBe(CommentAnswer::AI);
+})->with(['რა მასალაა?', 'ფასი და მასალა?']);
+
+it('still answers at once around a greeting, thanks, hearts and the name of the product', function (string $comment, array $titles) {
+    $answer = inShop($this->shop, fn (): ?CommentAnswer => app(CommentReplies::class)->answer($this->shop->fresh(), $comment, [$this->dress->id], null));
+
+    expect($answer->titles ?? [])->toBe($titles);
+})->with([
+    ['გამარჯობა, ფასი მითხარით გთხოვთ 🙏', ['ფასი']], ['ძალიან ლამაზია ❤️ რა ღირს?', ['ფასი']], ['ფასიიი???', ['ფასი']], ['pasi momweret piradshi', ['ფასი']],
+    ['კაბა რა ღირს?', ['ფასი']], ['am kabis fasi?', ['ფასი']], ['hi, how much does it cost?', ['ფასი']], ['Здравствуйте, сколько стоит?', ['ფასი']],
+    ['do you deliver to Kutaisi?', ['მიწოდება']], ['L ზომა რა ღირს?', ['ფასი', 'ზომები და ვარიანტები']], ['მინდა შევუკვეთო', ['ყიდვა სურს']],
+]);
+
+it('answers every example the settings page gives for a ready answer', function (ShopType $type) {
+    commentSettings(['on' => true], ['type' => $type->value]);
+    $wrong = inShop($this->shop, function () use ($type): array {
+        CommentTemplate::query()->delete();
+        app(ReadyCommentTemplates::class)->addMissing($this->shop->fresh());
+        $topics = CommentTemplate::query()->whereNotNull('topic')->get()->pluck('title', 'topic.value');
+
+        return collect(CommentTopic::cases())->filter(fn (CommentTopic $topic): bool => isset($topics[$topic->value]))
+            ->flatMap(fn (CommentTopic $topic): array => array_filter($topic->examples($type), fn (string $example): bool => ! in_array($topics[$topic->value],
+                app(CommentReplies::class)->answer($this->shop->fresh(), $example, [$this->dress->id], null)->titles ?? [], true)))->values()->all();
+    });
+
+    expect($wrong)->toBe([]);
+})->with(ShopType::cases());

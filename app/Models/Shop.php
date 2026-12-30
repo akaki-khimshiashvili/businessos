@@ -281,10 +281,18 @@ class Shop extends Model
         return [
             'on' => (bool) ($saved['on'] ?? false),
             'since' => is_string($saved['since'] ?? null) ? Carbon::parse($saved['since']) : null,
-            'greeting' => (string) ($saved['greeting'] ?? ($locale === 'ka' ? 'გამარჯობა, {სახელი}! 😊' : 'Hello, {name}! 😊')),
+            'greeting' => (string) ($saved['greeting'] ?? self::commentGreeting($locale)),
             'public' => (string) ($saved['public'] ?? __('We sent you a private message 💌', [], $locale)),
             'ai' => (bool) ($saved['ai'] ?? true),
         ];
+    }
+
+    /**
+     * How an answer to a comment starts until the owner writes their own greeting.
+     */
+    public static function commentGreeting(string $locale): string
+    {
+        return $locale === 'ka' ? 'გამარჯობა, {სახელი}! 😊' : 'Hello, {name}! 😊';
     }
 
     /**

@@ -62,11 +62,29 @@ class ReadyCommentTemplates
     }
 
     /**
+     * The English text of a ready Georgian answer the owner has not changed; null for one in their own words.
+     */
+    public function inEnglish(Shop $shop, string $body): ?string
+    {
+        $position = array_search($body, array_column($this->for($shop, 'ka'), 'body'), true);
+
+        return $position === false ? null : $this->for($shop, 'en')[$position]['body'];
+    }
+
+    /**
+     * Whether these are the words we gave the shop, not the owner's own.
+     */
+    public function isReady(Shop $shop, CommentTemplate $template): bool
+    {
+        return array_any([...$this->for($shop, 'ka'), ...$this->for($shop, 'en')], fn (array $ready): bool => $ready['topic'] === $template->topic && $ready['keywords'] === $template->keywords);
+    }
+
+    /**
      * @return list<array{title: string, topic: CommentTopic|null, keywords: list<string>, body: string}>
      */
-    public function for(Shop $shop): array
+    public function for(Shop $shop, ?string $locale = null): array
     {
-        $locale = $shop->isGeorgian() ? 'ka' : 'en';
+        $locale ??= $shop->isGeorgian() ? 'ka' : 'en';
         $byFit = $shop->type()->sellsByFit();
         $say = fn (string $georgian, string $english): string => $locale === 'ka' ? $georgian : $english;
         $make = fn (CommentTopic $topic, string $body, array $keywords = []): array => ['title' => __($topic->label(), [], $locale), 'topic' => $topic, 'keywords' => $keywords, 'body' => $body];

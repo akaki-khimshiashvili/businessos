@@ -28,11 +28,12 @@ import { useLocale, useT } from "@/lib/i18n";
 import { spring } from "@/lib/motion";
 import type { FeedAccount, FeedPost, FeedProduct } from "./AccountFeed";
 import { PostStatsSheet } from "./PostStatsSheet";
+import { PrivateMessageSheet } from "./PrivateMessageSheet";
 import { ProductPicker } from "./ProductPicker";
 import { send } from "./request";
 import { Avatar, relativeTime } from "./shared";
 
-interface Comment {
+export interface Comment {
     id: string;
     author: string | null;
     avatar: string | null;
@@ -100,8 +101,9 @@ export function PostViewer({
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState("");
     const [replyTo, setReplyTo] = useState<Comment | null>(null);
-    /** The commenter being written to privately, instead of under the post. */
+    /** The commenter being written to privately, in a window of its own; kept while it closes. */
     const [writeTo, setWriteTo] = useState<Comment | null>(null);
+    const [writeOpen, setWriteOpen] = useState(false);
     const [editing, setEditing] = useState<string | null>(null);
     const [statsOpen, setStatsOpen] = useState(false);
     const [slide, setSlide] = useState(0);
@@ -189,14 +191,10 @@ export function PostViewer({
                 next: string | null;
             }>(
                 "POST",
-                route(
-                    writeTo
-                        ? "posts.comments.message"
-                        : "posts.comments.store",
-                ),
+                route("posts.comments.store"),
                 {
                     ...target,
-                    comment: (writeTo ?? replyTo)?.id ?? null,
+                    comment: replyTo?.id ?? null,
                     message: text,
                 },
             );
@@ -206,16 +204,14 @@ export function PostViewer({
         if (sent) {
             setMessage("");
             setReplyTo(null);
-            setWriteTo(null);
 
-            if (!writeTo && post.comments !== null) {
+            if (post.comments !== null) {
                 onChange({ comments: post.comments + 1 });
             }
         }
     };
 
     const reply = (parent: Comment, to: Comment) => {
-        setWriteTo(null);
         setReplyTo(parent);
         // Instagram threads are one level deep: answering a reply names its writer.
         setMessage(
@@ -227,10 +223,8 @@ export function PostViewer({
     };
 
     const writePrivately = (to: Comment) => {
-        setReplyTo(null);
         setWriteTo(to);
-        setMessage("");
-        composer.current?.focus();
+        setWriteOpen(true);
     };
 
     const rewriteComments = (change: (comment: Comment) => Comment | null) => {
@@ -352,11 +346,7 @@ export function PostViewer({
                 : []
           ).map((url) => ({ type: "image", url, poster: null }));
     const photo = Math.max(0, Math.min(slide, media.length - 1));
-    const placeholder = writeTo
-        ? t("Write a private message…")
-        : replyTo
-          ? t("Write a reply…")
-          : t("Add a comment…");
+    const placeholder = replyTo ? t("Write a reply…") : t("Add a comment…");
     const appName = isInstagram
         ? t("Open on Instagram")
         : t("Open on Facebook");
@@ -701,7 +691,6 @@ export function PostViewer({
                                     label={t("Comment")}
                                     onClick={() => {
                                         setReplyTo(null);
-                                        setWriteTo(null);
                                         composer.current?.focus();
                                     }}
                                 >
@@ -760,27 +749,16 @@ export function PostViewer({
                                 </p>
                             )}
 
-                            {(writeTo ?? replyTo) && (
+                            {replyTo && (
                                 <p className="flex items-center gap-2 text-caption text-fg-2">
-                                    {writeTo && (
-                                        <Mail
-                                            className="size-3.5 shrink-0 text-accent"
-                                            aria-hidden="true"
-                                        />
-                                    )}
-                                    {writeTo
-                                        ? t("Private message to :name", {
-                                              name: writeTo.author ?? "",
-                                          })
-                                        : t("Replying to :name", {
-                                              name: replyTo?.author ?? "",
-                                          })}
+                                    {t("Replying to :name", {
+                                        name: replyTo.author ?? "",
+                                    })}
                                     <button
                                         type="button"
                                         aria-label={t("Cancel")}
                                         onClick={() => {
                                             setReplyTo(null);
-                                            setWriteTo(null);
                                             setMessage("");
                                         }}
                                         className="pressable flex size-5 items-center justify-center rounded hover:bg-fg/10"
@@ -790,7 +768,7 @@ export function PostViewer({
                                 </p>
                             )}
 
-                            {commentsOff && !writeTo ? (
+                            {commentsOff ? (
                                 <p className="py-1 text-footnote text-fg-3">
                                     {t("Comments are turned off for this post.")}
                                 </p>
@@ -819,7 +797,7 @@ export function PostViewer({
                                             }
                                         }}
                                         rows={1}
-                                        maxLength={writeTo ? 1000 : 2000}
+                                        maxLength={2000}
                                         placeholder={placeholder}
                                         aria-label={placeholder}
                                         className="field-sizing-content max-h-28 min-h-10 min-w-0 flex-1 resize-none rounded-lg bg-fg/4.5 px-3 py-2.5 text-footnote text-fg outline-none placeholder:text-fg-3 focus-visible:outline-2 focus-visible:outline-accent"
@@ -842,6 +820,22 @@ export function PostViewer({
                         post={post}
                         account={account}
                     />
+                    {writeTo && (
+                        <PrivateMessageSheet
+                            key={writeTo.id}
+                            open={writeOpen}
+                            onOpenChange={setWriteOpen}
+                            comment={writeTo}
+                            account={account}
+                            postId={post.id}
+                            onSent={(body) =>
+                                setOpened(
+                                    (current) =>
+                                        current && { ...current, ...body },
+                                )
+                            }
+                        />
+                    )}
                 </Dialog.Content>
             </Dialog.Portal>
         </Dialog.Root>

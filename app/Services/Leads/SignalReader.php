@@ -38,9 +38,9 @@ class SignalReader
     /** "Send me a photo" is not "send me the dress". */
     private const ASKS_FOR_PHOTO = '/ფოტო|სურათ|ვიდეო|ლინკ|foto|surat|video|link|photo|picture|фото|видео/iu';
 
-    private const ASKS_PAYMENT = '/გადავიხად|(თანხ|ფულ)[^.?!]{0,25}(გადმოვიტან|მივცე|გავაგზავნ|გადმოგიგზავნ)|(ფულს|თანხას) (სად|როგორ)|გადახდ|გადავიხდ|ანგარიშ|რეკვიზიტ|ჩავრიცხ|ჩაგირიცხ|გადავრიცხ|გადმოვრიცხ|გადმოგირიცხ|ბარათით|ნაღდ'
-        .'|gadavixad|gadavikhad|gadaxd|gadakhd|angarish|rekvizit|chavricx|chagiricx|gadavricx|gadmovricx|\bbaratit|\bnaghd|\bnagd'
-        .'|\b(how (do|can|should) (i|we) pay|send (you )?the money|transfer the money|pay (in )?cash|payment|pay by|bank details|account number|iban)\b|как оплатить|оплат|реквизит|куда .{0,12}перевести/iu';
+    private const ASKS_PAYMENT = '/გადავიხად|(თანხ|ფულ)[^.?!]{0,25}(გადმოვიტან|მივცე|გავაგზავნ|გადმოგიგზავნ)|(ფულს|თანხას) (სად|როგორ)|გადახდ|გადავიხდ|ანგარიშ|რეკვიზიტ|ჩავრიცხ|ჩაგირიცხ|გადარიცხვ|გადავრიცხ|გადმოვრიცხ|გადმოგირიცხ|ბარათით|ნაღდ'
+        .'|gadavixad|gadavikhad|gadaxd|gadakhd|angarish|rekvizit|chavricx|gadaricxv|chagiricx|gadavricx|gadmovricx|\bbaratit|\bnaghd|\bnagd'
+        .'|\b(how (do|can|should) (i|we) pay|send (you )?the money|transfer the money|pay (in )?cash|payment|pay by|bank details|account number|iban)\b|как оплатить|картой|оплат|реквизит|куда .{0,12}перевести/iu';
 
     private const ASKS_INSTALMENTS = '/განვადებ|განაწილებ|ნაწილ-ნაწილ|თვეში რამდენ|ganvadeb|gana(w|ts|c)ileb|nawil-nawil|tveshi ramden|\b(instal?lments?|monthly payments?|on credit)\b|рассрочк|в кредит/iu';
 
@@ -61,8 +61,9 @@ class SignalReader
     private const SIZE = '/ზომ|მომერგ|მერგებ|\d ?-? ?(კილო|ლიტრ|სანტიმეტრ)?იანი|\d ?-?iani\b|\bzom|momerg|mergeb|\b(sizes?|will it fit|in (an? )?(small|medium|large))\b|размер'
         .'|(?<![\p{L}\p{N}\'’])(xs|xl|xxl|xxxl|[sml])(?![\p{L}\p{N}\'’])|(?<!\d)(3[4-9]|4[0-7])[ -]?(იანი|iani|ზომა|zoma)/iu';
 
-    /** Which one of the product: its volume, memory, weight or dimensions, by what the shop sells. Clothing and shoes need only SIZE. */
+    /** Which one of the product: its volume, memory, weight or dimensions, by what the shop sells. Clothing needs only SIZE; for shoes a number alone ("40?") is one too. */
     private const WHICH_ONE = [
+        'shoes' => '^[\s\p{P}]*(3[4-9]|4[0-7])[\s\p{P}]*$',
         'cosmetics' => '(\d|რამდენი|ramdeni|сколько|how many) ?(მლ|ml|мл)(?!\p{L})|მოცულობ|(?<!\p{L})ტონ|ელფერ|moculob|motsulob|\bton(i|eb|al)|elfer|\b(volume|shades?)\b|объ[её]м|оттен',
         'jewelry' => 'სიგრძ|sigrdz|\b(length|how long is)\b|длин',
         'electronics' => '(\d|რამდენი|ramdeni|сколько|how many) ?(გბ|ტბ|gb|tb|гб|тб)(?!\p{L})|(?<!\d)(64|128|256|512)(?!\d)|მეხსიერებ|მოდელ|დიუმ|mexsiereb|mekhsiereb|model|diumi|\b(storage|memory|inch(es)?)\b|память|модел|дюйм',
@@ -87,7 +88,7 @@ class SignalReader
     /** A repair, or something they want to sell to the shop: nothing to buy. Not for a home shop, where "I am renovating" is a buyer. */
     private const REPAIR_OR_SELLS = '/შეკეთ|შეაკეთ|რემონტ|(?<!ვ)ყიდულობთ|იბარებთ|სანაცვლოდ|sheketeb|sheaketeb|\baketebt telefon|telefons? aketebt|\bremont|\byidulobt|ibarebt|sanacvlod|\b(repairs?|fix my|trade.?in|do you buy)\b|ремонт|почин|скупа/iu';
 
-    private const PRICE = '/(?<!ძვირ)ფას|ღირს|ღირებ|რა ჯდება|(დამი|და)?ჯდება|რამდენად იყიდება|რამდენია|\bfas(i|ebi|ad|dak)|\bpasi\b|\bgh?irs|\be?gh?ireb|ra jdeba|(dami|da)jdeba|ramdenia'
+    private const PRICE = '/(?<!ძვირ)ფას|ღირს|ღირებ|რა ჯდება|(დამი|და)?ჯდება|რამდენად (იყიდება|ყიდით)|ramdenad (iyideba|yidit)|^[\s\p{P}]*(რამდენი|ramdeni)[\s\p{P}]*$|რამდენია|რამდენი ლარ|რა თანხა|\bfas(i|ebi|ad|dak)|\bpasi\b|\bgh?irs|\be?gh?ireb|ra jdeba|(dami|da)jdeba|ramdenia|ramdeni lar|ra tanxa'
         .'|\b(prices?|how much|cost|discount)\b|цен[аыу]|сколько (стоит|за|будет)|поч[её]м|скидк/iu';
 
     /** "Do you have…", "is it in stock?": about a product, even when no words say which. */

@@ -5165,5 +5165,10 @@
     "Meta allows a message only within 7 days of the comment.": "Meta კომენტარის ავტორთან მიწერას მხოლოდ 7 დღის განმავლობაში უშვებს.",
     "This comment is being answered automatically right now. Try again in a moment.": "ამ კომენტარს ახლა ავტომატურად ეპასუხება. ცოტა ხანში სცადეთ.",
     "Meta does not say who wrote this comment, so a message cannot be sent. You can still reply under it.": "Meta არ გვეუბნება, ვინ დაწერა ეს კომენტარი, ამიტომ პირადში ვერ მიწერთ. კომენტარის ქვეშ პასუხი შეგიძლიათ.",
-    "Write on Instagram": "Instagram-ში მიწერა"
+    "Write on Instagram": "Instagram-ში მიწერა",
+    "This goes to their Instagram messages. Under the post, only “:text” appears.": "ეს მის Instagram-ის პირად შეტყობინებებში მიუვა. პოსტის ქვეშ მხოლოდ „:text“ გამოჩნდება.",
+    "This goes to their Messenger. Under the post, only “:text” appears.": "ეს მის Messenger-ში მიუვა. პოსტის ქვეშ მხოლოდ „:text“ გამოჩნდება.",
+    "Send privately": "პირადში გაგზავნა",
+    "usually :price": "ჩვეულებრივ :price",
+    "Not added yet": "ჯერ არ არის დამატებული"
 }
