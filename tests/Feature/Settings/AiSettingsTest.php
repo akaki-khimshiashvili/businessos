@@ -12,6 +12,7 @@ it('shows the owner the assistant and its limits, with extra chats for sale', fu
     $this->actingAs($owner)->get('/settings/ai')->assertInertia(fn (Assert $page) => $page
         ->component('Settings/Ai')
         ->where('aiReplies', false)
+        ->where('followUp', true)
         ->where('hasConnections', false)
         ->where('aiUsage.used', 0)
         ->where('topUp.aiReplies', (int) config('businessos.billing.top_up.ai_replies'))
@@ -29,4 +30,16 @@ it('keeps the AI section from staff', function () {
     [, $shop] = ownerWithShop();
 
     $this->actingAs(staffOf($shop))->get('/settings/ai')->assertForbidden();
+});
+
+it('turns the reminder to quiet buyers off and on', function () {
+    [$owner, $shop] = ownerWithShop();
+
+    $this->actingAs($owner)->put('/settings/ai/follow-up', ['enabled' => false])->assertSessionHasNoErrors();
+    expect($shop->fresh()->followsUp())->toBeFalse();
+
+    $this->put('/settings/ai/follow-up', ['enabled' => true]);
+    expect($shop->fresh()->followsUp())->toBeTrue();
+
+    $this->actingAs(staffOf($shop))->put('/settings/ai/follow-up', ['enabled' => false])->assertForbidden();
 });

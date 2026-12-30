@@ -288,6 +288,14 @@ class Shop extends Model
     }
 
     /**
+     * Whether buyers who go quiet get one reminder (on until the owner turns it off).
+     */
+    public function followsUp(): bool
+    {
+        return ($this->settings['follow_up'] ?? true) === true;
+    }
+
+    /**
      * How an answer to a comment starts until the owner writes their own greeting.
      */
     public static function commentGreeting(string $locale): string

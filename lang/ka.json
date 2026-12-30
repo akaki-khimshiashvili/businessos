@@ -1611,7 +1611,6 @@
     "Delete “:name”?": "წაიშალოს „:name“?",
     "Save what I wrote": "დაწერილის შენახვა",
     "New saved reply": "ახალი შენახული პასუხი",
-    "Hi again! Do you still want :item? Send the missing details whenever it suits you and we will set it aside for you 😊": "გამარჯობა! ჯერ კიდევ გსურთ :item? როცა მოგეხერხებათ, მოგვწერეთ დანარჩენი მონაცემები და აქვე გავაფორმებთ შეკვეთას 😊",
     "Hi again! Do you still want to place your order? Send the missing details whenever it suits you and we will set it aside for you 😊": "გამარჯობა! ჯერ კიდევ გსურთ შეკვეთა? როცა მოგეხერხებათ, მოგვწერეთ დანარჩენი მონაცემები და აქვე გავაფორმებთ 😊",
     ":product is back in stock": ":product ისევ მარაგშია",
     "{1} 1 buyer asked for it. Write to them now.|[2,*] :count buyers asked for it. Write to them now.": "{1} 1 მყიდველმა იკითხა. მიწერეთ ახლავე.|[2,*] :count მყიდველმა იკითხა. მიწერეთ ახლავე.",
@@ -5170,5 +5169,15 @@
     "This goes to their Messenger. Under the post, only “:text” appears.": "ეს მის Messenger-ში მიუვა. პოსტის ქვეშ მხოლოდ „:text“ გამოჩნდება.",
     "Send privately": "პირადში გაგზავნა",
     "usually :price": "ჩვეულებრივ :price",
-    "Not added yet": "ჯერ არ არის დამატებული"
+    "Not added yet": "ჯერ არ არის დამატებული",
+    "Hi again! Are you still interested in :item? Which city should we deliver to? 😊": "გამარჯობა! კიდევ გაინტერესებთ :item? რომელ ქალაქში გნებავთ მიტანა? 😊",
+    "Hi again! Are you still interested in :item? We have: :options. Which one would you like? 😊": "გამარჯობა! კიდევ გაინტერესებთ :item? გვაქვს: :options. რომელი გნებავთ? 😊",
+    "Hi again! Are you still interested in :item? We have it. To order, send us your phone number and address 😊": "გამარჯობა! კიდევ გაინტერესებთ :item? გვაქვს მარაგში. შესაკვეთად მოგვწერეთ ტელეფონის ნომერი და მისამართი 😊",
+    "Hi again! Are you still interested in :item? We have it. Write to us and we will finish your order 😊": "გამარჯობა! კიდევ გაინტერესებთ :item? გვაქვს მარაგში. მოგვწერეთ და შეკვეთას გავაფორმებთ 😊",
+    "We have: :options. Which one would you like?": "გვაქვს: :options. რომელი გნებავთ?",
+    "Would you like to order?": "გსურთ შეკვეთა?",
+    "Remind buyers who go quiet": "შევახსენოთ მყიდველს, რომელიც გაჩუმდა",
+    "About an hour after the last message, one reminder about the item they asked for. Only in the daytime, and free: it does not use your AI replies.": "ბოლო შეტყობინებიდან დაახლოებით ერთ საათში, ერთი შეხსენება ნივთზე, რომელიც აინტერესებდა. მხოლოდ დღისით და უფასოდ: AI პასუხებს არ ხარჯავს.",
+    "Buyers who go quiet now get one reminder.": "გაჩუმებული მყიდველები ახლა ერთ შეხსენებას მიიღებენ.",
+    "Reminders are off.": "შეხსენებები გამორთულია."
 }

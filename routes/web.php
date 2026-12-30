@@ -546,6 +546,7 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/settings/ai/test/photo/{file}', [TestBotController::class, 'photo'])->where('file', '[0-9a-f-]+\.jpg')->name('settings.ai.test.photo');
 
             Route::middleware('business:shop')->group(function (): void {
+                Route::put('/settings/ai/follow-up', [AiSettingsController::class, 'followUp'])->name('settings.ai.follow-up');
                 Route::get('/settings/ai/comments', [CommentReplyController::class, 'show'])->name('settings.ai.comments');
                 Route::put('/settings/ai/comments', [CommentReplyController::class, 'update'])->name('settings.ai.comments.update');
                 Route::post('/settings/ai/comments/try', [CommentReplyController::class, 'try'])->middleware('throttle:30,1')->name('settings.ai.comments.try');

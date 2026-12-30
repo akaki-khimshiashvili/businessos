@@ -325,7 +325,9 @@ it('never messages buyers at night: what comes back late is told in the morning'
 it('keeps the order reminder for the daytime too', function () {
     [, $shop] = shopTellingBuyers();
     Carbon::setTestNow('2026-12-03 22:00:00');
-    $chat = chatAskingFor($shop, soldOutDress($shop)[0], hoursAgo: 4, overrides: ['messages' => [
+    [$dress, $m] = soldOutDress($shop);
+    inShop($shop, fn () => $m->update(['stock_qty' => 2]));
+    $chat = chatAskingFor($shop, $dress, hoursAgo: 4, overrides: ['messages' => [
         ['author' => 'nino', 'fromShop' => false, 'text' => 'კაბა მინდა', 'time' => null, 'at' => now()->subHours(4)->toIso8601String()],
         ['author' => 'shop', 'fromShop' => true, 'text' => 'ტელეფონი?', 'time' => null, 'byAssistant' => true, 'at' => now()->subHours(4)->addMinute()->toIso8601String()],
     ]]);

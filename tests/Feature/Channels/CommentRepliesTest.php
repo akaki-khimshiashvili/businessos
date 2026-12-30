@@ -104,7 +104,7 @@ describe('answering', function () {
     it('sends the price of the product in the post, and a note under the comment', function () {
         commentOnPost('ფასი?', id: 'c-1');
 
-        expect(sentForComments())->toBe(["გამარჯობა! 😊\nშავი კაბა ღირს 120 ₾."]);
+        expect(sentForComments())->toBe(["გამარჯობა! 😊\nშავი კაბა ღირს 120 ₾.\nგვაქვს: S, L. რომელი გნებავთ?"]);
         Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/c-1/replies') && $request['message'] === 'მოგწერეთ პირადში 💌');
         Notification::assertNothingSent();
 
@@ -306,7 +306,7 @@ describe('the page', function () {
     it('shows what a comment would get', function () {
         inShop($this->shop, fn () => app(ReadyCommentTemplates::class)->addMissing($this->shop->fresh()));
 
-        $this->postJson(route('settings.ai.comments.try'), ['comment' => 'ფასი?'])->assertJson(['kind' => 'template', 'text' => "გამარჯობა! 😊\nშავი კაბა ღირს 120 ₾."]);
+        $this->postJson(route('settings.ai.comments.try'), ['comment' => 'ფასი?'])->assertJson(['kind' => 'template', 'text' => "გამარჯობა! 😊\nშავი კაბა ღირს 120 ₾.\nგვაქვს: S, L. რომელი გნებავთ?"]);
         $this->postJson(route('settings.ai.comments.try'), ['comment' => 'ულამაზესია'])->assertJson(['kind' => 'team', 'text' => null]);
         expect(sentForComments())->toBe([]);
     });
@@ -402,7 +402,7 @@ it('names the usual delivery price next to the places that cost something else',
     commentSettings(['on' => true], $settings);
     commentOnPost('მიტანა გაქვთ?');
 
-    expect(sentForComments())->toBe(["გამარჯობა! 😊\nმიტანის ფასი: {$says}."]);
+    expect(sentForComments())->toBe(["გამარჯობა! 😊\nმიტანის ფასი: {$says}.\nგსურთ შეკვეთა?"]);
 })->with([
     'both' => [['delivery_fee' => 500, 'delivery_zones' => [['name' => 'რეგიონები', 'fee' => 1200]]], 'ჩვეულებრივ 5 ₾, რეგიონები — 12 ₾'],
     'free as usual' => [['delivery_fee' => 0, 'delivery_zones' => [['name' => 'რეგიონები', 'fee' => 1200]]], 'ჩვეულებრივ უფასო, რეგიონები — 12 ₾'],
@@ -414,7 +414,7 @@ it('answers in English when the comment is not in Georgian, with the ready answe
     commentOnPost('how much is it?', 'igsid-1');
     commentOnPost('ra girs?', 'igsid-2');
 
-    expect(sentForComments())->toBe(["Hello! 😊\nBlack dress costs 120 ₾.", "გამარჯობა! 😊\nშავი კაბა ღირს 120 ₾."]);
+    expect(sentForComments())->toBe(["Hello! 😊\nBlack dress costs 120 ₾.\nWe have: S, L. Which one would you like?", "გამარჯობა! 😊\nშავი კაბა ღირს 120 ₾.\nგვაქვს: S, L. რომელი გნებავთ?"]);
 
     inShop($this->shop, fn () => CommentTemplate::query()->where('topic', 'price')->update(['body' => 'ჩვენთან {ფასი}']));
     commentOnPost('price please', 'igsid-3');
@@ -486,3 +486,22 @@ it('answers every example the settings page gives for a ready answer', function 
 
     expect($wrong)->toBe([]);
 })->with(ShopType::cases());
+
+it('ends with a question only where one fits', function (array $stock, string $comment, ?string $ends) {
+    $item = shopProduct('ქამარი', 4900, $stock);
+    $text = inShop($this->shop, fn (): ?string => app(CommentReplies::class)->answer($this->shop->fresh(), $comment, [$item->id], null)?->text);
+
+    $ends === null ? expect($text)->toBeNull() : expect($text)->toEndWith($ends);
+})->with([
+    'nothing to choose' => [['' => 3], 'ფასი?', 'გსურთ შეკვეთა?'],
+    'sold out: only the price' => [['' => 0], 'ფასი?', 'ქამარი ღირს 49 ₾.'],
+    'one question at a time' => [['S' => 1, 'M' => 1], 'ფასი და ზომები?', 'ზომებში: S, M. რომელი გნებავთ?'],
+    'sold out: no request for an address' => [['' => 0], 'მინდა', null],
+]);
+
+it('adds no question to an answer in the owner’s own words', function () {
+    inShop($this->shop, fn () => CommentTemplate::query()->where('topic', 'price')->update(['body' => 'მხოლოდ {ფასი}!']));
+    commentOnPost('ფასი?');
+
+    expect(sentForComments())->toBe(["გამარჯობა! 😊\nმხოლოდ 120 ₾!"]);
+});

@@ -110,9 +110,9 @@ return [
            theirs. */
         'busy_buyer_every' => (int) env('ASSISTANT_BUSY_BUYER_EVERY', 0),
 
-        /* A buyer who started an order with the assistant (picked an item) and then went quiet gets one friendly reminder
-           this many hours after their last message: once per request, and only while Meta's 24-hour window is open. */
-        'nudge_after_hours' => (int) env('ASSISTANT_NUDGE_AFTER_HOURS', 3),
+        /* A buyer who asked the assistant about an item and then went quiet gets one friendly reminder this many minutes
+           after the last message: once per request, and only while Meta's 24-hour window is open. */
+        'nudge_after_minutes' => (int) env('ASSISTANT_NUDGE_AFTER_MINUTES', 60),
 
         /* ffmpeg, to look at a few frames of videos buyers send (screen recordings, shared reels). Without it videos are only kept. */
         'ffmpeg' => env('FFMPEG_BINARY', 'ffmpeg'),

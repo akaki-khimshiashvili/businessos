@@ -16,6 +16,8 @@ import type { CurrencyCode } from "@/types/global";
 interface Props {
     /** Whether the AI assistant answers buyers (off by default). */
     aiReplies: boolean;
+    /** Whether a buyer who goes quiet gets one reminder; null for a business that is not an online shop. */
+    followUp: boolean | null;
     /** Whether an account is connected, so there are messages to answer. */
     hasConnections: boolean;
     /** This month's AI replies: sent so far, the plan's allowance, and the day it starts again. */
@@ -30,7 +32,7 @@ interface Props {
  * Everything about the AI in one place: the assistant's switch, what is left of its limits, and where its first
  * message and the facts it answers from are written.
  */
-export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp }: Props) {
+export default function AiSettings({ aiReplies, followUp, hasConnections, aiUsage, topUp }: Props) {
     const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const t = useT();
@@ -46,6 +48,8 @@ export default function AiSettings({ aiReplies, hasConnections, aiUsage, topUp }
 
             <div className="flex flex-col gap-6">
                 <AssistantCard enabled={aiReplies} hasConnections={hasConnections} />
+
+                {followUp !== null && <FollowUpCard enabled={followUp} aiReplies={aiReplies} />}
 
                 <Group>
                     <Row icon={<FlaskConical />} label={t("Test your assistant")} detail={t("Write as a buyer and see what it answers")} href={route("settings.ai.test")} />
@@ -197,6 +201,44 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
                         : t("When a buyer asks for a person, an order is ready to confirm, or there is a return or problem, the chat moves to “Needs a person” and your team is notified.")}
                 </Fact>
             </div>
+        </section>
+    );
+}
+
+/**
+ * The owner's switch for the one reminder to a buyer who went quiet.
+ */
+function FollowUpCard({ enabled, aiReplies }: { enabled: boolean; aiReplies: boolean }) {
+    const t = useT();
+    const [isOn, setIsOn] = useState(enabled);
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        setIsOn(enabled);
+    }, [enabled]);
+
+    const toggle = (next: boolean) => {
+        if (saving) {
+            return;
+        }
+
+        const undo = () => setIsOn(isOn);
+        setIsOn(next);
+        setSaving(true);
+        router.put(route("settings.ai.follow-up"), { enabled: next }, { preserveScroll: true, onError: undo, onHttpException: undo, onNetworkError: undo, onFinish: () => setSaving(false) });
+    };
+
+    return (
+        <section className="flex flex-col gap-3 rounded-xl bg-surface px-5 py-3.5 shadow-card">
+            <fieldset disabled={saving} aria-busy={saving} className="contents">
+                <Toggle
+                    checked={isOn}
+                    onChange={toggle}
+                    label={t("Remind buyers who go quiet")}
+                    description={t("About an hour after the last message, one reminder about the item they asked for. Only in the daytime, and free: it does not use your AI replies.")}
+                />
+            </fieldset>
+            {!aiReplies && <p className="border-t border-line pt-3 text-footnote text-pretty text-fg-2">{t("This works only while the AI assistant is on.")}</p>}
         </section>
     );
 }

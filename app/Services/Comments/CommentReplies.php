@@ -178,7 +178,16 @@ class CommentReplies
         $locale = $english === null ? null : 'en';
         [$greeting, $bodies] = $english ?? [$greeting, $bodies];
 
+        $inStock = $product?->variants->where('stock_qty', '>', 0);
+        $soldOut = $inStock !== null && $inStock->isEmpty() && $product->variants->isNotEmpty();
+        $topicsSent = [];
+
         foreach ($usable as $template) {
+            // "Send us your phone number" for something that is sold out: a person answers.
+            if ($soldOut && $template->topic === CommentTopic::Order) {
+                continue;
+            }
+
             if ($product === null && CommentTemplateText::needsProduct($template->body)) {
                 $asksWhich = true;
 
@@ -190,6 +199,7 @@ class CommentReplies
             if ($part !== null) {
                 $parts[] = $part;
                 $titles[] = $template->title;
+                $topicsSent[] = $template->topic;
             }
         }
 
@@ -202,6 +212,11 @@ class CommentReplies
             return $this->aiAnswer($shop);
         }
 
+        // Meta allows nothing more until they write back: end with something easy to answer. Not after the owner's own words.
+        if (! $asksWhich && $product !== null && ! $soldOut && $usable->every(fn (CommentTemplate $template): bool => $this->ready->isUnchanged($shop, $template))) {
+            $parts[] = $this->closingQuestion($product, $topicsSent, $locale ?? ($shop->isGeorgian() ? 'ka' : 'en'));
+        }
+
         $greeting = $this->text->fill($greeting, $shop, $product, $buyerName, $locale);
 
         return new CommentAnswer(
@@ -209,6 +224,23 @@ class CommentReplies
             implode("\n", array_values(array_unique(array_filter([$greeting, ...$parts])))),
             $titles,
         );
+    }
+
+    /**
+     * @param  list<CommentTopic|null>  $sent  What the message answers already
+     */
+    private function closingQuestion(Product $product, array $sent, string $locale): ?string
+    {
+        // These end with a question or a request of their own.
+        if (in_array(CommentTopic::Size, $sent, true) || in_array(CommentTopic::Order, $sent, true)) {
+            return null;
+        }
+
+        $sizes = $product->variants->where('stock_qty', '>', 0)->pluck('size')->filter()->unique();
+
+        return in_array(CommentTopic::Price, $sent, true) && $sizes->count() > 1
+            ? __('We have: :options. Which one would you like?', ['options' => $sizes->implode(', ')], $locale)
+            : __('Would you like to order?', [], $locale);
     }
 
     /**

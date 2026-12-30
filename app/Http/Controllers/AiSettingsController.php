@@ -29,6 +29,8 @@ class AiSettingsController extends Controller
 
         return Inertia::render('Settings/Ai', [
             'aiReplies' => $shop->aiRepliesEnabled(),
+            // Only online shops remind quiet buyers.
+            'followUp' => $shop->isShop() ? $shop->followsUp() : null,
             'hasConnections' => ChannelConnection::query()->exists(),
             // This month's AI replies: how many the assistant sent, out of the plan's allowance, and when it starts again.
             'aiUsage' => $allowance->usage($shop),
@@ -56,6 +58,19 @@ class AiSettingsController extends Controller
 
         $shop->update(['settings' => $settings]);
         Inertia::flash('success', $enabled ? __('The assistant now answers new messages.') : __('The assistant is off. Your team answers every chat.'));
+
+        return back();
+    }
+
+    /**
+     * The owner's switch for the one reminder to a buyer who went quiet.
+     */
+    public function followUp(Request $request): RedirectResponse
+    {
+        $shop = $this->shop();
+        $enabled = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+        $shop->update(['settings' => [...($shop->settings ?? []), 'follow_up' => $enabled]]);
+        Inertia::flash('success', $enabled ? __('Buyers who go quiet now get one reminder.') : __('Reminders are off.'));
 
         return back();
     }

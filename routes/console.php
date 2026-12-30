@@ -36,7 +36,7 @@ Schedule::command('channels:poll')->everyFiveSeconds()->withoutOverlapping(1);
 Schedule::command('shopify:poll')->everyMinute()->withoutOverlapping();
 
 /* Buyers who started an order with the AI assistant and went quiet get one friendly reminder. */
-Schedule::command('chats:nudge')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('chats:nudge')->everyFiveMinutes()->withoutOverlapping();
 
 /* Buyers of online shops who stay silent cool down (hot, warm, cold). */
 Schedule::command('leads:refresh')->hourly()->withoutOverlapping();

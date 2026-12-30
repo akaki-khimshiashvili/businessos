@@ -10,13 +10,16 @@ use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
 use App\Support\Daytime;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Gently reminds buyers who started an order with the assistant and then went quiet ("Still want the black dress?").
+ * Gently reminds buyers who were interested in an item and then went quiet ("Still want the black dress? Which size?"). What
+ * it says is FollowUpMessage's.
  *
  * Only while the assistant is answering the chat, the buyer picked at least one item, the order is not with the team
- * yet, the assistant had the last word, and Meta's 24-hour window is still open. One reminder per request: a buyer who
+ * yet, the assistant had the last word, and Meta's 24-hour window is still open (someone who only commented and never wrote
+ * back cannot get one: Meta allows a single message per comment). One reminder per request, and one a week: a buyer who
  * stays quiet after it is left alone. Only in the daytime (config businessos.followups).
  */
 class UnfinishedOrderNudger
@@ -27,7 +30,9 @@ class UnfinishedOrderNudger
     /** Not later than this: Meta closes the window at 24 hours, and a reminder at 23:59 might not make it. */
     private const LATEST_HOURS = 22;
 
-    public function __construct(private ChannelReplySender $sender) {}
+    private const DAYS_BETWEEN = 7;
+
+    public function __construct(private ChannelReplySender $sender, private FollowUpMessage $message) {}
 
     /**
      * Reminds every buyer in the shop who is due one. Returns how many were sent.
@@ -35,11 +40,9 @@ class UnfinishedOrderNudger
     public function nudge(Shop $shop): int
     {
         // Never at night: a buyer still in the window in the morning gets it then.
-        if (! $shop->isShop() || ! $shop->aiRepliesEnabled() || ! Daytime::contains(shop: $shop)) {
+        if (! $shop->isShop() || ! $shop->aiRepliesEnabled() || ! $shop->followsUp() || ! Daytime::contains(shop: $shop)) {
             return 0;
         }
-
-        $after = (int) config('businessos.assistant.nudge_after_hours');
 
         $due = ChatConversation::query()
             ->where('status', ChatStatus::Open)
@@ -47,7 +50,7 @@ class UnfinishedOrderNudger
             ->whereNull('handoff_reason')
             ->whereNull('ai_blocked_at')
             ->whereNotNull('channel_connection_id')
-            ->whereBetween('last_buyer_message_at', [now()->subHours(self::LATEST_HOURS), now()->subHours($after)])
+            ->whereBetween('last_buyer_message_at', [now()->subHours(self::LATEST_HOURS), now()->subMinutes(self::afterMinutes())])
             // The shop too: a buyer writing Georgian in Latin letters is told in the shop's language (see buyerLocale()).
             ->with(['channelConnection', 'shop'])
             ->get()
@@ -56,8 +59,16 @@ class UnfinishedOrderNudger
         $sent = 0;
 
         foreach ($due as $conversation) {
+            // They may have written, or someone from the team, while the others got theirs.
+            $conversation->refresh();
+            $text = $this->isDue($conversation) ? $this->message->for($conversation, $shop) : null;
+
+            if ($text === null) {
+                continue;
+            }
+
             try {
-                $this->sender->send($conversation, $this->message($conversation), sender: null, byAssistant: true, assistantTag: self::TAG);
+                $this->sender->send($conversation, $text, sender: null, byAssistant: true, assistantTag: self::TAG);
                 $sent++;
             } catch (MetaApiException $exception) {
                 // Nothing to hand over: the buyer simply does not get a reminder.
@@ -68,6 +79,11 @@ class UnfinishedOrderNudger
         return $sent;
     }
 
+    private static function afterMinutes(): int
+    {
+        return (int) config('businessos.assistant.nudge_after_minutes');
+    }
+
     private function isDue(ChatConversation $conversation): bool
     {
         $messages = collect($conversation->currentMessages())->reject(fn (array $message): bool => ($message['comment'] ?? false) === true);
@@ -75,12 +91,19 @@ class UnfinishedOrderNudger
 
         return $conversation->isAnsweredByAi()
             && $conversation->canReplyInApp()
-            && ($conversation->extracted['items'] ?? []) !== []
-            // The assistant asked for something and the buyer has not answered.
+            // The assistant answered and the buyer has not written since.
             && $last !== null && $last['fromShop'] && ($last['byAssistant'] ?? false) === true
+            && (! isset($last['at']) || Carbon::parse($last['at'])->lte(now()->subMinutes(self::afterMinutes())))
             && ! $messages->contains(fn (array $message): bool => ($message['assistantTag'] ?? null) === self::TAG)
+            && ! $this->remindedLately($conversation)
             && ! $conversation->personWroteRecently()
             && ! $this->orderedMeanwhile($conversation);
+    }
+
+    private function remindedLately(ChatConversation $conversation): bool
+    {
+        return array_any($conversation->messages, fn (array $message): bool => ($message['assistantTag'] ?? null) === self::TAG
+            && isset($message['at']) && Carbon::parse($message['at'])->gt(now()->subDays(self::DAYS_BETWEEN)));
     }
 
     /**
@@ -93,19 +116,5 @@ class UnfinishedOrderNudger
                 ->when($conversation->customer_id, fn (Builder $query, int $customerId) => $query->orWhere('customer_id', $customerId)))
             ->where('created_at', '>=', $conversation->request_started_at ?? now()->subDay())
             ->exists();
-    }
-
-    /**
-     * In the buyer's language, naming the item when there is one.
-     */
-    private function message(ChatConversation $conversation): string
-    {
-        $locale = $conversation->buyerLocale();
-        $items = $conversation->extracted['items'] ?? [];
-        $name = count($items) === 1 ? trim($items[0]['name']) : '';
-
-        return $name !== ''
-            ? __('Hi again! Do you still want :item? Send the missing details whenever it suits you and we will set it aside for you 😊', ['item' => $name], $locale)
-            : __('Hi again! Do you still want to place your order? Send the missing details whenever it suits you and we will set it aside for you 😊', [], $locale);
     }
 }

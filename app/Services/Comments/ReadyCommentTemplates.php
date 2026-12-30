@@ -72,6 +72,14 @@ class ReadyCommentTemplates
     }
 
     /**
+     * Whether the answer is still the text we gave the shop.
+     */
+    public function isUnchanged(Shop $shop, CommentTemplate $template): bool
+    {
+        return array_any([...$this->for($shop, 'ka'), ...$this->for($shop, 'en')], fn (array $ready): bool => $ready['topic'] === $template->topic && $ready['body'] === $template->body);
+    }
+
+    /**
      * Whether these are the words we gave the shop, not the owner's own.
      */
     public function isReady(Shop $shop, CommentTemplate $template): bool
