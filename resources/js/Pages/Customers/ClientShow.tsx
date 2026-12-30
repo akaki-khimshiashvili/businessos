@@ -161,7 +161,7 @@ export default function ClientShow({ customer, history, chats, canEdit, canDelet
 
                     {chats.data.length > 0 && (
                         <section className="flex flex-col gap-2">
-                            <h2 className="px-4 text-footnote font-semibold text-fg-2">{t("Chats")}</h2>
+                            <h2 className="px-1 text-footnote font-medium text-fg-3">{t("Chats")}</h2>
                             <InfiniteScroll data="chats" onlyNext preserveUrl itemsElement="#person-chats">
                             <ul id="person-chats" className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
                                 {chats.data.map((chat) => (

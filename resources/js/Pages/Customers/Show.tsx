@@ -3,25 +3,30 @@ import { InfiniteScroll as ScrollList } from "@inertiajs/react";
 import { CustomerHistory, type HistoryEvent } from "@/Components/customers/History";
 import { Link, router } from "@inertiajs/react";
 import {
-    AtSign,
     Ban,
-    ClipboardList,
+    ChevronRight,
+    Flame,
     MapPin,
     MessageCircle,
     Pencil,
     Phone,
     Plus,
+    Snowflake,
     StickyNote,
+    Sun,
     Trash2,
     TriangleAlert,
     UserCheck,
+    UserX,
+    type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { ChannelMark } from "@/Components/icons/ChannelMark";
 import { Page } from "@/Components/Page";
 import { PageHeader } from "@/Components/PageHeader";
 import { Badge } from "@/Components/ui/Badge";
 import { Button, LinkButton } from "@/Components/ui/Button";
-import { EmptyState } from "@/Components/ui/EmptyState";
+import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { Group, Row } from "@/Components/ui/Group";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
@@ -29,9 +34,8 @@ import { useForm } from "@inertiajs/react";
 import { useState } from "react";
 import { TextArea } from "@/Components/ui/TextArea";
 import { formatMoney } from "@/lib/money";
-import { Avatar, LeadBadge } from "./Index";
+import { LeadBadge } from "./Index";
 import {
-    LeadLevelMenu,
     LeadStatusBadge,
     type LeadLevel,
     type LeadStatus,
@@ -143,9 +147,8 @@ export default function CustomerShow({
 }: Props) {
     const t = useT();
     const locale = useLocale();
-    const whatsapp = customer.phoneE164
-        ? `https://wa.me/${customer.phoneE164.replace("+", "")}`
-        : null;
+    const hasFigures =
+        !customer.isLead || ordersCount > 0 || customer.refusedCount > 0;
 
     const setStage = (stage: "lead" | "customer") => {
         router.patch(
@@ -173,6 +176,33 @@ export default function CustomerShow({
             <PageHeader
                 back={{ href: route("customers.index"), label: t("Customers") }}
                 title={customer.name}
+                subtitle={
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1.5 text-footnote">
+                        {customer.isLead && <LeadBadge />}
+                        {profile.segment && (
+                            <SegmentBadge segment={profile.segment} />
+                        )}
+                        <span>
+                            {customer.isLead
+                                ? t("First wrote :date", {
+                                      date: customer.since,
+                                  })
+                                : t("Customer since :date", {
+                                      date: customer.since,
+                                  })}
+                        </span>
+                        {customer.sourceChannel && (
+                            <ChannelLabel channel={customer.sourceChannel} />
+                        )}
+                        {customer.lastContact && (
+                            <span>
+                                {t("Last chat :when", {
+                                    when: customer.lastContact,
+                                })}
+                            </span>
+                        )}
+                    </span>
+                }
                 actions={
                     <>
                         {canEdit && (
@@ -205,9 +235,10 @@ export default function CustomerShow({
                 }
             />
 
-            {/* Desktop: profile on the left, order history on the right. Phones keep one column. */}
-            <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                <div className="contents lg:flex lg:flex-col lg:gap-7">
+            {/* Desktop: what is going on with this person on the left, who they are on the right; both start on one line.
+                Phones: one column, with the ways to reach them near the top (the order classes). */}
+            <div className="flex flex-col gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_23rem]">
+                <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-7">
                     {customer.blacklist && (
                         <BlacklistedNote
                             customer={customer}
@@ -218,7 +249,7 @@ export default function CustomerShow({
                     {customer.isRisky && (
                         <div
                             role="note"
-                            className="flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-warning"
+                            className="order-1 flex items-start gap-3 rounded-xl bg-warning-soft p-4 text-warning"
                         >
                             <TriangleAlert
                                 className="mt-0.5 size-5 shrink-0"
@@ -240,97 +271,18 @@ export default function CustomerShow({
                     )}
 
                     {customer.isLead && (
-                        <div className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card sm:flex-row sm:items-center">
-                            <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-                                <span className="flex flex-wrap items-center gap-1.5">
-                                    <LeadBadge />
-                                    <LeadStatusBadge status={customer.leadStatus} />
-                                </span>
-                                <p className="text-callout text-fg">
-                                    {t("Wrote to you but has not bought yet.")}
-                                </p>
-                                {customer.leadReason && (
-                                    <p className="text-footnote text-pretty text-fg-2">
-                                        {customer.leadReason}
-                                    </p>
-                                )}
-                                {canEdit && (
-                                    <LeadLevelMenu
-                                        level={customer.leadLevel}
-                                        url={route("customers.lead", customer.id)}
-                                        method="patch"
-                                    />
-                                )}
-                                <p className="flex flex-wrap items-center gap-x-2 text-footnote text-fg-3">
-                                    {customer.sourceChannel && (
-                                        <ChannelLabel
-                                            channel={customer.sourceChannel}
-                                        />
-                                    )}
-                                    {customer.lastContact && (
-                                        <span>
-                                            {t("Last chat :when", {
-                                                when: customer.lastContact,
-                                            })}
-                                        </span>
-                                    )}
-                                </p>
-                            </div>
-                            {canEdit && (
-                                <Button
-                                    onClick={() => setStage("customer")}
-                                    icon={<UserCheck className="size-4.5" />}
-                                    className="sm:shrink-0"
-                                >
-                                    {t("Became a customer")}
-                                </Button>
-                            )}
-                        </div>
+                        <Interest
+                            customer={customer}
+                            canEdit={canEdit}
+                            onBought={() => setStage("customer")}
+                        />
                     )}
 
-                    {/* Who this is, then their figures as one strip. */}
-                    <div className="flex flex-col gap-3">
-                        <div className="flex items-center gap-4 rounded-xl bg-surface p-5 shadow-card">
-                            <Avatar name={customer.name} size="lg" />
-                            <div className="min-w-0">
-                                <p className="flex min-w-0 items-center gap-2">
-                                    <span className="truncate text-headline text-fg">
-                                        {customer.name}
-                                    </span>
-                                    {profile.segment && (
-                                        <SegmentBadge
-                                            segment={profile.segment}
-                                        />
-                                    )}
-                                </p>
-                                {customer.phone && (
-                                    <p className="text-callout text-fg-2 tabular-nums">
-                                        {customer.phone}
-                                    </p>
-                                )}
-                                <p className="flex flex-wrap items-center gap-x-2 text-footnote text-fg-3">
-                                    <span>
-                                        {customer.isLead
-                                            ? t("First wrote :date", {
-                                                  date: customer.since,
-                                              })
-                                            : t("Customer since :date", {
-                                                  date: customer.since,
-                                              })}
-                                    </span>
-                                    {/* Leads show where they wrote from in the box above. */}
-                                    {!customer.isLead &&
-                                        customer.sourceChannel && (
-                                            <ChannelLabel
-                                                channel={customer.sourceChannel}
-                                            />
-                                        )}
-                                </p>
-                            </div>
-                        </div>
+                    {/* Someone who has not bought has no figures: three zeros would say nothing. */}
+                    {hasFigures && (
                         <dl
                             className={cn(
-                                "stat-strip",
+                                "stat-strip order-2",
                                 customer.totalSpent !== null
                                     ? "grid-cols-3"
                                     : "grid-cols-2",
@@ -351,160 +303,79 @@ export default function CustomerShow({
                                 }
                             />
                         </dl>
-                    </div>
+                    )}
 
                     {profile.orders > 0 && <Habits profile={profile} />}
 
-                    {(customer.phoneE164 || customer.instagram) && (
-                        <div className="grid auto-cols-fr grid-flow-col gap-3">
-                            {customer.phoneE164 && (
-                                <ContactButton
-                                    href={`tel:${customer.phoneE164}`}
-                                    icon={<Phone />}
-                                    label={t("Call")}
-                                />
-                            )}
-                            {whatsapp && (
-                                <ContactButton
-                                    href={whatsapp}
-                                    icon={<MessageCircle />}
-                                    label="WhatsApp"
-                                    external
-                                />
-                            )}
-                            {customer.instagram && (
-                                <ContactButton
-                                    href={`https://instagram.com/${encodeURIComponent(customer.instagram)}`}
-                                    icon={<AtSign />}
-                                    label="Instagram"
-                                    external
-                                />
-                            )}
-                        </div>
-                    )}
-
-                    <Group title={t("Delivery")}>
-                        <Row
-                            icon={<MapPin />}
-                            iconTint="bg-[#ff9f0a]"
-                            label={customer.address ?? t("No address yet")}
-                            detail={customer.city ?? undefined}
-                        />
-                        {customer.instagram && (
-                            <Row
-                                icon={<AtSign />}
-                                iconTint="bg-[#d62976]"
-                                label={`@${customer.instagram}`}
-                            />
-                        )}
-                        {customer.notes && (
-                            <Row
-                                icon={<StickyNote />}
-                                iconTint="bg-fg-3"
-                                label={
-                                    <span className="whitespace-pre-line">
-                                        {customer.notes}
-                                    </span>
-                                }
-                            />
-                        )}
-                    </Group>
-
-                    {canEdit && !customer.blacklist && (
-                        <AddToBlacklist customerId={customer.id} />
-                    )}
-
-                    {canDelete && (
-                        <Button
-                            variant="danger-soft"
-                            onClick={destroy}
-                            icon={<Trash2 className="size-4.5" />}
-                            className="self-start max-lg:order-last"
-                        >
-                            {t("Delete customer")}
-                        </Button>
-                    )}
-                </div>
-
-                <div className="flex flex-col gap-7 lg:sticky lg:top-6">
                     {chats.data.length > 0 && (
-                        <section
-                            className={cn(
-                                "flex flex-col gap-2",
-                                !customer.isLead && "order-last",
-                            )}
+                        <Section
+                            title={t("Chats")}
+                            className={customer.isLead ? "order-5" : "order-8"}
                         >
-                            <h2 className="px-4 text-footnote font-semibold text-fg-2">
-                                {t("Chats")}
-                            </h2>
+                            <div>
                             <ScrollList data="chats" onlyNext preserveUrl itemsElement="#customer-chats">
-                            <ul id="customer-chats" className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
-                                {chats.data.map((chat) => (
-                                    <li key={chat.id}>
-                                        <Link
-                                            prefetch
-                                            href={route("inbox.show", chat.id)}
-                                            className="flex flex-col gap-1.5 px-4 py-3 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2"
-                                        >
-                                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                                <span className="min-w-[8rem] flex-1">
-                                                    <IntentBadge
-                                                        intent={chat.intent}
-                                                        size="sm"
-                                                    />
+                                <ul id="customer-chats" className={LIST}>
+                                    {chats.data.map((chat) => (
+                                        <li key={chat.id}>
+                                            <Link
+                                                prefetch
+                                                href={route("inbox.show", chat.id)}
+                                                className={cn(LIST_ROW, "py-3.5")}
+                                            >
+                                                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                                                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                                                        <IntentBadge
+                                                            intent={chat.intent}
+                                                            size="sm"
+                                                        />
+                                                        {chat.status === "open" && (
+                                                            <Badge tone="accent">
+                                                                {t("Needs reply")}
+                                                            </Badge>
+                                                        )}
+                                                        <span className="ml-auto shrink-0 text-footnote text-fg-3">
+                                                            {chat.date}
+                                                        </span>
+                                                    </span>
+                                                    {chat.preview && (
+                                                        <span className="line-clamp-2 text-callout text-fg-2">
+                                                            {chat.preview}
+                                                        </span>
+                                                    )}
                                                 </span>
-                                                {chat.status === "open" && (
-                                                    <Badge tone="accent">
-                                                        {t("Needs reply")}
-                                                    </Badge>
-                                                )}
-                                                <span className="shrink-0 text-footnote text-fg-3">
-                                                    {chat.date}
-                                                </span>
-                                            </span>
-                                            {chat.preview && (
-                                                <span className="line-clamp-2 text-footnote text-fg-2">
-                                                    {chat.preview}
-                                                </span>
-                                            )}
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
+                                                <ChevronRight
+                                                    className="nudge size-4 shrink-0 text-fg-3"
+                                                    aria-hidden="true"
+                                                />
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ul>
                             </ScrollList>
-                        </section>
+                            </div>
+                        </Section>
                     )}
-
-                    <CustomerHistory history={history} />
 
                     {profile.items.length > 0 && (
                         <Purchases items={profile.items} />
                     )}
 
-                    <section className="flex flex-col gap-2">
-                        <h2 className="px-4 text-footnote font-semibold text-fg-2">
-                            {t("Order history")}
-                        </h2>
-                        <div className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
+                    <Section title={t("Order history")} className="order-7">
+                        <div className={LIST}>
                             {orders.length === 0 ? (
-                                <EmptyState
-                                    icon={<ClipboardList />}
-                                    title={t("No orders yet")}
-                                    description={t(
-                                        "Orders for this customer will show up here.",
-                                    )}
-                                    className="py-10"
-                                />
+                                <p className="px-5 py-4 text-callout text-fg-3">
+                                    {t("No orders yet")}
+                                </p>
                             ) : (
                                 orders.map((order) => (
                                     <Link
                                         prefetch
                                         key={order.id}
                                         href={route("orders.show", order.id)}
-                                        className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2"
+                                        className={cn(LIST_ROW, "flex-wrap gap-y-1.5")}
                                     >
-                                        <span className="flex min-w-0 flex-1 flex-col">
-                                            <span className="text-callout text-fg tabular-nums">
+                                        <span className="flex min-w-32 flex-1 flex-col">
+                                            <span className="text-callout font-medium text-fg tabular-nums">
                                                 #{order.number}
                                             </span>
                                             <span className="text-footnote text-fg-3">
@@ -515,14 +386,26 @@ export default function CustomerShow({
                                             </span>
                                         </span>
                                         <StatusBadge status={order.status} />
-                                        <span className="w-20 text-right text-callout font-semibold text-fg tabular-nums">
+                                        <span className="ml-auto min-w-16 text-right text-callout font-semibold text-fg tabular-nums">
                                             {formatMoney(order.total, locale)}
                                         </span>
                                     </Link>
                                 ))
                             )}
                         </div>
-                    </section>
+                    </Section>
+                </div>
+
+                <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-7">
+                    <Contacts customer={customer} />
+                    <div className="order-9 empty:hidden">
+                        <CustomerHistory history={history} />
+                    </div>
+                    <Manage
+                        customer={customer}
+                        canBlacklist={canEdit && !customer.blacklist}
+                        onDelete={canDelete ? destroy : undefined}
+                    />
                 </div>
             </div>
         </Page>
@@ -548,27 +431,218 @@ function Figure({
     );
 }
 
-function ContactButton({
-    href,
+/** Panels of rows, and one row that opens something. */
+const LIST =
+    "overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-line";
+const LIST_ROW =
+    "group flex min-h-14 items-center gap-3 px-5 py-2.5 transition-colors duration-150 hover:bg-surface-2/70 active:bg-surface-2";
+
+/** A titled block; every heading on the page sits on the same line as the ones of Group. */
+function Section({
+    title,
+    className,
+    children,
+}: {
+    title: string;
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <section className={cn("flex flex-col gap-2.5", className)}>
+            <h2 className="px-1 text-footnote font-medium text-fg-3">{title}</h2>
+            {children}
+        </section>
+    );
+}
+
+/** Someone who wrote but has not bought: how interested they are, and the step to a customer. */
+function Interest({
+    customer,
+    canEdit,
+    onBought,
+}: {
+    customer: CustomerDetail;
+    canEdit: boolean;
+    onBought: () => void;
+}) {
+    const t = useT();
+
+    return (
+        <section className="order-1 flex flex-col gap-4 rounded-xl bg-surface p-5 shadow-card">
+            <div className="flex flex-col gap-1">
+                <h2 className="text-headline text-fg">{t("How interested")}</h2>
+                <p className="text-callout text-pretty text-fg-2">
+                    {customer.leadReason ??
+                        t("Wrote to you but has not bought yet.")}
+                </p>
+            </div>
+            {canEdit ? (
+                <div className="flex flex-wrap items-center gap-3">
+                    <SegmentedControl<LeadLevel>
+                        label={t("How interested")}
+                        value={customer.leadLevel ?? "none"}
+                        onChange={(level) =>
+                            router.patch(
+                                route("customers.lead", customer.id),
+                                { level },
+                                { preserveScroll: true },
+                            )
+                        }
+                        options={LEVELS.map(({ value, label, icon: Icon, tone }) => ({
+                            value,
+                            ariaLabel: t(label),
+                            label: (
+                                <>
+                                    <Icon
+                                        className={cn(
+                                            "max-xl:hidden",
+                                            value === customer.leadLevel && tone,
+                                        )}
+                                        aria-hidden="true"
+                                    />
+                                    <span>{t(label)}</span>
+                                </>
+                            ),
+                        }))}
+                        className="min-h-11 flex-[1_1_20rem]"
+                    />
+                    <Button
+                        variant="secondary"
+                        onClick={onBought}
+                        icon={<UserCheck className="size-4.5" />}
+                        className="max-sm:w-full"
+                    >
+                        {t("Became a customer")}
+                    </Button>
+                </div>
+            ) : (
+                <LeadStatusBadge
+                    status={customer.leadStatus}
+                    className="self-start"
+                />
+            )}
+        </section>
+    );
+}
+
+const LEVELS: {
+    value: LeadLevel;
+    label: string;
+    icon: LucideIcon;
+    tone: string;
+}[] = [
+    { value: "hot", label: "Hot", icon: Flame, tone: "text-danger" },
+    { value: "warm", label: "Warm", icon: Sun, tone: "text-warning" },
+    { value: "cold", label: "Cold", icon: Snowflake, tone: "text-accent" },
+    { value: "none", label: "Not a lead", icon: UserX, tone: "text-fg-2" },
+];
+
+/** How to reach them and where to send the parcel; what is not known is said once, quietly. */
+function Contacts({ customer }: { customer: CustomerDetail }) {
+    const t = useT();
+    const address = [customer.city, customer.address].filter(Boolean).join(", ");
+
+    return (
+        <div className={cn(LIST, "order-3")}>
+            {customer.phoneE164 && (
+                <>
+                    <ContactRow
+                        href={`tel:${customer.phoneE164}`}
+                        icon={<Phone />}
+                        label={t("Phone")}
+                        value={customer.phone ?? customer.phoneE164}
+                    />
+                    <ContactRow
+                        href={`https://wa.me/${customer.phoneE164.replace("+", "")}`}
+                        icon={<MessageCircle />}
+                        label="WhatsApp"
+                        value={t("Open chat")}
+                    />
+                </>
+            )}
+            {customer.instagram && (
+                <ContactRow
+                    href={`https://instagram.com/${encodeURIComponent(customer.instagram)}`}
+                    icon={<ChannelMark channel="instagram" />}
+                    label="Instagram"
+                    value={`@${customer.instagram}`}
+                />
+            )}
+            {!customer.phoneE164 && (
+                <ContactRow icon={<Phone />} label={t("Phone")} />
+            )}
+            <ContactRow
+                icon={<MapPin />}
+                label={t("Address")}
+                value={address || undefined}
+            />
+            {customer.notes && (
+                <ContactRow
+                    icon={<StickyNote />}
+                    label={t("Notes")}
+                    value={customer.notes}
+                />
+            )}
+        </div>
+    );
+}
+
+function ContactRow({
     icon,
     label,
-    external = false,
+    value,
+    href,
 }: {
-    href: string;
     icon: ReactNode;
     label: string;
-    external?: boolean;
+    /** Missing: not known yet. */
+    value?: string;
+    href?: string;
 }) {
+    const t = useT();
+    const content = (
+        <>
+            <span
+                className="flex size-8 shrink-0 items-center justify-center text-fg-3 transition-colors duration-150 group-hover:text-fg [&>svg]:size-5 [&>svg]:stroke-[1.8]"
+                aria-hidden="true"
+            >
+                {icon}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-footnote text-fg-3">{label}</span>
+                <span
+                    className={cn(
+                        "text-callout wrap-break-word whitespace-pre-line tabular-nums",
+                        value ? "text-fg" : "text-fg-3",
+                    )}
+                >
+                    {value ?? t("Not added yet")}
+                </span>
+            </span>
+        </>
+    );
+
+    if (!href) {
+        return (
+            <div className="flex min-h-14 items-center gap-3 px-5 py-2.5">
+                {content}
+            </div>
+        );
+    }
+
     return (
         <a
             href={href}
-            {...(external
-                ? { target: "_blank", rel: "noopener noreferrer" }
-                : {})}
-            className="pressable flex h-14 items-center justify-center gap-2 rounded-xl bg-surface text-callout font-semibold text-accent shadow-card hover:bg-surface-2 [&>svg]:size-5"
+            {...(href.startsWith("tel:")
+                ? {}
+                : { target: "_blank", rel: "noopener noreferrer" })}
+            className={LIST_ROW}
         >
-            {icon}
-            {label}
+            {content}
+            <ChevronRight
+                className="nudge size-4 shrink-0 text-fg-3"
+                aria-hidden="true"
+            />
         </a>
     );
 }
@@ -592,7 +666,7 @@ function BlacklistedNote({
     return (
         <div
             role="note"
-            className="flex flex-col gap-3 rounded-xl bg-danger-soft p-4 sm:flex-row sm:items-center"
+            className="order-1 flex flex-col gap-3 rounded-xl bg-danger-soft p-4 sm:flex-row sm:items-center"
         >
             <Ban
                 className="size-5 shrink-0 text-danger max-sm:hidden"
@@ -640,66 +714,91 @@ function BlacklistedNote({
     );
 }
 
-/** Puts the person on the blacklist, with an optional reason the team will see. */
-function AddToBlacklist({ customerId }: { customerId: number }) {
+/** The rarely used steps, kept quiet at the end: the blacklist (with an optional reason the team will see) and deleting. */
+function Manage({
+    customer,
+    canBlacklist,
+    onDelete,
+}: {
+    customer: CustomerDetail;
+    canBlacklist: boolean;
+    onDelete?: () => void;
+}) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const form = useForm({ reason: "" });
 
-    if (!open) {
-        return (
-            <Button
-                variant="secondary"
-                onClick={() => setOpen(true)}
-                icon={<Ban className="size-4.5" />}
-                className="self-start max-lg:order-last"
-            >
-                {t("Add to blacklist")}
-            </Button>
-        );
+    if (!canBlacklist && !onDelete) {
+        return null;
     }
 
     return (
-        <form
-            className="flex flex-col gap-3 rounded-xl bg-surface p-5 shadow-card max-lg:order-last"
-            onSubmit={(event) => {
-                event.preventDefault();
-                form.post(route("customers.blacklist", customerId), {
-                    preserveScroll: true,
-                    onSuccess: () => setOpen(false),
-                });
-            }}
-        >
-            <p className="text-callout text-pretty text-fg">
-                {t(
-                    "The AI assistant will stop answering this person in every chat. You can still reply yourself.",
-                )}
-            </p>
-            <TextArea
-                label={t("Reason (optional)")}
-                value={form.data.reason}
-                onChange={(event) => form.setData("reason", event.target.value)}
-                error={form.errors.reason}
-                rows={2}
-                maxLength={300}
-                placeholder={t("e.g. Orders and never picks up")}
-            />
-            <div className="flex flex-wrap gap-2">
-                <Button
-                    type="submit"
-                    variant="danger"
-                    loading={form.processing}
-                    icon={<Ban className="size-4.5" />}
+        <Group title={t("Manage")} className="order-10">
+            {canBlacklist && !open && (
+                <Row
+                    icon={<Ban />}
+                    label={t("Add to blacklist")}
+                    onClick={() => setOpen(true)}
+                />
+            )}
+            {canBlacklist && open && (
+                <form
+                    className="flex flex-col gap-3 p-5"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        form.post(route("customers.blacklist", customer.id), {
+                            preserveScroll: true,
+                            onSuccess: () => setOpen(false),
+                        });
+                    }}
                 >
-                    {t("Add to blacklist")}
-                </Button>
-                <Button variant="secondary" onClick={() => setOpen(false)}>
-                    {t("Cancel")}
-                </Button>
-            </div>
-        </form>
+                    <p className="text-callout text-pretty text-fg">
+                        {t(
+                            "The AI assistant will stop answering this person in every chat. You can still reply yourself.",
+                        )}
+                    </p>
+                    <TextArea
+                        label={t("Reason (optional)")}
+                        value={form.data.reason}
+                        onChange={(event) =>
+                            form.setData("reason", event.target.value)
+                        }
+                        error={form.errors.reason}
+                        rows={2}
+                        maxLength={300}
+                        placeholder={t("e.g. Orders and never picks up")}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                        <Button
+                            type="submit"
+                            variant="danger"
+                            size="sm"
+                            loading={form.processing}
+                        >
+                            {t("Add to blacklist")}
+                        </Button>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setOpen(false)}
+                        >
+                            {t("Cancel")}
+                        </Button>
+                    </div>
+                </form>
+            )}
+            {onDelete && (
+                <Row
+                    icon={<Trash2 />}
+                    label={t("Delete customer")}
+                    onClick={onDelete}
+                    danger
+                />
+            )}
+        </Group>
     );
 }
+
 /** Where the buyer stands: new, returning, loyal, slipping away or lost. */
 function SegmentBadge({ segment }: { segment: Segment }) {
     const t = useT();
@@ -773,10 +872,7 @@ function Habits({ profile }: { profile: CustomerProfile }) {
     ];
 
     return (
-        <section className="flex flex-col gap-2">
-            <h2 className="px-4 text-footnote font-semibold text-fg-2">
-                {t("Buying habits")}
-            </h2>
+        <Section title={t("Buying habits")} className="order-4">
             <dl
                 className={cn(
                     "stat-strip grid-cols-2",
@@ -786,7 +882,7 @@ function Habits({ profile }: { profile: CustomerProfile }) {
                 {facts.map((fact) => (
                     <div
                         key={fact.label}
-                        className="flex min-w-0 flex-col gap-1 p-4"
+                        className="flex min-w-0 flex-col gap-1 p-4 sm:p-5"
                     >
                         <dt className="text-footnote font-medium text-fg-2">
                             {fact.label}
@@ -802,7 +898,7 @@ function Habits({ profile }: { profile: CustomerProfile }) {
                     </div>
                 ))}
             </dl>
-        </section>
+        </Section>
     );
 }
 
@@ -814,11 +910,8 @@ function Purchases({ items }: { items: CustomerProfile["items"] }) {
     const shown = expanded ? items : items.slice(0, 8);
 
     return (
-        <section className="flex flex-col gap-2">
-            <h2 className="px-4 text-footnote font-semibold text-fg-2">
-                {t("What they bought")}
-            </h2>
-            <ul className="overflow-hidden rounded-xl bg-surface shadow-card [&>*+*]:border-t [&>*+*]:border-separator">
+        <Section title={t("What they bought")} className="order-6">
+            <ul className={LIST}>
                 {shown.map((item, index) => {
                     const notSold =
                         item.status === "cancelled" ||
@@ -830,7 +923,7 @@ function Purchases({ items }: { items: CustomerProfile["items"] }) {
                                 prefetch
                                 href={route("orders.show", item.orderId)}
                                 className={cn(
-                                    "flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors duration-100 hover:bg-surface-2/60 active:bg-surface-2",
+                                    LIST_ROW,
                                     notSold && "opacity-60",
                                 )}
                             >
@@ -874,13 +967,13 @@ function Purchases({ items }: { items: CustomerProfile["items"] }) {
                 <button
                     type="button"
                     onClick={() => setExpanded((value) => !value)}
-                    className="hit-area self-start px-4 text-footnote font-semibold text-accent hover:underline"
+                    className="hit-area self-start px-1 text-footnote font-semibold text-accent hover:underline"
                 >
                     {expanded
                         ? t("Show less")
                         : t("Show all :count", { count: items.length })}
                 </button>
             )}
-        </section>
+        </Section>
     );
 }

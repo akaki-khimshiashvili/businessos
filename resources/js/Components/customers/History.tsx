@@ -35,9 +35,9 @@ export function CustomerHistory({ history }: { history: { data: HistoryEvent[] }
     }
 
     return (
-        <section className="flex flex-col gap-2">
-            <h2 className="px-4 text-footnote font-semibold text-fg-2">{t("History")}</h2>
-            <div data-history-scroll className="max-h-[28rem] overflow-y-auto rounded-xl bg-surface px-4 py-4 shadow-card">
+        <section className="flex flex-col gap-2.5">
+            <h2 className="px-1 text-footnote font-medium text-fg-3">{t("History")}</h2>
+            <div data-history-scroll className="max-h-[28rem] overflow-y-auto rounded-xl bg-surface p-5 shadow-card">
                 <InfiniteScroll
                     data="history"
                     onlyNext
