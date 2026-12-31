@@ -5,12 +5,14 @@ use App\Enums\HandoffReason;
 use App\Enums\ShopType;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\AccountPost;
+use App\Models\AssistantReply;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\CommentTemplate;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Notifications\NewChatNotification;
+use App\Services\Assistant\AssistantAllowance;
 use App\Services\Comments\CommentAnswer;
 use App\Services\Comments\CommentReplies;
 use App\Services\Comments\ReadyCommentTemplates;
@@ -242,7 +244,29 @@ describe('with the AI assistant', function () {
 
         expect(sentForComments())->toHaveCount(1)->and(sentForComments()[0])->toContain('120')
             ->and(collect(commentChat()->messages)->last())->not->toHaveKey('assistantTag')
-            ->and(commentChat()->handler)->toBe(ChatConversation::HANDLER_AI);
+            ->and(commentChat()->handler)->toBe(ChatConversation::HANDLER_AI)
+            ->and(inShop($this->shop, fn (): int => app(AssistantAllowance::class)->used($this->shop->fresh())))->toBe(1);
+    });
+
+    it('does not count a template answer', function () {
+        commentOnPost('ფასი?');
+
+        expect(sentForComments())->toHaveCount(1)
+            ->and(inShop($this->shop, fn (): int => app(AssistantAllowance::class)->used($this->shop->fresh())))->toBe(0);
+    });
+
+    it('stops the AI but not the templates once the AI replies are used up', function () {
+        commentSettings(['on' => true], ['ai_replies' => true, 'ai_replies_per_month' => 1]);
+        inShop($this->shop, function () {
+            CommentTemplate::query()->where('topic', 'price')->delete();
+            AssistantReply::query()->create(['shop_id' => $this->shop->id, 'from_credit' => false, 'created_at' => now()]);
+        });
+        commentOnPost('ფასი?');
+        expect(sentForComments())->toBe([]);
+
+        commentOnPost('მიტანა?', from: 'igsid-8');
+        expect(sentForComments())->toHaveCount(1)
+            ->and(inShop($this->shop, fn (): int => app(AssistantAllowance::class)->used($this->shop->fresh())))->toBe(1);
     });
 
     it('leaves it to the team when the owner does not want the AI there', function () {
