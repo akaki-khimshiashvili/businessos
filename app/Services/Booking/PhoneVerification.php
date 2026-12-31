@@ -76,7 +76,7 @@ class PhoneVerification
 
     /**
      * Checks the code. The right one makes the booking real: confirmed, or pending when the clinic confirms by hand, with
-     * everything a new booking sets off.
+     * everything a new booking sets off. Only now is the person told of a limit on their visits, and the booking cancelled.
      *
      * @throws VerificationRefused
      */
@@ -84,8 +84,16 @@ class PhoneVerification
     {
         $verifiedNow = false;
         $refusal = null;
+        $limit = null;
 
-        DB::transaction(function () use (&$appointment, $code, &$verifiedNow, &$refusal): void {
+        DB::transaction(function () use (&$appointment, $code, &$verifiedNow, &$refusal, &$limit): void {
+            // In line with the clinic's other bookings, so two codes entered at once cannot both slip under a limit.
+            try {
+                $this->appointments->waitForTurn($this->currentShop->get());
+            } catch (BookingRefused $busy) {
+                throw new VerificationRefused($busy->reason, $busy->getMessage());
+            }
+
             $appointment = Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->lockForUpdate()->findOrFail($appointment->id);
 
             if ($appointment->phone_verified_at !== null && $appointment->status !== AppointmentStatus::Cancelled) {
@@ -109,7 +117,14 @@ class PhoneVerification
                 return;
             }
 
-            $manual = BookingRules::for($this->currentShop->get())->confirmation === 'manual';
+            $rules = BookingRules::for($this->currentShop->get());
+            $limit = $this->appointments->limitAfterCode($appointment, $rules);
+
+            if ($limit !== null) {
+                return;
+            }
+
+            $manual = $rules->confirmation === 'manual';
             $appointment->update([
                 'status' => $manual ? AppointmentStatus::Pending : AppointmentStatus::Confirmed,
                 'phone_verified_at' => now(),
@@ -122,6 +137,16 @@ class PhoneVerification
 
         if ($refusal !== null) {
             throw $refusal;
+        }
+
+        // The number is theirs, but they already have the visits one person may have: the held time is free again.
+        if ($limit !== null) {
+            $refused = new BookingRefused($limit);
+            $this->appointments->cancel($appointment, reason: $refused->getMessage());
+            $this->booking->forgetCached($this->currentShop->get());
+            $phone = $this->currentShop->get()->phone;
+
+            throw new VerificationRefused($limit, $refused->getMessage().($phone !== null ? ' '.__('Call :phone.', ['phone' => $phone]) : ''));
         }
 
         if ($verifiedNow) {

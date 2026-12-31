@@ -77,7 +77,7 @@
             <link rel="canonical" href="{{ $meta['url'] }}">
         @endif
         <link rel="icon" href="data:image/svg+xml,{{ rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="'.$accent.'"/><text x="16" y="22" font-family="Georgia,serif" font-size="17" text-anchor="middle" fill="#fff">'.e(mb_substr($clinic['name'], 0, 1)).'</text></svg>') }}">
-        <script>
+        <script{!! ($nonce ?? null) !== null ? ' nonce="'.e($nonce).'"' : '' !!}>
             (function () {
                 var r = document.documentElement, C = { light: '{{ $themeColors[0] }}', dark: '{{ $themeColors[1] }}' }, t = null, D = '{{ $lookTheme }}';
                 r.classList.add('js');
@@ -278,7 +278,7 @@
             <a class="btn btn-lg press" data-book data-edit="cta" href="{{ $clinic['bookUrl'] }}">{{ $bookLabel }}</a>
         </div>
 
-        <script>
+        <script{!! ($nonce ?? null) !== null ? ' nonce="'.e($nonce).'"' : '' !!}>
             (function () {
                 var root = document.documentElement;
                 try {

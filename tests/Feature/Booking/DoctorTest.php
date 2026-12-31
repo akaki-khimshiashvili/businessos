@@ -3,6 +3,7 @@
 use App\Enums\AppointmentStatus;
 use App\Enums\ShopRole;
 use App\Enums\StaffPermission;
+use App\Mail\InviteMail;
 use App\Models\Appointment;
 use App\Models\ChatConversation;
 use App\Models\Doctor;
@@ -71,9 +72,10 @@ it('gives a doctor a login that costs no team seat, and takes it back without lo
     expect($invite->role)->toBe(ShopRole::Doctor)
         ->and($invite->doctor_id)->toBe($doctor->id)
         ->and($shop->teamSeatsTaken())->toBe(0);
-    $url = session('inertia.flash_data.inviteUrl');
+    $url = Mail::queued(InviteMail::class)->sole()->url;
 
     auth()->logout();
+    $this->get($url)->assertOk();
     $this->post($url, ['name' => 'Doc', 'email' => 'doc@example.com', 'password' => 'Tbilisi-Shop-2026', 'password_confirmation' => 'Tbilisi-Shop-2026', 'terms' => '1'])
         ->assertRedirect(route('home'));
 

@@ -43,12 +43,13 @@ class ClinicSiteBundle
      * The whole page. With $live the page refreshes its services and doctors from the app when it opens. $state is the
      * look, words and sections to draw (the site's saved ones by default; a preview passes the editor's draft) and
      * $preview adds what the editor needs: hidden sections are kept (switched off) and the page listens for changes.
+     * $nonce marks the page's scripts for the content policy when this app serves it.
      *
      * @param  array{look?: array<string, string>, words?: array<string, string|null>, sections?: array<string, bool>}|null  $state
      */
-    public function page(ShopWebsite $website, bool $live = true, ?WebsiteTemplate $template = null, ?array $state = null, bool $preview = false): string
+    public function page(ShopWebsite $website, bool $live = true, ?WebsiteTemplate $template = null, ?array $state = null, bool $preview = false, ?string $nonce = null): string
     {
-        return $this->inClinic($website, function (Shop $shop) use ($website, $live, $template, $state, $preview): string {
+        return $this->inClinic($website, function (Shop $shop) use ($website, $live, $template, $state, $preview, $nonce): string {
             $state ??= ClinicLook::saved($website);
             $words = $state['words'] ?? [];
             $look = $state['look'] ?? [];
@@ -76,6 +77,7 @@ class ClinicSiteBundle
                 'lookTheme' => $look['theme'] ?? 'auto',
                 'sections' => $sections,
                 'preview' => $preview,
+                'nonce' => $nonce,
                 'lookSpec' => $preview ? ClinicLook::spec($design) : null,
                 'catalogHtml' => $catalogHtml,
                 'stats' => array_map('intval', array_combine($found[1], $found[2]) ?: []),

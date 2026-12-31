@@ -56,9 +56,9 @@ class PublicUrlGuard
         }
 
         $scheme = strtolower($parts['scheme']);
-        $host = strtolower(rtrim($parts['host'], '.'));
+        $host = $this->toAscii(strtolower(rtrim($parts['host'], '.')));
 
-        if (! in_array($scheme, ['http', 'https'], true) || ! $this->hostAllowed($host) || ! $this->portAllowed($scheme, $parts['port'] ?? null)) {
+        if ($host === null || ! in_array($scheme, ['http', 'https'], true) || ! $this->hostAllowed($host) || ! $this->portAllowed($scheme, $parts['port'] ?? null)) {
             return null;
         }
 
@@ -89,9 +89,9 @@ class PublicUrlGuard
      */
     public function resolve(string $host): array
     {
-        $host = strtolower(trim($host, '[]. '));
+        $host = $this->toAscii(strtolower(trim($host, '[]. ')));
 
-        if (! $this->hostAllowed($host)) {
+        if ($host === null || ! $this->hostAllowed($host)) {
             return [];
         }
 
@@ -150,6 +150,26 @@ class PublicUrlGuard
             && ! (($long & 0xFFFF0000) === 0xA9FE0000)
             && ! (($long & 0xFFFE0000) === 0xC6120000)
             && ($long >> 28) < 14;
+    }
+
+    /**
+     * The host as the DNS resolver and libcurl will read it: its ASCII (Punycode) form. A non-ASCII host that cannot be
+     * converted — or any host when the intl extension is missing — is refused, so the name checked and pinned is always
+     * the one the connection will actually resolve (libcurl would otherwise re-run DNS on the converted name).
+     */
+    private function toAscii(string $host): ?string
+    {
+        if (preg_match('/[^\x00-\x7f]/', $host) !== 1) {
+            return $host;
+        }
+
+        if (! function_exists('idn_to_ascii')) {
+            return null;
+        }
+
+        $ascii = idn_to_ascii($host, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+
+        return is_string($ascii) && $ascii !== '' ? strtolower($ascii) : null;
     }
 
     private function hostAllowed(string $host): bool

@@ -124,7 +124,8 @@ class AppointmentController extends Controller
             // A doctor books only in their own calendar, and from no chat.
             ...($doctorOwn ? ['doctor_id' => $this->ownDoctorId(), 'chat_conversation_id' => null] : []),
             'starts_at' => $request->startsAt(),
-        ], BookingAudience::Staff, AppointmentSource::Staff, $request->user(), $request->boolean('force')));
+            // A doctor cannot override schedule rules (double-booking, closed days, a colleague's hold); only the team can.
+        ], BookingAudience::Staff, AppointmentSource::Staff, $request->user(), ! $doctorOwn && $request->boolean('force')));
 
         $this->holds->release($this->currentShop->get(), $request->user(), 'new');
         Inertia::flash('success', __('Appointment booked.'));

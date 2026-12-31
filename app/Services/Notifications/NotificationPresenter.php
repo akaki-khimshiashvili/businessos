@@ -5,6 +5,7 @@ namespace App\Services\Notifications;
 use App\Enums\ChatIntent;
 use App\Enums\HandoffReason;
 use App\Enums\Plan;
+use App\Enums\StaffPermission;
 use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\MorningSummaryNotification;
@@ -32,7 +33,12 @@ class NotificationPresenter
      */
     public function feed(User $user, Shop $shop): array
     {
-        $query = $user->notifications()->where('shop_id', $shop->id);
+        // Someone the owner did not let read chats never sees a buyer's message in the bell, old ones included.
+        $seesChats = $user->memberships()->where('shop_id', $shop->id)->first()?->allows(StaffPermission::Chats) ?? false;
+
+        // `data` is a text column, so read its kind as jsonb (this app runs only on PostgreSQL).
+        $query = $user->notifications()->where('shop_id', $shop->id)
+            ->when(! $seesChats, fn ($query) => $query->whereRaw("(data::jsonb ->> 'kind') not in ('chat', 'handoff', 'lead')"));
 
         $items = (clone $query)->latest()->limit(self::FEED_SIZE)->get()
             ->map(fn (DatabaseNotification $notification): array => $this->present(
@@ -145,7 +151,7 @@ class NotificationPresenter
             'online_pending' => [Terms::current()->t('An online booking waits for your confirmation'), implode(' · ', array_filter([$who, $data['doctorName'] ?? null])), $url],
             'patient_cancelled' => [Terms::current()->t('A patient cancelled their visit online'), $who, $url],
             'patient_moved' => [Terms::current()->t('A patient moved their visit online'), $who, $url],
-            'sms_limit' => [__('Text message limit reached'), __('The :count text messages of this month are used up. Clients get no more texts until next month.', ['count' => $count]), route('booking.settings')],
+            'sms_limit' => [__('Text message limit reached'), __('The :count text messages of this month are used up. Until next month clients get no texts, and online bookings that need a code are refused.', ['count' => $count]), route('booking.settings')],
             'doctor_sick' => [Terms::current()->t(':doctor is sick', ['doctor' => (string) ($data['doctorName'] ?? '')]), Terms::current()->t('From :date', ['date' => (string) $at?->translatedFormat('j F')]), route('calendar.index', ['date' => $at?->toDateString()])],
             default => [
                 trans_choice('{1} 1 appointment needs attention|[2,*] :count appointments need attention', $count, ['count' => $count]),

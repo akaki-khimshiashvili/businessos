@@ -77,12 +77,20 @@ class InviteService
         $url = route('invites.show', $token);
 
         if ($invite->email !== null) {
-            Mail::to($invite->email)->locale($inviter->locale)->queue(new InviteMail($url, $shop->name, $inviter->name));
+            Mail::to($invite->email)->locale($inviter->locale)->queue(new InviteMail(route('invites.show', ['token' => $token, 'proof' => self::emailProof($token)]), $shop->name, $inviter->name));
         }
 
         $this->events->log(AuthEventType::InviteCreated, $inviter, $invite->email ?? $invite->phone, ['invite_id' => $invite->id, 'role' => $role->value], $shop->id);
 
         return ['invite' => $invite, 'url' => $url];
+    }
+
+    /**
+     * Only the emailed link carries this, never the one shown to the inviter: opening it proves the address is theirs.
+     */
+    public static function emailProof(string $token): string
+    {
+        return hash_hmac('sha256', 'invite-email:'.$token, (string) config('app.key'));
     }
 
     /**

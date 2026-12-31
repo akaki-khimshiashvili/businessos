@@ -62,7 +62,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $buyer_name
  * @property string $language Language the buyer writes in: ka or en
  * @property string $transcript The pasted text, as is
- * @property list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, seen?: string, seenItems?: list<array{description: string, productId: int|null}>, assistantTag?: string, consent?: string, consentAndMore?: bool}> $messages
+ * @property list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, seen?: string, seenItems?: list<array{description: string, productId: int|null}>, assistantTag?: string, sentPhotos?: list<string>, consent?: string, consentAndMore?: bool}> $messages
  * @property int $request_from Index of the first message of the current request
  * @property Carbon|null $request_started_at
  * @property Carbon|null $last_message_at
@@ -654,7 +654,7 @@ class ChatConversation extends Model
      * The messages of the current request (an imported thread keeps everything before it as history), without the
      * question whether the AI may be used and the answer to it: they are not part of what the buyer wants (an answer that says more stays).
      *
-     * @return list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, assistantTag?: string}>
+     * @return list<array{author: string|null, fromShop: bool, text: string, time: string|null, mid?: string, at?: string, attachment?: string, sentBy?: string, byAssistant?: bool, media?: list<array{id: string, type: string, path: string|null, mime: string|null}>, context?: array<string, mixed>, comment?: bool, productIds?: list<int>, matchedBy?: string, assistantTag?: string, sentPhotos?: list<string>}>
      */
     public function currentMessages(): array
     {

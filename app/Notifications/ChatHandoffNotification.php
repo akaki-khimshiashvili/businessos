@@ -34,4 +34,9 @@ class ChatHandoffNotification extends ShopNotification
     {
         return $this->data;
     }
+
+    public function requiresChatsAccess(): bool
+    {
+        return true;
+    }
 }

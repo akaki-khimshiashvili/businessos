@@ -17,16 +17,17 @@ final readonly class AssistantDecision
      * @param  list<int>  $photos  Ids of the products whose photo is sent to the buyer after the reply
      * @param  string|null  $language  The app locale ('ka' or 'en') of the buyer's latest message when the assistant could tell it; the app's own lines follow it
      * @param  array{level: LeadLevel, reason: string|null, signals?: list<string>|null}|null  $lead  How interested the buyer is, as the assistant read the chat (see LeadScoring); null when it did not say
+     * @param  bool  $morePhotos  The buyer wants further photos of those products: the ones not sent yet go (see PhotosToSend)
      * @param  bool  $teamTold  The reply already tells the buyer the team has been informed: the usual handover line is not added
      */
-    public function __construct(public ?string $reply, public ?HandoffReason $handoff = null, public ?string $tag = null, public ?array $order = null, public array $photos = [], public ?string $language = null, public ?array $lead = null, public bool $teamTold = false) {}
+    public function __construct(public ?string $reply, public ?HandoffReason $handoff = null, public ?string $tag = null, public ?array $order = null, public array $photos = [], public ?string $language = null, public ?array $lead = null, public bool $teamTold = false, public bool $morePhotos = false) {}
 
     /**
      * @param  array{level: LeadLevel, reason: string|null, signals?: list<string>|null}|null  $lead
      */
     public function withLead(?array $lead): self
     {
-        return $lead === null ? $this : new self($this->reply, $this->handoff, $this->tag, $this->order, $this->photos, $this->language, $lead, $this->teamTold);
+        return $lead === null ? $this : new self($this->reply, $this->handoff, $this->tag, $this->order, $this->photos, $this->language, $lead, $this->teamTold, $this->morePhotos);
     }
 
     /**
@@ -34,7 +35,7 @@ final readonly class AssistantDecision
      */
     public function withoutHandoff(): self
     {
-        return new self($this->reply, null, $this->tag, $this->order, $this->photos, $this->language, $this->lead, $this->teamTold);
+        return new self($this->reply, null, $this->tag, $this->order, $this->photos, $this->language, $this->lead, $this->teamTold, $this->morePhotos);
     }
 
     public static function answer(string $reply): self

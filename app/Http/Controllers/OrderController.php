@@ -129,6 +129,11 @@ class OrderController extends Controller
 
         $chat = $request->integer('chat') > 0 ? ChatConversation::query()->with(['customer', 'order'])->find($request->integer('chat')) : null;
 
+        // Reading a buyer's chat to prefill the order needs the chat permission; without it the form opens blank.
+        if ($chat !== null && ! ($request->user()?->can('view', $chat) ?? false)) {
+            $chat = null;
+        }
+
         $madeNow = $chat?->currentOrder();
 
         if ($madeNow !== null) {
@@ -154,6 +159,11 @@ class OrderController extends Controller
     public function store(SaveOrderRequest $request, OrderService $orders, OrderConfirmationMessage $confirmation): RedirectResponse
     {
         $chat = $request->filled('chat_conversation_id') ? ChatConversation::query()->find($request->integer('chat_conversation_id')) : null;
+
+        // Linking an order to a chat (and sending the confirmation into it) needs the chat permission.
+        if ($chat !== null) {
+            Gate::authorize('view', $chat);
+        }
 
         $input = $request->orderInput();
         $service = $request->deliveryService();

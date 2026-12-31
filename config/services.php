@@ -124,6 +124,8 @@ return [
         'max_per_month' => (int) env('SMS_MAX_PER_MONTH', 0),
         // Booking codes to all shops together a day: caps what abuse of the public booking page can cost. 0 = no limit.
         'max_verifications_per_day' => (int) env('SMS_MAX_VERIFICATIONS_PER_DAY', 300),
+        // One shop's share of those a day, so abuse of one booking page cannot stop the others. 0 = no limit.
+        'max_verifications_per_shop_per_day' => (int) env('SMS_MAX_VERIFICATIONS_PER_SHOP_PER_DAY', 100),
         // The operators are alerted when the provider balance drops below this many messages.
         'low_balance' => (int) env('SMS_LOW_BALANCE', 200),
         'ubill' => [

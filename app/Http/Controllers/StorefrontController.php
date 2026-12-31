@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -216,7 +217,7 @@ class StorefrontController extends Controller
         if ($website->template->isClinic()) {
             abort_unless($website->isPublic(), 404);
 
-            return response($clinicSite->page($website));
+            return response($clinicSite->page($website, nonce: Vite::cspNonce()));
         }
 
         $data = $catalog->build($website);

@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Enums\ShopRole;
+use App\Enums\StaffPermission;
 use App\Models\User;
 use App\Services\Notifications\NotificationPresenter;
 use Illuminate\Bus\Queueable;
@@ -45,10 +46,28 @@ abstract class ShopNotification extends Notification
             return [];
         }
 
+        // Notifications that quote a buyer's message go only to people the owner let read chats.
+        if ($this->requiresChatsAccess() && $notifiable instanceof User) {
+            $member = $notifiable->memberships()->where('shop_id', $this->shopId)->first();
+
+            if ($member === null || ! $member->allows(StaffPermission::Chats)) {
+                return [];
+            }
+        }
+
         return ['database', 'broadcast'];
     }
 
     public function reachesDoctors(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Whether this notification carries chat contents (a buyer's message, a lead), so only staff the owner allowed to
+     * read chats may receive it.
+     */
+    public function requiresChatsAccess(): bool
     {
         return false;
     }

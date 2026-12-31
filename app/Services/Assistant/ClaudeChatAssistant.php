@@ -64,9 +64,6 @@ class ClaudeChatAssistant implements ChatAssistant
     /** Most products whose sizes, colors and stock are sent with one reply. */
     private const MAX_DETAILED_PRODUCTS = 20;
 
-    /** Most product photos the assistant sends after one reply. */
-    private const MAX_PHOTOS = 3;
-
     /** Longest message Claude reads; the rest is cut so one huge message cannot run up the cost of every reply. */
     private const MAX_MESSAGE_CHARS = 4000;
 
@@ -346,9 +343,9 @@ class ClaudeChatAssistant implements ChatAssistant
         }
 
         return match (true) {
-            $draft['handoff'] !== null => new AssistantDecision($draft['reply'], $draft['handoff'], order: $draft['order'], photos: $photos, language: $language),
+            $draft['handoff'] !== null => new AssistantDecision($draft['reply'], $draft['handoff'], order: $draft['order'], photos: $photos, language: $language, morePhotos: ($draft['more_photos'] ?? false) === true),
             $draft['reply'] === null => new AssistantDecision(null, HandoffReason::Unsure, order: $draft['order'], language: $language),
-            default => new AssistantDecision($draft['reply'], order: $draft['order'], photos: $photos, language: $language),
+            default => new AssistantDecision($draft['reply'], order: $draft['order'], photos: $photos, language: $language, morePhotos: ($draft['more_photos'] ?? false) === true),
         };
     }
 
@@ -969,7 +966,7 @@ class ClaudeChatAssistant implements ChatAssistant
      */
     private function catalogProducts(): Collection
     {
-        return $this->catalogProducts ??= Product::query()->where('is_active', true)->with('variants')->latest('id')->limit(self::MAX_PRODUCTS)->get();
+        return $this->catalogProducts ??= Product::query()->where('is_active', true)->with('variants')->withCount('photos')->latest('id')->limit(self::MAX_PRODUCTS)->get();
     }
 
     /**
@@ -1093,6 +1090,7 @@ class ClaudeChatAssistant implements ChatAssistant
             'action' => is_array($decision['action'] ?? null) ? $decision['action'] : null,
             'lookup' => array_values(array_filter(array_map(self::text(...), is_array($decision['lookup'] ?? null) ? $decision['lookup'] : []))),
             'photos' => array_values(array_filter(array_map(self::text(...), is_array($decision['photos'] ?? null) ? $decision['photos'] : []))),
+            'more_photos' => ($decision['more_photos'] ?? false) === true,
             // Missing or not a list (the reviewer, older answers): nothing to ask for.
             'ask_for' => array_values(array_intersect(self::ASK_FOR, array_filter(is_array($decision['ask_for'] ?? null) ? $decision['ask_for'] : [], is_string(...)))),
         ];
@@ -1383,17 +1381,23 @@ class ClaudeChatAssistant implements ChatAssistant
             ->filter(fn (?Product $product): bool => $product !== null && $product->image_path !== null)
             ->map(fn (Product $product): int => $product->id)
             ->unique()
-            ->take(self::MAX_PHOTOS)
+            ->take(PhotosToSend::MAX)
             ->values()
             ->all();
     }
 
     /**
-     * Marks the products the assistant can send a photo of.
+     * Marks the products the assistant can send a photo of, with how many there are when there is more than one.
      */
     private static function photoMark(Product $product): string
     {
-        return $product->image_path !== null ? ' [photo]' : '';
+        if ($product->image_path === null) {
+            return '';
+        }
+
+        $extra = (int) ($product->photos_count ?? 0);
+
+        return $extra === 0 ? ' [photo]' : ' ['.($extra + 1).' photos]';
     }
 
     private static function comparable(string $name): string
@@ -1473,9 +1477,10 @@ class ClaudeChatAssistant implements ChatAssistant
                     'additionalProperties' => false,
                 ],
                 'photos' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Catalog names of products whose photo to send, only when the buyer asks to see a photo or picture of a specific item. At most 3. Empty otherwise.'],
+                'more_photos' => ['type' => 'boolean', 'description' => 'True only when the buyer asks for more, other or all photos of the products in photos'],
                 'lead' => LeadPrompt::shopSchema(),
             ],
-            'required' => ['language', 'reply', 'ask_for', 'handoff', 'order', 'photos', 'lead'],
+            'required' => ['language', 'reply', 'ask_for', 'handoff', 'order', 'photos', 'more_photos', 'lead'],
             'additionalProperties' => false,
         ];
 
@@ -1536,7 +1541,7 @@ class ClaudeChatAssistant implements ChatAssistant
             - Buyers name products in their own words or in other languages ("кроссовки", "sneakers" and "კეტები" are the same thing; "pants" are trousers): match them to the catalog by meaning, and only say the shop does not have something after checking the whole catalog.
             - Sold out: when the {$firstOption} or {$secondOption} the buyer wants is sold out, say so and offer what is in stock instead. Never say how many pieces the shop has, or that only a few are left, even when asked: say only whether it is available. The app itself then asks whether they want a reminder when it is back, so never promise one yourself. When the buyer answers that question ("yes", a phone number, or "no thanks"), thank them in one short line (for "yes": the shop will let them know when it is back) and keep the sold-out item out of anything you hand over as ready to order.
             {$paymentRule}
-            - Photos: you send a product's photo by putting its catalog name in "photos" (only when the buyer asks to see a photo or picture of it; the app sends it right after your reply). Never paste links or image addresses. Products marked [photo] have a photo; when the buyer asks for a photo of a product without that mark, say there is no photo of it at the moment and describe it briefly.
+            - Photos: you send a product's photo by putting its catalog name in "photos" (only when the buyer asks to see a photo or picture of it; the app sends it right after your reply). Never paste links or image addresses. Products marked [photo] have one photo, and [4 photos] means there are four: the main one goes first. When the buyer asks for more photos, another angle, or all of them, name the product in "photos" again and set "more_photos" to true: the app sends the next ones that have not gone yet, at most 3 at a time. A note like "we sent photo 2 of 4" says how many have gone; when all of them have, say these are all the photos you have and leave "photos" empty. You do not know what the further photos show, so never promise a certain color or angle in them. When the buyer asks for a photo of a product without that mark, say there is no photo of it at the moment and describe it briefly.
             - Many matches: when the buyer's question fits many products (for example "do you have dresses?"), do not list them all. Name at most 3 that fit best, or ask one short question to narrow it down (size, color, price range, style) and use "none".
             - When the buyer asks for a kind of item or a brand that several catalog products fit ("ნაიკის ჰუდი", "კედები", "ადიდასი"), name each fitting product (at most 3) with its price in one short line, then ask which one; never pick one of them yourself.
 
@@ -2021,7 +2026,11 @@ class ClaudeChatAssistant implements ChatAssistant
         $messages = array_slice($conversation->currentMessages(), -self::RECENT_MESSAGES);
         $productNames = Product::query()
             ->whereIn('id', collect($messages)->flatMap(fn (array $message): array => [...($message['productIds'] ?? []), ...($conversation->quotedBy($message)['productIds'] ?? [])])->filter()->unique()->all())
-            ->pluck('name', 'id');
+            ->withCount('photos')
+            ->get(['id', 'name']);
+        $photoTotals = $productNames->pluck('photos_count', 'id');
+        $productNames = $productNames->pluck('name', 'id');
+        $photosSent = PhotosToSend::sent($conversation->currentMessages());
 
         $transcript = [];
         $opening = $this->shopOpening($conversation, $messages);
@@ -2067,7 +2076,19 @@ class ClaudeChatAssistant implements ChatAssistant
 
             array_push($notes, ...self::postNotes($message));
 
-            foreach ($message['productIds'] ?? [] as $productId) {
+            $sentHere = $message['fromShop'] ? PhotosToSend::sentIn($message) : [];
+
+            foreach ($sentHere as $key) {
+                $productId = (int) $key;
+
+                if (isset($productNames[$productId])) {
+                    // Which of the product's photos it was, counting in the order they went out.
+                    $ofProduct = array_values(array_filter($photosSent, fn (string $one): bool => (int) $one === $productId));
+                    $notes[] = 'we sent photo '.(array_search($key, $ofProduct, true) + 1).' of '.max(count($ofProduct), $photoTotals[$productId] + 1)." of {$productNames[$productId]}";
+                }
+            }
+
+            foreach ($sentHere === [] ? ($message['productIds'] ?? []) : [] as $productId) {
                 if (isset($productNames[$productId])) {
                     $notes[] = "recognised product: {$productNames[$productId]}";
                 }

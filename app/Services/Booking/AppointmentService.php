@@ -104,11 +104,15 @@ class AppointmentService
             $phone = $data['patient_phone'] ?? null;
             $customer = $this->customerFor($data, $phone);
 
-            if (! $force && $this->patientIsBusy($customer?->id, $phone, $start, $end, sameName: ($data['companion'] ?? false) === true ? (string) $data['patient_name'] : null)) {
+            // A booking that waits for a code hears about the person's other visits only after the code (limitAfterCode):
+            // before it, anyone could type a number and learn whether its owner is a patient here.
+            $unproven = $verification !== null;
+
+            if (! $force && ! $unproven && $this->patientIsBusy($customer?->id, $phone, $start, $end, sameName: ($data['companion'] ?? false) === true ? (string) $data['patient_name'] : null)) {
                 throw new BookingRefused('patient_busy');
             }
 
-            if ($audience === BookingAudience::Patient
+            if ($audience === BookingAudience::Patient && ! $unproven
                 && ($this->patientQuery($customer?->id, $phone, true)?->where('starts_at', '>', now())->whereIn('status', AppointmentStatus::upcoming())->holdingTime()->count() ?? 0) >= $schedule->rules->maxUpcoming) {
                 throw new BookingRefused('too_many');
             }
@@ -117,7 +121,7 @@ class AppointmentService
             $byHand = $audience === BookingAudience::Patient && ($schedule->rules->confirmation === 'manual' || ($data['needs_confirmation'] ?? false) === true);
 
             // A clinic that confirms by hand is not flooded: one visit waiting for an answer per patient.
-            if ($source === AppointmentSource::Online && $byHand
+            if ($source === AppointmentSource::Online && $byHand && ! $unproven
                 && ($this->patientQuery($customer?->id, $phone, true)?->where('starts_at', '>', now())->where('status', AppointmentStatus::Pending)->holdingTime()->exists() ?? false)) {
                 throw new BookingRefused('pending_exists');
             }
@@ -161,6 +165,23 @@ class AppointmentService
         }
 
         return $appointment;
+    }
+
+    /**
+     * Why a website booking whose code was just entered still cannot be made (the reason of a BookingRefused), going by the
+     * person's other real visits; null when it can. Bookings still waiting for a code do not count: anyone can start those.
+     */
+    public function limitAfterCode(Appointment $appointment, BookingRules $rules): ?string
+    {
+        $phone = $appointment->patient_phone;
+        $others = fn (): ?Builder => $this->patientQuery($appointment->customer_id, $phone)?->whereKeyNot($appointment->id)->where('starts_at', '>', now());
+
+        return match (true) {
+            $this->patientIsBusy($appointment->customer_id, $phone, $appointment->starts_at->toImmutable(), $appointment->ends_at->toImmutable(), $appointment->id, withHeld: false) => 'patient_busy',
+            ($others()?->whereIn('status', AppointmentStatus::upcoming())->count() ?? 0) >= $rules->maxUpcoming => 'too_many',
+            $rules->confirmation === 'manual' && ($others()?->where('status', AppointmentStatus::Pending)->exists() ?? false) => 'pending_exists',
+            default => null,
+        };
     }
 
     /**
@@ -376,15 +397,15 @@ class AppointmentService
     /**
      * @param  string|null  $sameName  Only a visit under this name counts: one phone books several people (a companion's visit)
      */
-    private function patientIsBusy(?int $customerId, ?string $phone, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreId = null, ?string $sameName = null): bool
+    private function patientIsBusy(?int $customerId, ?string $phone, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreId = null, ?string $sameName = null, bool $withHeld = true): bool
     {
-        return $this->patientQuery($customerId, $phone, true)
+        return $this->patientQuery($customerId, $phone, $withHeld)
             ?->when($ignoreId !== null, fn (Builder $query) => $query->whereKeyNot($ignoreId))
             ->when($sameName !== null, fn (Builder $query) => $query->whereRaw('lower(patient_name) = ?', [mb_strtolower((string) $sameName)]))
             ->where('starts_at', '<', $end)
             ->where('ends_at', '>', $start)
             ->whereIn('status', AppointmentStatus::active())
-            ->holdingTime()
+            ->when($withHeld, fn (Builder $query) => $query->holdingTime())
             ->exists() ?? false;
     }
 

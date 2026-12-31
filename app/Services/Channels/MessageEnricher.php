@@ -13,6 +13,7 @@ use App\Services\Chat\ChatAnalyzer;
 use App\Services\Posts\PostCatalog;
 use App\Services\Posts\PostReader;
 use App\Services\Website\StorefrontLinks;
+use App\Support\AtomicLimit;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -35,6 +36,11 @@ use Illuminate\Support\Str;
  */
 class MessageEnricher
 {
+    /** Paid looks at unrecognised photos in 24 hours; past these a photo stays unrecognised and the buyer is asked which item it is. */
+    private const PHOTO_READS_PER_BUYER = 30;
+
+    private const PHOTO_READS_PER_SHOP = 300;
+
     private const EXTENSIONS = [
         'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif',
         'video/mp4' => 'mp4', 'video/quicktime' => 'mov', 'audio/mpeg' => 'mp3', 'audio/mp4' => 'm4a', 'audio/aac' => 'aac',
@@ -113,7 +119,7 @@ class MessageEnricher
                     $matchedBy = 'video';
                     $seenItems = count($shown) > 1 ? $shown : [];
                 }
-            } elseif ($productIds === [] && $pictures !== []) {
+            } elseif ($productIds === [] && $pictures !== [] && $this->mayLookAtPhoto($connection, $incoming)) {
                 // Nothing recognised a buyer's picture: Claude looks at it (a screenshot, a photo of the item, another shop's post).
                 ['productIds' => $productIds, 'seen' => $seen, 'items' => $seenItems] = $this->reader->read($pictures, $incoming->text);
                 $matchedBy = $productIds === [] ? null : 'photo';
@@ -348,5 +354,25 @@ class MessageEnricher
         Storage::disk(config('filesystems.default'))->put($path, $file['bytes'], ['visibility' => 'private']);
 
         return ['path' => $path, 'mime' => $file['mime']];
+    }
+
+    /**
+     * Each look costs money and anyone can send photos, so they are counted per buyer and per shop.
+     */
+    private function mayLookAtPhoto(ChannelConnection $connection, IncomingMessage $incoming): bool
+    {
+        $buyer = "photo-reads:{$connection->shop_id}:{$incoming->provider->value}:{$incoming->buyerId}";
+
+        if (! AtomicLimit::take($buyer, self::PHOTO_READS_PER_BUYER, 86400)) {
+            return false;
+        }
+
+        if (! AtomicLimit::take("photo-reads:{$connection->shop_id}", self::PHOTO_READS_PER_SHOP, 86400)) {
+            AtomicLimit::giveBack($buyer, self::PHOTO_READS_PER_BUYER, 86400);
+
+            return false;
+        }
+
+        return true;
     }
 }

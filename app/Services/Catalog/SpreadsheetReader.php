@@ -9,6 +9,7 @@ use OpenSpout\Reader\CSV\Reader as CsvReader;
 use OpenSpout\Reader\ODS\Reader as OdsReader;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use RuntimeException;
+use ZipArchive;
 
 /**
  * Streams rows from the first sheet of a CSV, XLSX or ODS file as lists of trimmed strings.
@@ -18,6 +19,9 @@ class SpreadsheetReader
 {
     /** Rows looked at to find the header row (a file may start with a title and blank lines). */
     private const LOOKAHEAD = 12;
+
+    /** Largest XLSX or ODS once unpacked (uploads are at most 10 MB): a tiny file can unpack to gigabytes. */
+    private const MAX_UNPACKED_BYTES = 300 * 1024 * 1024;
 
     /**
      * @return array{headers: list<string>, rows: list<list<string>>, total: int, headerRow: int}
@@ -103,6 +107,7 @@ class SpreadsheetReader
      */
     public function rows(string $path, string $extension): Generator
     {
+        $this->refuseOversized($path, strtolower($extension));
         $reader = $this->readerFor($path, strtolower($extension));
         $reader->open($path);
 
@@ -129,6 +134,27 @@ class SpreadsheetReader
             }
         } finally {
             $reader->close();
+        }
+    }
+
+    private function refuseOversized(string $path, string $extension): void
+    {
+        $zip = new ZipArchive;
+
+        if (! in_array($extension, ['xlsx', 'ods'], true) || $zip->open($path, ZipArchive::RDONLY) !== true) {
+            return;
+        }
+
+        $unpacked = 0;
+
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $unpacked += (int) ($zip->statIndex($index)['size'] ?? 0);
+        }
+
+        $zip->close();
+
+        if ($unpacked > self::MAX_UNPACKED_BYTES) {
+            throw new RuntimeException('The file is too large once unpacked.');
         }
     }
 

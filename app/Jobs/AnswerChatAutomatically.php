@@ -8,7 +8,6 @@ use App\Events\ChatUpdated;
 use App\Models\AssistantQuestion;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
-use App\Models\Product;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Notifications\ChatHandoffNotification;
@@ -18,6 +17,7 @@ use App\Services\Assistant\AssistantMessage;
 use App\Services\Assistant\ChatAssistant;
 use App\Services\Assistant\ChatConsentGate;
 use App\Services\Assistant\PatientLanguage;
+use App\Services\Assistant\PhotosToSend;
 use App\Services\Assistant\RuleBasedChatAssistant;
 use App\Services\Catalog\StockRequests;
 use App\Services\Channels\ChannelReplySender;
@@ -404,9 +404,9 @@ class AnswerChatAutomatically implements ShouldBeUniqueUntilProcessing, ShouldQu
      */
     private function sendPhotos(ChatConversation $conversation, ChannelReplySender $sender, AssistantDecision $decision): void
     {
-        foreach (Product::query()->whereIn('id', $decision->photos)->whereNotNull('image_path')->get() as $product) {
+        foreach (PhotosToSend::for($decision, $conversation) as ['product' => $product, 'photo' => $photo]) {
             try {
-                $sender->sendPhoto($conversation, $product);
+                $sender->sendPhoto($conversation, $product, $photo);
             } catch (MetaApiException $exception) {
                 Log::warning('Assistant photo could not be sent', ['conversation' => $conversation->id, 'product' => $product->id, 'error' => $exception->getMessage()]);
             }

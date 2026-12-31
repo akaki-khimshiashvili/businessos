@@ -19,12 +19,19 @@ use Inertia\Response;
 
 class InviteAcceptanceController extends Controller
 {
+    /** Session: the invite whose emailed link was opened in this browser. */
+    private const PROVEN = 'invite_email_proven';
+
     public function show(Request $request, string $token, InviteService $invites): Response
     {
         $invite = $invites->findUsable($token);
 
         if ($invite === null) {
             return Inertia::render('Invite/Invalid');
+        }
+
+        if (hash_equals(InviteService::emailProof($token), (string) $request->string('proof'))) {
+            $request->session()->put(self::PROVEN, $invite->id);
         }
 
         $user = $request->user();
@@ -59,8 +66,10 @@ class InviteAcceptanceController extends Controller
         // A dead link signs nobody out.
         if ($user !== null && $invites->findUsable($token) !== null) {
             Auth::guard('web')->logout();
+            $proven = $request->session()->get(self::PROVEN);
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+            $request->session()->put(self::PROVEN, $proven);
             $events->log(AuthEventType::Logout, $user);
         }
 
@@ -86,8 +95,9 @@ class InviteAcceptanceController extends Controller
                     'terms_version' => (string) config('businessos.legal.version'),
                 ]);
 
-                // The invite link went to this exact address, so the address is proven.
-                if ($invite->email !== null && $invite->email === $user->email) {
+                // They opened the link mailed to this exact address, so the address is proven. The inviter's copy of the link
+                // proves nothing: whoever uses it gets a code by email.
+                if ($invite->email !== null && $invite->email === $user->email && $request->session()->get(self::PROVEN) === $invite->id) {
                     $user->forceFill(['email_verified_at' => now()])->save();
                 }
 

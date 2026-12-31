@@ -53,22 +53,22 @@ class SendSmsMessage implements ShouldBeUnique, ShouldQueue
 
         $currentShop->runAs($shop, function () use ($message, $provider, $texts, $shop): void {
             $month = SmsUsage::monthOf($shop, $message->created_at);
-            // The verification code is a platform text: its words were made with the code (which is not kept), and it never touches the shop's segments (only the message count).
-            $counted = $message->kind !== 'verification';
+            // A verification code's words were made with the code, which is not kept, so they cannot be written again here.
+            $rewritten = $message->kind !== 'verification';
             $appointment = $message->appointment_id !== null ? Appointment::query()->withoutGlobalScope(VerifiedBookingScope::class)->find($message->appointment_id) : null;
 
             if ($appointment === null || ! AppointmentSms::stillWanted($appointment, $message->kind)) {
                 $message->update(['status' => 'skipped_stale', 'text' => null]);
 
-                SmsUsage::adjust($shop->id, $month, $counted ? -$message->segments : 0, -1);
+                SmsUsage::adjust($shop->id, $month, -$message->segments, -1);
 
                 return;
             }
 
-            $text = $counted ? $texts->for($appointment, $shop, $message->kind) : (string) $message->text;
+            $text = $rewritten ? $texts->for($appointment, $shop, $message->kind) : (string) $message->text;
             $segments = Segments::count($text);
 
-            if ($counted) {
+            if ($rewritten) {
                 SmsUsage::adjust($shop->id, $month, $segments - $message->segments, 0);
                 $message->update(['length' => Segments::length($text), 'segments' => $segments]);
             }
@@ -86,7 +86,7 @@ class SendSmsMessage implements ShouldBeUnique, ShouldQueue
                 : ['status' => 'failed', 'text' => null, 'error' => Str::limit((string) $result->error, 240, '')]);
 
             if (! $result->accepted) {
-                SmsUsage::adjust($shop->id, $month, $counted ? -$message->segments : 0, -1);
+                SmsUsage::adjust($shop->id, $month, -$message->segments, -1);
             }
         });
     }

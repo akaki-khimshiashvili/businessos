@@ -18,7 +18,7 @@
 | **Buyers:** names or usernames, messages, photos, voice messages and comments from Instagram, Facebook and WhatsApp; name, phone and address for an order | To answer buyers and record orders for the shop | Contract with the shop (we follow its instructions) |
 | **Clinic patients' answers about the AI:** name, account, phone number, the question and page they were shown, their reply and the time | To prove what the patient chose | Contract with the clinic (we follow its instructions) |
 | **Ads and posts:** statistics of the shop's ads and posts from Meta | To show results and give advice | Contract with the shop |
-| **Appointment text messages:** the client's phone number (the one given when booking), what is sent (shop name, date and time, cancel link) and its delivery status | To confirm, change or cancel a booking, only when the business has switched text messages on | Contract with the shop (we follow its instructions) |
+| **Appointment text messages:** the client's phone number (the one given when booking), what is sent (a code that confirms the number, or the shop name, date and time and cancel link) and its delivery status | To check the phone number and to confirm, change or cancel a booking, only when the business has switched text messages on | Contract with the shop (we follow its instructions) |
 | **Billing:** plan, payments, invoices, refunds, and for a saved card the payment provider's token, the card brand and masked number (never the full card number) | To bill and keep accounting records | Contract; legal obligation |
 
 We use **no advertising or analytics trackers**.
@@ -26,6 +26,12 @@ We use **no advertising or analytics trackers**.
 ## 3. The AI assistant and advice
 
 When a shop turns them on, we send the latest messages of a chat (at most 12), photos and video frames buyers send (only to recognise and compare products; voice messages are stored but not sent to the AI), the product list and settings, or the shop's sales, stock and ad numbers, to our AI provider **Anthropic** to write replies and advice. The assistant says it is automatic, hands over to a person on request, and a person confirms every order. It makes no decisions with legal or similar effect on anyone. Anthropic does not train its models on this data.
+
+For online shops, three more things can happen automatically:
+
+- **Comments:** if the shop turns this on, a person who comments under its post can get a direct message with the answer, and a short public reply that says so.
+- **Reminder:** a buyer who stops writing in the middle of an order can get one reminder in the chat. The shop can turn this off.
+- **Who to answer first:** the app notes signs of interest in a buyer's messages (for example, that they asked about price, size or delivery) and marks the buyer as hot, warm or cold. Only the shop sees this, and it is used to decide whom to answer first. It is not combined with data from other shops. A buyer can ask the shop to delete it.
 
 Clinic chats can reveal health information, for example the service a patient asks for or symptoms they mention. The assistant asks only for what a booking needs and never gives medical advice or judges symptoms, photos or results. Clinics must tell patients that an automated assistant and providers outside Georgia are used, and must have their consent where the law requires it.
 
@@ -41,7 +47,7 @@ Before the assistant reads anything a clinic's patient writes, the app asks the 
 | Our hosting provider | App, database and files | {{hosting}} |
 | Proservice | Our mail server: login codes and notifications | Georgia |
 | Google (Gmail) | Reading and answering support emails you send us | EU and United States |
-| UBill | Appointment text messages to clients, only when the business has switched them on: confirmation, change or cancellation of a booking, sent to the phone number the client gave when booking | Georgia |
+| UBill | Appointment text messages to clients, only when the business has switched them on: the code that confirms the number, and the confirmation, change or cancellation of a booking, sent to the phone number the client gave when booking | Georgia |
 | Flitt | Card payments for plans, saved cards for renewals and refunds (we never see full card numbers) | Georgia and EU |
 
 Data sent to providers outside Georgia and the EU, such as Anthropic in the United States, is sent because it is needed to answer a buyer's request or take their order. Where the law requires more, we also rely on contractual safeguards (such as standard data protection clauses). We disclose data to authorities only when the law obliges us.
@@ -49,7 +55,7 @@ Data sent to providers outside Georgia and the EU, such as Anthropic in the Unit
 ## 5. How long we keep it
 
 - **Account and shop data:** until you delete them; deletion is immediate.
-- **Buyer chats:** messages, photos and voice messages are deleted automatically **{{chat_days}} days** after the last message. A record without the messages (who wrote, when, on which channel, the topic and the products asked about) is kept for up to **{{chat_months}} months** for the shop's statistics, as are questions the assistant could not answer.
+- **Buyer chats:** messages, photos and voice messages are deleted automatically **{{chat_days}} days** after the last message. A record without the messages (who wrote, when, on which channel, the topic and the products asked about) is kept for up to **{{chat_months}} months** for the shop's statistics, as are questions the assistant could not answer. The signs of interest and the hot, warm or cold mark (never the buyer's words) are also kept for up to {{chat_months}} months after the buyer's last message.
 - **Clinic visit chats:** deleted {{booking_chat_days}} days after the visit. **Appointment records** (name, phone number, service, time, notes): deleted automatically {{visit_days}} days after the visit. Only daily totals without names (how many visits, which service, the income) are kept for the business's statistics.
 - **Clinic patients' answers about the AI:** kept as proof, also after the chat itself is deleted, until the clinic's owner deletes them or the clinic is deleted. A patient can ask the clinic to delete them at any time.
 - **Notifications:** {{notification_days}} days. **Security log:** {{security_log_months}} months. **Login codes:** {{auth_code_hours}} hours after they expire.

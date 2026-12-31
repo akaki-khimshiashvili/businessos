@@ -8,7 +8,9 @@ use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use App\Models\CommentMessage;
 use App\Models\Product;
+use App\Models\ProductPhoto;
 use App\Models\User;
+use App\Services\Assistant\PhotosToSend;
 use App\Support\Redactor;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -135,12 +137,12 @@ class ChannelReplySender
     }
 
     /**
-     * Sends a product's photo into the buyer's thread (the assistant only) and adds it to the chat as a message with no
+     * Sends a product's photo (its main one, or $photo) into the buyer's thread (the assistant only) and adds it to the chat as a message with no
      * words. Meta echoes a picture back with no text, so that echo is recognised as ours too.
      *
      * @throws MetaApiException When Meta refuses (expired login, closed 24-hour window, missing permission)
      */
-    public function sendPhoto(ChatConversation $conversation, Product $product): void
+    public function sendPhoto(ChatConversation $conversation, Product $product, ?ProductPhoto $photo = null): void
     {
         $connection = $conversation->channelConnection;
 
@@ -154,7 +156,7 @@ class ChannelReplySender
         try {
             $mid = $connection->is_demo
                 ? 'demo-'.Str::uuid()->toString()
-                : $this->meta->sendImage($connection, (string) $conversation->external_thread_id, ChatPhotoController::url($product));
+                : $this->meta->sendImage($connection, (string) $conversation->external_thread_id, ChatPhotoController::url($product, $photo));
         } catch (MetaApiException $exception) {
             if ($exception->isExpiredLogin()) {
                 $connection->markLoginExpired($exception->getMessage());
@@ -163,10 +165,10 @@ class ChannelReplySender
             throw $exception;
         }
 
-        DB::transaction(function () use ($conversation, $connection, $product, $mid): void {
+        DB::transaction(function () use ($conversation, $connection, $product, $photo, $mid): void {
             $conversation = ChatConversation::query()->lockForUpdate()->findOrFail($conversation->id);
             $messages = $conversation->messages;
-            $details = ['byAssistant' => true, 'productIds' => [$product->id]];
+            $details = ['byAssistant' => true, 'productIds' => [$product->id], 'sentPhotos' => PhotosToSend::remembered([['product' => $product, 'photo' => $photo]])];
             $echoed = collect($messages)->search(fn (array $message): bool => MetaMessageId::same($message['mid'] ?? null, $mid));
 
             if ($echoed !== false) {

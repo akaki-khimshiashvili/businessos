@@ -182,7 +182,7 @@ export default function BookingSettings({ rules, sms, page, clinicWebsite, today
                         {sms.available && (
                             <Card title={t('Text messages')}>
                                 <Toggle checked={data.sms_enabled} onChange={(on) => form.setData('sms_enabled', on)} label={t('Text message to the client')} description={t('The client gets an SMS when the booking is confirmed, with a link to cancel it.')} />
-                                {data.sms_enabled && <p className="text-footnote text-fg-3">{t('Your plan includes :count text messages a month.', { count: sms.monthlyLimit })}</p>}
+                                {data.sms_enabled && <p className="text-footnote text-fg-3">{t('Your plan includes :count text messages a month.', { count: sms.monthlyLimit })} {t('The codes that confirm online bookings count too.')}</p>}
                             </Card>
                         )}
 

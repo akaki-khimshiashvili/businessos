@@ -19,6 +19,7 @@ use App\Models\Doctor;
 use App\Models\KnowledgeEntry;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductPhoto;
 use App\Models\ProductVariant;
 use App\Models\Promotion;
 use App\Models\Service;
@@ -43,6 +44,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -1066,6 +1068,48 @@ it('sends at most three photos', function () {
     buyerSends($connection, 'ყველა ჩანთის ფოტო მაჩვენეთ');
 
     expect(photosInChat($shop))->toHaveCount(3);
+});
+
+it('sends the photos that have not gone yet when the buyer asks for more, three at a time, and tells Claude how many went', function () {
+    [$shop, $connection, $ids] = demoShopWithPhotos(['ტყავის ჩანთა']);
+    $extra = inShop($shop, fn (): array => array_map(fn (int $number): int => ProductPhoto::factory()->create(['shop_id' => $shop->id, 'product_id' => $ids['ტყავის ჩანთა'], 'path' => "products/extra-{$number}.jpg", 'position' => $number])->id, range(0, 3)));
+    $more = ['reply' => 'აი კიდევ', 'handoff' => 'none', 'order' => null, 'photos' => ['ტყავის ჩანთა'], 'more_photos' => true];
+    $requests = claudeAnswers([['reply' => 'აი ჩანთა', 'handoff' => 'none', 'order' => null, 'photos' => ['ტყავის ჩანთა'], 'more_photos' => false], $more, $more, $more]);
+    $sent = fn (): array => array_merge(...array_column(photosInChat($shop), 'sentPhotos'));
+    $id = $ids['ტყავის ჩანთა'];
+
+    buyerSends($connection, 'ჩანთის ფოტო მაჩვენეთ');
+    expect($sent())->toBe(["{$id}:0"]);
+
+    buyerSends($connection, 'კიდევ გაქვთ ფოტოები?');
+    expect($sent())->toBe(["{$id}:0", "{$id}:{$extra[0]}", "{$id}:{$extra[1]}", "{$id}:{$extra[2]}"]);
+
+    buyerSends($connection, 'კიდევ?');
+    expect($sent())->toHaveCount(5);
+
+    // Nothing is left: no photo goes twice.
+    buyerSends($connection, 'კიდევ?');
+    expect($sent())->toHaveCount(5)
+        ->and(claudeRequest($requests)['system'][0]['text'])->toContain('[5 photos]')
+        ->and(json_encode(claudeRequest($requests, 3)['messages'], JSON_UNESCAPED_UNICODE))->toContain('we sent photo 5 of 5 of ტყავის ჩანთა');
+});
+
+it('serves a product’s further photo through its own signed link only', function () {
+    Storage::fake(config('filesystems.default'));
+    [$shop] = shopForClaude();
+    [, $otherShop] = ownerWithShop();
+    Storage::disk(config('filesystems.default'))->put('products/side.jpg', UploadedFile::fake()->image('side.jpg', 5, 5)->getContent());
+    [$product, $photo] = inShop($shop, function () use ($shop): array {
+        $product = Product::factory()->create(['shop_id' => $shop->id, 'image_path' => 'products/missing.jpg']);
+
+        return [$product, ProductPhoto::factory()->create(['shop_id' => $shop->id, 'product_id' => $product->id, 'path' => 'products/side.jpg'])];
+    });
+    $foreign = inShop($otherShop, fn () => ProductPhoto::factory()->create(['shop_id' => $otherShop->id, 'product_id' => Product::factory()->create(['shop_id' => $otherShop->id])->id, 'path' => 'products/side.jpg']));
+
+    $link = ChatPhotoController::url($product, $photo);
+    $this->get($link)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    $this->get(str_replace("photo={$photo->id}", "photo={$foreign->id}", $link))->assertForbidden();
+    $this->get(ChatPhotoController::url($product, $foreign))->assertNotFound();
 });
 
 it('does not mind a Claude answer without photos', function () {

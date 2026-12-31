@@ -13,6 +13,6 @@ compose build
 compose up -d --wait pgsql redis
 compose run --rm --no-deps app php artisan migrate --force
 compose up -d --remove-orphans
-compose exec -T app php artisan queue:restart
+compose exec -T -u www-data app php artisan queue:restart
 docker image prune -f >/dev/null
 compose ps

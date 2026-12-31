@@ -64,7 +64,7 @@ class AppointmentSms
     /**
      * Whether a booking on the website can be verified by a text message: the platform has a working SMS provider and
      * the number is a Georgian mobile. Not up to the shop: the code is a platform-level anti-spam text, so the shop's own
-     * SMS switch, allowance and daytime rules do not apply. When this is false the booking is made at once.
+     * SMS switch and daytime rules do not apply (its monthly messages do, see takeVerification). When this is false the booking is made at once.
      */
     public function canVerifyByText(?string $phone): bool
     {
@@ -72,7 +72,7 @@ class AppointmentSms
     }
 
     /**
-     * Takes one booking code out of the limits (per number, per day and per month, all shops together), before the code is
+     * Takes one booking code out of the limits (the shop's month, per number, per shop, per day and per month), before the code is
      * made or sent. Null when it may be sent, else why not (a BookingRefused / VerificationRefused reason).
      */
     public function takeVerification(string $phone): ?string
@@ -81,14 +81,38 @@ class AppointmentSms
             return 'code_unavailable';
         }
 
+        // The codes come out of the shop's own messages, so what one business can cost is known.
+        $shop = $this->currentShop->get();
+
+        if ($shop !== null && $this->usedThisMonth($shop) >= $shop->plan()->smsPerMonth()) {
+            $this->tellOwnerOnce($shop);
+
+            return 'code_unavailable';
+        }
+
         if (! AtomicLimit::take($this->phoneLimit($phone), self::CODES_PER_PHONE_PER_DAY, 86400)) {
             return 'code_limit';
+        }
+
+        // One shop's share: abuse of its booking page cannot use up the codes of every other shop.
+        $perShop = $this->shopLimit();
+
+        if ($perShop !== null && ! AtomicLimit::take(...$perShop)) {
+            AtomicLimit::giveBack($this->phoneLimit($phone), self::CODES_PER_PHONE_PER_DAY, 86400);
+            $this->alerter->raise($perShop[0], 'warning', 'One shop used its daily share of booking codes', 'Its online bookings that need a code are refused until it resets. Raise SMS_MAX_VERIFICATIONS_PER_SHOP_PER_DAY if this is real traffic, and look for abuse of its booking page if it is not.', ['shop' => $this->currentShop->id(), 'limit' => $perShop[1]], remindAfterMinutes: 1440);
+
+            return 'code_unavailable';
         }
 
         $max = (int) config('services.sms.max_verifications_per_day');
 
         if (! AtomicLimit::take('sms-verify-day', $max, 86400)) {
             AtomicLimit::giveBack($this->phoneLimit($phone), self::CODES_PER_PHONE_PER_DAY, 86400);
+
+            if ($perShop !== null) {
+                AtomicLimit::giveBack(...$perShop);
+            }
+
             $this->alerter->raise('sms-verification-cap', 'error', 'The daily limit of booking codes was reached', 'Online bookings that need a code are refused until it resets. Raise SMS_MAX_VERIFICATIONS_PER_DAY if this is real traffic, and look for abuse of the booking pages if it is not.', ['limit' => $max], remindAfterMinutes: 1440);
 
             return 'code_unavailable';
@@ -104,11 +128,15 @@ class AppointmentSms
     {
         AtomicLimit::giveBack($this->phoneLimit($phone), self::CODES_PER_PHONE_PER_DAY, 86400);
         AtomicLimit::giveBack('sms-verify-day', (int) config('services.sms.max_verifications_per_day'), 86400);
+
+        if (($perShop = $this->shopLimit()) !== null) {
+            AtomicLimit::giveBack(...$perShop);
+        }
     }
 
     /**
-     * Texts the booking's verification code right away. Recorded like any text message, but it does not count against the
-     * shop's allowance and is not held back by the shop's settings. Never fails the booking.
+     * Texts the booking's verification code right away. Recorded and counted against the shop's monthly messages like any
+     * text message (see takeVerification), but not held back by the shop's settings. Never fails the booking.
      */
     public function verification(Appointment $appointment, string $code): ?SmsMessage
     {
@@ -133,8 +161,7 @@ class AppointmentSms
             $message = $this->store([...$row, 'status' => 'queued']);
 
             if ($message !== null) {
-                // Counts toward the platform's monthly messages; no segments, so the shop's allowance is untouched.
-                SmsUsage::adjust($shop->id, SmsUsage::monthOf($shop, $message->created_at), 0, 1);
+                SmsUsage::adjust($shop->id, SmsUsage::monthOf($shop, $message->created_at), $message->segments, 1);
                 SendSmsMessage::dispatch($message->id);
             }
 
@@ -199,6 +226,16 @@ class AppointmentSms
         $this->alerter->raise('sms-monthly-cap', 'error', 'The monthly text message limit was reached', 'No more SMS go out this month. Raise SMS_MAX_PER_MONTH (and buy more credit) if this is real traffic, and look for a loop if it is not.', ['limit' => $limit], remindAfterMinutes: 1440);
 
         return true;
+    }
+
+    /**
+     * @return array{0: string, 1: int, 2: int}|null The current shop's daily limit of codes (key, max, seconds)
+     */
+    private function shopLimit(): ?array
+    {
+        $shop = $this->currentShop->get();
+
+        return $shop === null ? null : ["sms-verify-shop:{$shop->id}", (int) config('services.sms.max_verifications_per_shop_per_day'), 86400];
     }
 
     private function phoneLimit(string $phone): string

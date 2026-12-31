@@ -152,8 +152,8 @@ class TestBot
 
             $decision = app(ChatAssistant::class)->decide($conversation);
             $text = app(AssistantMessage::class)->compose($conversation, $shop, $decision);
-            $photos = Product::query()->whereIn('id', $decision->photos)->whereNotNull('image_path')->get()
-                ->map(fn (Product $product): string => ChatPhotoController::url($product))->values()->all();
+            $chosen = PhotosToSend::for($decision, $conversation);
+            $photos = array_map(fn (array $one): string => ChatPhotoController::url($one['product'], $one['photo']), $chosen);
 
             // Looking at a photo or a post happens before there is a chat, so those calls carry only the shop.
             $calls = AiUsage::query()->where('id', '>', $lastUsageId)
@@ -179,6 +179,8 @@ class TestBot
             'text' => $text,
             'at' => now()->toIso8601String(),
             'photos' => $photos,
+            'productIds' => array_values(array_unique(array_map(fn (array $one): int => $one['product']->id, $chosen))),
+            'sentPhotos' => PhotosToSend::remembered($chosen),
             'debug' => [
                 'seconds' => round((hrtime(true) - $started) / 1e9, 1),
                 'handoff' => $decision->handoff?->value,
@@ -341,7 +343,7 @@ class TestBot
             'time' => null,
             'at' => $message['at'],
             ...(($message['byAssistant'] ?? false) ? ['byAssistant' => true] : []),
-            ...array_intersect_key($message, array_flip(['attachment', 'media', 'context', 'productIds', 'matchedBy', 'seen', 'seenItems'])),
+            ...array_intersect_key($message, array_flip(['attachment', 'media', 'context', 'productIds', 'matchedBy', 'seen', 'seenItems', 'sentPhotos'])),
         ], $state['messages']);
 
         return ChatConversation::withoutEvents(fn (): ChatConversation => ChatConversation::query()->create([

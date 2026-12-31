@@ -10,7 +10,7 @@ use RuntimeException;
 class VerificationRefused extends RuntimeException
 {
     /**
-     * @param  string  $reason  wrong_code|expired|too_many_attempts|cooldown|too_many_resends|not_waiting
+     * @param  string  $reason  wrong_code|expired|too_many_attempts|cooldown|too_many_resends|not_waiting, or a BookingRefused reason
      */
     public function __construct(public readonly string $reason, string $message, public readonly int $secondsLeft = 0)
     {

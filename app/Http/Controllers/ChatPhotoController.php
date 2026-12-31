@@ -3,13 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\ProductPhoto;
 use App\Models\Scopes\ShopScope;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 
 /**
- * A product's main photo through a short-lived signed link, without signing in: Instagram, Facebook and WhatsApp download
+ * A product's photo (the main one, or ?photo= one of the others) through a short-lived signed link, without signing in: Instagram, Facebook and WhatsApp download
  * the photo from it when the assistant sends it to a buyer. Photos that are not JPEG or PNG (webp…) are converted, since
  * Instagram refuses them.
  */
@@ -21,18 +23,24 @@ class ChatPhotoController extends Controller
     /**
      * The link Meta downloads the photo from: signed, with the public host in front (like the photos of posts).
      */
-    public static function url(Product $product): string
+    public static function url(Product $product, ?ProductPhoto $photo = null): string
     {
-        return url(URL::temporarySignedRoute('chat.photo', now()->addMinutes(self::LINK_MINUTES), ['product' => $product->id], absolute: false));
+        return url(URL::temporarySignedRoute('chat.photo', now()->addMinutes(self::LINK_MINUTES), array_filter(['product' => $product->id, 'photo' => $photo?->id]), absolute: false));
     }
 
-    public function show(int $product): Response
+    public function show(Request $request, int $product): Response
     {
         $found = Product::withoutGlobalScope(ShopScope::class)->find($product);
 
         abort_if($found === null || $found->image_path === null, 404);
 
-        $bytes = Storage::disk(config('filesystems.default'))->get($found->image_path);
+        $path = $request->has('photo')
+            ? ProductPhoto::withoutGlobalScope(ShopScope::class)->where('shop_id', $found->shop_id)->where('product_id', $found->id)->find($request->integer('photo'))?->path
+            : $found->image_path;
+
+        abort_if($path === null, 404);
+
+        $bytes = Storage::disk(config('filesystems.default'))->get($path);
 
         abort_if($bytes === null, 404);
 

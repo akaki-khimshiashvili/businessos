@@ -6,6 +6,7 @@ use App\Models\Invite;
 use App\Models\Scopes\ShopScope;
 use App\Models\Shop;
 use App\Models\User;
+use App\Services\Auth\InviteService;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -50,7 +51,8 @@ it('lets a new person create an account from an email invite (email counts as ve
     [$owner, $shop] = ownerWithShop();
     inShop($shop, fn () => Invite::factory()->withToken('tok-email')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id, 'email' => 'new@example.com']));
 
-    $this->get('/invite/tok-email')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Invite/Accept')->where('shopName', $shop->name));
+    // Opened from the email, which is the only place this link is.
+    $this->get('/invite/tok-email?proof='.InviteService::emailProof('tok-email'))->assertOk()->assertInertia(fn (Assert $page) => $page->component('Invite/Accept')->where('shopName', $shop->name));
 
     $this->post('/invite/tok-email', [
         'name' => 'Luka',
@@ -66,6 +68,28 @@ it('lets a new person create an account from an email invite (email counts as ve
         ->and($user->memberships()->sole()->role)->toBe(ShopRole::Staff)
         ->and($user->memberships()->sole()->shop_id)->toBe($shop->id);
     $this->assertAuthenticatedAs($user);
+});
+
+it('asks for the email code when the inviter opens their own copy of the link', function () {
+    [$owner] = ownerWithShop();
+    $this->actingAs($owner)->post('/team/invites', ['channel' => 'email', 'email' => 'victim@example.com'])->assertSessionHasNoErrors();
+    $shown = session('inertia.flash_data.inviteUrl') ?? data_get(session()->all(), 'inviteUrl');
+    $mailed = null;
+    Mail::assertQueued(InviteMail::class, function (InviteMail $mail) use (&$mailed): bool {
+        $mailed = $mail->url;
+
+        return true;
+    });
+    $copy = strtok((string) $mailed, '?');
+    expect($mailed)->toContain('proof=')->and((string) $shown)->not->toContain('proof=');
+    auth()->logout();
+    session()->flush();
+
+    $this->get($copy.'?proof=guess')->assertOk();
+    $this->post($copy, ['name' => 'Owner Again', 'email' => 'victim@example.com', 'phone' => '577 12 34 56', 'password' => 'Staff-Pass-2026', 'password_confirmation' => 'Staff-Pass-2026', 'terms' => '1'])
+        ->assertRedirect(route('verification.notice'));
+
+    expect(User::where('email', 'victim@example.com')->sole()->hasVerifiedEmail())->toBeFalse();
 });
 
 it('sends a phone-invite signup to email verification', function () {
@@ -170,6 +194,7 @@ it('lets an invited person create an account without a phone number', function (
     [$owner, $shop] = ownerWithShop();
     inShop($shop, fn () => Invite::factory()->withToken('tok-nophone')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id, 'email' => 'nophone@example.com']));
 
+    $this->get('/invite/tok-nophone?proof='.InviteService::emailProof('tok-nophone'))->assertOk();
     $this->post('/invite/tok-nophone', [
         'name' => 'Luka',
         'email' => 'nophone@example.com',
@@ -186,7 +211,7 @@ it('lets the invited doctor create their own account when the owner opens the li
     $owner = User::factory()->owner($shop)->create();
     inShop($shop, fn () => Invite::factory()->withToken('tok-doctor')->create(['shop_id' => $shop->id, 'invited_by' => $owner->id, 'email' => 'doctor@example.com', 'role' => ShopRole::Doctor]));
 
-    $this->actingAs($owner)->get('/invite/tok-doctor')->assertInertia(fn (Assert $page) => $page->where('forAnotherEmail', true)->where('alreadyMember', true));
+    $this->actingAs($owner)->get('/invite/tok-doctor?proof='.InviteService::emailProof('tok-doctor'))->assertInertia(fn (Assert $page) => $page->where('forAnotherEmail', true)->where('alreadyMember', true));
 
     $this->post('/invite/tok-doctor/switch')->assertRedirect(route('invites.show', 'tok-doctor'));
     $this->assertGuest();

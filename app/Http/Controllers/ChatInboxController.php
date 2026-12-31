@@ -7,6 +7,7 @@ use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Enums\LeadLevel;
 use App\Enums\OrderChannel;
+use App\Enums\StaffPermission;
 use App\Events\ChatUpdated;
 use App\Http\Requests\Inbox\StoreChatRequest;
 use App\Http\Requests\Inbox\UpdateChatRequest;
@@ -365,21 +366,29 @@ class ChatInboxController extends Controller
         Gate::authorize('update', $conversation);
         abort_unless($conversation->isImported(), 404);
 
+        // Blacklisting a buyer (and so blocking their other chats) is a Customers action; a chat-only person blocks the
+        // assistant on this one chat without touching the shared blacklist.
+        $mayBlacklist = app(CurrentShop::class)->allows(StaffPermission::Customers);
+
         if (! $conversation->isBlockedFromAi()) {
             $conversation->blockFromAi($request->user());
 
-            if ($conversation->customer_id === null) {
+            if ($mayBlacklist && $conversation->customer_id === null) {
                 $extracted = $conversation->extracted;
                 $conversation->customer_id = $leads->capture($conversation->channel, $conversation->buyer_name, $extracted['phone'], $extracted['city'], $extracted['address'], force: true)?->id;
             }
 
             $conversation->save();
-            $conversation->customer?->blacklist($request->user(), __('Blocked from AI replies in a chat'));
+
+            if ($mayBlacklist) {
+                $conversation->customer?->blacklist($request->user(), __('Blocked from AI replies in a chat'));
+            }
+
             ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
         }
 
         // A clinic has no Customers page to point at.
-        Inertia::flash('success', app(CurrentShop::class)->get()?->hasBookings() === true
+        Inertia::flash('success', app(CurrentShop::class)->get()?->hasBookings() === true || ! $mayBlacklist
             ? __('Blocked from AI replies. The chat waits for you in “Blocked from AI”.')
             : __('Blocked from AI replies and added to the blacklist (Customers). The chat waits for you in “Blocked from AI”.'));
 
@@ -432,8 +441,10 @@ class ChatInboxController extends Controller
         if ($conversation->isBlockedFromAi()) {
             $conversation->unblockFromAi();
             $conversation->save();
-            // Off the blacklist too (which also unblocks their other chats).
-            $conversation->customer?->removeFromBlacklist();
+            // Taking a buyer off the blacklist (which also unblocks their other chats) is a Customers action.
+            if (app(CurrentShop::class)->allows(StaffPermission::Customers)) {
+                $conversation->customer?->removeFromBlacklist();
+            }
             ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
         }
 

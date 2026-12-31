@@ -252,6 +252,7 @@ class CustomerController extends Controller
         }
 
         $withMoney = $shop !== null && ($request->user()?->can('viewFinancials', $shop) ?? false);
+        $seesChats = $request->user()?->can('viewAny', ChatConversation::class) ?? false;
 
         return Inertia::render('Customers/Show', [
             'customer' => [
@@ -293,9 +294,10 @@ class CustomerController extends Controller
             // Where they stand, what they like and every item they bought.
             'profile' => $insights->profile($customer, $withMoney, CarbonImmutable::now()),
             'history' => Inertia::scroll(fn (): LengthAwarePaginator => $this->history($customer)),
-            // What they wrote about: every chat from this person, newest first.
+            // What they wrote about: every chat from this person, newest first. Hidden from staff without chat access.
             'chats' => Inertia::scroll(fn (): LengthAwarePaginator => $customer->conversations()
                 ->withWords()
+                ->when(! $seesChats, fn ($query) => $query->whereRaw('false'))
                 ->latest()
                 ->latest('id')
                 ->paginate(self::HISTORY_PER_PAGE, ['*'], 'chats')
