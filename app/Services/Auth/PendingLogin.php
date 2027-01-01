@@ -28,7 +28,21 @@ class PendingLogin
             return true;
         }
 
+        if ($this->isReviewer($user)) {
+            return false;
+        }
+
         return config('businessos.auth.login_code') && ! $this->trustedDevices->isTrusted($user, $request);
+    }
+
+    /**
+     * The test account named in the settings for Meta's app reviewers, who cannot read the emailed code.
+     */
+    private function isReviewer(User $user): bool
+    {
+        $email = mb_strtolower(trim((string) config('businessos.auth.reviewer_email')));
+
+        return $email !== '' && mb_strtolower((string) $user->email) === $email;
     }
 
     public function start(User $user, bool $remember, Request $request): void

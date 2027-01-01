@@ -6,6 +6,10 @@ return [
         /* Ask for an email code when logging in from a device that is not trusted yet. */
         'login_code' => (bool) env('AUTH_LOGIN_CODE', true),
 
+        /* The one test account Meta's app reviewers log in with: they cannot read our emails, so it is not asked for a
+           login code. Leave empty when no review is running. */
+        'reviewer_email' => env('AUTH_REVIEWER_EMAIL'),
+
         'trusted_device_days' => (int) env('AUTH_TRUSTED_DEVICE_DAYS', 30),
         'trusted_device_cookie' => 'bos_device',
 

@@ -301,3 +301,39 @@ it('imports everyone else when one chat cannot be saved, and tries that one agai
     expect(app(MetaInboxPoller::class)->poll($connection->fresh()))->toBe(1)
         ->and(inShop($shop, fn () => ChatConversation::count()))->toBe(2);
 });
+
+it('leaves an account alone for a while after Meta says there were too many calls, then checks it only once a minute', function () {
+    [, $connection] = pollingShop();
+    $refused = true;
+    Http::fake(['graph.facebook.com/*/conversations*' => function () use (&$refused) {
+        return $refused
+            ? Http::response(['error' => ['message' => '(#80002) There have been too many calls to this Instagram account.', 'code' => 80002]], 400)
+            : Http::response(['data' => []]);
+    }]);
+
+    $this->artisan('channels:poll')->assertSuccessful();
+    $this->artisan('channels:poll')->assertSuccessful();
+    Http::assertSentCount(1);
+    expect($connection->fresh()->isActive())->toBeTrue();
+
+    $refused = false;
+    $this->travel(WebhookHealth::PAUSE_MINUTES + 1)->minutes();
+    $this->artisan('channels:poll')->assertSuccessful();
+    $this->travel(10)->seconds();
+    $this->artisan('channels:poll')->assertSuccessful();
+    Http::assertSentCount(2);
+
+    $this->travel(WebhookHealth::SAFETY_NET_SECONDS)->seconds();
+    $this->artisan('channels:poll')->assertSuccessful();
+    Http::assertSentCount(3);
+});
+
+it('keeps checking at the usual pace after any other refusal', function () {
+    pollingShop();
+    Http::fake(['graph.facebook.com/*/conversations*' => Http::response(['error' => ['message' => 'Please try again later', 'code' => 2]], 500)]);
+
+    $this->artisan('channels:poll')->assertSuccessful();
+    $this->artisan('channels:poll')->assertSuccessful();
+
+    Http::assertSentCount(2);
+});

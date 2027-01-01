@@ -9,6 +9,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SecurityHeaders
 {
+    /** Where Meta keeps the photos and videos of the connected accounts' posts, shown on the Posts page. */
+    private const META_MEDIA = 'https://*.fbcdn.net https://*.cdninstagram.com';
+
     /**
      * @param  Closure(Request): (Response)  $next
      */
@@ -33,12 +36,17 @@ class SecurityHeaders
             // Only the public booking page and the sign-up and password-reset forms show the Cloudflare Turnstile captcha (its script, frame and check request).
             $turnstile = $request->routeIs('book.show', 'register', 'password.request') ? ' https://challenges.cloudflare.com' : '';
 
+            // The app moves between pages without reloading, so the policy of the first page must allow what Posts shows.
+            // The clinic site preview is not one of the app's own pages.
+            $metaMedia = $request->routeIs('clinic-website.preview') ? '' : ' '.self::META_MEDIA;
+
             $response->headers->set('Content-Security-Policy', implode('; ', [
                 "default-src 'self'",
                 // The clinic site preview is a finished page with its own inline script and styles.
                 $request->routeIs('clinic-website.preview') ? "script-src 'self' 'unsafe-inline'" : "script-src 'self' 'nonce-{$nonce}'{$turnstile}",
                 $clinicFonts ? "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com" : "style-src 'self' 'unsafe-inline'",
-                "img-src 'self' data: blob:",
+                "img-src 'self' data: blob:{$metaMedia}",
+                "media-src 'self' blob:{$metaMedia}",
                 $clinicFonts ? "font-src 'self' https://fonts.gstatic.com" : "font-src 'self'",
                 "connect-src 'self'{$turnstile}",
                 $turnstile === '' ? "frame-src 'self'" : "frame-src 'self'{$turnstile}",

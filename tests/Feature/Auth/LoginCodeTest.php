@@ -137,3 +137,31 @@ it('can be turned off with AUTH_LOGIN_CODE=false', function () {
     $this->post('/login', ['identifier' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('home'));
     $this->assertAuthenticatedAs($user);
 });
+
+it('lets only the named reviewer account in without a code, and only with the right password', function () {
+    config(['businessos.auth.reviewer_email' => 'Reviewer@Example.com']);
+    $reviewer = codeUser(['email' => 'reviewer@example.com']);
+
+    $this->post('/login', ['identifier' => 'reviewer@example.com', 'password' => 'wrong-password'])->assertSessionHasErrors('identifier');
+    $this->assertGuest();
+
+    $this->post('/login', ['identifier' => 'reviewer@example.com', 'password' => 'password']);
+    $this->assertAuthenticatedAs($reviewer);
+    Mail::assertNothingQueued();
+});
+
+it('still asks everyone else for a code while a reviewer account is named', function () {
+    config(['businessos.auth.reviewer_email' => 'reviewer@example.com']);
+    codeUser();
+
+    $this->post('/login', ['identifier' => 'owner@example.com', 'password' => 'password'])->assertRedirect(route('login.code'));
+    $this->assertGuest();
+});
+
+it('asks the reviewer account for a code again once the setting is empty', function () {
+    config(['businessos.auth.reviewer_email' => '']);
+    codeUser(['email' => 'reviewer@example.com']);
+
+    $this->post('/login', ['identifier' => 'reviewer@example.com', 'password' => 'password'])->assertRedirect(route('login.code'));
+    $this->assertGuest();
+});

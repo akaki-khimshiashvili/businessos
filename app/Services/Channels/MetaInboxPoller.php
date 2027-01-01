@@ -47,6 +47,10 @@ class MetaInboxPoller
             if ($exception->isExpiredLogin()) {
                 $connection->markLoginExpired($exception->getMessage());
             } else {
+                if ($exception->isTooManyCalls()) {
+                    $this->health->pausePolling($connection);
+                }
+
                 Log::warning('Checking Meta for new messages failed', ['connection' => $connection->id, 'error' => Redactor::scrub($exception->getMessage())]);
             }
 

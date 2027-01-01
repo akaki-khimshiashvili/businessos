@@ -16,6 +16,12 @@ class WebhookHealth
     /** How often an account with working webhooks is still checked. */
     public const SAFETY_NET_SECONDS = 60;
 
+    /** How long an account is left alone after Meta said "too many calls": asking on keeps the block going. */
+    public const PAUSE_MINUTES = 30;
+
+    /** After such a refusal the account is checked only as often as the safety net, for this many days. */
+    private const SLOW_DAYS = 7;
+
     /** A message this old that only polling brought was not delivered by webhook. */
     private const MISSED_AFTER_SECONDS = 20;
 
@@ -47,11 +53,34 @@ class WebhookHealth
         return $connection->is_demo || $connection->provider->isMessagingOnly() || Cache::has($this->key($connection->provider, $connection->external_id));
     }
 
+    /**
+     * Meta refused because of too many calls: the account is not asked for a while, and less often after that.
+     */
+    public function pausePolling(ChannelConnection $connection): void
+    {
+        Cache::put($this->pauseKey($connection), true, now()->addMinutes(self::PAUSE_MINUTES));
+        Cache::put($this->slowKey($connection), true, now()->addDays(self::SLOW_DAYS));
+    }
+
     public function isDueForPolling(ChannelConnection $connection): bool
     {
-        return ! Cache::has($this->key($connection->provider, $connection->external_id))
+        if (Cache::has($this->pauseKey($connection))) {
+            return false;
+        }
+
+        return (! Cache::has($this->key($connection->provider, $connection->external_id)) && ! Cache::has($this->slowKey($connection)))
             || $connection->messages_checked_at === null
             || $connection->messages_checked_at->lte(now()->subSeconds(self::SAFETY_NET_SECONDS));
+    }
+
+    private function pauseKey(ChannelConnection $connection): string
+    {
+        return "meta.polling-paused.{$connection->provider->value}.{$connection->external_id}";
+    }
+
+    private function slowKey(ChannelConnection $connection): string
+    {
+        return "meta.polling-slow.{$connection->provider->value}.{$connection->external_id}";
     }
 
     private function key(ChannelProvider $provider, string $accountId): string
