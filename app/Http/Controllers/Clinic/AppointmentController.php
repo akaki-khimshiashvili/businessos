@@ -120,9 +120,9 @@ class AppointmentController extends Controller
         abort_if($doctorOwn && ! $this->currentShop->allows(StaffPermission::OwnVisits), 403);
 
         $this->guard(fn () => $this->appointments->book([
-            ...$request->safe()->only(['doctor_id', 'service_id', 'duration_minutes', 'patient_name', 'patient_phone', 'note', 'chat_conversation_id']),
-            // A doctor books only in their own calendar, and from no chat.
-            ...($doctorOwn ? ['doctor_id' => $this->ownDoctorId(), 'chat_conversation_id' => null] : []),
+            ...$request->safe()->only(['doctor_id', 'service_id', 'duration_minutes', 'patient_name', 'patient_phone', 'note', 'chat_conversation_id', 'customer_id']),
+            // A doctor books only in their own calendar, and from no chat or patient page.
+            ...($doctorOwn ? ['doctor_id' => $this->ownDoctorId(), 'chat_conversation_id' => null, 'customer_id' => null] : []),
             'starts_at' => $request->startsAt(),
             // A doctor cannot override schedule rules (double-booking, closed days, a colleague's hold); only the team can.
         ], BookingAudience::Staff, AppointmentSource::Staff, $request->user(), ! $doctorOwn && $request->boolean('force')));

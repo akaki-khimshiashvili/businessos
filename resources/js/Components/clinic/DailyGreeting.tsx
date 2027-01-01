@@ -12,10 +12,13 @@ import { useT } from '@/lib/i18n';
  */
 export function DailyGreeting() {
     const t = useT();
-    const { greeting, auth } = usePage().props;
+    const { props, url } = usePage();
+    const { greeting, auth } = props;
     const [dismissed, setDismissed] = useState(false);
+    // Opened from a link to one visit: that visit first, the hello the next time. The address loses the visit right after.
+    const [waits] = useState(() => /[?&]appointment=/.test(url));
 
-    if (!greeting || dismissed) {
+    if (!greeting || dismissed || waits) {
         return null;
     }
 

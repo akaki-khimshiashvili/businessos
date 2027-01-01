@@ -116,6 +116,8 @@ class ChatPresenter
             'isImported' => $conversation->isImported(),
             // Who is answering: the assistant, or a person (and why it was passed to one).
             'handler' => $conversation->isAnsweredByAi() && $this->aiEnabled() ? 'ai' : 'person',
+            // Who from the team has taken it ("Nino is answering"); null when anyone may.
+            'claim' => $this->claim($conversation),
             // The owner blocked this buyer from AI replies; a long AI chat may need a look ("Might need help").
             'blocked' => $conversation->isBlockedFromAi(),
             'needsReview' => $section === 'review',
@@ -156,6 +158,20 @@ class ChatPresenter
         $missing = $conversation->intent === ChatIntent::Order ? $this->missing($conversation, $items) : [];
 
         return ['reply' => $this->reply($conversation, $items, $missing), 'missing' => $missing];
+    }
+
+    /**
+     * @return array{name: string, mine: bool, since: string}|null
+     */
+    private function claim(ChatConversation $conversation): ?array
+    {
+        $claimer = $conversation->status === ChatStatus::Open && $conversation->isClaimed() ? $conversation->loadMissing('claimer:id,name')->claimer : null;
+
+        return $claimer === null ? null : [
+            'name' => $claimer->name,
+            'mine' => $claimer->id === auth()->id(),
+            'since' => $conversation->claimed_at->locale(app()->getLocale())->diffForHumans(),
+        ];
     }
 
     private function aiEnabled(): bool

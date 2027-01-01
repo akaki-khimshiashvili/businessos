@@ -252,6 +252,7 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/inbox/{conversation}/suggest', [ChatInboxController::class, 'suggest'])->middleware(['throttle:20,1', 'throttle:ai-hourly'])->name('inbox.suggest');
             Route::get('/inbox/{conversation}/media/{media}', [ChatInboxController::class, 'media'])->middleware('signed')->name('inbox.media');
             Route::post('/inbox/{conversation}/take-over', [ChatInboxController::class, 'takeOver'])->name('inbox.take-over');
+            Route::post('/inbox/{conversation}/release', [ChatInboxController::class, 'release'])->name('inbox.release');
             Route::post('/inbox/{conversation}/resume-ai', [ChatInboxController::class, 'resumeAi'])->name('inbox.resume-ai');
             Route::post('/inbox/{conversation}/looks-fine', [ChatInboxController::class, 'looksFine'])->name('inbox.looks-fine');
             Route::post('/inbox/{conversation}/block', [ChatInboxController::class, 'block'])->name('inbox.block');
@@ -265,9 +266,10 @@ Route::middleware('auth')->group(function (): void {
             // A clinic's patients and the record of what each answered about the AI assistant. The owner deletes them.
             Route::middleware('business:clinic')->controller(PatientController::class)->prefix('patients')->name('patients.')->group(function (): void {
                 Route::get('/', 'index')->name('index');
-                Route::get('/{person}', 'show')->where('person', '[cr]\d{1,18}')->name('show');
-                Route::delete('/{person}/records', 'destroyRecords')->where('person', '[cr]\d{1,18}')->name('records.destroy');
-                Route::delete('/{person}', 'destroy')->where('person', '[cr]\d{1,18}')->name('destroy');
+                Route::get('/{person}', 'show')->where('person', '[crp]\d{1,18}')->name('show');
+                Route::patch('/{person}/notes', 'notes')->where('person', '[crp]\d{1,18}')->name('notes');
+                Route::delete('/{person}/records', 'destroyRecords')->where('person', '[crp]\d{1,18}')->name('records.destroy');
+                Route::delete('/{person}', 'destroy')->where('person', '[crp]\d{1,18}')->name('destroy');
             });
             Route::middleware('business:clinic,appointments')->group(function (): void {
                 Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');

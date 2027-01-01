@@ -53,6 +53,7 @@ class SaveAppointmentRequest extends FormRequest
             'patient_phone' => ['nullable', 'string', new MobileNumber],
             'note' => ['nullable', 'string', 'max:1000'],
             'chat_conversation_id' => ['nullable', 'integer', Rule::exists('chat_conversations', 'id')->where('shop_id', $shopId)],
+            'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->where('shop_id', $shopId)],
             'force' => ['boolean'],
         ];
     }

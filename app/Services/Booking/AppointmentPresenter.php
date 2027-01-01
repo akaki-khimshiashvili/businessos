@@ -14,11 +14,12 @@ use App\Support\Tenancy\CurrentShop;
 use App\Support\Terms;
 
 /**
- * Appointments as the screens show them. A doctor gets no money, no chat and only their own patients' history with them.
+ * Appointments as the screens show them. A doctor gets no money, no chat and only their own patients' visits with them,
+ * plus (in a clinic) which services the patient had at the clinic so far, for the consultation.
  */
 class AppointmentPresenter
 {
-    public function __construct(private CurrentShop $currentShop, private AppointmentService $appointments, private PatientMessage $messages) {}
+    public function __construct(private CurrentShop $currentShop, private AppointmentService $appointments, private PatientMessage $messages, private ServiceHistory $services) {}
 
     /**
      * @param  Appointment  $appointment  With originalDoctor loaded
@@ -60,7 +61,7 @@ class AppointmentPresenter
      */
     public function detail(Appointment $appointment, Shop $shop): array
     {
-        $appointment->load(['originalDoctor', 'doctor', 'conversation.channelConnection']);
+        $appointment->load(['originalDoctor', 'doctor', 'customer', 'conversation.channelConnection']);
         $isDoctor = $this->currentShop->role() === ShopRole::Doctor;
 
         $history = $this->appointments->patientQuery($appointment->customer_id, $appointment->patient_phone)
@@ -86,9 +87,11 @@ class AppointmentPresenter
             ...$this->summary($appointment, $shop),
             'doctorName' => $appointment->doctor->name,
             'history' => $visits,
+            'services' => $shop->isClinic() ? $this->services->besides($appointment, $shop) : null,
             'noShows' => $noShows,
             'sms' => $isDoctor ? null : $this->sms($appointment, $shop),
             'chatUrl' => (! $isDoctor || $this->currentShop->allows(StaffPermission::Chats)) && $appointment->chat_conversation_id !== null ? route('inbox.show', $appointment->chat_conversation_id) : null,
+            'patientUrl' => ! $isDoctor && $shop->isClinic() && $appointment->customer_id !== null && $this->currentShop->allows(StaffPermission::Chats) ? route('patients.show', "p{$appointment->customer_id}") : null,
             'message' => $isDoctor ? null : [
                 'text' => $this->messages->text($appointment, $shop),
                 'canSend' => $this->currentShop->allows(StaffPermission::Chats) && $appointment->conversation?->canReplyInApp(byPerson: true) === true,

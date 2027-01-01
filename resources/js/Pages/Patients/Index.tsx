@@ -1,5 +1,5 @@
 import { InfiniteScroll, Link, router } from '@inertiajs/react';
-import { ChevronRight, SearchX, Trash2, Users } from 'lucide-react';
+import { ChevronRight, SearchX, Trash2, UserRound, Users } from 'lucide-react';
 import { ChannelMark } from '@/Components/icons/ChannelMark';
 import { ConsentBadge, type Consent } from '@/Components/inbox/consent';
 import { Page } from '@/Components/Page';
@@ -8,32 +8,46 @@ import { SearchField } from '@/Components/SearchField';
 import { Badge } from '@/Components/ui/Badge';
 import { Button } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
+import { fullDate, monthDay } from '@/lib/clinic';
 import { cn } from '@/lib/cn';
-import { useT } from '@/lib/i18n';
+import { useLocale, useT } from '@/lib/i18n';
 
-type Answer = 'granted' | 'declined' | 'none';
+type Filter = 'coming' | 'granted' | 'declined' | 'none';
+
+interface Visit {
+    date: string;
+    /** Null for a visit deleted long ago: only its day is kept. */
+    time: string | null;
+    doctorName: string | null;
+}
 
 interface Person {
-    /** "c12" (a chat) or "r5" (a record whose chat is gone). */
+    /** "p12" (a contact), "c12" (a chat without one) or "r5" (a record whose chat is gone). */
     key: string;
     name: string | null;
     phone: string | null;
-    channel: string;
-    consent: Consent;
+    /** Null for someone who never wrote. */
+    channel: string | null;
+    consent: Consent | null;
     wantsDeletion: boolean;
+    next: Visit | null;
+    /** Only when no visit is coming. */
+    last: Visit | null;
+    noShows: number;
 }
 
 interface Props {
     people: { data: Person[] };
-    filters: { answer: Answer | null; q: string };
-    counts: Record<Answer | 'all', number>;
+    filters: { answer: Filter | null; q: string };
+    counts: Record<Filter | 'all', number>;
 }
 
-/** Everyone who wrote to the clinic, and whether they let the AI assistant read their messages. */
+/** Everyone who wrote to or booked with the clinic. */
 export default function PatientsIndex({ people, filters, counts }: Props) {
     const t = useT();
+    const locale = useLocale();
 
-    const visit = (next: { answer?: Answer | null; q?: string }) => {
+    const visit = (next: { answer?: Filter | null; q?: string }) => {
         const answer = next.answer !== undefined ? next.answer : filters.answer;
         const q = next.q ?? filters.q;
 
@@ -46,16 +60,18 @@ export default function PatientsIndex({ people, filters, counts }: Props) {
         });
     };
 
-    const options: { value: Answer | null; label: string; count: number }[] = [
+    const options: { value: Filter | null; label: string; count: number }[] = [
         { value: null, label: t('All'), count: counts.all },
+        { value: 'coming', label: t('Coming visit'), count: counts.coming },
         { value: 'granted', label: t('Agreed'), count: counts.granted },
         { value: 'declined', label: t('Said no'), count: counts.declined },
         { value: 'none', label: t('No answer yet'), count: counts.none },
     ];
+    const when = (one: Visit) => [one.time !== null ? `${monthDay(one.date, locale)} ${one.time}` : fullDate(one.date, locale), one.doctorName].filter(Boolean).join(' · ');
 
     return (
         <Page>
-            <PageHeader back={{ href: route('more'), label: t('More'), mobileOnly: true }} title={t('Patients')} subtitle={t('Everyone who wrote to you, and whether they agreed to the AI assistant. Open a patient to see the record of their answer.')} />
+            <PageHeader back={{ href: route('more'), label: t('More'), mobileOnly: true }} title={t('Patients')} subtitle={t('Everyone who wrote to you or booked a visit. Open a patient to see their visits, chats and notes.')} />
 
             <div role="group" aria-label={t('Show')} className="mb-4 flex flex-wrap gap-1.5">
                 {options.map((option) => (
@@ -79,7 +95,7 @@ export default function PatientsIndex({ people, filters, counts }: Props) {
 
             {people.data.length === 0 ? (
                 counts.all === 0 ? (
-                    <EmptyState icon={<Users />} title={t('Nobody has written yet')} description={t('When a patient writes, the assistant asks if it may help, and their answer appears here.')} />
+                    <EmptyState icon={<Users />} title={t('No patients yet')} description={t('Patients appear here when they write to you or book a visit.')} />
                 ) : (
                     <EmptyState icon={<SearchX />} title={t('Nothing found')} />
                 )
@@ -102,21 +118,35 @@ export default function PatientsIndex({ people, filters, counts }: Props) {
                         {people.data.map((person) => (
                             <li key={person.key}>
                                 <Link href={route('patients.show', person.key)} className="flex min-h-16 items-center gap-3 px-4 py-3 hover:bg-surface-2/60 sm:px-5">
-                                    <ChannelMark channel={person.channel} />
+                                    {person.channel ? (
+                                        <ChannelMark channel={person.channel} />
+                                    ) : (
+                                        <span className="flex size-4 shrink-0 items-center justify-center text-fg-3">
+                                            <UserRound className="size-4" aria-hidden="true" />
+                                        </span>
+                                    )}
                                     <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-                                    <span className="min-w-0 max-w-full sm:flex-1">
-                                        <span className="block truncate text-callout font-semibold text-fg">{person.name ?? t('Patient')}</span>
-                                        <span className="block text-footnote text-fg-3">{[person.phone, person.consent.date].filter(Boolean).join(' · ')}</span>
-                                    </span>
-                                    <span className="flex max-w-full shrink-0 flex-wrap gap-1.5">
-                                        {person.wantsDeletion && (
-                                            <Badge tone="danger">
-                                                <Trash2 className="size-3.5" aria-hidden="true" />
-                                                {t('Wants data deleted')}
-                                            </Badge>
+                                        <span className="min-w-0 max-w-full sm:flex-1">
+                                            <span className="block truncate text-callout font-semibold text-fg">{person.name ?? t('Patient')}</span>
+                                            {person.phone && <span className="block text-footnote text-fg-3 tabular-nums">{person.phone}</span>}
+                                            {person.next ? (
+                                                <span className="block text-footnote font-medium text-fg-2 tabular-nums">{t('Next visit: :visit', { visit: when(person.next) })}</span>
+                                            ) : (
+                                                person.last && <span className="block text-footnote text-fg-3 tabular-nums">{t('Last visit: :visit', { visit: when(person.last) })}</span>
+                                            )}
+                                        </span>
+                                        {(person.wantsDeletion || person.noShows > 0 || person.consent) && (
+                                            <span className="flex max-w-full shrink-0 flex-wrap gap-1.5">
+                                                {person.wantsDeletion && (
+                                                    <Badge tone="danger">
+                                                        <Trash2 className="size-3.5" aria-hidden="true" />
+                                                        {t('Wants data deleted')}
+                                                    </Badge>
+                                                )}
+                                                {person.noShows > 0 && <Badge tone="warning">{t('Did not come: :count', { count: person.noShows })}</Badge>}
+                                                {person.consent && <ConsentBadge consent={person.consent} />}
+                                            </span>
                                         )}
-                                        <ConsentBadge consent={person.consent} />
-                                    </span>
                                     </span>
                                     <ChevronRight className="size-4 shrink-0 text-fg-3" aria-hidden="true" />
                                 </Link>

@@ -148,6 +148,7 @@ it('stops showing the crossed-out prices once the sale has ended', function () {
 });
 
 it('shows when the sale ends', function () {
+    $this->travelTo('2026-12-20 12:00');
     config(['businessos.plans.business.regular' => 39900, 'businessos.billing.sale.ends_on' => '2026-12-31']);
     [$owner] = ownerWithShop();
 

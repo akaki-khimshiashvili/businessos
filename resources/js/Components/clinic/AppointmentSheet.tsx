@@ -8,7 +8,7 @@ import { Sheet } from '@/Components/ui/Sheet';
 import { Spinner } from '@/Components/ui/Spinner';
 import { TextArea } from '@/Components/ui/TextArea';
 import { TextField } from '@/Components/ui/TextField';
-import { longDate, useJson, type Appointment, type AppointmentDetail, type BookableDoctor, type Status } from '@/lib/clinic';
+import { fullDate, longDate, useJson, type Appointment, type AppointmentDetail, type BookableDoctor, type Status } from '@/lib/clinic';
 import { useLocale, useT } from '@/lib/i18n';
 import { useMoneyAdornment, useServiceIcon } from '@/lib/shop';
 import { formatMoney, parseMoney } from '@/lib/money';
@@ -212,6 +212,11 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
                             </a>
                         )
                     )}
+                    {appointment.patientUrl && (
+                        <LinkButton href={appointment.patientUrl} size="sm" variant="secondary" fullWidth icon={<UserRound className="size-4" />}>
+                            {t('Patient page')}
+                        </LinkButton>
+                    )}
                     {appointment.chatUrl && (
                         <LinkButton href={appointment.chatUrl} size="sm" variant="secondary" fullWidth icon={<MessageSquare className="size-4" />}>
                             {t('Open chat')}
@@ -219,6 +224,8 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
                     )}
                 </div>
             </section>
+
+            {appointment.services && <PastServices services={appointment.services} />}
 
             {/* What the visit cost in the end: the finances count this price once the visit is done. */}
             {appointment.canEdit && appointment.status !== 'cancelled' && <PriceField appointment={appointment} busy={busy === 'price'} save={(price, onError) => router.patch(route('appointments.price', appointment.id), { price }, { ...options('price'), onError })} />}
@@ -261,6 +268,40 @@ function Detail({ appointment, reload, onEdit, onReassign }: { appointment: Appo
                 )
             )}
         </>
+    );
+}
+
+/** What the patient had done here before, so whoever sees them now knows: the service, the day and the doctor, nothing else. */
+function PastServices({ services }: { services: NonNullable<AppointmentDetail['services']> }) {
+    const t = useT();
+    const locale = useLocale();
+    const [all, setAll] = useState(false);
+    const shown = all ? services.list : services.list.slice(0, 5);
+
+    return (
+        <section aria-labelledby="past-services" className="mt-2 flex flex-col gap-2">
+            <h3 id="past-services" className="px-1 text-footnote font-medium text-fg-3">
+                {t('Done here before')}
+            </h3>
+            {services.list.length === 0 ? (
+                <p className="px-1 text-callout text-fg-2">{t('Nothing yet.')}</p>
+            ) : (
+                <ul className="divide-y divide-separator overflow-hidden rounded-xl bg-surface-2">
+                    {shown.map((service, index) => (
+                        <li key={index} className="px-4 py-2.5">
+                            <p className="text-callout font-semibold text-fg">{service.serviceName ?? t('Visit')}</p>
+                            <p className="text-footnote text-fg-2 tabular-nums">{[fullDate(service.date, locale), service.doctorName].filter(Boolean).join(' · ')}</p>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {services.list.length > shown.length && (
+                <Button size="sm" variant="secondary" className="self-start" onClick={() => setAll(true)}>
+                    {t('Show all :count', { count: services.list.length })}
+                </Button>
+            )}
+            {services.others > 0 && <p className="px-1 text-footnote text-pretty text-fg-3">{t('This phone number also booked for other people. What they had done is not shown here.')}</p>}
+        </section>
     );
 }
 

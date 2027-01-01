@@ -58,6 +58,7 @@ interface Props {
     mine: boolean;
     myDoctorId: number | null;
     openAppointmentId: number | null;
+    prefillPatient: { id: number; name: string; phone: string | null } | null;
     days: (Day & { count: number; load: number; closed: boolean })[];
     doctors: CalendarDoctor[];
     appointments: Appointment[];
@@ -96,7 +97,7 @@ function readSaved<T>(key: string, parse: (raw: string) => T | null): T | null {
 
 export default function CalendarIndex(props: Props) {
     const ServiceIcon = useServiceIcon();
-    const { date, today, closesAt, view, mine, myDoctorId, days, doctors, appointments, timeOff, holds, grid, attention, setup, checklist, services, bookable, rules, abilities, openAppointmentId } = props;
+    const { date, today, closesAt, view, mine, myDoctorId, days, doctors, appointments, timeOff, holds, grid, attention, setup, checklist, services, bookable, rules, abilities, openAppointmentId, prefillPatient } = props;
     const t = useT();
     const locale = useLocale();
     const { shop } = usePage().props;
@@ -203,7 +204,10 @@ export default function CalendarIndex(props: Props) {
         }
 
         if (query.get('new') === '1' && abilities.book) {
-            book(query.has('chat') ? { chatId: Number(query.get('chat')) || undefined } : {});
+            book({
+                ...(query.has('chat') ? { chatId: Number(query.get('chat')) || undefined } : {}),
+                ...(prefillPatient ? { customerId: prefillPatient.id, patientName: prefillPatient.name, patientPhone: prefillPatient.phone } : {}),
+            });
         }
 
         // Time off that leaves visits without their doctor arrives here with the plan to sort them out.
@@ -218,6 +222,7 @@ export default function CalendarIndex(props: Props) {
             query.delete('new');
             query.delete('appointment');
             query.delete('chat');
+            query.delete('customer');
             window.history.replaceState(window.history.state, '', window.location.pathname + (query.size > 0 ? `?${query}` : ''));
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps

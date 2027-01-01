@@ -5,7 +5,8 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit",
+        "test:browser": "playwright test -c playwright.team.config.ts"
     },
     "devDependencies": {
         "@inertiajs/vite": "^3.11.0",

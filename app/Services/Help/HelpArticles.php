@@ -39,6 +39,11 @@ class HelpArticles
                     continue;
                 }
 
+                // Only for clinics, not every business on the booking engine.
+                if (str_contains($article, 'clinicOnly: true') && $shop?->isClinic() === false) {
+                    continue;
+                }
+
                 $question = $this->pair($article, 'q', $locale);
                 $answer = $this->pair($article, 'a', $locale);
 

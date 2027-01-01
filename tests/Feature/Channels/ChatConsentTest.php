@@ -569,9 +569,9 @@ it('lists who agreed and who did not, for this clinic only', function () {
     $this->actingAs($owner)->get(route('patients.index', ['answer' => 'granted']))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('Patients/Index')
         ->has('people.data', 1)
-        ->where('people.data.0.key', "c{$chat->id}")
+        ->where('people.data.0.key', "p{$chat->customer_id}")
         ->where('people.data.0.consent.answer', 'granted')
-        ->where('counts', ['all' => 1, 'granted' => 1, 'declined' => 0, 'none' => 0]));
+        ->where('counts', ['all' => 1, 'coming' => 0, 'granted' => 1, 'declined' => 0, 'none' => 0]));
     $this->get(route('patients.index', ['q' => 'NINO.B']))->assertInertia(fn (Assert $page) => $page->has('people.data', 1));
     $this->get(route('patients.index', ['answer' => 'declined', 'q' => '599']))->assertInertia(fn (Assert $page) => $page->has('people.data', 0));
     $this->get(route('inbox.show', $chat->id))->assertInertia(fn (Assert $page) => $page->where('conversation.consent.answer', 'granted'));

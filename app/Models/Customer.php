@@ -42,6 +42,7 @@ use Illuminate\Support\Carbon;
  * @property bool $lead_by_person Someone from the team set the level: automatic signals leave it alone
  * @property Carbon|null $lead_updated_at When the level or its reason last changed
  * @property Carbon|null $converted_at When a lead became a customer
+ * @property Carbon|null $history_erased_at The clinic's owner deleted all their data: visits from before it leave no ServiceRecord
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */

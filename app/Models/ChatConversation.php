@@ -46,6 +46,8 @@ use Illuminate\Support\Facades\Storage;
  * @property string $handler Who answers an imported chat now: "ai" (the assistant, when the shop turned it on) or "person"
  * @property HandoffReason|null $handoff_reason Why it went to a person; null when nobody asked for one
  * @property Carbon|null $handoff_at
+ * @property int|null $claimed_by Who from the team is answering it (see ChatClaims); ask isClaimed(), as a claim lapses
+ * @property Carbon|null $claimed_at When they took it or last wrote in it
  * @property int $ai_replies Answers the assistant sent in the current chat session
  * @property bool $review_cleared The owner checked this long AI chat and let the assistant carry on ("Looks fine")
  * @property Carbon|null $ai_blocked_at The owner blocked this buyer from AI replies: only people answer them
@@ -103,6 +105,7 @@ class ChatConversation extends Model
             'ai_replies' => 'integer',
             'review_cleared' => 'boolean',
             'ai_blocked_at' => 'datetime',
+            'claimed_at' => 'datetime',
             'ai_resumed_at' => 'datetime',
             'ai_consent' => ConsentAnswer::class,
             'ai_consent_at' => 'datetime',
@@ -135,6 +138,11 @@ class ChatConversation extends Model
         static::saving(function (ChatConversation $conversation): void {
             if ($conversation->words_deleted_at !== null && $conversation->messages !== []) {
                 $conversation->words_deleted_at = null;
+            }
+
+            // A finished chat is nobody's, however it was finished (also by an order made from it).
+            if ($conversation->status === ChatStatus::Done && $conversation->claimed_by !== null) {
+                $conversation->unclaim();
             }
         });
     }
@@ -262,6 +270,7 @@ class ChatConversation extends Model
         if ($aiEnabled && $this->isAnsweredByAi() && $this->orderJustConfirmed()) {
             // As if handed back after this message, so the buyer's "thanks" does not count as answering a person.
             $this->ai_resumed_at = now();
+            $this->unclaim();
 
             return;
         }
@@ -446,7 +455,7 @@ class ChatConversation extends Model
 
     /**
      * Whether the assistant answers the buyer's next direct message: it is in charge of the chat, or it handed a finished
-     * order to the team and nobody from the team has written since (until then it keeps answering the buyer's questions;
+     * order to the team and nobody from the team has taken the chat or written since (until then it keeps answering the buyer's questions;
      * the chat stays with "Needs a person" so the order still gets confirmed).
      */
     public function assistantMayAnswer(): bool
@@ -455,7 +464,7 @@ class ChatConversation extends Model
             return true;
         }
 
-        if (! $this->isImported() || $this->isBlockedFromAi() || $this->handler !== self::HANDLER_PERSON || $this->handoff_reason !== HandoffReason::OrderReady || $this->handoff_at === null) {
+        if (! $this->isImported() || $this->isBlockedFromAi() || $this->handler !== self::HANDLER_PERSON || $this->handoff_reason !== HandoffReason::OrderReady || $this->handoff_at === null || $this->isClaimed()) {
             return false;
         }
 
@@ -544,7 +553,7 @@ class ChatConversation extends Model
 
         $since = now()->subHours($hours);
 
-        if ($this->handoff_at !== null && $this->handoff_at->gt($since)) {
+        if ($this->handoff_at?->gt($since) === true || ($this->claimed_by !== null && $this->claimed_at?->gt($since) === true)) {
             return false;
         }
 
@@ -565,6 +574,47 @@ class ChatConversation extends Model
         $this->handler = $this->isBlockedFromAi() ? self::HANDLER_PERSON : self::HANDLER_AI;
         $this->handoff_reason = null;
         $this->handoff_at = null;
+        $this->unclaim();
+    }
+
+    /**
+     * Whether someone from the team has this chat now: they took it, or wrote in it, within the last hours.
+     */
+    public function isClaimed(): bool
+    {
+        return $this->claimed_by !== null && $this->claimed_at?->gt(self::claimsSince()) === true;
+    }
+
+    public function isClaimedByOther(int $userId): bool
+    {
+        return $this->isClaimed() && $this->claimed_by !== $userId;
+    }
+
+    public function claimFor(User $user): void
+    {
+        $this->claimed_by = $user->id;
+        $this->claimed_at = now();
+    }
+
+    public function unclaim(): void
+    {
+        $this->claimed_by = null;
+        $this->claimed_at = null;
+    }
+
+    /**
+     * Open chats this person is answering.
+     *
+     * @param  Builder<ChatConversation>  $query
+     */
+    public function scopeClaimedBy(Builder $query, int $userId): void
+    {
+        $query->where('status', ChatStatus::Open)->where('claimed_by', $userId)->where('claimed_at', '>', self::claimsSince());
+    }
+
+    private static function claimsSince(): Carbon
+    {
+        return now()->subHours((int) config('businessos.chats.claim_hours'));
     }
 
     /** Meta's standard messaging window: replies through the API are allowed this long after the buyer's last message. */
@@ -694,6 +744,16 @@ class ChatConversation extends Model
                 $query->orWhere('extracted->phone', 'like', '%'.$digits.'%');
             }
         });
+    }
+
+    /**
+     * Who from the team took it last; only meaningful while isClaimed().
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function claimer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'claimed_by');
     }
 
     /**

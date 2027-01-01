@@ -1,4 +1,4 @@
-import { Ban, Bot, CircleCheck, CircleHelp, Hand, LifeBuoy, MessageCircleQuestion, PackageSearch, RefreshCcw, Ruler, ShoppingBag, Tag, Truck, type LucideIcon } from 'lucide-react';
+import { Ban, Bot, CircleCheck, CircleHelp, Hand, LifeBuoy, MessageCircleQuestion, PackageSearch, RefreshCcw, Ruler, ShoppingBag, Tag, Truck, UserCheck, type LucideIcon } from 'lucide-react';
 import { ChannelMark } from '@/Components/icons/ChannelMark';
 import { GlossIcon, type GlossTone } from '@/Components/ui/Glass';
 import { cn } from '@/lib/cn';
@@ -7,15 +7,20 @@ import { useT } from '@/lib/i18n';
 export type ChatIntent = 'order' | 'size' | 'price' | 'stock' | 'delivery' | 'return' | 'info';
 export type ChatChannel = 'instagram' | 'facebook' | 'whatsapp' | 'other';
 
-export type InboxSection = 'person' | 'review' | 'orders' | 'questions' | 'returns' | 'ai' | 'blocked' | 'done';
+/** Who from the team has taken a chat; null when anyone may. */
+export type ChatClaim = { name: string; mine: boolean; since: string } | null;
+
+export type InboxSection = 'mine' | 'person' | 'review' | 'orders' | 'questions' | 'returns' | 'ai' | 'blocked' | 'done';
 
 /**
  * The inbox piles, in the order an owner works through them: people waiting for a person first, then money, answers,
  * problems; then what the AI assistant is handling, buyers blocked from AI replies, and what is done. "Needs a person",
  * "Might need help" (long AI chats) and "AI is answering" only appear while the assistant is on (or something is still
- * in them); "Blocked from AI" only while someone is blocked.
+ * in them); "Blocked from AI" only while someone is blocked, and "My chats" (the ones this person has taken, whatever pile
+ * they are in) only while there are any.
  */
 export const SECTIONS: { value: InboxSection; label: string; icon: LucideIcon; tone: GlossTone; assistant?: boolean; onlyWhenFilled?: boolean }[] = [
+    { value: 'mine', label: 'My chats', icon: UserCheck, tone: 'green', onlyWhenFilled: true },
     { value: 'person', label: 'Needs a person', icon: Hand, tone: 'rose', assistant: true },
     { value: 'review', label: 'Might need help', icon: LifeBuoy, tone: 'amber', assistant: true },
     { value: 'orders', label: 'Orders', icon: ShoppingBag, tone: 'green' },

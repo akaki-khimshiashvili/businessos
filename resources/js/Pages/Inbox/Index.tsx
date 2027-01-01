@@ -1,5 +1,5 @@
 import { InfiniteScroll, Link, router, usePage } from '@inertiajs/react';
-import { Ban, Bot, ChevronRight, CircleCheck, Download, Hand, LifeBuoy, MessagesSquare, Plug, SearchX, TriangleAlert } from 'lucide-react';
+import { Ban, Bot, ChevronRight, CircleCheck, Download, Hand, LifeBuoy, MessagesSquare, Plug, SearchX, TriangleAlert, UserCheck } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
     ChannelLabel,
@@ -7,6 +7,7 @@ import {
     SECTIONS,
     intentMeta,
     type ChatChannel,
+    type ChatClaim,
     type ChatIntent,
     type InboxSection,
 } from '@/Components/inbox/shared';
@@ -63,6 +64,8 @@ interface ChatCardData {
     handler: 'ai' | 'person';
     /** Why the assistant passed it to a person. */
     handoff: { reason: string; label: string; at: string | null } | null;
+    /** Who from the team is answering it. */
+    claim: ChatClaim;
     /** The owner blocked this buyer from AI replies. */
     blocked: boolean;
     /** A long AI chat the owner may want to check ("Might need help"). */
@@ -87,6 +90,8 @@ interface Props {
     resultCount: number | null;
     counts: Record<InboxSection, number> & { topics: Partial<Record<QuestionTopic, number>> };
     openCount: number;
+    /** More than one person answers chats here. */
+    hasTeam: boolean;
     hasAnyChats: boolean;
     /** Whether Instagram / Facebook are connected (messages then arrive by themselves). */
     hasConnections: boolean;
@@ -357,7 +362,7 @@ function SectionNav({ current, counts, aiEnabled, onSelect }: { current: InboxSe
 
     useEffect(() => {
         const grew = SECTIONS.map((section) => section.value).filter(
-            (value) => value !== current && value !== 'done' && counts[value] > previousCounts.current[value],
+            (value) => value !== current && value !== 'done' && value !== 'mine' && counts[value] > previousCounts.current[value],
         );
         previousCounts.current = counts;
 
@@ -531,6 +536,9 @@ function PeriodFilter({ current, counts, onSelect }: { current: DonePeriod; coun
 function CardShell({ conversation, children, footer, headline, aside, quiet = false }: { conversation: ChatCardData; children?: ReactNode; footer?: ReactNode; headline?: ReactNode; aside?: ReactNode; quiet?: boolean }) {
     const t = useT();
     const meta = intentMeta(conversation.intent);
+    const hasTeam = usePage<{ hasTeam?: boolean }>().props.hasTeam === true;
+    // Waiting for someone from the team, and nobody has taken it yet.
+    const free = hasTeam && conversation.status === 'open' && conversation.handler === 'person' && conversation.claim === null;
 
     return (
         <article className="flex h-full flex-col rounded-xl bg-surface shadow-card" style={{ '--tone': GLOSS[meta.tone] } as CSSProperties}>
@@ -557,7 +565,12 @@ function CardShell({ conversation, children, footer, headline, aside, quiet = fa
 
                 {children}
             </Link>
-            {footer && <div className="flex flex-wrap items-center gap-2 border-t border-separator px-2 py-1.5">{footer}</div>}
+            {(footer || free) && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-separator px-2 py-1.5">
+                    {free && <AnswerButton id={conversation.id} />}
+                    {footer}
+                </div>
+            )}
         </article>
     );
 }
@@ -590,9 +603,20 @@ function BuyerMessage({ conversation }: { conversation: ChatCardData }) {
 /** Who has the chat: why it needs a person, or that the AI assistant is on it. */
 function HandlerChip({ conversation }: { conversation: ChatCardData }) {
     const t = useT();
+    const hasTeam = usePage<{ hasTeam?: boolean }>().props.hasTeam === true;
 
     if (conversation.status !== 'open') {
         return null;
+    }
+
+    // Who has it matters more than why it came to the team.
+    if (hasTeam && conversation.claim) {
+        return (
+            <span className={cn('inline-flex max-w-full min-w-0 items-center gap-1 rounded-full px-2 py-0.5 text-caption font-semibold', conversation.claim.mine ? 'bg-success-soft text-success' : 'bg-accent-soft text-accent')}>
+                <UserCheck className="size-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">{conversation.claim.mine ? t('You are answering') : t(':name is answering', { name: conversation.claim.name })}</span>
+            </span>
+        );
     }
 
     if (conversation.blocked) {
@@ -680,13 +704,18 @@ function OrderCard({ conversation }: { conversation: ChatCardData }) {
     );
 }
 
+/** A colleague is answering it: theirs to finish. */
+function isColleagues(conversation: ChatCardData): boolean {
+    return conversation.claim !== null && !conversation.claim.mine;
+}
+
 /** Questions: what the buyer asks, ready to open and answer (an AI suggestion is one press away in the chat). */
 function QuestionCard({ conversation }: { conversation: ChatCardData }) {
     const t = useT();
     const alsoAsks = conversation.tags.filter((tag) => tag !== 'order' && tag !== 'return' && tag !== conversation.intent);
 
     return (
-        <CardShell conversation={conversation} footer={<MarkDoneButton id={conversation.id} />}>
+        <CardShell conversation={conversation} footer={!isColleagues(conversation) && <MarkDoneButton id={conversation.id} />}>
             {alsoAsks.length > 0 && (
                 <p className="-mt-1 text-caption text-fg-2">
                     <span className="text-fg-3">{t('Also asks about')}:</span> {alsoAsks.map((tag) => t(intentMeta(tag).tab)).join(', ')}
@@ -709,7 +738,7 @@ function ReturnCard({ conversation }: { conversation: ChatCardData }) {
                     <LinkButton href={route('inbox.show', conversation.id)} size="sm" className="h-8 px-3 text-caption">
                         {t('Open the chat')}
                     </LinkButton>
-                    <MarkDoneButton id={conversation.id} />
+                    {!isColleagues(conversation) && <MarkDoneButton id={conversation.id} />}
                 </>
             }
         >
@@ -723,6 +752,24 @@ function HandledCard({ conversation }: { conversation: ChatCardData }) {
         <CardShell conversation={conversation} quiet>
             {conversation.leadStatus && <LeadStatusBadge status={conversation.leadStatus} className="self-start" />}
         </CardShell>
+    );
+}
+
+/** "I will answer": the chat is this person's, for everyone to see, and it opens. */
+function AnswerButton({ id }: { id: number }) {
+    const t = useT();
+    const [busy, setBusy] = useState(false);
+
+    return (
+        <Button
+            size="sm"
+            loading={busy}
+            onClick={() => router.post(route('inbox.take-over', id), { open: true }, { onStart: () => setBusy(true), onFinish: () => setBusy(false) })}
+            icon={<Hand className="size-3.5" />}
+            className="h-8 px-3 text-caption"
+        >
+            {t('I will answer')}
+        </Button>
     );
 }
 
@@ -754,6 +801,7 @@ function SectionEmpty({ section, onImport }: { section: InboxSection; onImport: 
     const isResponder = useIsResponder();
 
     const copy: Record<InboxSection, { title: string; description: string }> = {
+        mine: { title: t('You have not taken any chats'), description: t('Press “I will answer” on a chat and it shows up here. You can answer several at once.') },
         person: { title: t('Nobody is waiting for a person'), description: t('When a buyer asks for a person, or the assistant needs help, the chat comes here.') },
         review: {
             title: t('No long AI chats'),

@@ -15,6 +15,7 @@ use App\Services\Auth\AuthEventLogger;
 use App\Services\Auth\InviteService;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Booking\ScheduleReview;
+use App\Services\Chat\ChatClaims;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -101,16 +102,20 @@ class TeamController extends Controller
         return back();
     }
 
-    public function updatePermissions(UpdateMemberPermissionsRequest $request, ShopMember $member, AuthEventLogger $events): RedirectResponse
+    public function updatePermissions(UpdateMemberPermissionsRequest $request, ShopMember $member, AuthEventLogger $events, ChatClaims $claims): RedirectResponse
     {
         $member->update(['permissions' => $request->permissions()]);
+
+        if (! $member->allows(StaffPermission::Chats)) {
+            $claims->releaseAll($this->currentShop->get(), $member->user_id);
+        }
 
         Inertia::flash('success', __('Access saved for :name.', ['name' => $member->user->name]));
 
         return back();
     }
 
-    public function destroyMember(ShopMember $member, AuthEventLogger $events, ScheduleReview $review): RedirectResponse
+    public function destroyMember(ShopMember $member, AuthEventLogger $events, ScheduleReview $review, ChatClaims $claims): RedirectResponse
     {
         Gate::authorize('delete', $member);
 
@@ -122,6 +127,7 @@ class TeamController extends Controller
             ]);
             $member->delete();
         });
+        $claims->releaseAll($this->currentShop->get(), $member->user_id);
         // Their coming visits are flagged for the reassignment plan, as when a specialist is deactivated.
         if ($member->role === ShopRole::Doctor && $this->currentShop->get()->hasBookings()) {
             $review->run(auth()->user());

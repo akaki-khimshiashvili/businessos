@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Enums\ChatIntent;
 use App\Enums\ChatStatus;
-use App\Enums\HandoffReason;
 use App\Enums\LeadLevel;
 use App\Enums\OrderChannel;
 use App\Enums\StaffPermission;
@@ -23,6 +22,7 @@ use App\Services\Assistant\ChatConsentGate;
 use App\Services\Channels\ChannelMessageIngestor;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\MetaApiException;
+use App\Services\Chat\ChatClaims;
 use App\Services\Chat\ChatIntake;
 use App\Services\Chat\ChatPresenter;
 use App\Services\Chat\LeadCapture;
@@ -50,9 +50,9 @@ class ChatInboxController extends Controller
     /**
      * Inbox piles: chats the AI assistant handed to a person, long AI chats the owner may want to check, orders to send,
      * questions to answer, problems to sort out, chats the assistant is answering, buyers blocked from AI replies, and
-     * what is handled.
+     * what is handled. "mine" goes across them: the chats the signed-in person has taken.
      */
-    private const SECTIONS = ['person', 'review', 'orders', 'questions', 'returns', 'ai', 'blocked', 'done'];
+    private const SECTIONS = ['mine', 'person', 'review', 'orders', 'questions', 'returns', 'ai', 'blocked', 'done'];
 
     /** When handled chats were finished: today by default, so the pile stays short. */
     private const DONE_PERIODS = ['today', 'yesterday', 'week', 'month', 'all'];
@@ -60,7 +60,7 @@ class ChatInboxController extends Controller
     /** Handled chats load a page at a time, with a button. */
     public const DONE_PER_PAGE = 12;
 
-    public function index(Request $request, ChatPresenter $presenter, CurrentShop $currentShop): Response
+    public function index(Request $request, ChatPresenter $presenter, CurrentShop $currentShop, ChatClaims $claims): Response
     {
         Gate::authorize('viewAny', ChatConversation::class);
 
@@ -118,6 +118,10 @@ class ChatInboxController extends Controller
             }
         }
 
+        // Alone, there is nobody to tell who is answering what.
+        $hasTeam = $claims->hasTeam($currentShop->get() ?? abort(404));
+        $counts['mine'] = ! $hasTeam ? 0 : ChatConversation::query()->withWords()->claimedBy((int) $request->user()->id)->count();
+
         // Waiting for the team (the assistant's own chats are not, and blocked buyers are answered whenever the team likes).
         $waiting = $counts['person'] + $counts['review'] + $counts['orders'] + $counts['questions'] + $counts['returns'];
 
@@ -131,11 +135,12 @@ class ChatInboxController extends Controller
         $listed = fn (): Builder => ChatConversation::query()
             ->withWords()
             ->when($search !== '', fn ($query) => $query->search($search))
-            ->when($search === '', fn ($query) => $query->inSection($section, $aiEnabled, $topic !== null ? [$topic] : $intentsOf($section)))
+            ->when($search === '' && $section === 'mine', fn ($query) => $query->claimedBy((int) $request->user()->id))
+            ->when($search === '' && $section !== 'mine', fn ($query) => $query->inSection($section, $aiEnabled, $topic !== null ? [$topic] : $intentsOf($section)))
             ->when($period !== null, fn ($query) => $this->finishedWithin($query, $period));
 
         $conversations = $listed()
-            ->with('customer')
+            ->with(['customer', 'claimer:id,name'])
             // Chats still waiting for a reply come before handled ones.
             ->when($search !== '', fn ($query) => $query->orderByRaw('case when status = ? then 0 else 1 end', [ChatStatus::Open->value]))
             ->when($lead !== null, fn ($query) => $query->whereHas('customer', fn (Builder $customer) => $customer->leadAt($lead)))
@@ -169,6 +174,7 @@ class ChatInboxController extends Controller
             ),
             'hasAnyChats' => array_sum(array_intersect_key($counts, array_flip(self::SECTIONS))) > 0,
             'aiEnabled' => $aiEnabled,
+            'hasTeam' => $hasTeam,
             'hasConnections' => ChannelConnection::query()->exists(),
             // The plan includes AI answers but the owner has not switched them on: chats wait for a person.
             'assistantSwitchedOff' => $this->assistantSwitchedOff($request),
@@ -228,7 +234,7 @@ class ChatInboxController extends Controller
         return redirect()->route('inbox.show', $conversation);
     }
 
-    public function show(ChatConversation $conversation, ChatPresenter $presenter, AssistantAllowance $allowance, CurrentShop $currentShop, Request $request): Response|RedirectResponse
+    public function show(ChatConversation $conversation, ChatPresenter $presenter, AssistantAllowance $allowance, CurrentShop $currentShop, ChatClaims $claims, Request $request): Response|RedirectResponse
     {
         Gate::authorize('view', $conversation);
 
@@ -251,6 +257,7 @@ class ChatInboxController extends Controller
                 throttle: 400,
             ),
             'canDelete' => $request->user()?->can('delete', $conversation) ?? false,
+            'hasTeam' => $claims->hasTeam($currentShop->get() ?? abort(404)),
             // "AI suggestion": available, or why not (this month's AI replies are used up).
             'aiDrafts' => $this->aiDrafts($currentShop->get(), $allowance, $conversation),
             // The team's ready answers, put into the reply box with a tap.
@@ -264,6 +271,10 @@ class ChatInboxController extends Controller
     public function update(UpdateChatRequest $request, ChatConversation $conversation): RedirectResponse
     {
         $changes = $request->validated();
+
+        if (($changes['status'] ?? null) === ChatStatus::Done->value && $this->isColleagues($conversation, $request)) {
+            return back();
+        }
 
         if (isset($changes['intent']) && $changes['intent'] !== $conversation->intent->value) {
             // A person sorted it, so the guess is no longer a guess.
@@ -281,6 +292,8 @@ class ChatInboxController extends Controller
         $conversation->save();
 
         if (isset($changes['status'])) {
+            // Colleagues with this chat or the list open see it is finished (or back).
+            ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
             Inertia::flash('success', $conversation->status === ChatStatus::Done ? __('Marked as done.') : __('Moved back to open chats.'));
         }
 
@@ -324,19 +337,38 @@ class ChatInboxController extends Controller
     }
 
     /**
-     * A person takes the chat from the AI assistant: it stops answering this buyer until the chat is finished.
+     * "I will answer" / "Take over": the chat is this person's. Colleagues see their name and cannot write in it, and the
+     * AI assistant stops answering this buyer until the chat is finished. A chat a colleague has is only taken with `instead`.
+     * `quiet` is sent by the reply box, which takes a free chat as soon as someone starts typing.
      */
-    public function takeOver(ChatConversation $conversation): RedirectResponse
+    public function takeOver(Request $request, ChatConversation $conversation, ChatClaims $claims): RedirectResponse
     {
         Gate::authorize('update', $conversation);
 
-        if ($conversation->status === ChatStatus::Open && in_array($conversation->handoff_reason, [null, HandoffReason::Comment], true)) {
-            $conversation->handOff(HandoffReason::TakenOver);
-            $conversation->save();
-            ChatUpdated::dispatch($conversation->shop_id, $conversation->id);
+        $quiet = $request->boolean('quiet');
+        $fromAssistant = ! $quiet && $conversation->isAnsweredByAi();
+
+        if (! $claims->take($conversation, $request->user(), $request->boolean('instead'), fromAssistant: ! $quiet)) {
+            Inertia::flash('error', __(':name is already answering this chat.', ['name' => $conversation->claimer()->value('name')]));
+        } elseif (! $quiet && $conversation->status !== ChatStatus::Open) {
+            // A colleague finished it while this page was open.
+            Inertia::flash('error', __('This chat is already finished.'));
+        } elseif (! $quiet) {
+            Inertia::flash('success', $fromAssistant ? __('You are answering this chat now. The assistant will not reply to it.') : __('You are answering this chat now.'));
         }
 
-        Inertia::flash('success', __('You are answering this chat now. The assistant will not reply to it.'));
+        // From a card in the list: straight into the chat.
+        return $request->boolean('open') ? redirect()->route('inbox.show', $conversation) : back();
+    }
+
+    /**
+     * The person who took the chat lets a colleague have it.
+     */
+    public function release(Request $request, ChatConversation $conversation, ChatClaims $claims): RedirectResponse
+    {
+        Gate::authorize('update', $conversation);
+        $claims->release($conversation, $request->user());
+        Inertia::flash('success', __('Anyone on the team can answer this chat now.'));
 
         return back();
     }
@@ -399,10 +431,14 @@ class ChatInboxController extends Controller
      * "Let AI answer": someone from the team hands the chat back to the assistant mid-conversation (after taking it over,
      * writing to the buyer themselves, or a handover). If the buyer's last message is still unanswered, it answers it now.
      */
-    public function resumeAi(ChatConversation $conversation, CurrentShop $currentShop, AssistantAllowance $allowance): RedirectResponse
+    public function resumeAi(Request $request, ChatConversation $conversation, CurrentShop $currentShop, AssistantAllowance $allowance): RedirectResponse
     {
         Gate::authorize('update', $conversation);
         $shop = $currentShop->get() ?? abort(404);
+
+        if ($this->isColleagues($conversation, $request)) {
+            return back();
+        }
 
         if (! $conversation->canResumeAi($shop->aiRepliesEnabled())) {
             Inertia::flash('error', __('The assistant cannot take this chat right now.'));
@@ -456,10 +492,15 @@ class ChatInboxController extends Controller
     /**
      * Sends the reply into the buyer's Messenger / Instagram thread (imported chats, within Meta's 24-hour window).
      */
-    public function reply(Request $request, ChatConversation $conversation, ChannelReplySender $sender): RedirectResponse
+    public function reply(Request $request, ChatConversation $conversation, ChannelReplySender $sender, ChatClaims $claims): RedirectResponse
     {
         Gate::authorize('update', $conversation);
         $text = trim((string) $request->validate(['text' => ['required', 'string', 'max:2000']])['text']);
+
+        // Before anything goes out: of two people sending at the same moment, only the first one's message reaches the buyer.
+        if (! $claims->take($conversation, $request->user())) {
+            throw ValidationException::withMessages(['text' => __(':name is already answering this chat. Your message was not sent.', ['name' => $conversation->claimer()->value('name')])]);
+        }
 
         $conversation->load('channelConnection');
 
@@ -561,6 +602,20 @@ class ChatInboxController extends Controller
         Inertia::flash('success', __('Chat deleted.'));
 
         return redirect()->route('inbox.index');
+    }
+
+    /**
+     * A chat a colleague is answering is not finished or given to the assistant behind their back: says who has it.
+     */
+    private function isColleagues(ChatConversation $conversation, Request $request): bool
+    {
+        if (! $conversation->isClaimedByOther((int) $request->user()->id)) {
+            return false;
+        }
+
+        Inertia::flash('error', __(':name is already answering this chat.', ['name' => $conversation->claimer()->value('name')]));
+
+        return true;
     }
 
     /**

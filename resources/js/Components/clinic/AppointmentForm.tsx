@@ -19,7 +19,7 @@ import { useIsDoctor, useIsGeorgian } from '@/lib/shop';
 import type { SharedProps } from '@/types/global';
 
 /** What the booking form opens with: a new visit (maybe at a clicked place) or one to change. */
-export type AppointmentDraft = { key: string; appointment?: Appointment; doctorId?: number; serviceId?: number; date: string; time?: string; chatId?: number; reservedRef?: string; patientName?: string; minutes?: number };
+export type AppointmentDraft = { key: string; appointment?: Appointment; doctorId?: number; serviceId?: number; date: string; time?: string; chatId?: number; reservedRef?: string; patientName?: string; patientPhone?: string | null; customerId?: number; minutes?: number };
 
 interface Props {
     draft: AppointmentDraft | null;
@@ -93,7 +93,7 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
             time: (fromReservation ? draft.time : undefined) ?? editing?.time ?? draft.time ?? '',
             duration: String(draft.minutes ?? editing?.durationMinutes ?? durationOf(serviceId, doctorId)),
             name: editing?.patientName ?? draft.patientName ?? '',
-            phone: localPhone(editing?.patientPhone ?? null, phoneField.prefix),
+            phone: localPhone(editing?.patientPhone ?? draft.patientPhone ?? null, phoneField.prefix),
             note: editing?.note ?? '',
         };
     });
@@ -285,7 +285,10 @@ function Form({ draft, services, doctors, onClose }: Omit<Props, 'draft'> & { dr
         if (editing) {
             router.put(route('appointments.update', editing.id), payload, options);
         } else {
-            router.post(route('appointments.store'), { ...payload, chat_conversation_id: draft.chatId ?? null }, options);
+            // Opened from a patient's page: theirs only while the name and phone still are.
+            const theirs = data.name === draft.patientName && data.phone === localPhone(draft.patientPhone ?? null, phoneField.prefix);
+
+            router.post(route('appointments.store'), { ...payload, chat_conversation_id: draft.chatId ?? null, customer_id: theirs ? (draft.customerId ?? null) : null }, options);
         }
     };
 

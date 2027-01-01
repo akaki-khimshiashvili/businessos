@@ -1,12 +1,14 @@
 <?php
 
+use Anthropic\Client;
+use App\Http\Controllers\AppPagesController;
 /*
 | The help center: a list of sections, a page for each, and its questions in resources/js/lib/help.
 */
 
-use Anthropic\Client;
-use App\Http\Controllers\AppPagesController;
+use App\Models\Shop;
 use App\Services\Help\HelpAiSearch;
+use App\Services\Help\HelpArticles;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -124,4 +126,11 @@ it('offers no AI search without an API key', function () {
 
     $this->actingAs($owner)->get('/help')->assertInertia(fn (Assert $page) => $page->where('aiSearch', false));
     $this->actingAs($owner)->postJson('/help/search', ['q' => 'stock is wrong'])->assertExactJson(['matches' => null]);
+});
+
+it('tells only clinics about the history of services', function () {
+    $read = fn (string $type): string => app(HelpArticles::class)->text('en', true, false, shop: Shop::factory()->clinic()->create(['business_type' => $type]));
+
+    expect($read('clinic'))->toContain('had done before?')
+        ->and($read('appointments'))->not->toContain('had done before?');
 });

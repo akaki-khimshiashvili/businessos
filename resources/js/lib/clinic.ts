@@ -37,10 +37,14 @@ export type PatientMessage = { text: string; canSend: boolean; tel: string | nul
 export interface AppointmentDetail extends Appointment {
     doctorName: string;
     history: { id: number; date: string; label: string; serviceName: string | null; doctorName: string | null; status: Status; note: string | null }[];
+    /** What this patient had done at the clinic besides this visit, newest first; null where it is not a clinic. */
+    services: { list: { date: string; serviceName: string | null; doctorName: string | null }[]; others: number } | null;
     noShows: number;
     /** What became of the text messages to the patient; null when they do not apply. */
     sms: { state: 'sent' | 'delivered' | 'failed' | 'off' | 'number' | 'limit'; kinds: { kind: string; state: string }[] } | null;
     chatUrl: string | null;
+    /** The clinic's page about this patient; null for doctors and for those without chats. */
+    patientUrl: string | null;
     message: PatientMessage | null;
     allowedStatuses: Status[];
     /** Reception's: find another doctor for a visit that needs attention. */
@@ -137,6 +141,11 @@ export function monthDay(date: string, locale: Locale): string {
     const [, month, day] = date.split('-').map(Number);
 
     return `${day} ${MONTHS[locale === 'ka' ? 'ka' : 'en'][month - 1]}`;
+}
+
+/** With the year, for what may be years ago. */
+export function fullDate(date: string, locale: Locale): string {
+    return `${monthDay(date, locale)} ${date.slice(0, 4)}`;
 }
 
 export function longDate(date: string, locale: Locale): string {

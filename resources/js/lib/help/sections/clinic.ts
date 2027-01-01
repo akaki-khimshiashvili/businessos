@@ -19,7 +19,15 @@ const section: HelpSection = {
             id: 'status',
             q: { en: 'How do I mark that a visit is done or the patient did not come?', ka: 'როგორ მოვნიშნო, რომ ვიზიტი დასრულდა ან პაციენტი არ მოვიდა?' },
             forDoctors: true,
-            a: { en: 'Press the visit in {Calendar} and choose {Visit done} or {Did not come}. You can also write a note on the visit. Visits nobody marked are marked as done automatically at midnight; if someone did not come, you can still press {Did not come} later. A month after the visit it is deleted from the calendar, and only the totals in {Money} stay.', ka: 'დააჭირეთ ვიზიტს გვერდზე {Calendar} და აირჩიეთ {Visit done} ან {Did not come}. ვიზიტზე ჩანაწერის დამატებაც შეგიძლიათ. მოუნიშნავი ვიზიტები შუაღამისას ავტომატურად მოინიშნება დასრულებულად; თუ ვინმე არ მოვიდა, {Did not come} მოგვიანებითაც შეგიძლიათ დააჭიროთ. ვიზიტიდან ერთ თვეში ის კალენდრიდან იშლება და რჩება მხოლოდ ჯამები გვერდზე {Money}.' },
+            a: { en: 'Press the visit in {Calendar} and choose {Visit done} or {Did not come}. You can also write a note on the visit. Visits nobody marked are marked as done automatically at midnight; if someone did not come, you can still press {Did not come} later. A month after the visit it is deleted from the calendar. The totals in {Money} stay, and a clinic also keeps the service, the date and the doctor in the patient’s history.', ka: 'დააჭირეთ ვიზიტს გვერდზე {Calendar} და აირჩიეთ {Visit done} ან {Did not come}. ვიზიტზე ჩანაწერის დამატებაც შეგიძლიათ. მოუნიშნავი ვიზიტები შუაღამისას ავტომატურად მოინიშნება დასრულებულად; თუ ვინმე არ მოვიდა, {Did not come} მოგვიანებითაც შეგიძლიათ დააჭიროთ. ვიზიტიდან ერთ თვეში ის კალენდრიდან იშლება. რჩება ჯამები გვერდზე {Money}, კლინიკას კი პაციენტის ისტორიაში სერვისი, თარიღი და ექიმიც ენახება.' },
+            link: { route: 'calendar.index', label: 'Calendar' },
+        },
+        {
+            id: 'patient-history',
+            q: { en: 'Where do I see what a patient had done before?', ka: 'სად ვნახო, რა ჩაუტარდა პაციენტს ადრე?' },
+            clinicOnly: true,
+            forDoctors: true,
+            a: { en: 'Press the visit in {Calendar}: {Done here before} lists each service with its date and doctor, also for the doctor who sees the patient now. A month after a visit its notes, price and time are deleted and only these three things stay. If one phone number booked for several people, a visit shows only that person’s services. The owner can delete a patient’s history together with all their data.', ka: 'დააჭირეთ ვიზიტს გვერდზე {Calendar}: სია {Done here before} აჩვენებს თითოეულ სერვისს თარიღითა და ექიმით. მას ის ექიმიც ხედავს, ვინც პაციენტს ახლა იღებს. ვიზიტიდან ერთ თვეში შენიშვნები, ფასი და საათი იშლება და მხოლოდ ეს სამი რამ რჩება. თუ ერთი ნომრით რამდენიმე ადამიანი ჩაეწერა, ვიზიტზე მხოლოდ იმ ადამიანის სერვისები ჩანს. მფლობელს შეუძლია პაციენტის ისტორია მის ყველა მონაცემთან ერთად წაშალოს.' },
             link: { route: 'calendar.index', label: 'Calendar' },
         },
         {

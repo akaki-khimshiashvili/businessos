@@ -3,7 +3,7 @@ import { ConsentBadge, type Consent } from '@/Components/inbox/consent';
 import { Link, router, useHttp, usePage, usePoll } from '@inertiajs/react';
 import { Ban, Bot, CalendarDays, CalendarPlus, Check, ChevronRight, CircleCheck, ClipboardPaste, Clock, Copy, ExternalLink, Hand, ImageIcon, LifeBuoy, MapPin, MessageCircle, MessageSquareQuote, Paperclip, Phone, RotateCcw, ScanSearch, Send, ShoppingBag, Sparkles, Trash2, TriangleAlert, Unplug, UserCheck, UserPlus, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
+import { ChannelLabel, INTENTS, IntentBadge, intentMeta, type ChatChannel, type ChatClaim, type ChatIntent, type InboxSection } from '@/Components/inbox/shared';
 import { LeadLevelMenu, LeadStatusBadge, type LeadLevel, type LeadStatus } from '@/Components/inbox/leads';
 import { SavedRepliesSheet, type SavedReplies } from '@/Components/inbox/SavedRepliesSheet';
 import { StatusBadge, type OrderStatus } from '@/Components/orders/shared';
@@ -115,6 +115,8 @@ interface ChatDetail {
     handler: 'ai' | 'person';
     /** Why the assistant passed it to a person. */
     handoff: { reason: string; label: string; at: string | null } | null;
+    /** Who from the team is answering it. */
+    claim: ChatClaim;
     /** The owner blocked this buyer from AI replies. */
     blocked: boolean;
     /** A long AI chat the owner may want to check ("Might need help"). */
@@ -434,9 +436,65 @@ function QuotedMessage({ quote, buyer }: { quote: NonNullable<Message['quote']>;
 }
 
 /**
+ * A team's line on who is answering: a colleague (with "Answer instead"), this person, or nobody yet ("I will answer").
+ * `children` are the chat's other actions; they are not offered on a colleague's chat.
+ */
+function TeamBar({ conversation, children }: { conversation: ChatDetail; children?: ReactNode }) {
+    const t = useT();
+    const [busy, setBusy] = useState(false);
+    const { claim, handoff } = conversation;
+    const waiting = claim === null;
+    const colleague = claim !== null && !claim.mine;
+    // "Taken over" only repeats that a person has it.
+    const reason = handoff && handoff.reason !== 'taken_over' ? handoff.label : null;
+    const title = claim === null ? (handoff ? t('Needs a person') : t('Nobody is answering this chat yet')) : claim.mine ? t('You are answering this chat') : t(':name is answering this chat', { name: claim.name });
+
+    const post = (url: string, data: Record<string, boolean> = {}) => router.post(url, data, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+    const takeOver = route('inbox.take-over', conversation.id);
+
+    const answerInstead = async () => {
+        if (claim && (await confirmDialog({ title: t('Answer instead of :name?', { name: claim.name }), message: t('The chat becomes yours and :name can no longer write in it. Agree on it with them first.', { name: claim.name }), confirmLabel: t('Answer instead'), destructive: false }))) {
+            post(takeOver, { instead: true });
+        }
+    };
+
+    return (
+        <div role="status" className={cn('flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-separator px-4 py-2.5', waiting ? 'bg-danger-soft/60' : colleague ? 'bg-accent-soft/70' : 'bg-success-soft/70')}>
+            <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-full text-caption font-semibold', waiting ? 'bg-danger text-white' : colleague ? 'bg-accent text-accent-fg' : 'bg-success text-canvas')} aria-hidden="true">
+                {waiting ? <Hand className="size-3.5" /> : colleague ? initials(claim.name) : <UserCheck className="size-3.5" />}
+            </span>
+            <p className="min-w-0 flex-[1_1_14rem] text-footnote text-fg-2">
+                <span className="font-semibold text-fg">{title}</span>
+                {reason && <> · {reason}</>}
+                {(claim?.since ?? handoff?.at) && <span className="text-fg-3"> · {claim?.since ?? handoff?.at}</span>}
+            </p>
+            <div className="flex flex-wrap gap-2">
+                {waiting && (
+                    <Button size="sm" loading={busy} onClick={() => post(takeOver)} icon={<Hand className="size-4" />}>
+                        {t('I will answer')}
+                    </Button>
+                )}
+                {colleague && (
+                    <Button size="sm" variant="secondary" loading={busy} onClick={answerInstead}>
+                        {t('Answer instead')}
+                    </Button>
+                )}
+                {claim?.mine && (
+                    <Button size="sm" variant="secondary" loading={busy} onClick={() => post(route('inbox.release', conversation.id))}>
+                        {t('Let a colleague answer')}
+                    </Button>
+                )}
+                {!colleague && children}
+            </div>
+        </div>
+    );
+}
+
+/**
  * Who has the chat, at the top of the thread: the AI assistant (with "Take over"), or a person and why it came to them.
  */
 function HandlerBar({ conversation }: { conversation: ChatDetail }) {
+    const hasTeam = usePage<{ hasTeam?: boolean }>().props.hasTeam === true;
     const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const t = useT();
@@ -460,6 +518,8 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
     // Shown even on a handled chat: the block lasts until someone lifts it.
     if (conversation.blocked) {
         return (
+            <>
+            {hasTeam && conversation.status === 'open' && <TeamBar conversation={conversation} />}
             <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-separator bg-surface-2/70 px-4 py-2.5">
                 <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-fg-2 text-canvas" aria-hidden="true">
                     <Ban className="size-3.5" />
@@ -471,11 +531,21 @@ function HandlerBar({ conversation }: { conversation: ChatDetail }) {
                     {t('Unblock')}
                 </Button>
             </div>
+            </>
         );
     }
 
     if (conversation.status !== 'open') {
         return null;
+    }
+
+    if (hasTeam && (conversation.handler === 'person' || conversation.claim)) {
+        return (
+            <TeamBar conversation={conversation}>
+                {resumeButton}
+                {blockButton}
+            </TeamBar>
+        );
     }
 
     if (conversation.handoff) {
@@ -709,6 +779,10 @@ function Composer({ conversation, aiDrafts, savedReplies, done, onStatus }: { co
     const canManageShop = usePage().props.can.manageShop;
     const isClinic = useHasBookings();
     const isResponder = useIsResponder();
+    const hasTeam = usePage<{ hasTeam?: boolean }>().props.hasTeam === true;
+    // A colleague is answering: nothing can be sent from here until this person takes the chat.
+    const colleague = conversation.claim && !conversation.claim.mine && !done ? conversation.claim.name : null;
+    const claiming = useRef(false);
     const suggestion = useHttp<Record<string, never>, { reply: string | null }>({});
     const [suggestionNote, setSuggestionNote] = useState<string | null>(null);
 
@@ -719,8 +793,23 @@ function Composer({ conversation, aiDrafts, savedReplies, done, onStatus }: { co
         setSuggestionNote(null);
     }, [conversation.id]);
 
+    useEffect(() => {
+        claiming.current = false;
+    }, [conversation.id, conversation.claim === null]);
+
+    // Starting to write takes a free chat, so colleagues see it before anything is sent. The server decides who was first.
+    const claim = () => {
+        if (!hasTeam || done || aiAnswering || conversation.claim || claiming.current) {
+            return;
+        }
+
+        claiming.current = true;
+        router.post(route('inbox.take-over', conversation.id), { quiet: true }, { async: true, preserveScroll: true, preserveState: true, showProgress: false, only: ['conversation'] });
+    };
+
     // "AI suggestion": only on request, the assistant reads the chat and drafts what to write now. It fills the box to edit.
     const suggest = async () => {
+        claim();
         setSuggestionNote(null);
 
         try {
@@ -756,8 +845,17 @@ function Composer({ conversation, aiDrafts, savedReplies, done, onStatus }: { co
                     return { conversation: { ...current, messages: [...current.messages, { author, fromShop: true, text, time: null, pending: true }] } };
                 },
                 onStart: () => setSending(true),
-                onSuccess: () => {
-                    delivered = true;
+                onSuccess: (page) => {
+                    // The refusal is a one-time message of the session, and the live refresh that the colleague's own
+                    // message causes at this very moment can use it up first. What the chat holds now does not lie.
+                    const now = page.props.conversation as ChatDetail;
+                    const latest = [...now.messages].reverse().find((message) => message.fromShop);
+
+                    if (now.claim && !now.claim.mine && latest?.text.trim() !== text.trim()) {
+                        setSendError(t(':name is already answering this chat. Your message was not sent.', { name: now.claim.name }));
+                    } else {
+                        delivered = true;
+                    }
                 },
                 onError: (errors) => setSendError(errors.text ?? null),
                 // Not sent (refused, or the connection dropped): the text goes back into the box unless something new was typed.
@@ -810,8 +908,11 @@ function Composer({ conversation, aiDrafts, savedReplies, done, onStatus }: { co
                     replies={savedReplies}
                     draft={reply}
                     // Into an empty box as it is; after something already typed, on a new line.
-                    onPick={(text) => setReply((current) => (current.trim() === '' ? text : `${current.trimEnd()}
-${text}`))}
+                    onPick={(text) => {
+                        claim();
+                        setReply((current) => (current.trim() === '' ? text : `${current.trimEnd()}
+${text}`));
+                    }}
                 />
                 <Button size="sm" variant="secondary" onClick={() => setSavedOpen(true)} icon={<MessageSquareQuote className="size-4 text-fg-2" />} className="shrink-0">
                     {t('Saved')}
@@ -821,7 +922,7 @@ ${text}`))}
                     variant="secondary"
                     onClick={suggest}
                     loading={suggestion.processing}
-                    disabled={!aiDrafts.allowed}
+                    disabled={!aiDrafts.allowed || colleague !== null}
                     icon={<Sparkles className="size-4 text-accent" />}
                     className="shrink-0"
                 >
@@ -866,10 +967,14 @@ ${text}`))}
                 value={reply}
                 placeholder={suggestion.processing ? '' : t('Write a reply…')}
                 aria-busy={suggestion.processing}
-                onChange={(event) => setReply(event.target.value)}
+                readOnly={colleague !== null}
+                onChange={(event) => {
+                    claim();
+                    setReply(event.target.value);
+                }}
                 onKeyDown={(event) => {
                     // Ctrl/⌘ + Enter sends, like in messengers on a computer.
-                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && reach.canSend && reply.trim() !== '') {
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && reach.canSend && colleague === null && reply.trim() !== '') {
                         event.preventDefault();
                         send();
                     }
@@ -904,6 +1009,12 @@ ${text}`))}
                 <p role="status" className="flex items-start gap-2 px-1 text-footnote text-fg-3">
                     <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                     {suggestionNote}
+                </p>
+            )}
+            {colleague && (
+                <p className="flex items-start gap-2 rounded-xl bg-accent-soft/70 px-3.5 py-2.5 text-footnote text-pretty text-fg-2">
+                    <UserCheck className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+                    {t(':name is answering, so you cannot write here. To write yourself, press “Answer instead” above.', { name: colleague })}
                 </p>
             )}
             {sendError && (
@@ -953,7 +1064,7 @@ ${text}`))}
                     size="sm"
                     onClick={send}
                     loading={sending}
-                    disabled={!reach.canSend || reply.trim() === ''}
+                    disabled={!reach.canSend || colleague !== null || reply.trim() === ''}
                     title={reach.canSend ? undefined : t('Sending from here is not possible for this chat')}
                     icon={<Send className="size-4" />}
                     className="h-10 w-full rounded-lg @lg:w-auto @lg:flex-[1.6_1_0%]"
@@ -978,7 +1089,7 @@ ${text}`))}
                         {t('Reopen')}
                     </Button>
                 ) : (
-                    <Button size="sm" variant="secondary" onClick={() => onStatus('done')} icon={<CircleCheck className="size-4" />} className="h-10 flex-1 rounded-lg">
+                    <Button size="sm" variant="secondary" disabled={colleague !== null} onClick={() => onStatus('done')} icon={<CircleCheck className="size-4" />} className="h-10 flex-1 rounded-lg">
                         {t('Finished')}
                     </Button>
                 )}

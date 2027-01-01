@@ -1,0 +1,119 @@
+<?php
+
+/**
+ * Small reads and state changes for the browser tests: php e2e.php <command> '<json>'. Prints JSON after "@@".
+ */
+
+use App\Enums\ChannelProvider;
+use App\Enums\ChatStatus;
+use App\Models\ChannelConnection;
+use App\Models\ChatConversation;
+use App\Models\Product;
+use App\Models\Shop;
+use App\Models\User;
+use App\Services\Channels\ChannelMessageIngestor;
+use App\Services\Channels\IncomingMessage;
+use App\Support\Tenancy\CurrentShop;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+$app = require __DIR__.'/bootstrap.php';
+[, $command, $json] = $argv;
+$data = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+
+$shopId = $data['shopId'] ?? DB::table('chat_conversations')->where('id', $data['id'])->value('shop_id');
+$shop = Shop::query()->findOrFail($shopId);
+
+$result = $app->make(CurrentShop::class)->runAs($shop, function () use ($app, $command, $data, $shop): array {
+    switch ($command) {
+        case 'chat:create':
+            $connection = ChannelConnection::query()->firstOrCreate(
+                ['provider' => ChannelProvider::Instagram, 'external_id' => "demo-instagram-{$shop->id}"],
+                ['shop_id' => $shop->id, 'name' => $shop->name, 'username' => 'e2e.demo', 'status' => ChannelConnection::STATUS_ACTIVE, 'is_demo' => true],
+            );
+
+            if (! $connection->is_demo) {
+                throw new RuntimeException('The connection is not a demo one.');
+            }
+
+            $buyer = $data['buyer'] ?? 'მარიამ ბერიძე';
+            $text = $data['text'] ?? 'გამარჯობა, ხვალ მობრძანება მინდა';
+            $attributes = [];
+
+            if ($data['withItem'] ?? false) {
+                $product = Product::query()->with('variants')->get()->first(fn (Product $product): bool => $product->variants->contains(fn ($variant): bool => $variant->stock_qty > 0));
+                $variant = $product->variants->first(fn ($variant): bool => $variant->stock_qty > 0);
+                $attributes = ['intent' => 'order', 'extracted' => [
+                    'phone' => '+995599123456', 'city' => 'თბილისი', 'address' => 'რუსთაველის 1',
+                    'items' => [['productId' => $product->id, 'name' => $product->name, 'size' => $variant->size, 'color' => $variant->color, 'quantity' => 1]],
+                ]];
+            }
+
+            $chat = ChatConversation::factory()->create([
+                'shop_id' => $shop->id,
+                'channel_connection_id' => $connection->id,
+                'external_thread_id' => 'e2e-'.Str::uuid(),
+                'buyer_name' => $buyer,
+                'status' => ChatStatus::Open,
+                'handler' => ChatConversation::HANDLER_PERSON,
+                'intent' => 'info',
+                'transcript' => "{$buyer}: {$text}",
+                'messages' => [['author' => $buyer, 'fromShop' => false, 'text' => $text, 'time' => null, 'at' => now()->toIso8601String(), 'mid' => 'e2e-'.Str::uuid()]],
+                'last_buyer_message_at' => now(),
+                'last_message_at' => now(),
+                ...$attributes,
+            ]);
+
+            return ['id' => $chat->id];
+
+        case 'chat:read':
+            $chat = ChatConversation::query()->findOrFail($data['id']);
+
+            return [
+                'id' => $chat->id,
+                'status' => $chat->status->value,
+                'handler' => $chat->handler,
+                'claimedBy' => $chat->claimed_by,
+                'claimedAt' => $chat->claimed_at?->toIso8601String(),
+                'messages' => array_map(fn (array $message): array => ['text' => $message['text'], 'fromShop' => $message['fromShop'], 'sentBy' => $message['sentBy'] ?? null], $chat->messages),
+            ];
+
+        case 'chat:age':
+            ChatConversation::query()->whereKey($data['id'])->update(['claimed_at' => now()->subHours($data['hours'])]);
+
+            return [];
+
+        case 'chat:buyer':
+            $chat = ChatConversation::query()->with('channelConnection')->findOrFail($data['id']);
+            $conversation = $app->make(ChannelMessageIngestor::class)->ingest(new IncomingMessage(
+                provider: ChannelProvider::Instagram,
+                accountId: $chat->channelConnection->external_id,
+                buyerId: $chat->external_thread_id,
+                mid: 'e2e-'.Str::uuid(),
+                text: $data['text'],
+                fromShop: false,
+                sentAt: now(),
+            ), ['name' => $chat->buyer_name, 'username' => null]);
+
+            if ($conversation?->id !== $chat->id) {
+                throw new RuntimeException('The message did not land in the chat.');
+            }
+
+            return [];
+
+        case 'chat:clear':
+            ChatConversation::query()->get()->each->delete();
+
+            return [];
+
+        case 'member:reset':
+            $shop->members()->where('user_id', User::query()->findOrFail($data['userId'])->id)->firstOrFail()->update(['permissions' => null]);
+
+            return [];
+
+        default:
+            throw new InvalidArgumentException("Unknown command {$command}.");
+    }
+});
+
+echo '@@'.json_encode($result, JSON_UNESCAPED_UNICODE);

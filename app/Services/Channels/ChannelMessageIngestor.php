@@ -394,7 +394,11 @@ class ChannelMessageIngestor
         }
 
         if ($waiting > 0 && $waiting % $every === 0) {
-            Notification::send($shop->recipients(), new BuyerKeepsWritingNotification($conversation, $waiting));
+            $team = $shop->recipients();
+            // Someone is already on it: only they are told.
+            $claimer = $conversation->isClaimed() ? $team->where('id', $conversation->claimed_by) : $team->take(0);
+
+            Notification::send($claimer->isNotEmpty() ? $claimer : $team, new BuyerKeepsWritingNotification($conversation, $waiting));
         }
     }
 

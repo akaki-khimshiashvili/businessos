@@ -9,12 +9,14 @@ use App\Enums\StaffPermission;
 use App\Events\AppointmentUpdated;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\Customer;
 use App\Models\Doctor;
 use App\Models\Service;
 use App\Models\Shop;
 use App\Models\SlotHold;
 use App\Models\TimeOff;
 use App\Services\Account\SetupGuide;
+use App\Services\Auth\PhoneNormalizer;
 use App\Services\Booking\AppointmentPresenter;
 use App\Services\Booking\AssistantBookingReport;
 use App\Services\Booking\ClinicSchedule;
@@ -88,6 +90,8 @@ class CalendarController extends Controller
             'mine' => $mine,
             'myDoctorId' => $myDoctorId,
             'openAppointmentId' => $open?->id,
+            // "New visit" on a patient's page: the form opens with who it is for.
+            'prefillPatient' => $isDoctor ? null : $this->prefillPatient($request),
             'days' => $this->week($schedule, $doctors, $appointments, $week),
             'doctors' => $doctors->map(fn (Doctor $doctor): array => [
                 'id' => $doctor->id,
@@ -210,6 +214,17 @@ class CalendarController extends Controller
                 ),
             ] : null,
         ]);
+    }
+
+    /**
+     * @return array{id: int, name: string, phone: string|null}|null
+     */
+    private function prefillPatient(Request $request): ?array
+    {
+        $id = $request->integer('customer');
+        $customer = $id > 0 && $request->user()->can('create', Appointment::class) ? Customer::query()->find($id) : null;
+
+        return $customer !== null ? ['id' => $customer->id, 'name' => $customer->name, 'phone' => PhoneNormalizer::format($customer->phone)] : null;
     }
 
     /**

@@ -127,6 +127,11 @@ return [
      * "regular" is the price without the current sale (shown crossed out), per currency; null or equal to "price" means no sale. Only
      * show a regular price the shop will really pay once the sale ends.
      */
+    'chats' => [
+        /* A chat someone from the team took, but has not written in for this many hours, is free for everyone again. */
+        'claim_hours' => (int) env('CHAT_CLAIM_HOURS', 12),
+    ],
+
     'plans' => [
         'start' => ['price' => ['GEL' => 19900, 'USD' => 7500, 'EUR' => 6900], 'regular' => ['GEL' => 29000, 'USD' => 11000, 'EUR' => 10000], 'ai_replies' => 6000, 'products' => 60, 'team' => 2, 'ai_advice' => 1],
         'business' => ['price' => ['GEL' => 29900, 'USD' => 11900, 'EUR' => 10900], 'regular' => ['GEL' => 43000, 'USD' => 17000, 'EUR' => 16000], 'ai_replies' => 12000, 'products' => 150, 'team' => 5, 'ai_advice' => 4],
@@ -365,7 +370,7 @@ return [
      */
     'legal' => [
         /* Bump when a document changes in substance: new accounts record the version they accepted. */
-        'version' => '2026-12-31',
+        'version' => '2027-01-01',
 
         /* Who runs the service (the data processor, and the controller for account data). Fill in before launch. */
         'operator' => [
@@ -399,7 +404,7 @@ return [
             /* Text messages to clients (number, delivery status) are deleted this many days after they were made. */
             'sms_days' => 30,
             /* Visits (with the client's name, number and notes) are deleted this many days after they took place; only the
-               numbers of each day are kept. */
+               numbers of each day are kept and, in a clinic, the service, the day and the doctor in the patient's history. */
             'visit_days' => 30,
             'backup_days' => 30,
         ],

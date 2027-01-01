@@ -2,6 +2,7 @@
 
 namespace App\Services\Channels;
 
+use App\Enums\ChatStatus;
 use App\Events\ChatUpdated;
 use App\Http\Controllers\ChatPhotoController;
 use App\Models\ChannelConnection;
@@ -126,6 +127,11 @@ class ChannelReplySender
 
             // A person answering: the assistant stays out of this chat until it is finished.
             if (! $byAssistant) {
+                // Theirs from now on, unless a colleague has it (a note about a visit, sent from the calendar, does not take it).
+                if ($sender !== null && $conversation->status === ChatStatus::Open && ! $conversation->isClaimedByOther($sender->id)) {
+                    $conversation->claimFor($sender);
+                }
+
                 $conversation->personWrote($conversation->shop?->aiRepliesEnabled() === true);
             }
 

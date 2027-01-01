@@ -22,6 +22,8 @@ export interface HelpArticle {
     link?: { route: string; label: string; can?: HelpAbility };
     /** About the online shop's plans or screens: not shown to clinics. */
     shopOnly?: boolean;
+    /** About something only a clinic has, not every appointments business. */
+    clinicOnly?: boolean;
     /** Also shown to a clinic's doctor. */
     forDoctors?: boolean;
 }

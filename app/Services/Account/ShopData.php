@@ -16,6 +16,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\RecurringExpense;
 use App\Models\Service;
+use App\Models\ServiceRecord;
 use App\Models\Shop;
 use App\Models\ShopMember;
 use App\Models\TimeOff;
@@ -63,6 +64,8 @@ class ShopData
             'appointments' => Appointment::query()->orderBy('id')->get()->map(fn (Appointment $appointment): array => $appointment->attributesToArray())->all(),
             // Visits older than a month: only the numbers of each day.
             'visit_totals' => VisitTotal::query()->orderBy('id')->get()->map(fn (VisitTotal $total): array => $total->attributesToArray())->all(),
+            // A clinic's: what each patient had done, when and by whom.
+            'service_records' => ServiceRecord::query()->orderBy('id')->get()->map(fn (ServiceRecord $record): array => $record->attributesToArray())->all(),
             'ai_knowledge' => KnowledgeEntry::query()->orderBy('id')->get()->map(fn (KnowledgeEntry $entry): array => $entry->attributesToArray())->all(),
             'products' => Product::query()->with('variants')->orderBy('id')->get()->map(fn (Product $product): array => [
                 ...$product->only(['id', 'name', 'sku', 'sell_price', 'cost_price', 'is_active', 'created_at']),

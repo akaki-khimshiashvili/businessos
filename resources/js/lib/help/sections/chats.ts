@@ -54,6 +54,13 @@ const section: HelpSection = {
             link: { route: 'inbox.index', label: 'Chats', can: 'chats' },
         },
         {
+            id: 'who-answers',
+            q: { en: 'How do we avoid two people answering the same chat?', ka: 'როგორ ავიცილოთ თავიდან, რომ ერთ ჩატს ორმა ადამიანმა უპასუხოს?' },
+            a: { en: 'Whoever takes a chat first has it. Everyone else sees their name on it straight away and cannot write there. Starting to type in a free chat takes it too. One person can have several chats at once: they are all under {My chats}. If your colleague is away, open the chat and press {Answer instead}. A chat is free again when it is finished, or when the person has not written in it for 12 hours.', ka: 'ჩატი მისია, ვინც პირველი აიღებს. სხვები მაშინვე ხედავენ მის სახელს და იმ ჩატში ვეღარ წერენ. თავისუფალ ჩატში წერის დაწყებაც ჩატს თქვენზე გადმოიტანს. ერთ ადამიანს ერთდროულად რამდენიმე ჩატი შეიძლება ჰქონდეს: ყველა მათგანი აქ არის: {My chats}. თუ კოლეგა ადგილზე არ არის, გახსენით ჩატი და დააჭირეთ {Answer instead}. ჩატი ისევ თავისუფლდება, როცა დასრულდება ან როცა მის პასუხისმგებელს 12 საათია არაფერი მიუწერია.' },
+            steps: { en: ['Open {Chats}.', 'Press {I will answer} on a chat.', 'Answer, then press {Finished}. To pass it on, press {Let a colleague answer}.'], ka: ['გახსენით {Chats}.', 'ჩატზე დააჭირეთ {I will answer}.', 'უპასუხეთ და დააჭირეთ {Finished}. თუ სხვას უთმობთ, დააჭირეთ {Let a colleague answer}.'] },
+            link: { route: 'inbox.index', label: 'Chats', can: 'chats' },
+        },
+        {
             id: 'take-over',
             q: { en: 'How do I answer a chat myself while the AI is replying?', ka: 'AI პასუხობს, მე კი თავად მინდა პასუხი. როგორ მოვიქცე?' },
             a: { en: 'Take the chat over. The assistant stays quiet until you let it answer again. Writing a reply in the chat also takes it over.', ka: 'აიღეთ ჩატი. ასისტენტი გაჩუმდება, სანამ ისევ არ მისცემთ პასუხის ნებას. ჩატში პასუხის გაგზავნაც ჩატს თქვენზე გადმოიტანს.' },

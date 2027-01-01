@@ -55,7 +55,7 @@ export function helpSectionsFor(businessType: BusinessType, isDoctor: boolean): 
     const isEveryday = (businessType as string) === 'appointments';
 
     return HELP_SECTIONS.filter((section) => slugs.includes(section.slug)).map((section) => {
-        const articles = section.articles.filter((article) => !article.shopOnly && (!isDoctor || article.forDoctors));
+        const articles = section.articles.filter((article) => !article.shopOnly && !(isEveryday && article.clinicOnly) && (!isDoctor || article.forDoctors));
 
         return section.slug === 'clinic' && isEveryday
             ? { ...section, title: everydayText(section.title), summary: everydayText(section.summary), articles: articles.map(everydayArticle) }

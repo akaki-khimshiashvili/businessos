@@ -11,6 +11,7 @@ use App\Models\Shop;
 use App\Models\VisitTotal;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,7 +20,8 @@ use Illuminate\Support\Facades\DB;
  *
  * - At midnight the visits nobody marked are marked as done. They stay in the calendar as history.
  * - A month later they are deleted with the people's details; only each day's numbers are kept (VisitTotal), so income
- *   and booking statistics stay right.
+ *   and booking statistics stay right. A clinic also keeps what each patient had done, when and by whom (ServiceRecord),
+ *   for the next consultation: not the notes, price, phone number or time.
  */
 class VisitHistory
 {
@@ -65,6 +67,11 @@ class VisitHistory
                 foreach (array_chunk($ids, 1000) as $chunk) {
                     $this->keepNumbers($shop, $chunk, VisitTotal::VISIT, 'starts_at', 'service_name');
                     $this->keepNumbers($shop, $chunk, VisitTotal::BOOKING, 'created_at', 'source');
+
+                    if ($shop->isClinic()) {
+                        $this->keepServices($shop, $chunk);
+                    }
+
                     $this->visitsOf($shop)->whereKey($chunk)->delete();
                 }
 
@@ -85,8 +92,7 @@ class VisitHistory
         $cancelled = "status = '".AppointmentStatus::Cancelled->value."'";
         $counted = $basis === VisitTotal::VISIT ? $completed : 'true';
         $paid = $basis === VisitTotal::VISIT ? $completed : "not {$cancelled}";
-        $pdo = DB::connection()->getPdo();
-        $day = "(({$moment} at time zone ".$pdo->quote((string) config('app.timezone')).') at time zone '.$pdo->quote($shop->timezone()).')::date';
+        $day = $this->day($shop, $moment);
 
         // Website bookings whose number was never verified are no visits: they go without a trace.
         $rows = Appointment::withoutGlobalScope(ShopScope::class)->whereKey($ids)
@@ -106,6 +112,36 @@ class VisitHistory
             ['shop_id', 'basis', 'date', 'doctor_id', 'label', 'visits', 'priced', 'income', 'no_shows', 'no_show_loss', 'cancelled'],
             $rows,
         );
+    }
+
+    /**
+     * The finished visits of known patients, one line each.
+     *
+     * @param  list<int>  $ids
+     */
+    private function keepServices(Shop $shop, array $ids): void
+    {
+        $rows = Appointment::withoutGlobalScope(ShopScope::class)->whereKey($ids)
+            ->where('appointments.status', AppointmentStatus::Completed)
+            ->join('customers', fn (JoinClause $join) => $join->on('customers.id', '=', 'appointments.customer_id')->on('customers.shop_id', '=', 'appointments.shop_id'))
+            // Visits from before the owner deleted this person's data leave nothing behind.
+            ->where(fn (Builder $query) => $query->whereNull('customers.history_erased_at')->orWhereColumn('appointments.starts_at', '>', 'customers.history_erased_at'))
+            ->selectRaw("appointments.shop_id, appointments.customer_id, appointments.doctor_id, {$this->day($shop, 'appointments.starts_at')}, appointments.service_name,
+                case when lower(trim(appointments.patient_name)) <> lower(trim(customers.name)) then appointments.patient_name end")
+            ->orderBy('appointments.starts_at')
+            ->toBase();
+
+        DB::table('service_records')->insertUsing(['shop_id', 'customer_id', 'doctor_id', 'date', 'service_name', 'patient_name'], $rows);
+    }
+
+    /**
+     * The day of a stored time on the business's own clock, in SQL.
+     */
+    private function day(Shop $shop, string $column): string
+    {
+        $pdo = DB::connection()->getPdo();
+
+        return "(({$column} at time zone ".$pdo->quote((string) config('app.timezone')).') at time zone '.$pdo->quote($shop->timezone()).')::date';
     }
 
     /**
