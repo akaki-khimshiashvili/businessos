@@ -495,6 +495,7 @@ export default function Show({ clinic, services, doctors, rules, today, formToke
                                     </span>
                                 </label>
                                 {errors.consent && <p className="px-1 text-[0.8125rem] text-danger" role="alert">{errors.consent}</p>}
+                                {clinic.businessType === 'clinic' && <p className="pl-8 text-[0.8125rem] text-fg-3">{t('After the visit, the clinic keeps the service, date and doctor in your history. You can ask it to delete this at any time.')}</p>}
                             </div>
                             {turnstile.siteKey !== null && <TurnstileWidget siteKey={turnstile.siteKey} onToken={setCaptchaToken} resetKey={captchaReset} />}
                             <p className="text-[0.8125rem] text-fg-3">{rules.confirmation === 'manual' ? t('The clinic confirms your visit after you send this.') : t('Your visit is confirmed at once.')}</p>

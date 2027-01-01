@@ -424,7 +424,7 @@
             + field('note', t('Note for the clinic (optional)'), '', 'textarea')
             + '<div class="bk-hp" aria-hidden="true"><label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>'
             + '<label class="bk-consent"><input type="checkbox" name="consent" id="bk-f-consent"' + (S.form.consent ? ' checked' : '') + '><span>' + esc(t('I agree to the')) + ' <a href="' + esc(links.terms) + '" target="_blank" rel="noopener">' + esc(t('Terms of Service')) + '</a> ' + esc(t('and')) + ' <a href="' + esc(links.privacy) + '" target="_blank" rel="noopener">' + esc(t('Privacy Policy')) + '</a></span></label>'
-            + '<p class="bk-fe" id="bk-e-consent"></p>' + (needCaptcha() ? '<div class="bk-captcha" id="bk-captcha"></div>' : '') + tzNote() + '</form>',
+            + '<p class="bk-fe" id="bk-e-consent"></p>' + (cfg.clinic.businessType === 'clinic' ? '<p class="bk-note">' + esc(t('After the visit, the clinic keeps the service, date and doctor in your history. You can ask it to delete this at any time.')) + '</p>' : '') + (needCaptcha() ? '<div class="bk-captcha" id="bk-captcha"></div>' : '') + tzNote() + '</form>',
             '<button type="button" class="btn btn-lg press" data-act="submit" id="bk-submit">' + esc(t('Confirm booking')) + '</button>');
         if (S.errors._banner) { showBanner(S.errors._banner); }
         mountCaptcha();

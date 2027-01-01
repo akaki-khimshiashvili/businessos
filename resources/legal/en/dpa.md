@@ -20,6 +20,8 @@ The shop tells its buyers, in its own privacy notice or chat greeting, that it u
 
 On a clinic's behalf, the app asks patients whether the AI assistant may read their chat, before it reads anything, and keeps their answers as proof until the clinic's owner deletes them. This covers only the AI assistant: the clinic stays responsible for the legal basis of everything else it does with patients' data, including a parent's or legal representative's consent when the patient is a child.
 
+On a clinic's behalf, the app also keeps one line of each completed visit in the patient's history (the service, the date and the doctor, and a name if the visit was for someone else), until the clinic's owner deletes it. Patients who book online see this on the booking form; the clinic tells the patients it books itself, at reception or by phone, for example in its own privacy notice, and deletes the history of a patient who asks for it.
+
 ## 4. Helping the shop
 
 - We help the shop answer buyers' requests (export, correction, deletion) and meet its security obligations.

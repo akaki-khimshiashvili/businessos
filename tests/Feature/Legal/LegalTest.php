@@ -225,3 +225,22 @@ it('explains the AI consent of a clinic’s patients in every document that touc
     ['/terms', 'en', 'confirms that they are 18 or older'], ['/terms', 'ka', 'დაადასტურებს, რომ 18 წლის ან მეტისაა'],
     ['/dpa', 'en', 'before it reads anything'], ['/dpa', 'ka', 'სანამ ის რამეს წაიკითხავს'],
 ]);
+
+it('tells clinics in the agreement that the service history is kept and that they inform patients they book themselves', function (string $locale, string $text) {
+    $this->withCookie('locale', $locale)->get('/dpa')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('html', fn (string $html): bool => str_contains(html_entity_decode($html, ENT_QUOTES), $text)));
+})->with([
+    ['en', "keeps one line of each completed visit in the patient's history"], ['en', 'at reception or by phone'],
+    ['ka', 'ვიზიტის ერთ ჩანაწერს პაციენტის ისტორიაში'], ['ka', 'მიმღებში ან ტელეფონით'],
+]);
+
+it('covers bookings, who handles a chat, kept contacts and website hosting in the policies', function (string $path, string $locale, string $text) {
+    $this->withCookie('locale', $locale)->get($path)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('html', fn (string $html): bool => str_contains(html_entity_decode($html, ENT_QUOTES), $text)));
+})->with([
+    ['/privacy', 'en', 'at reception or by phone'], ['/privacy', 'ka', 'მიმღებში თუ ტელეფონით'],
+    ['/privacy', 'en', 'is handling a chat'], ['/privacy', 'ka', 'უძღვება ჩატს'],
+    ['/privacy', 'en', "stay in the business's contacts"], ['/privacy', 'ka', 'ბიზნესის კონტაქტებში რჩება'],
+    ['/privacy', 'en', 'Netlify'], ['/privacy', 'ka', 'Netlify'],
+    ['/terms', 'en', "stay in the patient's history until you delete them"], ['/terms', 'ka', 'პაციენტის ისტორიაში რჩება, სანამ არ წაშლით'],
+]);
