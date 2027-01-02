@@ -1074,7 +1074,7 @@ ${text}`));
                     icon={<Send className="size-4" />}
                     className="h-10 w-full rounded-lg @lg:w-auto @lg:flex-[1.6_1_0%]"
                 >
-                    {reach.isDemo ? t('Send (demo)') : t('Send to :network', { network: conversation.channel === 'instagram' ? 'Instagram' : 'Messenger' })}
+                    {reach.isDemo ? t('Send (demo)') : t('Send to :network', { network: conversation.channel === 'instagram' ? 'Instagram' : conversation.channel === 'whatsapp' ? 'WhatsApp' : 'Messenger' })}
                 </Button>
                 {whatsapp && (
                     <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="pressable inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#25d366]/15 px-3 text-footnote font-semibold text-[#128c4a] hover:bg-[#25d366]/25 dark:text-[#4ade80]">
