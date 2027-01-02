@@ -42,4 +42,16 @@ final readonly class IncomingMessage
     {
         return $this->commentId !== null;
     }
+
+    /**
+     * The line Meta itself puts in a Messenger thread after a private reply to a comment ("You are responding to a user
+     * comment to a post on your Page. View comment.(link)"). It arrives as the Page's own message, but nobody wrote it.
+     * Known by the link to the comment it ends with, since Meta may write the words in the Page's language.
+     */
+    public function isMetaCommentNotice(): bool
+    {
+        return $this->fromShop
+            && $this->provider === ChannelProvider::Facebook
+            && preg_match('~\(https://(?:[a-z-]+\.)?facebook\.com/\S*[?&]comment_id=\d+[^\s)]*\)\s*$~', $this->text) === 1;
+    }
 }

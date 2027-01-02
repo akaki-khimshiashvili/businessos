@@ -98,10 +98,15 @@ class ChannelMessageIngestor
 
     /**
      * @param  array{name: string|null, username: string|null}|null  $profile  Known buyer details (the simulator); otherwise asked from Meta for a new chat
-     * @return ChatConversation|null The chat, or null when the account is not connected to any shop or the message belongs to a chat that was deleted
+     * @return ChatConversation|null The chat, or null when the account is not connected to any shop, the message belongs to a chat that was deleted, or nobody wrote it (Meta's own line)
      */
     public function ingest(IncomingMessage $incoming, ?array $profile = null): ?ChatConversation
     {
+        // Meta's own line, not someone from the team taking the chat over from the assistant.
+        if ($incoming->isMetaCommentNotice()) {
+            return null;
+        }
+
         $connection = ChannelConnection::withoutGlobalScope(ShopScope::class)
             ->where('provider', $incoming->provider)
             ->where('external_id', $incoming->accountId)
@@ -294,7 +299,7 @@ class ChannelMessageIngestor
      */
     public function importThread(ChannelConnection $connection, array $messages): ?ChatConversation
     {
-        $messages = collect($messages)->sortBy(fn (IncomingMessage $message): int => $message->sentAt->getTimestampMs())->values();
+        $messages = collect($messages)->reject(fn (IncomingMessage $message): bool => $message->isMetaCommentNotice())->sortBy(fn (IncomingMessage $message): int => $message->sentAt->getTimestampMs())->values();
         $buyerMessage = $messages->first(fn (IncomingMessage $message): bool => ! $message->fromShop);
 
         // Only the shop wrote: there is nothing to read or answer.

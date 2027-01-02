@@ -10,6 +10,7 @@ use App\Services\Channels\IncomingMessage;
 use App\Services\Channels\MetaInboxPoller;
 use App\Services\Channels\WebhookHealth;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -209,26 +210,29 @@ function webhookFrom(ChannelConnection $connection, string $number, string $text
     ]]]);
 }
 
-it('checks an account on every run until a webhook arrives, then only once a minute', function () {
+it('checks a quiet account once a minute, and one whose webhooks arrive every five minutes', function () {
     [, $connection] = pollingShop();
     $health = app(WebhookHealth::class);
-    $connection->forceFill(['messages_checked_at' => now()])->save();
 
+    expect($health->isDueForPolling($connection))->toBeTrue();
+    $health->polled($connection);
+    $this->travel(WebhookHealth::UNPROVEN_SECONDS - 1)->seconds();
+    expect($health->isDueForPolling($connection))->toBeFalse();
+    $this->travel(1)->seconds();
     expect($health->isDueForPolling($connection))->toBeTrue();
 
     webhookFrom($connection, '1', 'გამარჯობა');
-
+    $health->polled($connection);
+    $this->travel(WebhookHealth::SAFETY_NET_SECONDS - 1)->seconds();
     expect($health->isDueForPolling($connection))->toBeFalse();
-
-    $this->travel(61)->seconds();
-
+    $this->travel(1)->seconds();
     expect($health->isDueForPolling($connection))->toBeTrue();
 });
 
 it('leaves an account with working webhooks out of the run between safety checks', function () {
     Queue::fake();
     [, $connection] = pollingShop();
-    $connection->forceFill(['messages_checked_at' => now()])->save();
+    app(WebhookHealth::class)->polled($connection);
     app(WebhookHealth::class)->received(new IncomingMessage($connection->provider, $connection->external_id, 'igsid-7', 'mid-1', 'hi', false, now()));
 
     $this->artisan('channels:poll --queue')->assertSuccessful();
@@ -236,21 +240,31 @@ it('leaves an account with working webhooks out of the run between safety checks
     Queue::assertNotPushed(PollChannelMessages::class);
 });
 
-it('goes back to checking on every run when the safety net finds a message the webhooks missed', function () {
+it('checks often for a few minutes when the safety net finds a message the webhooks missed, then once a minute', function () {
     [, $connection] = pollingShop();
     webhookFrom($connection, '1', 'გამარჯობა');
     fakeConversations([apiMessage($connection, apiMessageId('2'), 'ალო?', now()->subSeconds(45)->toIso8601String())]);
 
+    $health = app(WebhookHealth::class);
     expect(app(MetaInboxPoller::class)->poll($connection))->toBe(1)
-        ->and(app(WebhookHealth::class)->isDueForPolling($connection->fresh()))->toBeTrue();
+        ->and($health->isDueForPolling($connection))->toBeFalse();
+
+    $this->travel(WebhookHealth::MISSED_SECONDS)->seconds();
+    expect($health->isDueForPolling($connection))->toBeTrue();
+
+    $this->travel(6)->minutes();
+    $health->polled($connection);
+    $this->travel(WebhookHealth::MISSED_SECONDS)->seconds();
+    expect($health->isDueForPolling($connection))->toBeFalse();
 });
 
 it('does not take comments, the shop’s own echoes or late retries as proof that webhooks work', function (bool $fromShop, ?string $commentId, int $minutesAgo) {
     [, $connection] = pollingShop();
-    $connection->forceFill(['messages_checked_at' => now()])->save();
     $health = app(WebhookHealth::class);
+    $health->polled($connection);
 
     $health->received(new IncomingMessage($connection->provider, $connection->external_id, 'igsid-7', 'mid-1', 'hi', $fromShop, now()->subMinutes($minutesAgo), commentId: $commentId));
+    $this->travel(WebhookHealth::UNPROVEN_SECONDS)->seconds();
 
     expect($health->isDueForPolling($connection))->toBeTrue();
 })->with([
@@ -302,38 +316,84 @@ it('imports everyone else when one chat cannot be saved, and tries that one agai
         ->and(inShop($shop, fn () => ChatConversation::count()))->toBe(2);
 });
 
-it('leaves an account alone for a while after Meta says there were too many calls, then checks it only once a minute', function () {
+it('leaves an account alone for as long as Meta says after too many calls, within limits', function (?int $minutes, int $waits) {
     [, $connection] = pollingShop();
-    $refused = true;
-    Http::fake(['graph.facebook.com/*/conversations*' => function () use (&$refused) {
-        return $refused
-            ? Http::response(['error' => ['message' => '(#80002) There have been too many calls to this Instagram account.', 'code' => 80002]], 400)
-            : Http::response(['data' => []]);
-    }]);
+    $usage = $minutes === null ? [] : ['X-Business-Use-Case-Usage' => json_encode([$connection->external_id => [['type' => 'instagram', 'call_count' => 37, 'total_cputime' => 201, 'estimated_time_to_regain_access' => $minutes]]])];
+    Http::fake(['graph.facebook.com/*/conversations*' => Http::sequence()
+        ->push(['error' => ['message' => '(#80002) There have been too many calls to this Instagram account.', 'code' => 80002]], 400, $usage)
+        ->whenEmpty(Http::response(['data' => []]))]);
 
     $this->artisan('channels:poll')->assertSuccessful();
+    $this->travel($waits - 1)->minutes();
     $this->artisan('channels:poll')->assertSuccessful();
     Http::assertSentCount(1);
     expect($connection->fresh()->isActive())->toBeTrue();
 
-    $refused = false;
-    $this->travel(WebhookHealth::PAUSE_MINUTES + 1)->minutes();
-    $this->artisan('channels:poll')->assertSuccessful();
-    $this->travel(10)->seconds();
+    $this->travel(2)->minutes();
     $this->artisan('channels:poll')->assertSuccessful();
     Http::assertSentCount(2);
+})->with([
+    'not said' => [null, 30],
+    'a few minutes' => [3, 30],
+    'two hours' => [120, 120],
+    'most of a day' => [801, 360],
+]);
 
-    $this->travel(WebhookHealth::SAFETY_NET_SECONDS)->seconds();
-    $this->artisan('channels:poll')->assertSuccessful();
-    Http::assertSentCount(3);
-});
-
-it('keeps checking at the usual pace after any other refusal', function () {
+it('does not ask an account more often when Meta keeps failing for another reason', function () {
     pollingShop();
     Http::fake(['graph.facebook.com/*/conversations*' => Http::response(['error' => ['message' => 'Please try again later', 'code' => 2]], 500)]);
 
     $this->artisan('channels:poll')->assertSuccessful();
+    $this->travel(WebhookHealth::UNPROVEN_SECONDS - 5)->seconds();
+    $this->artisan('channels:poll')->assertSuccessful();
+    Http::assertSentCount(1);
+
+    $this->travel(5)->seconds();
+    $this->artisan('channels:poll')->assertSuccessful();
+    Http::assertSentCount(2);
+});
+
+it('checks 200 shops’ accounts within their limits, and one blocked or unreachable account holds back nobody', function () {
+    $connections = collect(range(1, 200))->map(function (int $number): ChannelConnection {
+        [, $shop] = ownerWithShop();
+
+        return ChannelConnection::factory()->create(['shop_id' => $shop->id, 'external_id' => "account-{$number}", 'created_at' => now()->subHour()]);
+    });
+    $asked = [];
+    Http::fake(function (Request $request) use (&$asked, $connections) {
+        $account = str($request->url())->after('graph.facebook.com/')->after('/')->before('/')->toString();
+        $asked[$account] = ($asked[$account] ?? 0) + 1;
+        $connection = $connections->firstWhere('external_id', $account);
+
+        // Each shop's own access is used for its own account.
+        expect($request->hasHeader('Authorization', 'Bearer '.$connection->access_token))->toBeTrue();
+
+        return match ($account) {
+            'account-7' => Http::response(['error' => ['message' => '(#80002) There have been too many calls.', 'code' => 80002]], 400),
+            'account-8' => Http::failedConnection(),
+            default => Http::response(['data' => [['id' => 't', 'updated_time' => now()->toIso8601String(), 'messages' => ['data' => [
+                apiMessage($connection, "mid-{$account}", "hello {$account}", now()->subSeconds(30)->toIso8601String()),
+            ]]]]]),
+        };
+    });
+
     $this->artisan('channels:poll')->assertSuccessful();
 
-    Http::assertSentCount(2);
+    expect($asked)->toHaveCount(200)->and(array_sum($asked))->toBe(200);
+    $connections->each(function (ChannelConnection $connection): void {
+        $texts = ChatConversation::withoutGlobalScopes()->where('shop_id', $connection->shop_id)->get()->flatMap(fn (ChatConversation $chat): array => array_column($chat->messages, 'text'))->all();
+        expect($texts)->toBe(in_array($connection->external_id, ['account-7', 'account-8'], true) ? [] : ["hello {$connection->external_id}"]);
+    });
+});
+
+it('asks a quiet account no more than once a minute over an hour of runs every five seconds', function () {
+    pollingShop();
+    Http::fake(['graph.facebook.com/*/conversations*' => Http::response(['data' => []])]);
+
+    foreach (range(1, 720) as $run) {
+        $this->artisan('channels:poll');
+        $this->travel(5)->seconds();
+    }
+
+    Http::assertSentCount(60);
 });

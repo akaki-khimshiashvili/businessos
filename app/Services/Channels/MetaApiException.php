@@ -15,6 +15,8 @@ class MetaApiException extends RuntimeException
 
     private bool $tooManyCalls = false;
 
+    private ?int $retryAfterMinutes = null;
+
     public static function fromResponse(Response $response, string $action): self
     {
         $message = $response->json('error.message') ?? $response->json('error_message') ?? $response->body();
@@ -23,8 +25,25 @@ class MetaApiException extends RuntimeException
 
         $exception = new self("Meta refused to {$action}: ".mb_strimwidth((string) $message, 0, 200, '…'), $status);
         $exception->tooManyCalls = in_array((int) $response->json('error.code'), self::TOO_MANY_CALLS, true);
+        $exception->retryAfterMinutes = self::minutesUntilAllowed($response);
 
         return $exception;
+    }
+
+    /**
+     * How long Meta expects an account over its limit to stay blocked, in minutes. Null when it does not say.
+     */
+    public function retryAfterMinutes(): ?int
+    {
+        return $this->retryAfterMinutes;
+    }
+
+    private static function minutesUntilAllowed(Response $response): ?int
+    {
+        $usage = json_decode($response->header('X-Business-Use-Case-Usage'), true);
+        $minutes = collect(is_array($usage) ? $usage : [])->flatten(1)->pluck('estimated_time_to_regain_access')->filter(fn (mixed $value): bool => is_numeric($value))->max();
+
+        return (int) $minutes > 0 ? (int) $minutes : null;
     }
 
     public function isTooManyCalls(): bool

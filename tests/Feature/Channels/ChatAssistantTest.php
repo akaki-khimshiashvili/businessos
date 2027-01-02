@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ChannelProvider;
 use App\Enums\ChatStatus;
 use App\Enums\HandoffReason;
 use App\Enums\OrderStatus;
@@ -361,6 +362,25 @@ it('steps back when someone answers from the chat page or the Instagram app', fu
 
     expect(inShop($shop, fn () => $chat->fresh()->handoff_reason))->toBe(HandoffReason::TakenOver);
 });
+
+it('does not take Meta’s own line about a comment for a person answering, but does take a person’s link for one', function (string $text, ?HandoffReason $handoff) {
+    [, $shop, $connection] = shopWithAssistant();
+    $connection->update(['provider' => ChannelProvider::Facebook]);
+    $page = fn (string $from, string $to, array $message) => ProcessMetaWebhook::dispatchSync(['object' => 'page', 'entry' => [['id' => $connection->external_id, 'messaging' => [[
+        'sender' => ['id' => $from], 'recipient' => ['id' => $to], 'timestamp' => now()->getTimestampMs(), 'message' => $message,
+    ]]]]]);
+    $page('psid-1', $connection->external_id, ['mid' => 'm_buyer', 'text' => 'შავი საღამოს კაბა რა ღირს?']);
+
+    $page($connection->external_id, 'psid-1', ['mid' => 'm_line', 'text' => $text, 'is_echo' => true]);
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect($chat->handoff_reason)->toBe($handoff)
+        ->and(collect($chat->messages)->contains('text', $text))->toBe($handoff !== null);
+})->with([
+    'Meta’s line' => ['You are responding to a user comment to a post on your Page. View comment.(https://facebook.com/61590000000000/posts/122120000000000000/?comment_id=2364870000000000)', null],
+    'Meta’s line in another language' => ['თქვენ პასუხობთ კომენტარს. კომენტარის ნახვა.(https://www.facebook.com/61590000000000/posts/122120000000000000/?comment_id=2364870000000000)', null],
+    'a person’s link' => ['ნახეთ აქ: https://facebook.com/61590000000000/posts/122120000000000000/', HandoffReason::TakenOver],
+]);
 
 it('does not take the assistant’s own message, echoed back by Meta, for a person answering', function () {
     [, $shop, $connection] = shopWithAssistant();

@@ -14,8 +14,8 @@ use Throwable;
  * Asks Meta for a connected account's newest messages and imports any the app does not have yet.
  *
  * Webhooks are the fast path, but Meta sometimes delivers late or not at all (an account dropped from the app's
- * webhook list, a reconnect, an outage on either side). This check runs every few seconds for an account whose webhooks
- * are not arriving and once a minute for one whose are (see WebhookHealth), so a buyer's message shows up either way. Messages go through the same ChannelMessageIngestor as webhooks: one already in the chat (by webhook, or
+ * webhook list, a reconnect, an outage on either side). This check is the safety net (WebhookHealth says how often each
+ * account gets it), so a buyer's message shows up either way. Messages go through the same ChannelMessageIngestor as webhooks: one already in the chat (by webhook, or
  * sent from here) is recognised by its id and skipped, so the two paths never add a message twice.
  *
  * Only messages written after the account was connected are imported, and at most a day back: older threads are history,
@@ -26,6 +26,9 @@ class MetaInboxPoller
     /** Each check looks a little further back than the previous one, for messages Meta lists late. */
     private const OVERLAP_MINUTES = 2;
 
+    /** How many accounts are asked side by side. */
+    private const AT_ONCE = 20;
+
     public function __construct(private MetaClient $meta, private ChannelMessageIngestor $ingestor, private MetaApiMessages $apiMessages, private WebhookHealth $health) {}
 
     /**
@@ -33,30 +36,67 @@ class MetaInboxPoller
      */
     public function poll(ChannelConnection $connection): int
     {
+        return $this->pollMany([$connection])[$connection->id] ?? 0;
+    }
+
+    /**
+     * @param  iterable<ChannelConnection>  $connections
+     * @return array<int, int> How many messages were added, by connection id
+     */
+    public function pollMany(iterable $connections): array
+    {
+        $added = [];
+
         // WhatsApp has no list of conversations to check: its messages only come by webhook.
-        if ($connection->is_demo || ! $connection->isActive() || $connection->provider->isMessagingOnly()) {
-            return 0;
-        }
+        $accounts = collect($connections)->reject(fn (ChannelConnection $connection): bool => $connection->is_demo || ! $connection->isActive() || $connection->provider->isMessagingOnly());
 
-        $checkedAt = now();
-        $since = $this->since($connection);
+        foreach ($accounts->chunk(self::AT_ONCE) as $together) {
+            $checkedAt = now();
+            $asked = [];
 
-        try {
-            $conversations = $this->meta->recentConversations($connection, $since);
-        } catch (MetaApiException $exception) {
-            if ($exception->isExpiredLogin()) {
-                $connection->markLoginExpired($exception->getMessage());
-            } else {
-                if ($exception->isTooManyCalls()) {
-                    $this->health->pausePolling($connection);
-                }
-
-                Log::warning('Checking Meta for new messages failed', ['connection' => $connection->id, 'error' => Redactor::scrub($exception->getMessage())]);
+            foreach ($together as $connection) {
+                $this->health->polled($connection);
+                $asked[$connection->id] = ['connection' => $connection, 'since' => $this->since($connection)];
             }
 
+            foreach ($this->meta->recentConversations($asked) as $id => $answer) {
+                try {
+                    $added[$id] = $answer instanceof MetaApiException
+                        ? $this->refused($asked[$id]['connection'], $answer)
+                        : $this->import($asked[$id]['connection'], $answer, $asked[$id]['since'], $checkedAt);
+                } catch (Throwable $exception) {
+                    // One account's trouble must not hold back the others'.
+                    report($exception);
+                    $added[$id] = 0;
+                }
+            }
+        }
+
+        return $added;
+    }
+
+    private function refused(ChannelConnection $connection, MetaApiException $exception): int
+    {
+        if ($exception->isExpiredLogin()) {
+            $connection->markLoginExpired($exception->getMessage());
+
             return 0;
         }
 
+        if ($exception->isTooManyCalls()) {
+            $this->health->pausePolling($connection, $exception->retryAfterMinutes());
+        }
+
+        Log::warning('Checking Meta for new messages failed', ['connection' => $connection->id, 'error' => Redactor::scrub($exception->getMessage())]);
+
+        return 0;
+    }
+
+    /**
+     * @param  list<array{id: string, updated_time: string, messages?: array{data?: list<array<string, mixed>>}}>  $conversations
+     */
+    private function import(ChannelConnection $connection, array $conversations, Carbon $since, Carbon $checkedAt): int
+    {
         $added = 0;
         $allRead = true;
 

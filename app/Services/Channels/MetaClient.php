@@ -7,12 +7,14 @@ use App\Models\ChannelConnection;
 use App\Support\Redactor;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
+use Throwable;
 
 /**
  * The few Graph API calls the app needs, for both providers:
@@ -128,25 +130,67 @@ class MetaClient
      * The account's conversations that changed since a moment, newest first, each with its latest messages (newest
      * first, as Meta lists them). Used to catch messages whose webhook Meta did not deliver.
      *
-     * @return list<array{id: string, updated_time: string, messages?: array{data?: list<array<string, mixed>>}}>
+     * Many accounts are asked side by side. What Meta refused for one account is that account's answer, and the others
+     * still get theirs.
      *
-     * @throws MetaApiException
+     * @param  array<int, array{connection: ChannelConnection, since: Carbon}>  $accounts
+     * @return array<int, list<array{id: string, updated_time: string, messages?: array{data?: list<array<string, mixed>>}}>|MetaApiException> By the same keys
      */
-    public function recentConversations(ChannelConnection $connection, Carbon $since): array
+    public function recentConversations(array $accounts): array
     {
-        $query = [
+        $firstPages = Http::pool(fn (Pool $pool): array => array_map(
+            fn (int $key): mixed => $this->authorized($pool->as((string) $key), $accounts[$key]['connection'])
+                ->get("{$accounts[$key]['connection']->external_id}/conversations", $this->conversationsQuery($accounts[$key]['connection'])),
+            array_keys($accounts),
+        ));
+        $answers = [];
+
+        foreach ($accounts as $key => ['connection' => $connection, 'since' => $since]) {
+            try {
+                $answers[$key] = $this->conversationsSince($connection, $since, $firstPages[$key] ?? null);
+            } catch (MetaApiException $exception) {
+                $answers[$key] = $exception;
+            }
+        }
+
+        return $answers;
+    }
+
+    /**
+     * @return array<string, string|int>
+     */
+    private function conversationsQuery(ChannelConnection $connection): array
+    {
+        return [
             'platform' => $connection->provider === ChannelProvider::Facebook ? 'messenger' : 'instagram',
             'fields' => 'updated_time,messages.limit(20){id,created_time,from,to,message,attachments,shares,story}',
             'limit' => 10,
         ];
+    }
+
+    /**
+     * @param  mixed  $response  Meta's answer for the first page, or why it could not be reached
+     * @return list<array{id: string, updated_time: string, messages?: array{data?: list<array<string, mixed>>}}>
+     *
+     * @throws MetaApiException
+     */
+    private function conversationsSince(ChannelConnection $connection, Carbon $since, mixed $response): array
+    {
+        $query = $this->conversationsQuery($connection);
         $conversations = [];
 
         // A handful of pages at most: anything older is a backlog the account had before (or a long outage), not news.
         for ($page = 0; $page < 5; $page++) {
-            try {
-                $response = $this->graph($connection)->get("{$connection->external_id}/conversations", $query);
-            } catch (ConnectionException $exception) {
-                throw new MetaApiException('Meta could not be reached: '.$exception->getMessage());
+            if ($page > 0) {
+                try {
+                    $response = $this->graph($connection)->get("{$connection->external_id}/conversations", $query);
+                } catch (ConnectionException $exception) {
+                    $response = $exception;
+                }
+            }
+
+            if (! $response instanceof Response) {
+                throw new MetaApiException('Meta could not be reached: '.($response instanceof Throwable ? $response->getMessage() : 'no answer'));
             }
 
             $this->ensure($response, 'list the conversations', 'data');
@@ -1466,7 +1510,12 @@ class MetaClient
 
     private function graph(ChannelConnection $connection): PendingRequest
     {
-        return Http::baseUrl('https://graph.facebook.com/'.$this->version())->withToken((string) $connection->access_token)->acceptJson()->timeout(15);
+        return $this->authorized(Http::createPendingRequest(), $connection);
+    }
+
+    private function authorized(PendingRequest $request, ChannelConnection $connection): PendingRequest
+    {
+        return $request->baseUrl('https://graph.facebook.com/'.$this->version())->withToken((string) $connection->access_token)->acceptJson()->timeout(15);
     }
 
     /**

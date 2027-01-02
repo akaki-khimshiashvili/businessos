@@ -14,10 +14,11 @@ use Illuminate\Console\Command;
 
 /**
  * Checks connected Instagram / Facebook accounts for messages Meta did not deliver by webhook. The scheduler runs it
- * every few seconds; an account whose webhooks are arriving is checked once a minute (see WebhookHealth).
+ * every few seconds and only the accounts that are due are asked: every few minutes, or once a minute without webhooks
+ * (see WebhookHealth).
  *
- * The checks run right here, so the queue stays free for the AI's replies (a check is one quick call to Meta). With many
- * accounts, --queue hands each check to the queue workers instead, so they run side by side.
+ * The checks run right here, many accounts side by side, so the queue stays free for the AI's replies. --queue hands each
+ * check to the queue workers instead.
  */
 #[Signature('channels:poll {--queue : Queue one check per account instead of checking here}')]
 #[Description('Import new Instagram / Messenger messages that webhooks missed')]
@@ -32,12 +33,16 @@ class PollChannels extends Command
             ->get()
             ->filter(fn (ChannelConnection $connection): bool => $health->isDueForPolling($connection));
 
+        if ($this->option('queue')) {
+            $connections->each(fn (ChannelConnection $connection) => PollChannelMessages::dispatch($connection->id));
+
+            return self::SUCCESS;
+        }
+
+        $added = $poller->pollMany($connections);
+
         foreach ($connections as $connection) {
-            if ($this->option('queue')) {
-                PollChannelMessages::dispatch($connection->id);
-            } else {
-                $this->components->twoColumnDetail("{$connection->provider->value} · {$connection->name}", $poller->poll($connection).' new');
-            }
+            $this->components->twoColumnDetail("{$connection->provider->value} · {$connection->name}", ($added[$connection->id] ?? 0).' new');
         }
 
         return self::SUCCESS;
