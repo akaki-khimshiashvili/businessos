@@ -165,7 +165,9 @@ class PostEngagement
     {
         // whereHas applies Post's shop scope; a demo post without Meta's id goes by its own.
         return PostTarget::query()->whereHas('post')->with('post')
-            ->where('channel_connection_id', $connection->id)
+            // Made before the account was disconnected and connected again: still ours (Meta's ids are unique).
+            ->where(fn ($query) => $query->where('channel_connection_id', $connection->id)->when(! $connection->is_demo, fn ($real) => $real->orWhereNull('channel_connection_id')))
+            ->where('provider', $connection->provider)
             ->where(fn ($query) => $query->where('external_id', $postId)->when(
                 $connection->is_demo && ctype_digit($postId),
                 fn ($demo) => $demo->orWhere(fn ($own) => $own->whereNull('external_id')->whereKey((int) $postId)),

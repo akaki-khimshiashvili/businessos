@@ -118,7 +118,10 @@ class AccountFeed
         }
 
         $madeHere = PostTarget::query()
-            ->where('channel_connection_id', $connection->id)
+            ->whereHas('post')
+            // An account that was disconnected and connected again is a new connection: its posts are still ours.
+            ->where(fn ($query) => $query->where('channel_connection_id', $connection->id)->orWhereNull('channel_connection_id'))
+            ->where('provider', $connection->provider)
             ->whereIn('external_id', array_column($page['items'], 'id'))
             ->pluck('external_id')
             ->all();

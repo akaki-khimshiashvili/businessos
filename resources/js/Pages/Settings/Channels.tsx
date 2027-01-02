@@ -255,7 +255,7 @@ function ProviderWidget({ provider, title, connections, configured }: { provider
               : provider === "instagram"
                 ? t("Needs an Instagram professional account (Business or Creator).")
                 : provider === "whatsapp"
-                  ? t("Needs a phone number that is not used in the WhatsApp app. Meta sends it a code to confirm.")
+                  ? t("A new number, or the one in your WhatsApp Business app: it keeps working on your phone. Normal WhatsApp does not fit.")
                   : t("Needs a Facebook Page that you manage.");
 
     return (
@@ -566,7 +566,7 @@ function ConnectionRow({ connection }: { connection: Connection }) {
             {needsLogin && connection.lastError && (
                 <p className="flex items-start gap-1.5 pl-8 text-footnote text-pretty text-warning">
                     <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                    {connection.lastError}
+                    {t(connection.lastError)}
                 </p>
             )}
         </li>

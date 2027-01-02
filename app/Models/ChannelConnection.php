@@ -51,6 +51,9 @@ class ChannelConnection extends Model
 
     public const STATUS_ERROR = 'error';
 
+    /** Shown to the owner, in their language (see Channels.tsx). */
+    public const DISCONNECTED_ON_PHONE = 'WhatsApp was disconnected on the phone, or the WhatsApp Business app was not opened for a long time. Connect it again.';
+
     /**
      * @return array<string, string>
      */

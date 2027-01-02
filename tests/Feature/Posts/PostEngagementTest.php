@@ -5,6 +5,7 @@ use App\Models\ChannelConnection;
 use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\Product;
+use App\Models\Shop;
 use App\Services\Posts\PostCatalog;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -123,4 +124,26 @@ it('says to delete the post on Facebook when Meta does not let the app, instead 
         ->assertJsonPath('message', 'Facebook did not let BusinessOS delete this post. Open it on Facebook and delete it there.');
 
     $this->assertModelExists($post);
+});
+
+it('still knows a post was made here after its account was connected again', function () {
+    [$owner, $shop] = ownerWithShop();
+    [, $otherShop] = ownerWithShop();
+    $page = ChannelConnection::factory()->facebook()->create(['shop_id' => $shop->id]);
+    $made = fn (Shop $of, string $id) => PostTarget::factory()->create([
+        'post_id' => Post::factory()->create(['shop_id' => $of->id, 'status' => Post::PUBLISHED]),
+        'channel_connection_id' => null, 'provider' => 'facebook', 'status' => PostTarget::PUBLISHED, 'external_id' => $id,
+    ]);
+    $made($shop, 'page_ours');
+    $made($otherShop, 'page_theirs');
+    Http::fake([
+        'graph.facebook.com/*/published_posts*' => Http::response(['data' => [['id' => 'page_ours', 'message' => 'a'], ['id' => 'page_theirs', 'message' => 'b'], ['id' => 'page_old', 'message' => 'c']]]),
+        'graph.facebook.com/*' => Http::response(['success' => true]),
+    ]);
+
+    $items = collect($this->actingAs($owner)->getJson("/posts/feed?account={$page->id}")->assertOk()->json('items'))->pluck('fromApp', 'id');
+    expect($items->all())->toBe(['page_ours' => true, 'page_theirs' => false, 'page_old' => false]);
+
+    $this->patchJson('/posts/feed/post', ['account' => $page->id, 'post' => 'page_ours', 'caption' => 'New text'])->assertOk();
+    $this->patchJson('/posts/feed/post', ['account' => $page->id, 'post' => 'page_theirs', 'caption' => 'New text'])->assertForbidden();
 });

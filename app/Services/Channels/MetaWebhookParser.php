@@ -63,6 +63,33 @@ class MetaWebhookParser
     }
 
     /**
+     * WhatsApp Business Accounts whose owner (or WhatsApp itself, after weeks without opening the app) took the number back from us.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<string>
+     */
+    public function disconnectedBusinessAccounts(array $payload): array
+    {
+        if (ChannelProvider::fromWebhookObject((string) ($payload['object'] ?? '')) !== ChannelProvider::Whatsapp) {
+            return [];
+        }
+
+        $ids = [];
+
+        foreach ((array) ($payload['entry'] ?? []) as $entry) {
+            foreach ((array) ($entry['changes'] ?? []) as $change) {
+                $id = $change['value']['waba_info']['waba_id'] ?? null;
+
+                if (($change['field'] ?? null) === 'account_update' && ($change['value']['event'] ?? null) === 'PARTNER_REMOVED' && is_scalar($id) && (string) $id !== '') {
+                    $ids[] = (string) $id;
+                }
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
      * Posts that were published, changed or deleted on a Facebook Page, whoever did it and wherever. Instagram sends no such notice.
      *
      * @param  array<string, mixed>  $payload

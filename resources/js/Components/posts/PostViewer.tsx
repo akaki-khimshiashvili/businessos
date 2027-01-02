@@ -112,6 +112,9 @@ export function PostViewer({
     const caption = post.caption?.trim() ?? "";
     const target = { account: account.id, post: post.id };
     const commentsOff = opened?.commentsEnabled === false;
+    // Meta lets an app delete only the Facebook posts it made itself, and Instagram posts only with a permission we do
+    // not ask for (instagram_manage_contents).
+    const deletable = canDelete && (account.isDemo || (!isInstagram && post.fromApp));
 
     const fail = useCallback(
         (problem: unknown) =>
@@ -491,7 +494,7 @@ export function PostViewer({
                                                     : t("Turn off comments")}
                                             </MenuItem>
                                         )}
-                                        {canDelete && (
+                                        {deletable && (
                                             <MenuItem
                                                 icon={<Trash2 />}
                                                 danger

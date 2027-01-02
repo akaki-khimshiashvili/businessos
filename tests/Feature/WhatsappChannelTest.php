@@ -3,12 +3,14 @@
 use App\Enums\ChannelProvider;
 use App\Enums\ChatStatus;
 use App\Enums\OrderChannel;
+use App\Jobs\AnswerChatAutomatically;
 use App\Jobs\ProcessMetaWebhook;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 /*
@@ -153,7 +155,9 @@ it('sends the owner to Meta’s WhatsApp Embedded Signup', function () {
 
     $location = $this->actingAs($owner)->post('/settings/channels/whatsapp/connect', [], ['X-Inertia' => 'true'])->headers->get('X-Inertia-Location');
 
-    expect($location)->toStartWith('https://www.facebook.com/')->toContain('config_id=wa-config')->not->toContain('scope=');
+    expect($location)->toStartWith('https://www.facebook.com/')->toContain('config_id=wa-config')->not->toContain('scope=')
+        // A number in the WhatsApp Business app may be connected and stays on the phone.
+        ->and(urldecode($location))->toContain('"featureType":"whatsapp_business_app_onboarding"');
 });
 
 it('connects the shared WhatsApp number: subscribes its business account and registers it for the Cloud API', function () {
@@ -198,4 +202,63 @@ it('keeps WhatsApp out of posting and of importing old chats, which it does not 
     $this->actingAs($owner)->post(route('inbox.import.store'), ['connection_id' => $connection->id, 'conversation_id' => 'x'])->assertNotFound();
 
     Http::assertNothingSent();
+});
+
+it('connects a number that stays in the WhatsApp Business app, without registering it again', function (int $syncStatus) {
+    [$owner, $shop] = ownerWithShop();
+    Http::fake([
+        'graph.facebook.com/*/oauth/access_token*' => Http::response(['access_token' => 'business-token']),
+        'graph.facebook.com/*/debug_token*' => Http::response(['data' => ['granular_scopes' => [['scope' => 'whatsapp_business_management', 'target_ids' => ['2001']]]]]),
+        'graph.facebook.com/*/me?*' => Http::response(['id' => '9001']),
+        'graph.facebook.com/*/2001/subscribed_apps' => Http::response(['success' => true]),
+        'graph.facebook.com/*/2001/phone_numbers*' => Http::response(['data' => [
+            ['id' => '1001', 'display_phone_number' => '+995 599 00 00 00', 'verified_name' => 'Nino', 'platform_type' => 'NOT_APPLICABLE', 'is_on_biz_app' => true],
+        ]]),
+        'graph.facebook.com/*/1001/smb_app_data' => Http::response(['messaging_product' => 'whatsapp'], $syncStatus),
+    ]);
+
+    $this->actingAs($owner)->withSession(['channels.oauth_state' => ['state' => 'abc', 'provider' => 'whatsapp', 'shop' => $shop->id]])
+        ->get('/settings/channels/whatsapp/callback?code=the-code&state=abc')
+        ->assertRedirect('/settings/channels');
+
+    expect(inShop($shop, fn () => ChannelConnection::sole()))->external_id->toBe('1001')->status->toBe('active')->registration_pin->toBeNull();
+    Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/register'));
+
+    foreach (['smb_app_state_sync', 'history'] as $type) {
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/1001/smb_app_data') && $request['sync_type'] === $type);
+    }
+})->with(['accepted' => 200, 'asked before' => 400]);
+
+it('shows what the owner writes on the phone, and leaves that chat to them', function () {
+    [, $shop, $connection] = whatsappShop();
+    $shop->update(['settings' => [...($shop->settings ?? []), 'ai_replies' => true]]);
+    Http::fake();
+    Queue::fake([AnswerChatAutomatically::class]);
+    ProcessMetaWebhook::dispatchSync(whatsappDelivery($connection, '995599123456', ['type' => 'text', 'text' => ['body' => 'ფასი?']]));
+
+    ProcessMetaWebhook::dispatchSync(['object' => 'whatsapp_business_account', 'entry' => [['id' => $connection->business_account_id, 'changes' => [['field' => 'smb_message_echoes', 'value' => [
+        'metadata' => ['phone_number_id' => $connection->external_id],
+        'message_echoes' => [['from' => '995599000000', 'to' => '995599123456', 'id' => 'wamid.phone', 'timestamp' => (string) now()->getTimestamp(), 'type' => 'text', 'text' => ['body' => '89 ლარი']]],
+    ]]]]]]);
+
+    $chat = inShop($shop, fn () => ChatConversation::sole());
+    expect(collect($chat->messages)->last())->toMatchArray(['text' => '89 ლარი', 'fromShop' => true])
+        ->and($chat->handler)->toBe(ChatConversation::HANDLER_PERSON);
+});
+
+it('tells the owner when WhatsApp was disconnected on the phone', function () {
+    [, , $connection] = whatsappShop();
+    $connection->update(['business_account_id' => '2001']);
+    [, , $other] = whatsappShop();
+    $other->update(['business_account_id' => '3001']);
+    $update = fn (string $event): array => ['object' => 'whatsapp_business_account', 'entry' => [['id' => '1', 'changes' => [['field' => 'account_update', 'value' => [
+        'event' => $event, 'waba_info' => ['waba_id' => '2001'], 'disconnection_info' => ['reason' => 'PRIMARY_INACTIVITY', 'initiated_by' => 'SYSTEM'],
+    ]]]]]];
+
+    ProcessMetaWebhook::dispatchSync($update('PARTNER_ADDED'));
+    expect($connection->fresh()->status)->toBe('active');
+
+    ProcessMetaWebhook::dispatchSync($update('PARTNER_REMOVED'));
+    expect($connection->fresh())->status->toBe('error')->last_error->toBe(ChannelConnection::DISCONNECTED_ON_PHONE)
+        ->and($other->fresh()->status)->toBe('active');
 });

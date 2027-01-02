@@ -45,6 +45,21 @@ class ProcessMetaWebhook implements ShouldQueue
         }
 
         $this->followPosts($parser->postChanges($this->payload));
+        $this->noteDisconnected($parser->disconnectedBusinessAccounts($this->payload));
+    }
+
+    /**
+     * @param  list<string>  $businessAccountIds
+     */
+    private function noteDisconnected(array $businessAccountIds): void
+    {
+        ChannelConnection::withoutGlobalScope(ShopScope::class)
+            ->where('provider', ChannelProvider::Whatsapp)
+            ->where('is_demo', false)
+            ->whereIn('business_account_id', $businessAccountIds)
+            ->where('status', ChannelConnection::STATUS_ACTIVE)
+            ->get()
+            ->each(fn (ChannelConnection $connection) => $connection->markLoginExpired(ChannelConnection::DISCONNECTED_ON_PHONE));
     }
 
     /**

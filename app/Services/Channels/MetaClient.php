@@ -98,6 +98,7 @@ class MetaClient
                 'override_default_response_type' => 'true',
             ]),
             // Embedded Signup: the owner picks (or creates) the business, WhatsApp Business Account and number in Meta's window.
+            // The feature lets a number that is in the WhatsApp Business app be connected and stay on the phone; a new number works as before.
             ChannelProvider::Whatsapp => 'https://www.facebook.com/'.$this->version().'/dialog/oauth?'.http_build_query([
                 'client_id' => config('services.meta.app_id'),
                 'config_id' => config('services.meta.whatsapp_config_id'),
@@ -105,7 +106,7 @@ class MetaClient
                 'state' => $state,
                 'response_type' => 'code',
                 'override_default_response_type' => 'true',
-                'extras' => json_encode(['setup' => (object) [], 'featureType' => '', 'sessionInfoVersion' => '3']),
+                'extras' => json_encode(['setup' => (object) [], 'featureType' => 'whatsapp_business_app_onboarding', 'sessionInfoVersion' => '3']),
             ]),
         };
     }
@@ -695,7 +696,7 @@ class MetaClient
             $this->ensure($subscribe, 'subscribe the WhatsApp Business Account to messages', 'success');
 
             $numbers = Http::withToken($token)->get("{$base}/{$businessAccountId}/phone_numbers", [
-                'fields' => 'id,display_phone_number,verified_name,platform_type,status',
+                'fields' => 'id,display_phone_number,verified_name,platform_type,status,is_on_biz_app',
             ]);
             $this->ensure($numbers, 'list the WhatsApp numbers', 'data');
 
@@ -714,8 +715,11 @@ class MetaClient
                     'meta_user_id' => $metaUserId,
                 ];
 
-                // A new number has to be registered for the Cloud API once, which sets its two-step verification PIN.
-                if (($number['platform_type'] ?? null) !== 'CLOUD_API') {
+                // A number shared with the WhatsApp Business app is registered already; registering it again would take it off the phone.
+                if (($number['is_on_biz_app'] ?? false) === true) {
+                    $this->finishSharingWithPhone($base, $token, $account['external_id']);
+                } elseif (($number['platform_type'] ?? null) !== 'CLOUD_API') {
+                    // A new number has to be registered for the Cloud API once, which sets its two-step verification PIN.
                     $pin = (string) random_int(100000, 999999);
                     $register = Http::withToken($token)->post("{$base}/{$number['id']}/register", ['messaging_product' => 'whatsapp', 'pin' => $pin]);
                     $this->ensure($register, 'register '.($account['username'] ?? 'the number').' for WhatsApp messages', 'success');
@@ -727,6 +731,28 @@ class MetaClient
         }
 
         return $accounts;
+    }
+
+    /**
+     * Meta wants the phone's contacts and history asked for within a day, or the number has to be connected again. We do
+     * not use them: their webhooks are not subscribed to, so nothing of the owner's old chats reaches us. Each can be
+     * asked for once, so a later login is refused here, and that is fine.
+     */
+    private function finishSharingWithPhone(string $base, string $token, string $phoneNumberId): void
+    {
+        foreach (['smb_app_state_sync', 'history'] as $type) {
+            try {
+                $sync = Http::withToken($token)->post("{$base}/{$phoneNumberId}/smb_app_data", ['messaging_product' => 'whatsapp', 'sync_type' => $type]);
+            } catch (ConnectionException $exception) {
+                Log::warning('WhatsApp phone sync could not be asked for', ['number' => $phoneNumberId, 'type' => $type, 'error' => Redactor::scrub($exception->getMessage())]);
+
+                continue;
+            }
+
+            if ($sync->failed()) {
+                Log::warning('WhatsApp phone sync was refused', ['number' => $phoneNumberId, 'type' => $type, 'error' => Redactor::scrub((string) $sync->json('error.message'))]);
+            }
+        }
     }
 
     /**
