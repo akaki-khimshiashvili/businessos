@@ -3,28 +3,40 @@
 namespace App\Services\Notifications;
 
 use App\Enums\ChatIntent;
+use App\Enums\Currency;
 use App\Enums\HandoffReason;
 use App\Enums\Plan;
 use App\Enums\StaffPermission;
+use App\Models\Post;
 use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\MorningSummaryNotification;
 use App\Notifications\TrialNotification;
 use App\Support\Money;
+use App\Support\Tenancy\CurrentShop;
 use App\Support\Terms;
 use Carbon\CarbonInterface;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Turns stored, language-neutral notification data into what the bell shows, in the reader's language.
  *
- * @phpstan-type NotificationItem array{id: string, kind: string, intent: string|null, level: string|null, title: string, body: string, url: string, amount: int|null, read: bool, createdAt: string, sound: string}
+ * @phpstan-type NotificationItem array{id: string, kind: string, intent: string|null, level: string|null, title: string, body: string, url: string, amount: int|null, read: bool, createdAt: string, sound: string, count: int, group: string|null, comment: bool}
  */
 class NotificationPresenter
 {
     /** How many notifications the bell keeps on hand. */
     public const FEED_SIZE = 30;
+
+    /** How many recent notifications are put together into those lines. */
+    private const LOOK_BACK = 200;
+
+    /** Names listed on a line that stands for several notifications; the rest are counted. */
+    private const NAMES_SHOWN = 2;
+
+    public function __construct(private NotificationGroups $groups, private CurrentShop $currentShop) {}
 
     /**
      * The bell's contents for one person in one shop.
@@ -33,27 +45,78 @@ class NotificationPresenter
      */
     public function feed(User $user, Shop $shop): array
     {
-        // Someone the owner did not let read chats never sees a buyer's message in the bell, old ones included.
-        $seesChats = $user->memberships()->where('shop_id', $shop->id)->first()?->allows(StaffPermission::Chats) ?? false;
-
-        // `data` is a text column, so read its kind as jsonb (this app runs only on PostgreSQL).
-        $query = $user->notifications()->where('shop_id', $shop->id)
-            ->when(! $seesChats, fn ($query) => $query->whereRaw("(data::jsonb ->> 'kind') not in ('chat', 'handoff', 'lead')"));
-
-        $items = (clone $query)->latest()->limit(self::FEED_SIZE)->get()
-            ->map(fn (DatabaseNotification $notification): array => $this->present(
-                (string) $notification->id,
-                $notification->data,
-                $notification->read_at,
-                $notification->created_at ?? Carbon::now(),
-            ))
-            ->values()
-            ->all();
+        $groups = $this->groupsFor($user, $shop);
 
         return [
-            'unread' => (clone $query)->whereNull('read_at')->count(),
-            'items' => $items,
+            // Lines, not single notifications: twelve comments under one post are one thing to look at.
+            'unread' => $groups->filter(fn (Collection $group): bool => $group->contains(fn (DatabaseNotification $notification): bool => $notification->read_at === null))->count(),
+            'items' => $groups->take(self::FEED_SIZE)->map(fn (Collection $group): array => $this->presentGroup($group, $user))->values()->all(),
         ];
+    }
+
+    /**
+     * The notifications shown on the same line as this one (at least itself).
+     *
+     * @return Collection<int, DatabaseNotification>
+     */
+    public function groupOf(User $user, Shop $shop, DatabaseNotification $notification): Collection
+    {
+        return $this->groupsFor($user, $shop)->first(fn (Collection $group): bool => $group->contains('id', $notification->id))
+            ?? collect([$notification]);
+    }
+
+    /**
+     * @return Collection<int, Collection<int, DatabaseNotification>>
+     */
+    private function groupsFor(User $user, Shop $shop): Collection
+    {
+        // Someone the owner did not let read chats (or orders) never sees them in the bell, old ones included.
+        $member = $user->memberships()->where('shop_id', $shop->id)->first();
+        $hidden = [
+            ...($member?->allows(StaffPermission::Chats) ?? false ? [] : ['chat', 'handoff', 'lead']),
+            ...($member?->allows(StaffPermission::Orders) ?? false ? [] : ['order']),
+        ];
+
+        // `data` is a text column, so read its kind as jsonb (this app runs only on PostgreSQL).
+        $recent = $user->notifications()->where('shop_id', $shop->id)
+            ->when($hidden !== [], fn ($query) => $query->whereRaw("(data::jsonb ->> 'kind') not in (".implode(', ', array_fill(0, count($hidden), '?')).')', $hidden))
+            ->latest()->limit(self::LOOK_BACK)->get();
+
+        return $this->groups->of($recent, $shop->timezone);
+    }
+
+    /**
+     * One line of the bell for notifications about the same thing, newest first.
+     *
+     * @param  Collection<int, DatabaseNotification>  $group
+     * @return NotificationItem
+     */
+    public function presentGroup(Collection $group, User $user): array
+    {
+        /** @var DatabaseNotification $newest */
+        $newest = $group->first();
+        // In one chat, an order ready to confirm matters more than what came after it.
+        $shown = $group->first(fn (DatabaseNotification $notification): bool => $this->sound($notification->data) === 'order') ?? $newest;
+        $item = $this->present((string) $shown->id, $shown->data, $shown->read_at, $newest->created_at ?? Carbon::now());
+
+        if ($group->count() === 1) {
+            return $item;
+        }
+
+        /** @var list<array<string, mixed>> $all */
+        $all = $group->map(fn (DatabaseNotification $notification): array => $notification->data)->values()->all();
+        $several = match (true) {
+            $item['kind'] === 'order' => $this->orders($all),
+            $item['kind'] === 'stock' => $this->stocks($all),
+            $item['comment'] && isset($all[0]['post']) => $this->comments($all, $user),
+            default => null,
+        };
+
+        if ($several !== null) {
+            [$item['title'], $item['body'], $item['url']] = $several;
+        }
+
+        return [...$item, 'count' => $group->count()];
     }
 
     /**
@@ -71,6 +134,11 @@ class NotificationPresenter
                 ($data['buyerName'] ?? null) ?: __('A buyer'),
                 ($data['reason'] ?? null) ? __('Hot lead: :reason', ['reason' => (string) $data['reason']]) : __('Hot lead'),
                 route('inbox.show', $data['conversationId']),
+            ],
+            'order' => [
+                __('New Shopify order'),
+                implode(' · ', array_filter([$data['number'] ?? null, $data['buyerName'] ?? null, $this->amount((int) $data['total'], $data)])),
+                route('orders.show', $data['orderId']),
             ],
             'stock' => $this->stock($data),
             'restock' => $this->restock($data),
@@ -105,7 +173,90 @@ class NotificationPresenter
             'read' => $readAt !== null,
             'createdAt' => $createdAt->toIso8601String(),
             'sound' => $this->sound($data),
+            'count' => 1,
+            'group' => NotificationGroups::keyOf($data),
+            'comment' => $kind === 'chat' && ($data['comment'] ?? false) === true,
         ];
+    }
+
+    /**
+     * Several comments under one post: who wrote, and a way to the post with all of them.
+     *
+     * @param  non-empty-list<array<string, mixed>>  $all
+     * @return array{string, string, string}
+     */
+    private function comments(array $all, User $user): array
+    {
+        $post = $all[0]['post'];
+        $caption = $post['caption'] ?? null;
+
+        return [
+            __(':count new comments', ['count' => count($all)]),
+            implode(' · ', array_filter([$this->names(array_column($all, 'buyerName')), $caption !== null ? '“'.$caption.'”' : null])),
+            $this->currentShop->get()?->hasBookings() !== true && $user->can('viewAny', Post::class) ? route('posts.index', ['account' => $post['account'], 'post' => $post['id']]) : route('inbox.index'),
+        ];
+    }
+
+    /**
+     * @param  non-empty-list<array<string, mixed>>  $all
+     * @return array{string, string, string}
+     */
+    private function orders(array $all): array
+    {
+        return [
+            __(':count new Shopify orders', ['count' => count($all)]),
+            $this->names(array_column($all, 'number')).' · '.$this->amount(array_sum(array_column($all, 'total')), $all[0]),
+            route('orders.index'),
+        ];
+    }
+
+    /**
+     * Several sizes or products running out; null when it is all one product, whose own line says more.
+     *
+     * @param  non-empty-list<array<string, mixed>>  $all
+     * @return array{string, string, string}|null
+     */
+    private function stocks(array $all): ?array
+    {
+        $products = array_column($all, 'productName', 'productId');
+
+        if (count($products) === 1) {
+            return null;
+        }
+
+        $levels = array_unique(array_column($all, 'level'));
+        $count = ['count' => count($products)];
+
+        return [
+            match (true) {
+                $levels === ['out'] => __(':count products are sold out', $count),
+                $levels === ['low'] => __(':count products are running low', $count),
+                default => __(':count products are running low or sold out', $count),
+            },
+            $this->names(array_values($products)),
+            route('products.index', count($levels) === 1 ? ['stock' => reset($levels)] : []),
+        ];
+    }
+
+    /**
+     * "Nino, Giorgi +3": the first few different names, and how many more there are.
+     *
+     * @param  array<int, string|null>  $names
+     */
+    private function names(array $names): string
+    {
+        $names = array_values(array_unique(array_map(fn (?string $name): string => $name ?: __('A buyer'), $names)));
+        $more = count($names) - self::NAMES_SHOWN;
+
+        return implode(', ', array_slice($names, 0, self::NAMES_SHOWN)).($more > 0 ? ' +'.$more : '');
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function amount(int $total, array $data): string
+    {
+        return Money::format($total, null, Currency::tryFrom((string) ($data['currency'] ?? '')));
     }
 
     /**
@@ -119,7 +270,7 @@ class NotificationPresenter
 
         // The bell shows the topic as an icon, so the text is only who wrote and what.
         return [
-            $name ?: __('A buyer'),
+            ($data['comment'] ?? false) ? __('New comment: :name', ['name' => $name ?: __('A buyer')]) : ($name ?: __('A buyer')),
             ($data['preview'] ?? '') !== '' ? (string) $data['preview'] : __($intent->label()),
             route('inbox.show', $data['conversationId']),
         ];
@@ -168,7 +319,7 @@ class NotificationPresenter
      */
     private function sound(array $data): string
     {
-        $orderReady = ($data['sound'] ?? null) === 'order'
+        $orderReady = ($data['sound'] ?? null) === 'order' || ($data['kind'] ?? null) === 'order'
             || (($data['reason'] ?? null) === HandoffReason::OrderReady->value && ! isset($data['waiting']));
 
         return $orderReady ? 'order' : 'message';

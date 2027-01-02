@@ -77,6 +77,17 @@ const EMPTY: FeedState = {
     error: null,
 };
 
+/** How many of the newest posts are searched for the one a notification is about. */
+const WANTED_WITHIN = 50;
+
+function postFromAddress(accounts: FeedAccount[]): { account: number; post: string } | null {
+    const query = new URLSearchParams(window.location.search);
+    const account = Number(query.get("account"));
+    const post = query.get("post");
+
+    return post && accounts.some((item) => item.id === account) ? { account, post } : null;
+}
+
 /**
  * Everything on the shop's Instagram account or Facebook Page, shown as it looks there, ten posts at a time with
  * "Load more". Each account keeps what it loaded while switching between them. A post opens in its own window.
@@ -91,7 +102,9 @@ export function AccountFeed({
     canDelete: boolean;
 }) {
     const t = useT();
-    const [activeId, setActiveId] = useState(accounts[0]?.id);
+    // A notification about comments opens their post (?account=&post=).
+    const [wanted, setWanted] = useState(() => postFromAddress(accounts));
+    const [activeId, setActiveId] = useState(wanted?.account ?? accounts[0]?.id);
     const [feeds, setFeeds] = useState<Record<number, FeedState>>({});
     const account =
         accounts.find((item) => item.id === activeId) ?? accounts[0];
@@ -188,6 +201,22 @@ export function AccountFeed({
             void load(account.id, null);
         }
     }, [account, feeds, load]);
+
+    // The post may be further down: look a few pages deep, then leave the person with the list.
+    useEffect(() => {
+        if (!wanted || account?.id !== wanted.account || feed.loading || !feed.loaded) {
+            return;
+        }
+
+        if (feed.items.some((post) => post.id === wanted.post)) {
+            setOpenId(wanted.post);
+            setWanted(null);
+        } else if (feed.next !== null && feed.error === null && feed.items.length < WANTED_WITHIN) {
+            void load(account.id, feed.next);
+        } else {
+            setWanted(null);
+        }
+    }, [account, feed, load, wanted]);
 
     if (!account) {
         return null;

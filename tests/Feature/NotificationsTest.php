@@ -1,6 +1,9 @@
 <?php
 
 use App\Enums\ShopRole;
+use App\Models\ChannelConnection;
+use App\Models\ChatConversation;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\RecurringExpense;
@@ -8,8 +11,10 @@ use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\ExpenseDueNotification;
 use App\Notifications\NewChatNotification;
+use App\Notifications\OrderNotification;
 use App\Notifications\ShopNotification;
 use App\Notifications\StockAlertNotification;
+use App\Services\Notifications\NotificationPresenter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Notification;
@@ -185,4 +190,91 @@ it('survives the queue without a current shop, even when relations were loaded',
     $restored = unserialize(serialize($notification));
 
     expect($restored->toArray($owner))->toMatchArray(['kind' => 'stock', 'productId' => $variant->product_id, 'quantity' => 1]);
+});
+
+/**
+ * A comment by this buyer under the post.
+ */
+function commentAlert(Shop $shop, ChannelConnection $connection, string $buyer, string $post): NewChatNotification
+{
+    $chat = inShop($shop, fn () => ChatConversation::factory()->create(['shop_id' => $shop->id, 'channel_connection_id' => $connection->id, 'buyer_name' => $buyer]));
+
+    return new NewChatNotification($chat, 'ფასი?', ['comment' => true, 'context' => ['mediaId' => $post, 'caption' => 'ახალი კოლექცია']]);
+}
+
+describe('notifications about the same thing', function () {
+    it('shows the comments under one post as one line, and opens the post', function () {
+        [$owner, $shop] = ownerWithShop();
+        $connection = inShop($shop, fn () => ChannelConnection::factory()->create(['shop_id' => $shop->id]));
+
+        foreach (['ana', 'gio', 'nino', 'nino'] as $minute => $buyer) {
+            $this->travelTo(now()->addMinute());
+            $owner->notify(commentAlert($shop, $connection, $buyer, 'media-1'));
+        }
+        $this->travelTo(now()->addMinute());
+        $owner->notify(commentAlert($shop, $connection, 'luka', 'media-2'));
+
+        $this->actingAs($owner)->get('/inbox')->assertInertia(fn (Assert $page) => $page
+            ->where('notifications.unread', 2)
+            ->has('notifications.items', 2)
+            ->where('notifications.items.0.count', 1)
+            ->where('notifications.items.0.comment', true)
+            ->where('notifications.items.1.count', 4)
+            ->where('notifications.items.1.title', '4 new comments')
+            ->where('notifications.items.1.body', 'nino, gio +1 · “ახალი კოლექცია”'));
+
+        $item = inShop($shop, fn () => app(NotificationPresenter::class)->feed($owner, $shop))['items'][1];
+        $this->actingAs($owner)->get("/notifications/{$item['id']}")->assertRedirect(route('posts.index', ['account' => $connection->id, 'post' => 'media-1']));
+
+        expect($owner->unreadNotifications()->count())->toBe(1);
+    });
+
+    it('adds up new orders, and hides them from staff without orders', function () {
+        [$owner, $shop] = ownerWithShop();
+        $staff = staffOf($shop);
+        $orders = inShop($shop, fn () => Order::factory()->count(3)->create(['shop_id' => $shop->id, 'total' => 1000]));
+        $orders->each(function (Order $order) use ($owner, $staff, $shop) {
+            $alert = inShop($shop, fn () => new OrderNotification($order, $shop));
+            $owner->notify($alert);
+            $staff->notify($alert);
+        });
+        $staff->memberships()->where('shop_id', $shop->id)->sole()->update(['permissions' => ['orders' => false]]);
+
+        $this->actingAs($owner)->get('/inbox')->assertInertia(fn (Assert $page) => $page
+            ->where('notifications.unread', 1)
+            ->where('notifications.items.0.count', 3)
+            ->where('notifications.items.0.sound', 'order')
+            ->where('notifications.items.0.url', route('orders.index'))
+            ->where('notifications.items.0.body', fn (string $body): bool => str_contains($body, '30 ₾')));
+        $this->actingAs($staff)->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('notifications.unread', 0));
+    });
+
+    it('says how many products run out, but keeps one product’s own line', function () {
+        [$owner, $shop] = ownerWithShop();
+        [$dress] = variantWithStock($shop, 10);
+        inShop($shop, fn () => $dress->update(['stock_qty' => 2]));
+        inShop($shop, fn () => $dress->update(['stock_qty' => 0]));
+        $feed = fn (): array => inShop($shop, fn () => app(NotificationPresenter::class)->feed($owner, $shop));
+
+        expect($feed()['items'])->toHaveCount(1)
+            ->and($feed()['items'][0])->toMatchArray(['count' => 2, 'url' => route('products.edit', $dress->product_id)]);
+
+        [$shoes] = variantWithStock($shop, 10, ['name' => 'კეტები']);
+        inShop($shop, fn () => $shoes->update(['stock_qty' => 0]));
+
+        expect($feed()['items'])->toHaveCount(1)->and($feed()['items'][0])->toMatchArray(['count' => 3, 'url' => route('products.index')]);
+    });
+
+    it('keeps read lines apart by day', function () {
+        [$owner, $shop] = ownerWithShop();
+        $order = inShop($shop, fn () => Order::factory()->create(['shop_id' => $shop->id]));
+
+        foreach (range(1, 2) as $day) {
+            $owner->notify(inShop($shop, fn () => new OrderNotification($order, $shop)));
+            $owner->unreadNotifications()->update(['read_at' => now()]);
+            $this->travel(1)->days();
+        }
+
+        expect(inShop($shop, fn () => app(NotificationPresenter::class)->feed($owner, $shop)))->unread->toBe(0)->items->toHaveCount(2);
+    });
 });

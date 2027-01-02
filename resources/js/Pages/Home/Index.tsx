@@ -31,6 +31,7 @@ import { LinkButton } from "@/Components/ui/Button";
 import { Ambient, GLOSS, GlassPanel, type GlossTone } from "@/Components/ui/Glass";
 import { cn } from "@/lib/cn";
 import { useLocale, useT } from "@/lib/i18n";
+import { useLiveOrders } from "@/lib/liveOrders";
 import { formatMoney } from "@/lib/money";
 
 interface WaitingChat {
@@ -84,6 +85,7 @@ export default function HomeIndex({ overview, setup }: { overview: Overview; set
     const firstName = auth.user?.name?.split(/\s+/)[0];
 
     // New orders and messages arrive while the screen is open.
+    useLiveOrders(["overview"]);
     usePoll(60_000, { only: ["overview", "openChats"] });
 
     return (

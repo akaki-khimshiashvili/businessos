@@ -9,6 +9,7 @@ use App\Enums\OrderChannel;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
+use App\Events\OrderUpdated;
 use App\Http\Requests\Orders\SaveOrderRequest;
 use App\Models\ChatConversation;
 use App\Models\Customer;
@@ -30,6 +31,7 @@ use App\Services\Orders\OrderPresenter;
 use App\Services\Orders\OrderService;
 use App\Support\Money;
 use App\Support\Tenancy\CurrentShop;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -101,7 +103,12 @@ class OrderController extends Controller
             'hasAnyOrders' => $counts['all'] > 0 || Order::query()->exists(),
             // The first-steps card for whoever sets the shop up, until every step is done or they hide it.
             'setup' => $this->setupCard($request),
-            'total' => $orders->total(),
+            // Live: the page refreshes its list when an order comes in or changes (see lib/liveOrders).
+            'total' => Inertia::live(
+                fn (): int => $orders->total(),
+                on: OrderUpdated::BROADCAST_NAME,
+                channel: new PrivateChannel(OrderUpdated::channelName($this->currentShop->id() ?? 0)),
+            ),
             'list' => Inertia::scroll($orders->through(fn (Order $order): array => $this->presenter->listItem($order))),
         ]);
     }

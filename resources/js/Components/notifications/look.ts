@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarClock, CreditCard, Flame, Hand, LifeBuoy, MessageCircle, PackageCheck, PackageMinus, PackageX, ShoppingBag, Sparkles, Sun, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CreditCard, Flame, Hand, LifeBuoy, MessageCircle, MessageSquareText, PackageCheck, PackageMinus, PackageX, ShoppingBag, Sparkles, Sun, type LucideIcon } from 'lucide-react';
 import { intentMeta } from '@/Components/inbox/shared';
 import type { GlossTone } from '@/Components/ui/Glass';
 import type { NotificationItem } from '@/types/global';
@@ -8,6 +8,16 @@ import type { NotificationItem } from '@/types/global';
  * `label` names the category where the text no longer does (tooltip and screen readers).
  */
 export function lookOf(item: NotificationItem): { icon: LucideIcon; tone: GlossTone; label?: string } {
+    // A comment under a post, whatever it asks.
+    if (item.comment) {
+        return { icon: MessageSquareText, tone: 'blue', label: 'New comment' };
+    }
+
+    // An order that came in by itself (Shopify).
+    if (item.kind === 'order') {
+        return { icon: ShoppingBag, tone: 'green', label: 'New order' };
+    }
+
     if (item.kind === 'chat') {
         const meta = intentMeta(item.intent ?? 'info');
 

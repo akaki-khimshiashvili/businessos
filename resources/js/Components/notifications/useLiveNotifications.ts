@@ -34,6 +34,7 @@ export function useLiveNotifications() {
                 detail: item.body,
                 icon: look.icon,
                 tone: look.tone,
+                group: item.group ?? undefined,
                 // A test alert is not kept, so there is nothing to open.
                 href: item.kind === 'test' ? undefined : route('notifications.open', item.id),
             });

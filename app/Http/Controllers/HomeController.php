@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\StaffPermission;
 use App\Events\AppointmentUpdated;
+use App\Events\OrderUpdated;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Shop;
@@ -35,6 +36,8 @@ class HomeController extends Controller
         }
 
         return Inertia::render('Home/Index', [
+            // The overview reloads when an order comes in or changes (see lib/liveOrders).
+            'liveVersion' => Inertia::live(fn (): int => 0, on: OrderUpdated::BROADCAST_NAME, channel: new PrivateChannel(OrderUpdated::channelName($shop->id))),
             'overview' => fn (): array => $overview->for($shop),
             'setup' => fn (): ?array => $guide->progress($shop),
         ]);

@@ -159,6 +159,9 @@ function NotificationPanel({
                       ? { value: "appointment" as const, label: t("Visits") }
                       : { value: "stock" as const, label: t("Stock") },
               ]),
+        ...(!isResponder && !isClinic && items.some((item) => item.kind === "order")
+            ? [{ value: "order" as const, label: t("Orders") }]
+            : []),
         ...(can.viewFinancials
             ? [{ value: "expense" as const, label: t("Payments") }]
             : []),
@@ -376,6 +379,14 @@ function Entry({
                         )}
                     >
                         {item.title}
+                        {item.count > 1 && !/^\d/.test(item.title) && (
+                            <span
+                                className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-fg/7 px-1.5 align-middle text-caption font-semibold text-fg-2 tabular-nums"
+                                title={t(":count notifications", { count: item.count })}
+                            >
+                                {item.count}
+                            </span>
+                        )}
                     </span>
                     <span className="shrink-0 text-caption text-fg-3 tabular-nums">
                         {timeAgo(item.createdAt)}

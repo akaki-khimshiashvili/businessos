@@ -155,7 +155,7 @@ class ChannelMessageIngestor
 
         $aiEnabled = $shop->aiRepliesEnabled();
 
-        [$conversation, $changed, $startedRequest, $parkedComment] = DB::transaction(function () use ($connection, $incoming, $profile, $aiEnabled, $extras): array {
+        [$conversation, $changed, $startedRequest] = DB::transaction(function () use ($connection, $incoming, $profile, $aiEnabled, $extras): array {
             $conversation = ChatConversation::query()
                 ->where('channel_connection_id', $connection->id)
                 ->where('external_thread_id', $incoming->buyerId)
@@ -164,7 +164,7 @@ class ChannelMessageIngestor
                 ?? $this->newConversation($connection, $incoming, $profile);
 
             if (collect($conversation->messages)->contains(fn (array $message): bool => MetaMessageId::same($message['mid'] ?? null, $incoming->mid))) {
-                return [$conversation, false, false, false];
+                return [$conversation, false, false];
             }
 
             $sessionExpired = ! $incoming->fromShop && $conversation->exists && $this->sessionExpired($conversation, $incoming);
@@ -190,7 +190,9 @@ class ChannelMessageIngestor
                 $conversation->handBackToAi();
             }
 
-            $parked = $aiEnabled && ! $incoming->fromShop && $this->routeForAssistant($conversation, $incoming);
+            if ($aiEnabled && ! $incoming->fromShop) {
+                $this->routeForAssistant($conversation, $incoming);
+            }
 
             // The buyer answers someone from the team who wrote a moment ago (even if they already pressed "Finished"):
             // that is still their conversation, not the assistant's.
@@ -207,7 +209,7 @@ class ChannelMessageIngestor
             $this->saveWithConsent($conversation);
             $this->markComments($conversation, $incoming);
 
-            return [$conversation, true, $startsRequest, $parked];
+            return [$conversation, true, $startsRequest];
         });
 
         if ($changed) {
@@ -249,14 +251,21 @@ class ChannelMessageIngestor
 
         // The owner's ready answers to comments; the team hears about it only when nothing could be sent.
         if ($changed && $incoming->isComment() && $this->commentReplies->answerTo($conversation, $shop) !== null) {
-            AnswerComment::dispatch($conversation->id, $startedRequest || $parkedComment)->delay(now()->addSeconds((int) config('businessos.comments.reply_delay')));
+            AnswerComment::dispatch($conversation->id, tellTeam: true)->delay(now()->addSeconds((int) config('businessos.comments.reply_delay')));
 
             return $conversation;
         }
 
-        // With the assistant answering, the team hears about the chat when it is handed to them (a comment is, straight away).
-        if (($startedRequest || $parkedComment) && ! $assistantAnswers && ! $conversation->isBlockedFromAi()) {
-            Notification::send($shop->recipients(), new NewChatNotification($conversation, $this->preview($incoming)));
+        if ($changed && ! $incoming->fromShop && ! $conversation->isBlockedFromAi()) {
+            if ($incoming->isComment()) {
+                // Nobody answers a comment automatically from here on, so the team hears about every one, also from someone
+                // whose chat is already open. The bell shows the comments under one post together.
+                $comment = collect($conversation->messages)->last(fn (array $message): bool => ($message['mid'] ?? null) === $incoming->mid);
+                Notification::send($shop->recipients(), new NewChatNotification($conversation, $this->preview($incoming), $comment ?? []));
+            } elseif ($startedRequest && ! $assistantAnswers) {
+                // With the assistant answering, the team hears about the chat when it is handed to them.
+                Notification::send($shop->recipients(), new NewChatNotification($conversation, $this->preview($incoming)));
+            }
         }
 
         return $conversation;
@@ -410,25 +419,21 @@ class ChannelMessageIngestor
     /**
      * The assistant answers direct messages only. A comment under a post goes to the team, unless the buyer is already
      * talking in DMs (then the assistant keeps the DM conversation). A buyer who commented and then writes a DM is the
-     * assistant's again. Returns whether a comment was just parked for the team.
+     * assistant's again.
      */
-    private function routeForAssistant(ChatConversation $conversation, IncomingMessage $incoming): bool
+    private function routeForAssistant(ChatConversation $conversation, IncomingMessage $incoming): void
     {
         if (! $incoming->isComment()) {
             if ($conversation->handoff_reason === HandoffReason::Comment) {
                 $conversation->handBackToAi();
             }
 
-            return false;
+            return;
         }
 
         if ($conversation->isAnsweredByAi() && ! $conversation->dmWindowOpen()) {
             $conversation->handOff(HandoffReason::Comment);
-
-            return true;
         }
-
-        return false;
     }
 
     /**

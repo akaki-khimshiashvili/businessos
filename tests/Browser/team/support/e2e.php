@@ -12,11 +12,13 @@ use App\Models\Post;
 use App\Models\PostTarget;
 use App\Models\Product;
 use App\Models\Shop;
+use App\Models\ShopifyStore;
 use App\Models\User;
 use App\Services\Channels\ChannelMessageIngestor;
 use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\IncomingMessage;
 use App\Services\Posts\PostPhotos;
+use App\Services\Shopify\ShopifyOrderImporter;
 use App\Support\Tenancy\CurrentShop;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -122,6 +124,38 @@ $result = $app->make(CurrentShop::class)->runAs($shop, function () use ($app, $c
             PostTarget::factory()->create(['post_id' => $post->id, 'channel_connection_id' => $connection->id, 'status' => PostTarget::PUBLISHED, 'published_at' => now()]);
 
             return ['id' => $post->id];
+
+        case 'post:comment':
+            // A new person's comment under a post made with post:create, delivered the way a real webhook would.
+            $target = PostTarget::query()->with('channelConnection')->where('post_id', $data['postId'])->firstOrFail();
+            $conversation = $app->make(ChannelMessageIngestor::class)->ingest(new IncomingMessage(
+                provider: ChannelProvider::Instagram,
+                accountId: $target->channelConnection->external_id,
+                buyerId: 'e2e-'.Str::uuid(),
+                mid: 'e2e-'.Str::uuid(),
+                text: $data['text'],
+                fromShop: false,
+                sentAt: now(),
+                context: ['kind' => 'comment', 'mediaId' => (string) ($target->external_id ?? $target->id)],
+                commentId: 'e2e-'.Str::uuid(),
+            ), ['name' => $data['buyer'], 'username' => $data['buyer']]);
+
+            return ['id' => $conversation?->id];
+
+        case 'order:shopify':
+            // An order placed in the shop's Shopify store a moment ago, as Shopify describes it. Nothing is asked from Shopify.
+            $store = ShopifyStore::query()->first() ?? ShopifyStore::factory()->create(['shop_id' => $shop->id, 'orders_imported_at' => now()->subDay()]);
+            $order = $app->make(ShopifyOrderImporter::class)->importNode($store, [
+                'id' => 'gid://shopify/Order/'.random_int(1_000_000, 9_999_999),
+                'name' => $data['name'],
+                'createdAt' => now()->toIso8601String(),
+                'displayFinancialStatus' => 'PAID',
+                'displayFulfillmentStatus' => 'UNFULFILLED',
+                'shippingAddress' => ['name' => $data['buyer'], 'city' => 'Tbilisi', 'address1' => 'Rustaveli 1'],
+                'lineItems' => ['nodes' => [['title' => 'Snowboard', 'quantity' => 1, 'discountedUnitPriceAfterAllDiscountsSet' => ['shopMoney' => ['amount' => '45.00']]]]],
+            ]);
+
+            return ['id' => $order?->id];
 
         case 'chat:clear':
             ChatConversation::query()->get()->each->delete();

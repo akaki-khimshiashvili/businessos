@@ -46,11 +46,13 @@ abstract class ShopNotification extends Notification
             return [];
         }
 
-        // Notifications that quote a buyer's message go only to people the owner let read chats.
-        if ($this->requiresChatsAccess() && $notifiable instanceof User) {
+        // Notifications that quote a buyer's message go only to people the owner let read chats, orders to those with orders.
+        $permission = $this->requiredPermission();
+
+        if ($permission !== null && $notifiable instanceof User) {
             $member = $notifiable->memberships()->where('shop_id', $this->shopId)->first();
 
-            if ($member === null || ! $member->allows(StaffPermission::Chats)) {
+            if ($member === null || ! $member->allows($permission)) {
                 return [];
             }
         }
@@ -70,6 +72,14 @@ abstract class ShopNotification extends Notification
     public function requiresChatsAccess(): bool
     {
         return false;
+    }
+
+    /**
+     * What someone must be allowed to do to receive this notification; null when everyone in the shop may.
+     */
+    public function requiredPermission(): ?StaffPermission
+    {
+        return $this->requiresChatsAccess() ? StaffPermission::Chats : null;
     }
 
     public function broadcastAs(): string

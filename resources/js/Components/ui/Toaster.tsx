@@ -14,6 +14,8 @@ interface Toast {
     href?: string;
     icon?: LucideIcon;
     tone?: GlossTone;
+    /** What the notification is about: a newer one about the same thing takes its place. */
+    group?: string;
     /** Bumped when the same message arrives again, so its timer starts over. */
     shownAt: number;
 }
@@ -25,6 +27,7 @@ export interface NotificationToast {
     /** The notification's category, in place of the bell. */
     icon?: LucideIcon;
     tone?: GlossTone;
+    group?: string;
 }
 
 const TOAST_EVENT = 'bos:toast';
@@ -48,13 +51,19 @@ const MAX_VISIBLE = 2;
 
 /**
  * Adds toasts to the stack. A toast with the same kind and text as the newest one replaces it
- * (and restarts its timer) instead of stacking a copy.
+ * (and restarts its timer) instead of stacking a copy; so does a notification about the same thing as one on screen.
  */
 function pushToasts(current: Toast[], incoming: Toast[]): Toast[] {
     let next = current;
 
     for (const toast of incoming) {
         const newest = next[next.length - 1];
+        const related = toast.group ? next.find((shown) => shown.group === toast.group) : undefined;
+
+        if (related) {
+            next = next.map((shown) => (shown === related ? { ...toast, id: related.id, shownAt: Math.max(toast.shownAt, related.shownAt + 1) } : shown));
+            continue;
+        }
 
         if (newest && newest.kind === toast.kind && newest.message === toast.message && newest.detail === toast.detail) {
             next = [...next.slice(0, -1), { ...newest, href: toast.href, shownAt: Math.max(toast.shownAt, newest.shownAt + 1) }];
@@ -106,8 +115,8 @@ export function Toaster() {
 
     useEffect(() => {
         const onToast = (event: Event) => {
-            const { message, detail, href, icon, tone } = (event as CustomEvent<NotificationToast>).detail;
-            setToasts((current) => pushToasts(current, [{ id: nextId.current++, kind: 'notification', message, detail, href, icon, tone, shownAt: Date.now() }]));
+            const { message, detail, href, icon, tone, group } = (event as CustomEvent<NotificationToast>).detail;
+            setToasts((current) => pushToasts(current, [{ id: nextId.current++, kind: 'notification', message, detail, href, icon, tone, group, shownAt: Date.now() }]));
         };
 
         window.addEventListener(TOAST_EVENT, onToast);

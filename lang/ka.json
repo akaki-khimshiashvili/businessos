@@ -5227,5 +5227,14 @@
     "Paid (:days days)": "გადახდილი (:days დღე)",
     "Earlier services": "ადრინდელი სერვისები",
     "Their chats, consent records, your notes, the history of services and contact details are deleted for good. Booked visits stay in the calendar.": "პაციენტის ჩატები, თანხმობის ჩანაწერები, თქვენი შენიშვნები, სერვისების ისტორია და საკონტაქტო მონაცემები სამუდამოდ წაიშლება. ჩაწერილი ვიზიტები კალენდარში დარჩება.",
-    "This chat is already finished.": "ეს ჩატი უკვე დასრულებულია."
+    "This chat is already finished.": "ეს ჩატი უკვე დასრულებულია.",
+    ":count new comments": ":count ახალი კომენტარი",
+    "New comment: :name": "ახალი კომენტარი: :name",
+    "New Shopify order": "ახალი შეკვეთა Shopify-დან",
+    ":count new Shopify orders": ":count ახალი შეკვეთა Shopify-დან",
+    ":count products are sold out": ":count პროდუქტი გაიყიდა",
+    ":count products are running low": ":count პროდუქტი თავდება",
+    ":count products are running low or sold out": ":count პროდუქტი თავდება ან გაიყიდა",
+    "New comment": "ახალი კომენტარი",
+    ":count notifications": ":count შეტყობინება"
 }

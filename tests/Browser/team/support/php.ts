@@ -58,7 +58,11 @@ export const db = {
     /** The AI assistant answers the buyer. */
     assistantWrites: (id: number, text: string): void => void e2e('chat:assistant', { id, text }),
     /** A published post with a photo on the business's demo account. */
-    createPost: (business: BusinessKey, caption: string): void => void e2e('post:create', { shopId: seed()[business].shopId, caption }),
+    createPost: (business: BusinessKey, caption: string): number => e2e<{ id: number }>('post:create', { shopId: seed()[business].shopId, caption }).id,
+    /** Someone new comments under a post made with createPost. */
+    comment: (business: BusinessKey, postId: number, buyer: string, text: string): void => void e2e('post:comment', { shopId: seed()[business].shopId, postId, buyer, text }),
+    /** An order placed in the business's Shopify store just now. */
+    shopifyOrder: (business: BusinessKey, name: string, buyer: string): void => void e2e('order:shopify', { shopId: seed()[business].shopId, name, buyer }),
     /** Removes every chat of the business, for tests that count them. */
     clearChats: (business: BusinessKey): void => void e2e('chat:clear', { shopId: seed()[business].shopId }),
     /** Puts a staff member's access back to the defaults. */

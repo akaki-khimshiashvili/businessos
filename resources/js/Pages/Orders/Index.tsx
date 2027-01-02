@@ -14,6 +14,7 @@ import { Button, LinkButton, buttonClasses } from '@/Components/ui/Button';
 import { EmptyState } from '@/Components/ui/EmptyState';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
+import { useLiveOrders } from '@/lib/liveOrders';
 import { useMediaQuery } from '@/lib/media';
 import { useIsGeorgian } from '@/lib/shop';
 
@@ -75,6 +76,8 @@ export default function OrdersIndex({ filters, counts, hasAnyOrders, setup = nul
     const [expanded, setExpanded] = useState<number | null>(null);
     // Desktop: a sortable table. Phones and tablets: the stacked rows, sorted from a menu.
     const isDesktop = useMediaQuery('(min-width: 80rem)');
+
+    useLiveOrders(['list', 'counts', 'total', 'hasAnyOrders'], ['list']);
 
     const visit = (next: Partial<Filters>) => {
         const merged = { ...filters, ...next };

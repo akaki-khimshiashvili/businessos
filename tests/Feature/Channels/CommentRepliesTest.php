@@ -529,3 +529,25 @@ it('adds no question to an answer in the owner’s own words', function () {
 
     expect(sentForComments())->toBe(["გამარჯობა! 😊\nმხოლოდ 120 ₾!"]);
 });
+
+it('tells the team about every comment nobody answers, also from someone whose chat is already open', function () {
+    commentSettings(['on' => false]);
+    commentOnPost('ფასი?');
+    commentOnPost('და ზომები?');
+
+    Notification::assertSentToTimes($this->owner, NewChatNotification::class, 2);
+    Notification::assertSentTo($this->owner, NewChatNotification::class, function (NewChatNotification $notification): bool {
+        $data = $notification->toArray($this->owner);
+
+        return $data['comment'] && $data['preview'] === 'და ზომები?' && $data['post'] === ['id' => 'media-1', 'account' => $this->connection->id, 'caption' => 'ახალი კოლექცია'];
+    });
+});
+
+it('stays quiet about comments of someone blocked', function () {
+    commentSettings(['on' => false]);
+    commentOnPost('ფასი?');
+    inShop($this->shop, fn () => commentChat()->forceFill(['ai_blocked_at' => now()])->save());
+    commentOnPost('კიდევ ერთი');
+
+    Notification::assertSentToTimes($this->owner, NewChatNotification::class, 1);
+});

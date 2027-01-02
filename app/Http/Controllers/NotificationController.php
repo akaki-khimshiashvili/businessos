@@ -25,9 +25,13 @@ class NotificationController extends Controller
     {
         /** @var DatabaseNotification $found */
         $found = $this->notificationsOf($request)->whereKey($notification)->firstOrFail();
-        $found->markAsRead();
+        /** @var User $user */
+        $user = $request->user();
 
-        $item = $presenter->present((string) $found->id, $found->data, $found->read_at, $found->created_at ?? now());
+        // One line in the bell may stand for several notifications: opening it deals with all of them.
+        $group = $presenter->groupOf($user, $this->currentShop->get() ?? abort(404), $found);
+        $item = $presenter->presentGroup($group, $user);
+        $this->notificationsOf($request)->whereKey($group->pluck('id')->all())->whereNull('read_at')->update(['read_at' => now()]);
 
         return redirect()->to($item['url']);
     }

@@ -63,8 +63,8 @@ class AnswerComment implements ShouldBeUniqueUntilProcessing, ShouldQueue
             }
 
             if (! $this->answer($conversation, $shop, $replies, $assistant, $sender, $allowance) && $this->tellTeam) {
-                $text = collect($conversation->messages)->last(fn (array $message): bool => ! $message['fromShop'])['text'] ?? '';
-                Notification::send($shop->recipients(), new NewChatNotification($conversation, Str::limit($text, 120)));
+                $comment = collect($conversation->messages)->last(fn (array $message): bool => ! $message['fromShop'] && ($message['comment'] ?? false) === true);
+                Notification::send($shop->recipients(), new NewChatNotification($conversation, Str::limit($comment['text'] ?? '', 120), $comment));
             }
         }));
     }

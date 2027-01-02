@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\ShopifyStore;
+use App\Notifications\OrderNotification;
 use App\Services\Auth\PhoneNormalizer;
 use App\Services\Orders\OrderService;
 use App\Services\Orders\OrderStatusService;
@@ -21,6 +22,7 @@ use App\Support\Tenancy\CurrentShop;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -38,6 +40,9 @@ class ShopifyOrderImporter
 {
     /** How far back the first import goes (Shopify only shares the last 60 days without extra approval). */
     public const BACKFILL_DAYS = 60;
+
+    /** An order older than this is brought in quietly: after a long break nobody needs an alert for each one. */
+    private const ANNOUNCE_WITHIN_HOURS = 48;
 
     /** The fields of an order that the import reads (shared by the webhooks, the check and the backfill). */
     public const ORDER_FIELDS = <<<'GRAPHQL'
@@ -237,7 +242,33 @@ class ShopifyOrderImporter
 
         $shop = Shop::query()->findOrFail($store->shop_id);
 
-        return ShopifySync::receiving(fn (): ?Order => $this->currentShop->runAs($shop, fn (): ?Order => $this->import($shop, $gid, $node, $store->currencyMismatch())));
+        return ShopifySync::receiving(fn (): Order => $this->currentShop->runAs($shop, function () use ($store, $shop, $gid, $node): Order {
+            $order = $this->import($shop, $gid, $node, $store->currencyMismatch());
+
+            if ($order->wasRecentlyCreated && $this->isNews($store, $order, $node)) {
+                Notification::send($shop->recipients(), new OrderNotification($order, $shop));
+            }
+
+            return $order;
+        }));
+    }
+
+    /**
+     * Whether the team should hear about it: an order just placed, not one brought in with the shop's history.
+     *
+     * @param  array<string, mixed>  $node
+     */
+    private function isNews(ShopifyStore $store, Order $order, array $node): bool
+    {
+        if (! is_string($node['createdAt'] ?? null) || $order->status === OrderStatus::Cancelled) {
+            return false;
+        }
+
+        $placedAt = Carbon::parse($node['createdAt']);
+
+        return $store->orders_imported_at !== null
+            && $placedAt->gte($store->orders_imported_at)
+            && $placedAt->gt(now()->subHours(self::ANNOUNCE_WITHIN_HOURS));
     }
 
     /**

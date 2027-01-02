@@ -3,6 +3,7 @@
 use App\Enums\OrderChannel;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentType;
+use App\Events\OrderUpdated;
 use App\Jobs\PushShopifyOrderStatus;
 use App\Models\Customer;
 use App\Models\Order;
@@ -10,13 +11,16 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shop;
 use App\Models\ShopifyStore;
+use App\Notifications\OrderNotification;
 use App\Services\Orders\OrderStatusService;
 use App\Services\Shopify\ShopifyApiException;
 use App\Services\Shopify\ShopifyOrderImporter;
 use App\Services\Shopify\ShopifyOrderPusher;
 use App\Services\Shopify\ShopifyPoller;
 use App\Services\Shopify\ShopifySync;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -462,4 +466,55 @@ it('stops at fulfilled in Shopify when the store may not add delivery events', f
 
     expect(shopifyRequests('fulfillmentEventCreate'))->toBeEmpty();
     expect($order->fresh()->shopify_synced_status)->toBe('delivered');
+});
+
+describe('telling the team', function () {
+    beforeEach(fn () => Notification::fake());
+
+    it('alerts the people who handle orders about a new order, once', function () {
+        [$shop, $store] = orderShop(['orders_imported_at' => now()->subDay()]);
+        $owner = $shop->recipients()->sole();
+        $staff = staffOf($shop);
+        $withoutOrders = staffOf($shop);
+        $withoutOrders->memberships()->where('shop_id', $shop->id)->sole()->update(['permissions' => ['orders' => false]]);
+
+        $node = shopifyOrderNode(['createdAt' => now()->toIso8601String()]);
+        $order = importShopifyOrder($store, $node);
+        importShopifyOrder($store, [...$node, 'note' => 'Changed']);
+
+        Notification::assertSentToTimes($owner, OrderNotification::class, 1);
+        Notification::assertSentToTimes($staff, OrderNotification::class, 1);
+        Notification::assertNotSentTo($withoutOrders, OrderNotification::class);
+        Notification::assertSentTo($owner, OrderNotification::class, fn (OrderNotification $notification): bool => $notification->toArray($owner)['orderId'] === $order->id
+            && $notification->toArray($owner)['number'] === '#1001'
+            && $notification->toArray($owner)['total'] === 5600);
+    });
+
+    it('stays quiet about history, old and cancelled orders', function (?string $importedAt, string $placedAt, array $overrides) {
+        [, $store] = orderShop(['orders_imported_at' => $importedAt === null ? null : now()->modify($importedAt)]);
+
+        importShopifyOrder($store, shopifyOrderNode(['createdAt' => now()->modify($placedAt)->toIso8601String(), ...$overrides]));
+
+        Notification::assertNothingSent();
+    })->with([
+        'the first import' => [null, '-1 hour', []],
+        'placed before the store was connected' => ['-1 hour', '-2 hours', []],
+        'found after a long break' => ['-30 days', '-3 days', []],
+        'already cancelled' => ['-1 day', '-1 hour', ['cancelledAt' => '2026-12-01T10:00:00Z']],
+    ]);
+});
+
+it('refreshes open pages when an order comes in or its status changes, not for a note', function () {
+    Event::fake([OrderUpdated::class]);
+    [$shop, $store] = orderShop();
+
+    $order = importShopifyOrder($store, shopifyOrderNode());
+    Event::assertDispatchedTimes(OrderUpdated::class, 1);
+
+    inShop($shop, fn () => $order->fresh()->update(['note' => 'Ring twice']));
+    Event::assertDispatchedTimes(OrderUpdated::class, 1);
+
+    inShop($shop, fn () => $order->fresh()->forceFill(['status' => OrderStatus::Packed])->save());
+    Event::assertDispatchedTimes(OrderUpdated::class, 2);
+    Event::assertDispatched(OrderUpdated::class, fn (OrderUpdated $event): bool => $event->shopId === $shop->id && $event->orderId === $order->id);
 });

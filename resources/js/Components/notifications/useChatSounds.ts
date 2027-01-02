@@ -22,6 +22,9 @@ const PREFS_EVENT = 'bos:alert-prefs';
 /** A burst of messages is one chime; an order always sounds. */
 const MESSAGE_GAP_MS = 1500;
 
+/** Comments, orders and stock come in runs: one chime, then quiet about the same thing for this long. */
+const GROUP_QUIET_MS = 60_000;
+
 /** Every open tab hears the event: only the first one to claim it alerts. */
 const CLAIM_MS = 2000;
 
@@ -166,8 +169,8 @@ function canPlaySound(): boolean {
 }
 
 /**
- * Alerts for the shop's new notifications, on every page of the app: a chat that needs the team chimes wherever they are
- * (a finished order has its own sound); anything else only when they are away from the screen. Away (minimised, another
+ * Alerts for the shop's new notifications, on every page of the app: a chat that needs the team or a new order chimes
+ * wherever they are (orders have their own sound), a run of comments or orders only once a minute; anything else only when they are away from the screen. Away (minimised, another
  * tab or program in front) there is a desktop notification too. Nothing sounds for chats the AI assistant is answering,
  * or for each further message: the server sends no notification for those. Browsers only allow sound after the page has
  * been clicked or typed in once, so the audio is unlocked then.
@@ -175,6 +178,7 @@ function canPlaySound(): boolean {
 export function useChatSounds() {
     const shopId = usePage().props.shop?.id;
     const lastMessageAt = useRef(0);
+    const lastOfGroup = useRef(new Map<string, number>());
 
     useEffect(() => {
         const unlock = () => audio();
@@ -198,7 +202,15 @@ export function useChatSounds() {
             const { item } = payload;
             const prefs = alertPrefs();
             const away = document.visibilityState !== 'visible' || !document.hasFocus();
-            const isChat = item.kind === 'chat' || item.kind === 'handoff' || item.kind === 'lead' || item.kind === 'test';
+            const isChat = item.kind === 'chat' || item.kind === 'handoff' || item.kind === 'lead' || item.kind === 'order' || item.kind === 'test';
+
+            // Every tab hears every event, so each keeps the same count and none chimes for the others.
+            const comesInRuns = item.group !== null && (item.comment || item.kind === 'order' || item.kind === 'stock');
+            const quiet = comesInRuns && Date.now() - (lastOfGroup.current.get(item.group as string) ?? 0) < GROUP_QUIET_MS;
+
+            if (comesInRuns && !quiet) {
+                lastOfGroup.current.set(item.group as string, Date.now());
+            }
 
             if ((!isChat && !away) || !claim(item.id)) {
                 return;
@@ -206,7 +218,7 @@ export function useChatSounds() {
 
             const gapPassed = item.sound === 'order' || Date.now() - lastMessageAt.current >= MESSAGE_GAP_MS;
 
-            if (prefs.sound && gapPassed) {
+            if (prefs.sound && gapPassed && !quiet) {
                 lastMessageAt.current = Date.now();
                 playChatSound(item.sound, prefs.volume);
             }
@@ -215,10 +227,11 @@ export function useChatSounds() {
             if (prefs.desktop && away && desktopNotificationsSupported() && Notification.permission === 'granted') {
                 const notification = new Notification(item.title, {
                     body: item.body,
-                    tag: `bos-${item.id}`,
+                    // The same tag replaces the earlier pop-up instead of piling up.
+                    tag: `bos-${comesInRuns ? item.group : item.id}`,
                     icon: '/favicon.png',
                     // The page's own sound (at the chosen volume) is enough; if it cannot play, the system's sounds instead.
-                    silent: prefs.sound && canPlaySound(),
+                    silent: quiet || (prefs.sound && canPlaySound()),
                 });
 
                 notification.onclick = () => {

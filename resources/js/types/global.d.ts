@@ -30,7 +30,7 @@ export interface AuthUser {
     isAdmin: boolean;
 }
 
-export type NotificationKind = 'chat' | 'handoff' | 'lead' | 'stock' | 'restock' | 'summary' | 'expense' | 'assistant' | 'billing' | 'trial' | 'support' | 'appointment' | 'test';
+export type NotificationKind = 'chat' | 'handoff' | 'lead' | 'order' | 'stock' | 'restock' | 'summary' | 'expense' | 'assistant' | 'billing' | 'trial' | 'support' | 'appointment' | 'test';
 
 /** One entry in the bell, already worded in the reader's language. */
 export interface NotificationItem {
@@ -48,6 +48,12 @@ export interface NotificationItem {
     read: boolean;
     createdAt: string;
     sound: 'message' | 'order';
+    /** How many notifications about the same thing this line stands for. */
+    count: number;
+    /** What it is about ("post:123", "orders"): a burst about one thing alerts once. */
+    group: string | null;
+    /** Chats: a comment under a post, not a message. */
+    comment: boolean;
 }
 
 /** What a live `notification.created` broadcast carries. */
