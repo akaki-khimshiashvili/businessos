@@ -22,6 +22,9 @@ use Illuminate\Support\Carbon;
  */
 class MetaWebhookParser
 {
+    /** What Facebook calls a post in its "feed" notices. */
+    private const POST_ITEMS = ['post', 'status', 'photo', 'video', 'share', 'album', 'link'];
+
     /**
      * @param  array<string, mixed>  $payload
      * @return list<IncomingMessage>
@@ -57,6 +60,37 @@ class MetaWebhookParser
         }
 
         return array_values(array_filter($messages));
+    }
+
+    /**
+     * Posts that were published, changed or deleted on a Facebook Page, whoever did it and wherever. Instagram sends no such notice.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<array{accountId: string, postId: string, removed: bool}>
+     */
+    public function postChanges(array $payload): array
+    {
+        if (ChannelProvider::fromWebhookObject((string) ($payload['object'] ?? '')) !== ChannelProvider::Facebook) {
+            return [];
+        }
+
+        $changes = [];
+
+        foreach ((array) ($payload['entry'] ?? []) as $entry) {
+            foreach ((array) ($entry['changes'] ?? []) as $change) {
+                $value = (array) ($change['value'] ?? []);
+                $postId = $this->id($value['post_id'] ?? null);
+                $verb = $value['verb'] ?? null;
+
+                // "feed" also carries comments and reactions, which change nothing about the post itself.
+                if (($change['field'] ?? null) === 'feed' && $postId !== null && in_array($value['item'] ?? null, self::POST_ITEMS, true)
+                    && in_array($verb, ['add', 'edit', 'edited', 'remove'], true)) {
+                    $changes[] = ['accountId' => (string) ($entry['id'] ?? ''), 'postId' => $postId, 'removed' => $verb === 'remove'];
+                }
+            }
+        }
+
+        return $changes;
     }
 
     /**

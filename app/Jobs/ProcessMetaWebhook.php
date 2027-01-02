@@ -2,6 +2,10 @@
 
 namespace App\Jobs;
 
+use App\Enums\ChannelProvider;
+use App\Models\AccountPost;
+use App\Models\ChannelConnection;
+use App\Models\Scopes\ShopScope;
 use App\Services\Channels\ChannelMessageIngestor;
 use App\Services\Channels\MetaWebhookParser;
 use App\Services\Channels\WebhookHealth;
@@ -15,6 +19,8 @@ use Illuminate\Foundation\Queue\Queueable;
 class ProcessMetaWebhook implements ShouldQueue
 {
     use Queueable;
+
+    private const POSTS_SETTLE_SECONDS = 15;
 
     public int $tries = 5;
 
@@ -36,6 +42,38 @@ class ProcessMetaWebhook implements ShouldQueue
         foreach ($parser->parse($this->payload) as $message) {
             $health->received($message);
             $ingestor->ingest($message);
+        }
+
+        $this->followPosts($parser->postChanges($this->payload));
+    }
+
+    /**
+     * A Page's posts are brought in as they change, so a buyer asking about a new post gets its product at once; the
+     * hourly sync stays for Instagram and for notices that never came.
+     *
+     * @param  list<array{accountId: string, postId: string, removed: bool}>  $changes
+     */
+    private function followPosts(array $changes): void
+    {
+        foreach ($changes as $change) {
+            $connection = ChannelConnection::withoutGlobalScope(ShopScope::class)
+                ->where('provider', ChannelProvider::Facebook)
+                ->where('external_id', $change['accountId'])
+                ->where('status', ChannelConnection::STATUS_ACTIVE)
+                ->first();
+
+            if ($connection === null) {
+                continue;
+            }
+
+            if ($change['removed']) {
+                AccountPost::withoutGlobalScope(ShopScope::class)->where('channel_connection_id', $connection->id)->where('external_id', $change['postId'])->delete();
+
+                continue;
+            }
+
+            // One post brings several notices (the post, each photo): they become one sync.
+            SyncAccountPosts::dispatch($connection->id)->delay(now()->addSeconds(self::POSTS_SETTLE_SECONDS));
         }
     }
 }

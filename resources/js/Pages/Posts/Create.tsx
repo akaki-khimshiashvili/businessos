@@ -1,6 +1,6 @@
 import { Link, useForm, useHttp } from "@inertiajs/react";
 import { CalendarClock, Check, CircleAlert, Copy, ImagePlus, Images, Languages, Send, X, Zap } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChannelLabel } from "@/Components/inbox/shared";
 import { ProductMenu } from "@/Components/posts/ProductMenu";
 import { Page } from "@/Components/Page";
@@ -9,6 +9,7 @@ import { Button } from "@/Components/ui/Button";
 import { SegmentedControl } from "@/Components/ui/SegmentedControl";
 import { TextField } from "@/Components/ui/TextField";
 import { cn } from "@/lib/cn";
+import { useFilePreviews } from "@/lib/filePreviews";
 import { useT } from "@/lib/i18n";
 import { useIsShop } from "@/lib/shop";
 
@@ -70,7 +71,7 @@ export default function PostCreate({ accounts, products, productId, canTranslate
         scheduled_at: inAnHour(),
     });
 
-    const uploads = useMemo(() => form.data.photos.map((file) => URL.createObjectURL(file)), [form.data.photos]);
+    const uploads = useFilePreviews(form.data.photos);
     const photoCount = form.data.photos.length;
     const addPhotos = (files: File[]) =>
         form.setData((data) => {
@@ -96,8 +97,6 @@ export default function PostCreate({ accounts, products, productId, canTranslate
             ...data,
             photo_products: data.photos.map((_, index) => (index === position ? ids : (data.photo_products[index] ?? []))),
         }));
-
-    useEffect(() => () => uploads.forEach((url) => URL.revokeObjectURL(url)), [uploads]);
 
     const submit = (event: FormEvent) => {
         event.preventDefault();

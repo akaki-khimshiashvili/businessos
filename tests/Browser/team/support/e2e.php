@@ -8,12 +8,17 @@ use App\Enums\ChannelProvider;
 use App\Enums\ChatStatus;
 use App\Models\ChannelConnection;
 use App\Models\ChatConversation;
+use App\Models\Post;
+use App\Models\PostTarget;
 use App\Models\Product;
 use App\Models\Shop;
 use App\Models\User;
 use App\Services\Channels\ChannelMessageIngestor;
+use App\Services\Channels\ChannelReplySender;
 use App\Services\Channels\IncomingMessage;
+use App\Services\Posts\PostPhotos;
 use App\Support\Tenancy\CurrentShop;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -100,6 +105,23 @@ $result = $app->make(CurrentShop::class)->runAs($shop, function () use ($app, $c
             }
 
             return [];
+
+        case 'chat:assistant':
+            $app->make(ChannelReplySender::class)->send(ChatConversation::query()->with('channelConnection')->findOrFail($data['id']), $data['text'], sender: null, byAssistant: true);
+
+            return [];
+
+        case 'post:create':
+            // A post made from here on the demo account, with a real photo: the demo feed shows it.
+            $connection = ChannelConnection::query()->firstOrCreate(
+                ['provider' => ChannelProvider::Instagram, 'external_id' => "demo-instagram-{$shop->id}"],
+                ['shop_id' => $shop->id, 'name' => $shop->name, 'username' => 'e2e.demo', 'status' => ChannelConnection::STATUS_ACTIVE, 'is_demo' => true],
+            );
+            $photo = app(PostPhotos::class)->fromUpload(UploadedFile::fake()->image('post.jpg', 600, 600), $shop->id);
+            $post = Post::factory()->create(['shop_id' => $shop->id, 'caption' => $data['caption'], 'media' => [$photo], 'status' => Post::PUBLISHED, 'published_at' => now()]);
+            PostTarget::factory()->create(['post_id' => $post->id, 'channel_connection_id' => $connection->id, 'status' => PostTarget::PUBLISHED, 'published_at' => now()]);
+
+            return ['id' => $post->id];
 
         case 'chat:clear':
             ChatConversation::query()->get()->each->delete();

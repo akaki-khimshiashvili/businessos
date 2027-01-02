@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Cache;
  * The shop's own posts with the product each one shows, so a buyer who answers a post, shares it, pastes its link or
  * sends a screenshot of it is told that product's price and stock (no AI needed, so it costs nothing).
  *
- * The recent posts of every Instagram account and Facebook Page are brought in every hour. Each is linked to a product:
+ * The recent posts of every Instagram account and Facebook Page are brought in every hour, a Page's also when Facebook tells of a change. Each is linked to a product:
  * the owner's choice first (never overwritten), then the products labelled on its photos when it was posted from here, the product named in its
  * caption, or the product whose photo it is. Runs in the current shop.
  */

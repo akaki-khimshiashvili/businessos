@@ -8,15 +8,16 @@ use App\Models\Shop;
 use App\Services\Channels\MetaApiException;
 use App\Services\Posts\PostCatalog;
 use App\Support\Tenancy\CurrentShop;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Brings one Instagram account's or Facebook Page's newest posts and the product each shows (see PostCatalog).
+ * Unique only while it waits: a post published while an account is being read gets a sync of its own.
  */
-class SyncAccountPosts implements ShouldBeUnique, ShouldQueue
+class SyncAccountPosts implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 

@@ -2,7 +2,6 @@ import { confirmDialog } from "@/Components/ui/Dialogs";
 import { Link, router, useForm } from "@inertiajs/react";
 import { ImagePlus, Plus, Trash2, X } from "lucide-react";
 import {
-    useEffect,
     useMemo,
     useRef,
     useState,
@@ -21,6 +20,7 @@ import { TextArea } from "@/Components/ui/TextArea";
 import { TextField } from "@/Components/ui/TextField";
 import { Toggle } from "@/Components/ui/Toggle";
 import { cn } from "@/lib/cn";
+import { useFilePreviews } from "@/lib/filePreviews";
 import { useLocale, useT } from "@/lib/i18n";
 import { formatMoney, parseMoney } from "@/lib/money";
 import { useCatalog } from "@/lib/catalog";
@@ -761,20 +761,7 @@ function PhotoPicker({
 }) {
     const t = useT();
     const input = useRef<HTMLInputElement>(null);
-    const [preview, setPreview] = useState<string | null>(null);
-
-    useEffect(() => {
-        if (!file) {
-            setPreview(null);
-
-            return;
-        }
-
-        const url = URL.createObjectURL(file);
-        setPreview(url);
-
-        return () => URL.revokeObjectURL(url);
-    }, [file]);
+    const [preview = null] = useFilePreviews(file ? [file] : []);
 
     const shown = preview ?? currentUrl;
 
@@ -856,10 +843,8 @@ function MorePhotos({
 }) {
     const t = useT();
     const input = useRef<HTMLInputElement>(null);
-    const previews = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files]);
+    const previews = useFilePreviews(files);
     const room = MAX_PHOTOS - existing.length - files.length;
-
-    useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
 
     const tiles = [
         ...existing.map((photo) => ({ key: `p-${photo.id}`, url: photo.url, remove: () => onRemoveExisting(photo.id) })),

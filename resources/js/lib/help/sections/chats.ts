@@ -8,7 +8,7 @@ const section: HelpSection = {
         {
             id: 'turn-on',
             q: { en: 'How do I turn the AI assistant on or off?', ka: 'როგორ ჩავრთო ან გავთიშო AI ასისტენტი?' },
-            a: { en: 'It is one switch. It answers prices, sizes, stock and delivery from your products, and asks buyers for what an order needs. When off, your team answers everything and the AI still sorts chats.', ka: 'ეს ერთი გადამრთველია. ასისტენტი თქვენი პროდუქტების მიხედვით პასუხობს ფასს, ზომას, მარაგსა და მიწოდებაზე და მყიდველს სთხოვს შეკვეთისთვის საჭირო მონაცემებს. გათიშულზე ყველაფერს თქვენი გუნდი პასუხობს, AI კი მაინც ახარისხებს ჩატებს.' },
+            a: { en: 'It is one switch. It answers prices, sizes, stock and delivery from your products, and asks buyers for what an order needs. When off, your team answers everything and the AI still sorts chats. In an online shop the same switch also turns comment replies and reminders to quiet buyers on or off.', ka: 'ეს ერთი გადამრთველია. ასისტენტი თქვენი პროდუქტების მიხედვით პასუხობს ფასს, ზომას, მარაგსა და მიწოდებაზე და მყიდველს სთხოვს შეკვეთისთვის საჭირო მონაცემებს. გათიშულზე ყველაფერს თქვენი გუნდი პასუხობს, AI კი მაინც ახარისხებს ჩატებს. ონლაინ მაღაზიაში იგივე გადამრთველი რთავს და თიშავს კომენტარებზე პასუხებსა და შეხსენებებსაც.' },
             steps: { en: ['Open {AI assistant}.', 'Switch {AI assistant answers buyers} on or off.'], ka: ['გახსენით {AI assistant}.', 'ჩართეთ ან გათიშეთ {AI assistant answers buyers}.'] },
             link: { route: 'settings.ai', label: 'AI assistant', can: 'manageShop' },
         },

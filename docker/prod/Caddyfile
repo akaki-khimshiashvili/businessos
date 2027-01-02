@@ -45,6 +45,9 @@
 		root /var/www/html/public
 		# Caddy tells PHP the real client address and scheme through the usual X-Forwarded-* headers.
 		trusted_proxies private_ranges
+		# While the app restarts for an update, opening a page waits for it instead of failing.
+		lb_try_duration 20s
+		lb_try_interval 250ms
 	}
 	file_server
 }

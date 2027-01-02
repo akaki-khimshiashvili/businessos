@@ -71,8 +71,9 @@ createInertiaApp({
     defaults: {
         prefetch: { cacheFor: ['20s', '5m'], hoverDelay: 60 },
     },
-    // Live props (the bell) refresh themselves when their broadcast arrives.
-    live: echo(),
+    // Live props (the bell, an open chat) refresh themselves when their broadcast arrives, also while another tab is in
+    // front: coming back from Messenger, the chat already shows what was written meanwhile.
+    live: echo({ pauseWhenHidden: false }),
 });
 
 watchSystemTheme();

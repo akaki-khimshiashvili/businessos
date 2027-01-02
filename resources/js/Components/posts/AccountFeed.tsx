@@ -376,7 +376,6 @@ function SocialPost({
 }) {
     const t = useT();
     const locale = useLocale();
-    const [expanded, setExpanded] = useState(false);
     const [imageFailed, setImageFailed] = useState(false);
     const [statsOpen, setStatsOpen] = useState(false);
     const caption = post.caption?.trim() ?? "";
@@ -483,18 +482,20 @@ function SocialPost({
                     <p
                         className={cn(
                             "text-footnote break-words whitespace-pre-line text-fg",
-                            long && !expanded && "line-clamp-3",
+                            long && "line-clamp-3",
                         )}
                     >
                         {caption}
                     </p>
+                    {/* The whole text is in the post's window: growing here would stretch every card in the row. */}
                     {long && (
                         <button
                             type="button"
-                            onClick={() => setExpanded((value) => !value)}
+                            onClick={onOpen}
+                            aria-haspopup="dialog"
                             className="mt-0.5 text-footnote font-semibold text-fg-2 hover:underline"
                         >
-                            {expanded ? t("See less") : t("See more")}
+                            {t("See more")}
                         </button>
                     )}
                 </div>

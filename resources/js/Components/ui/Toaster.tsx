@@ -34,6 +34,13 @@ export function showToast(toast: NotificationToast) {
     window.dispatchEvent(new CustomEvent<NotificationToast>(TOAST_EVENT, { detail: toast }));
 }
 
+/** What the web server answers while the app itself is restarting (an update) or not reachable. */
+const UNAVAILABLE = [502, 503, 504];
+
+/** The toaster lives outside the pages and their translations, and this must show when the server cannot send any. */
+const unavailableMessage = () =>
+    document.documentElement.lang === 'ka' ? 'აპი ახლა განახლდება. სცადეთ ისევ რამდენიმე წამში.' : 'The app is updating. Try again in a few seconds.';
+
 const DURATION_MS = 3500;
 
 /** At most this many toasts on screen; a newer one pushes the oldest out. */
@@ -83,6 +90,16 @@ export function Toaster() {
 
             if (incoming.length > 0) {
                 setToasts((current) => pushToasts(current, incoming));
+            }
+        });
+    }, []);
+
+    // Instead of Inertia's white window with the web server's empty error page.
+    useEffect(() => {
+        return router.on('httpException', (event) => {
+            if (UNAVAILABLE.includes(event.detail.response.status)) {
+                event.preventDefault();
+                setToasts((current) => pushToasts(current, [{ id: nextId.current++, kind: 'error', message: unavailableMessage(), shownAt: Date.now() }]));
             }
         });
     }, []);

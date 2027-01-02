@@ -55,6 +55,10 @@ export const db = {
     ageClaim: (id: number, hours: number): void => void e2e('chat:age', { id, hours }),
     /** The buyer writes again, delivered the way a real webhook would. */
     buyerWrites: (id: number, text = 'კიდევ ერთი კითხვა მაქვს'): void => void e2e('chat:buyer', { id, text }),
+    /** The AI assistant answers the buyer. */
+    assistantWrites: (id: number, text: string): void => void e2e('chat:assistant', { id, text }),
+    /** A published post with a photo on the business's demo account. */
+    createPost: (business: BusinessKey, caption: string): void => void e2e('post:create', { shopId: seed()[business].shopId, caption }),
     /** Removes every chat of the business, for tests that count them. */
     clearChats: (business: BusinessKey): void => void e2e('chat:clear', { shopId: seed()[business].shopId }),
     /** Puts a staff member's access back to the defaults. */

@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Enums\Plan;
 use App\Models\ChannelConnection;
+use App\Models\CommentTemplate;
 use App\Models\Shop;
 use App\Services\Ads\ShopAdvisor;
 use App\Services\Assistant\AssistantAllowance;
 use App\Services\Billing\SubscriptionBilling;
+use App\Services\Comments\ReadyCommentTemplates;
 use App\Support\Tenancy\CurrentShop;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +33,7 @@ class AiSettingsController extends Controller
             'aiReplies' => $shop->aiRepliesEnabled(),
             // Only online shops remind quiet buyers.
             'followUp' => $shop->isShop() ? $shop->followsUp() : null,
+            'commentReplies' => $shop->isShop() ? $shop->commentReplies()['on'] : null,
             'hasConnections' => ChannelConnection::query()->exists(),
             // This month's AI replies: how many the assistant sent, out of the plan's allowance, and when it starts again.
             'aiUsage' => $allowance->usage($shop),
@@ -43,21 +46,44 @@ class AiSettingsController extends Controller
     }
 
     /**
-     * The owner's switch for the AI assistant answering buyers in imported chats.
+     * The owner's main switch for everything automatic: the assistant answering buyers and, in an online shop, comment
+     * replies and the reminder to quiet buyers, which all go on or off with it. Each can still be changed on its own after.
      */
-    public function assistant(Request $request): RedirectResponse
+    public function assistant(Request $request, ReadyCommentTemplates $ready): RedirectResponse
     {
         $shop = $this->shop();
-        $enabled = $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
+        $enabled = (bool) $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
 
-        $settings = [...($shop->settings ?? []), 'ai_replies' => (bool) $enabled];
+        // Comments are answered from the owner's replies: a shop that never opened that page gets the ready ones.
+        if ($enabled && $shop->isShop() && ! isset($shop->settings['comment_replies']) && CommentTemplate::query()->doesntExist()) {
+            $ready->addMissing($shop);
+        }
+
+        $settings = [...($shop->settings ?? []), 'ai_replies' => $enabled];
 
         if ($enabled) {
             $settings['ai_setup_done'] = true;
         }
 
+        if ($shop->isShop()) {
+            $comments = (array) ($settings['comment_replies'] ?? []);
+            $settings['follow_up'] = $enabled;
+            $settings['comment_replies'] = [
+                ...$comments,
+                'on' => $enabled,
+                'ai' => $enabled,
+                // Only comments written from now on are answered.
+                ...($enabled && ! ($comments['on'] ?? false) ? ['since' => now()->toIso8601String()] : []),
+            ];
+        }
+
         $shop->update(['settings' => $settings]);
-        Inertia::flash('success', $enabled ? __('The assistant now answers new messages.') : __('The assistant is off. Your team answers every chat.'));
+        Inertia::flash('success', match (true) {
+            $enabled && $shop->isShop() => __('The assistant is on. It now answers new messages and comments, and reminds quiet buyers.'),
+            $enabled => __('The assistant now answers new messages.'),
+            $shop->isShop() => __('The assistant is off, with comment replies and reminders. Your team answers everything.'),
+            default => __('The assistant is off. Your team answers every chat.'),
+        });
 
         return back();
     }

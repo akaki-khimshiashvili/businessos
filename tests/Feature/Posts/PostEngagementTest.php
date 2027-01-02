@@ -111,3 +111,16 @@ it('keeps each photo’s products apart, several on one photo', function () {
         ->assertJsonPath('productIds', [$ring->id, $belt->id]);
     $save(1, [])->assertJsonPath('productIds', [$ring->id]);
 });
+
+it('says to delete the post on Facebook when Meta does not let the app, instead of asking for a new login', function () {
+    [$owner, $shop] = ownerWithShop();
+    $page = ChannelConnection::factory()->facebook()->create(['shop_id' => $shop->id]);
+    $post = AccountPost::factory()->create(['shop_id' => $shop->id, 'channel_connection_id' => $page->id, 'external_id' => 'page_1']);
+    Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['message' => '(#200) Permissions error', 'code' => 200]], 403)]);
+
+    $this->actingAs($owner)->deleteJson('/posts/feed/post', ['account' => $page->id, 'post' => 'page_1'])
+        ->assertStatus(502)
+        ->assertJsonPath('message', 'Facebook did not let BusinessOS delete this post. Open it on Facebook and delete it there.');
+
+    $this->assertModelExists($post);
+});

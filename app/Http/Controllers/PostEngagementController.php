@@ -75,7 +75,10 @@ class PostEngagementController extends Controller
             $this->engagement->deletePost($connection, $postId);
 
             return ['ok' => true];
-        });
+            // Meta lets apps delete only some posts, whatever the login allows: reconnecting would not help.
+        }, refused: $connection->provider === ChannelProvider::Facebook
+            ? __('Facebook did not let BusinessOS delete this post. Open it on Facebook and delete it there.')
+            : __('Instagram did not let BusinessOS delete this post. Open it on Instagram and delete it there.'));
     }
 
     public function storeComment(Request $request): JsonResponse
@@ -181,13 +184,14 @@ class PostEngagementController extends Controller
 
     /**
      * @param  Closure(): array<string, mixed>  $action
+     * @param  string|null  $refused  what to say when Meta does not permit it, when a new login is not the answer
      */
-    private function attempt(ChannelConnection $connection, Closure $action): JsonResponse
+    private function attempt(ChannelConnection $connection, Closure $action, ?string $refused = null): JsonResponse
     {
         try {
             return response()->json($action());
         } catch (MetaApiException $exception) {
-            Log::info('Meta refused a post action', ['account' => $connection->id, 'error' => $exception->getMessage()]);
+            Log::warning('Meta refused a post action', ['account' => $connection->id, 'error' => $exception->getMessage()]);
 
             if ($exception->isExpiredLogin()) {
                 $connection->markLoginExpired($exception->getMessage());
@@ -195,7 +199,7 @@ class PostEngagementController extends Controller
 
             return response()->json(['message' => match (true) {
                 $exception->isExpiredLogin() => __('The login to this account expired. Reconnect it in Connected accounts.'),
-                $exception->getCode() === 403 || str_contains($exception->getMessage(), '(#10)') || str_contains($exception->getMessage(), '(#200)') => __('Meta does not allow this with the current login. Reconnect the account in Connected accounts, or do it in the app.'),
+                $exception->getCode() === 403 || str_contains($exception->getMessage(), '(#10)') || str_contains($exception->getMessage(), '(#200)') => $refused ?? __('Meta does not allow this with the current login. Reconnect the account in Connected accounts, or do it in the app.'),
                 default => __('Instagram or Facebook did not accept it. Try again, or do it in the app.'),
             }], 502);
         }

@@ -147,6 +147,11 @@ export default function InboxShow({ conversation, canDelete, aiDrafts, savedRepl
     const t = useT();
     const done = conversation.status === 'done';
 
+    // A chat opened from a list may be the copy fetched while the pointer was on it: what was written since is not in it.
+    useEffect(() => {
+        router.reload({ only: ['conversation'] });
+    }, [conversation.id]);
+
     // New messages arrive live (the `conversation` prop). This only catches what a dropped connection missed.
     usePoll(15_000, { only: ['conversation'] });
 

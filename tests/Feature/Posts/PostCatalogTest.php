@@ -358,3 +358,56 @@ it('does not fail when another request saves the same new post while its picture
 
     expect(inShop($shop, fn () => AccountPost::query()->where('external_id', 'raced-1')->pluck('caption')->all()))->toBe(['New']);
 });
+
+/**
+ * @param  list<array<string, mixed>>  $values
+ */
+function pageFeedNotice(ChannelConnection $page, array ...$values): void
+{
+    ProcessMetaWebhook::dispatchSync(['object' => 'page', 'entry' => [[
+        'id' => $page->external_id, 'time' => now()->getTimestamp(),
+        'changes' => array_map(fn (array $value): array => ['field' => 'feed', 'value' => ['from' => ['id' => $page->external_id], ...$value]], $values),
+    ]]]);
+}
+
+it('brings a Facebook Page’s posts when Facebook tells of a new or changed one, once per burst', function (string $item, string $verb) {
+    Queue::fake([SyncAccountPosts::class]);
+    [, $shop] = ownerWithShop();
+    $page = ChannelConnection::factory()->facebook()->create(['shop_id' => $shop->id]);
+
+    pageFeedNotice($page, ['item' => $item, 'verb' => $verb, 'post_id' => 'page_1'], ['item' => 'photo', 'verb' => 'add', 'post_id' => 'page_1']);
+
+    Queue::assertPushed(SyncAccountPosts::class, 1);
+    Queue::assertPushed(fn (SyncAccountPosts $job): bool => $job->connectionId === $page->id && $job->delay !== null);
+})->with([['status', 'add'], ['photo', 'add'], ['video', 'add'], ['status', 'edited']]);
+
+it('forgets a post deleted on Facebook, of that Page only', function () {
+    Queue::fake([SyncAccountPosts::class]);
+    [, $shop] = ownerWithShop();
+    [, $otherShop] = ownerWithShop();
+    $page = ChannelConnection::factory()->facebook()->create(['shop_id' => $shop->id]);
+    $otherPage = ChannelConnection::factory()->facebook()->create(['shop_id' => $otherShop->id]);
+    $deleted = storedPost($shop, $page, null, ['external_id' => 'page_1']);
+    $kept = storedPost($shop, $page, null, ['external_id' => 'page_2']);
+    $theirs = storedPost($otherShop, $otherPage, null, ['external_id' => 'page_1']);
+
+    pageFeedNotice($page, ['item' => 'status', 'verb' => 'remove', 'post_id' => 'page_1']);
+
+    $this->assertModelMissing($deleted);
+    $this->assertModelExists($kept);
+    $this->assertModelExists($theirs);
+    Queue::assertNotPushed(SyncAccountPosts::class);
+});
+
+it('does not read the posts again for comments, reactions or a Page nobody connected', function () {
+    Queue::fake([SyncAccountPosts::class]);
+    [, $shop] = ownerWithShop();
+    $page = ChannelConnection::factory()->facebook()->create(['shop_id' => $shop->id]);
+    $post = storedPost($shop, $page, null, ['external_id' => 'page_1']);
+
+    pageFeedNotice($page, ['item' => 'reaction', 'verb' => 'add', 'post_id' => 'page_1'], ['item' => 'comment', 'verb' => 'remove', 'post_id' => 'page_1', 'comment_id' => 'page_1_2']);
+    pageFeedNotice(ChannelConnection::factory()->facebook()->make(['external_id' => 'unknown']), ['item' => 'status', 'verb' => 'add', 'post_id' => 'x_1']);
+
+    Queue::assertNotPushed(SyncAccountPosts::class);
+    $this->assertModelExists($post);
+});

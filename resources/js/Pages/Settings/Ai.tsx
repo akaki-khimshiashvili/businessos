@@ -18,6 +18,8 @@ interface Props {
     aiReplies: boolean;
     /** Whether a buyer who goes quiet gets one reminder; null for a business that is not an online shop. */
     followUp: boolean | null;
+    /** Whether comments under posts are answered; null for a business that is not an online shop. */
+    commentReplies: boolean | null;
     /** Whether an account is connected, so there are messages to answer. */
     hasConnections: boolean;
     /** This month's AI replies: sent so far, the plan's allowance, and the day it starts again. */
@@ -32,7 +34,7 @@ interface Props {
  * Everything about the AI in one place: the assistant's switch, what is left of its limits, and where its first
  * message and the facts it answers from are written.
  */
-export default function AiSettings({ aiReplies, followUp, hasConnections, aiUsage, topUp }: Props) {
+export default function AiSettings({ aiReplies, followUp, commentReplies, hasConnections, aiUsage, topUp }: Props) {
     const isClinic = useHasBookings();
     const isResponder = useIsResponder();
     const t = useT();
@@ -47,13 +49,13 @@ export default function AiSettings({ aiReplies, followUp, hasConnections, aiUsag
             />
 
             <div className="flex flex-col gap-6">
-                <AssistantCard enabled={aiReplies} hasConnections={hasConnections} />
+                <AssistantCard enabled={aiReplies} hasConnections={hasConnections} controlsAll={commentReplies !== null} />
 
                 {followUp !== null && <FollowUpCard enabled={followUp} aiReplies={aiReplies} />}
 
                 <Group>
                     <Row icon={<FlaskConical />} label={t("Test your assistant")} detail={t("Write as a buyer and see what it answers")} href={route("settings.ai.test")} />
-                    {!isClinic && !isResponder && <Row icon={<MessageCircleReply />} label={t("Comment replies")} detail={t("Answer comments under your posts in direct messages")} href={route("settings.ai.comments")} />}
+                    {!isClinic && !isResponder && <Row icon={<MessageCircleReply />} label={t("Comment replies")} detail={t("Answer comments under your posts in direct messages")} value={commentReplies ? t("On") : t("Off")} href={route("settings.ai.comments")} />}
                 </Group>
 
                 <section className="flex flex-col gap-2.5" aria-labelledby="ai-limits">
@@ -118,7 +120,7 @@ export default function AiSettings({ aiReplies, followUp, hasConnections, aiUsag
 /**
  * The owner's switch for the AI assistant, with what it does and when it hands over, in plain words.
  */
-function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConnections: boolean }) {
+function AssistantCard({ enabled, hasConnections, controlsAll }: { enabled: boolean; hasConnections: boolean; controlsAll: boolean }) {
     const isClinic = useHasBookings();
     const isAppointments = useIsAppointments();
     const isResponder = useIsResponder();
@@ -181,6 +183,8 @@ function AssistantCard({ enabled, hasConnections }: { enabled: boolean; hasConne
                 </fieldset>
             </div>
 
+            {controlsAll && <p className="text-footnote text-pretty text-fg-2">{t("This switch also turns comment replies and reminders on or off.")}</p>}
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-5">
                 <Fact icon={<MessagesSquare />} title={t("What it does")}>
                     {isResponder
@@ -230,7 +234,7 @@ function FollowUpCard({ enabled, aiReplies }: { enabled: boolean; aiReplies: boo
 
     return (
         <section className="flex flex-col gap-3 rounded-xl bg-surface px-5 py-3.5 shadow-card">
-            <fieldset disabled={saving} aria-busy={saving} className="contents">
+            <fieldset disabled={saving || !aiReplies} aria-busy={saving} className="contents">
                 <Toggle
                     checked={isOn}
                     onChange={toggle}
